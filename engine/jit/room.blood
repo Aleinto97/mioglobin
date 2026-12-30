@@ -254,6 +254,7 @@ struct InVm {
     made: u32 = 0
     /// `Vm.added`
     added: u32 = 0
+    counts: u32 = 0
     /// `Machine.globals`
     globals: u32 = 0
     realm: u32 = 0
@@ -294,6 +295,7 @@ pub struct Machine {
     keens: Vec<Keen> = []
     /// All functions that one of them knows by its number: `let_go`.
     held: js.Bits = js.Bits { words: [] }
+    marks: Vec<(u32, u32)> = []
     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
     doors: Map<u32, u32> = Map.new()
     /// How often such code was wrong about what comes to an instruction.
@@ -519,6 +521,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         maker.a.link(x.machine.used, x.machine.stubs)
         x.machine.put_words(x.machine.used, maker.a.words)
         x.machine.reach(to.to_u64())
+        for (place, op) in maker.marks { x.machine.marks.push((x.machine.used + place, op)) }
         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
         x.machine.ranges.push((from, to))
@@ -533,6 +536,18 @@ pub fn compile(mut x: js.Exec, code: u32) {
 
 /// Puts words into the room, to run from there.
 fn Machine.put_words(mut m: Machine, at: u32, words: [u32]) { if m.mimics { m.write(at, words) } else { let _ = put(at.to_u64(), words) } }
+/// Where the machine code of each instruction and of what all share begins: how far behind the one before, and the instruction, or 256 and more for the shared ones.
+pub fn map_text(x: js.Exec) -> str {
+    let all: Vec<(u32, u32)> = x.machine.marks.clone()
+    for i in 0..x.machine.stubs.len() { all.push((x.machine.stubs[i], 256 + i.to_u32())) }
+    all.sort()
+    let (out, was) = ("", 0u32)
+    for (at, op) in all {
+        out.push("${at - was}.${op}_")
+        was = at
+    }
+    out
+}
 
 /// Runs machine code from the instruction at `Exec.pc` on, which has some. Afterwards that is the one where it stopped. Answers why.
 @inline(always)
@@ -662,14 +677,14 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     p.vm.exec.new_target = target
     let (of_values, of_words, of_lookups, of_numbers, of_places, of_vm, of_page) = (d.values, d.words, d.lookups, d.numbers, d.places, d.vm, d.page)
     let (of_cells, of_texts, of_shapes, of_frames, of_codes, of_sites, of_buffers, of_ids, of_lists, of_added) = (d.cells, d.texts, d.shapes, d.frames, d.codes, d.sites, d.buffers, d.ids, d.lists, d.added)
-    let found: [Option<u32>; 34] = [
+    let found: [Option<u32>; 35] = [
         find64(bytes, of_cells(p.vm.objs)), find64(bytes, of_values(p.vm.slots)), find64(bytes, of_texts(p.vm.strs)), find64(bytes, of_shapes(p.vm.shapes)), find64(bytes, of_lookups(p.vm.lookups)),
         find64(bytes, of_numbers(p.vm.kept.changed.words)), find64(bytes, of_values(p.vm.exec.stack)), find64(bytes, of_frames(p.vm.exec.frames)), find64(bytes, of_words(p.vm.exec.code)),
         find64(bytes, of_codes(p.vm.exec.codes)), find64(bytes, of_sites(p.vm.exec.sites)), find64(bytes, of_places(p.vm.exec.machine.places)),
         find32(bytes, 0x1617_1801), find32(bytes, 0x1617_1802), find32(bytes, 0x1617_1803), find32(bytes, 0x1617_1804), find64(bytes, 0x1617_1805_1617_1806), find64(bytes, 0x1617_1807_1617_1808),
         find64(bytes, 0x1617_1809_1617_180A), find64(bytes, 0x1617_180B_1617_180C), find64(bytes, 0x1617_180D_1617_180E), find64(bytes, of_buffers(p.vm.buffers.cells)),
         find32(bytes, 0x1617_180F), find32(bytes, 0x1617_1810), find32(bytes, 0x1617_1811), find32(bytes, 0x1617_1812), find64(bytes, 0x1617_1813_1617_1814), find64(bytes, of_numbers(p.vm.exec.machine.left)), find32(bytes, 0x1617_1815),
-        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)),
+        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_numbers(p.vm.exec.counts)),
     ]
     let made_room = p.vm.fresh.made[0].cap()
     p.vm.fresh.made[0].truncate(made)
@@ -683,8 +698,8 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
         objs: at[0], slots: at[1], strs: at[2], shapes: at[3], lookups: at[4], kept: at[5], stack: at[6], frames: at[7], words: at[8], codes: at[9], sites: at[10], places: at[11],
         pc: at[12], base: at[13], top: at[14], epoch: at[15], depth: at[16], fuel: at[17], debt: at[18], limit: at[19], globals: at[20], buffers: at[21], bare_proto: at[22], bare_epoch: at[23],
         silent_proto: at[24], silent_epoch: at[25], new_target: at[26], left: at[27], leaving: at[28],
-        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33],
         code_len: at[8] + 8,
+        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], counts: at[34],
         itself: (of_vm(p.vm) - of_page(p)).to_u32(),
     }
     let is_found = false

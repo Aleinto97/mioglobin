@@ -471,6 +471,7 @@ priv fn Maker.walk(mut m: Maker, vm: js.Vm, strikes: Map<u32, u8>) {
         }
         m.look.is_over = false
         if !is_inner && m.look.now.is_bare() { m.starts.push((pc, m.a.len())) }
+        m.marks.push((m.a.len(), 512 + (w.op & 0xFF).to_u32() + if is_inner { 256u32 } else { 0 }))
         let l = m.plain_label(pc)
         m.a.place(l)
         m.keen_one(vm, w, if m.size == 2 { vm.exec.code[pc + 1] } else { js.Word.of(0) }, strikes)
@@ -1593,6 +1594,8 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
             }
         }
     } else { note_keen(mut vm.exec, code) }
+    vm.exec.counts[1300 + times.to_u64()] += 1
+    vm.exec.counts[1536 + (vm.exec.code[pc].op & 0xFF).to_u64()] += 1
     if !c.is_native || to <= c.start || to - c.start > MOST_KEEN || c.flags & (js.CODE_ASYNC | js.CODE_GENERATOR) != 0 { return }
     if i is .Some(i) {
         for (pc, first) in vm.exec.machine.keens[i].places { vm.exec.machine.places[pc].store(first, .Relaxed) }
@@ -1616,6 +1619,7 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
     m.put_words(at, maker.a.words)
     m.used += n
     m.keen_made += 1
+    for (place, op) in maker.marks { m.marks.push((at + place, op)) }
     m.inner_made += maker.look.count.to_u64()
     m.rounds_made += maker.look.rounds.len()
     let k = Keen {

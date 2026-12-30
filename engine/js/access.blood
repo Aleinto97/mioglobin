@@ -45,6 +45,8 @@ fn is_lazy_name(k: Key) -> bool { k == Name.Name.key() || k == Name.Length.key()
 @inline(never)
 priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
     let key = p.vm.exec.name_here()
+    p.vm.exec.counts[1771] += 1
+    p.vm.exec.slow_names.insert(key.bits, (p.vm.exec.slow_names.get_cloned(key.bits) ?? 0) + 1)
     if !x.is_obj() {
         let c = p.vm.exec.recall(PRIMITIVE_SHAPES + primitive_index(x))
         if c.shape != NO_SHAPE && c.epoch == p.vm.epoch {
@@ -62,6 +64,7 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
     }
     let getter = p.vm.known_getter(from)
     if getter != EMPTY {
+        p.vm.exec.counts[1772] += 1
         p.vm.expect_getter(getter)
         give_prop(mut p, UNDEFINED, getter, ACCESSOR, x, to)?
         return
@@ -72,6 +75,7 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
         if p.vm.is_exotic(holder) {
             // A typed array hides numbers only, and for those the walk ends below.
             if p.vm.hides_names(holder) && !(p.vm.objs[holder.id].kind is .View(_)) { known = false }
+            if p.vm.objs[holder.id].kind is .Proxy { .. } { p.vm.exec.counts[1773] += 1 }
             if p.vm.objs[holder.id].kind is .Proxy { .. } { return read_proxy(mut p, holder, key, x, to)? }
             if virtual_prop(mut p, holder, key)? is .Some(d) {
                 give_prop(mut p, d.value, d.get, d.flags, x, to)?
@@ -79,6 +83,7 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
             }
             // Whether a name is a number doesn't depend on the object, so the cache may know the others.
             if p.vm.is_element_key(holder, key) {
+                p.vm.exec.counts[1774] += 1
                 p.vm.exec.stack[p.vm.exec.base + to] = UNDEFINED
                 return
             }
@@ -92,6 +97,7 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
         let v = p.vm.slots[p.vm.objs[holder.id].base + slot]
         let flags = p.vm.props_of(shape)[slot].flags
         if flags & ACCESSOR != 0 {
+            p.vm.exec.counts[1775] += 1
             let d = p.vm.accessor_desc(v, flags)
             if known && x.is_obj() && holder != from && !p.vm.shapes[p.vm.objs[from.id].shape].owned && !p.vm.is_numeric_key(key) {
                 p.vm.exec.learn(Cache { shape: p.vm.objs[from.id].shape | GETTER_SHAPE, slot: p.vm.objs[holder.id].base + slot, holder, epoch: p.vm.epoch })
@@ -100,10 +106,12 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
             give_prop(mut p, UNDEFINED, d.get, flags, x, to)?
             return
         }
+        p.vm.exec.counts[if known { 1776 } else { 1777 }] += 1
         if known { p.vm.remember_read(x, from, holder, slot, key) }
         p.vm.exec.stack[p.vm.exec.base + to] = v
         return
     }
+    p.vm.exec.counts[if known { 1778 } else { 1779 }] += 1
     // An empty object without a prototype has the shape of every proxy, and those want to be asked.
     let shape = p.vm.objs[from.id].shape
     if known && (p.vm.shapes[shape].proto.is_some() || !p.vm.props_of(shape).is_empty()) { p.vm.remember_read(x, from, p.vm.exec.nothing, 0, key) }

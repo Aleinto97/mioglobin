@@ -65,6 +65,9 @@ pub struct Exec {
     pub codes: Vec<Code>
     /// What is packed of `code`, and how many of `codes` were looked at for that.
     pub naps: Vec<Nap> = []
+    pub counts: Vec<u64> = Vec.filled<u64>(2048, 0)
+    pub slow_names: Map<u32, u64> = Map.new()
+    pub slow_things: Map<str, u64> = Map.new()
     seen_unused: u64 = 0
     pub sources: Vec<Source>
     /// The last source for each `Source.hash`, plus 1. A page may bring thousands of texts for `eval`, and asks for each new one whether it was there.

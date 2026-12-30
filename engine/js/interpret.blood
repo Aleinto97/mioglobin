@@ -332,6 +332,7 @@ priv fn interpret(mut p: page.Page, commons: Option<view Commons>) -> Halt fails
         let (pc, base) = (p.vm.exec.pc.to_u64(), p.vm.exec.base.to_u64())
         if has_native { loop {
             let why = run_native(mut p, commons, mut pc, mut base)
+            if why == jit.LOOK { p.vm.exec.counts[512 + (p.vm.exec.code[pc].op & 0xFF).to_u64()] += 1 } else { p.vm.exec.counts[256 + (p.vm.exec.code[pc].op & 0xFF).to_u64()] += 1 }
             if why == jit.NOT_DONE { break }
             if why == jit.THREW { fail Throw { value: p.vm.exec.machine.threw } }
             if why == jit.ENDED { return .Done }

@@ -314,6 +314,13 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     // With this bit in 10 it was no mistake of the second code: then nobody counts it.
     a.place(labels[EXIT])
     let quietly = a.label()
+    a.load_at(8, CODE, 9)
+    a.and32_n(8, 8, 0xFF)
+    a.add32_n(8, 8, 1024)
+    a.load(15, VM, x.counts)
+    a.load_at(16, 15, 8)
+    a.add_n(16, 16, 1)
+    a.store_at(16, 15, 8)
     a.tbnz(10, NOT_COUNTED.trailing_zeros().to_u32(), quietly)
     a.load(8, VM, x.left)
     a.add_half(8, 8, 9, 0)

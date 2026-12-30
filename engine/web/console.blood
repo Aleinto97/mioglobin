@@ -35,6 +35,23 @@ priv fn init_console(mut p: page.Page) {
 }
 
 priv fn console_call(mut p: page.Page, f: ConsoleDo, a: js.Args) -> js.Value fails { js.Throw } {
+    if f is .Debug && a.len == 1 && text_arg(mut p, a, 0)? == "@map" { return text_value(mut p, jit.map_text(p.vm.exec)) }
+    if f is .Debug && a.len == 1 && text_arg(mut p, a, 0)? == "@ops" {
+        let text = std.text.join(["$x" for x in p.vm.exec.counts], ",")
+        let names = [(n, k) for (k, n) in p.vm.exec.slow_names.entries()]
+        names.sort_by { a, b => b.0.cmp(a.0) }
+        text.push(":")
+        for i in 0..std.num.min(names.len(), 25) { text.push("${p.vm.key_text(js.Key { bits: names[i].1 })}=${names[i].0},") }
+        p.vm.exec.slow_names = Map.new()
+        let things = [(n, k) for (k, n) in p.vm.exec.slow_things.entries()]
+        things.sort_by { a, b => b.0.cmp(a.0) }
+        text.push(":")
+        for i in 0..std.num.min(things.len(), 30) { text.push("${things[i].1}=${things[i].0},") }
+        p.vm.exec.slow_things = Map.new()
+        for x in mut p.vm.exec.counts { x = 0 }
+        return text_value(mut p, move text)
+    }
+    if f is .Debug && a.len == 1 && text_arg(mut p, a, 0)? == "@code" { return text_value(mut p, "made ${p.vm.exec.machine.made} refused ${p.vm.exec.machine.refused} emptied ${p.vm.exec.machine.emptied} used ${p.vm.exec.machine.used} on ${p.vm.exec.machine.is_on()}") }
     // What it says of the things in another window can give that a turn.
     let said = p.out.len() + p.near.sent.len()
     obey_console(mut p, f, a)?

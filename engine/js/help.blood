@@ -34,10 +34,42 @@ priv fn went(mut p: page.Page, r: Result<bool, Throw>) -> u64 {
 @inline(never)
 @overflow(wrap)
 priv fn help(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1740] += 1
+    note_thing(mut p, at)
+    p.vm.exec.counts[(p.vm.exec.code[at].op & 0xFF).to_u64()] += 1
     let (pc, base) = (at, p.vm.exec.base.to_u64())
     if !p.vm.exec.code[at].kind().is_never_quick() && run_quick(mut p.vm, commons, mut pc, mut base, true, true) { return pc }
     if is_late(p.vm) { return jit.because(jit.NOT_DONE, pc) }
     help_slowly(mut p, pc)
+}
+
+priv fn sort_of(p: page.Page, v: Value) -> str {
+    if !v.is_obj() { return if v.is_num() { "num" } else if v.is_str() { "str" } else if v == EMPTY { "empty" } else { "other" } }
+    match p.vm.objs[v.index()].kind {
+        .Plain => "plain", .Array => "array", .SlowArray(_) => "slowarray", .Arguments { .. } => "arguments", .Function(_) => "function", .Native(_) => "native", .Bound { .. } => "bound", .Error => "error", .String(_) => "stringobj",
+        .Date(_) => "date", .RegExp(_) => "regexp", .Map(_) | .Set(_) | .WeakMap(_) | .WeakSet(_) => "table", .Iterator(_) => "iterator", .Promise(_) => "promise", .Proxy { .. } => "proxy", .View(_) => "view", .Host { class, .. } => "host$class", _ => "?"
+    }
+}
+priv fn note_thing(mut p: page.Page, at: u64) {
+    let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
+    let (b, c) = (p.vm.exec.stack[base + w.b.to_u64()], p.vm.exec.stack[base + w.c.to_u64()])
+    let name = match w.kind() {
+        .GetItem | .GetItemCall | .In => {
+            let k = if w.kind() == .In { b } else { c }
+            let x = if w.kind() == .In { c } else { b }
+            let key = if k.is_str() { if p.vm.strs[k.as_str().id].key == NO_KEY { "text" } else { "name" } } else if k.is_num() { if x.is_obj() && k.as_num() >= p.vm.objs[x.index()].items.len().to_f64() { "beyond" } else { "index" } } else { "odd" }
+            "${Op.name(Op.index(w.kind()))} ${sort_of(p, x)} $key"
+        }
+        .GetIndex | .GetLength | .GetProp | .GetPropTest | .GetTwo => "${Op.name(Op.index(w.kind()))} ${sort_of(p, b)}"
+        .SetProp | .SetItem | .SetItemStrict => "${Op.name(Op.index(w.kind()))} ${sort_of(p, p.vm.exec.stack[base + w.a.to_u64()])} ${sort_of(p, b)}"
+        .Call => {
+            let f = b
+            "Call ${sort_of(p, f)} ${if f.is_obj() && p.vm.objs[f.index()].kind is .Function(g) { "flags${p.vm.exec.codes[g.code].flags}" } else { "" }}"
+        }
+        .Add | .Plus | .Sub | .Inc | .GreaterEq | .JumpLess | .JumpGreater | .JumpGreaterInt => "${Op.name(Op.index(w.kind()))} ${sort_of(p, b)} ${sort_of(p, c)} ${sort_of(p, p.vm.exec.stack[base + w.a.to_u64()])}"
+        _ => return
+    }
+    p.vm.exec.slow_things.insert(name.clone(), (p.vm.exec.slow_things.get_cloned(name) ?? 0) + 1)
 }
 
 /// The same for one that isn't quick.
@@ -76,15 +108,23 @@ priv fn Op.is_never_quick(op: Op) -> bool { op is .New | .CallBuiltin | .Each | 
 /// What `quick_call` answers for the function in this place of the stack, in the lower half, with so many arguments as the upper half says: its bits. It runs no script and never throws.
 @inline(never)
 priv fn help_quickly(mut p: page.Page, commons: Option<view Commons>, what: u64) -> u64 {
+    p.vm.exec.counts[1757] += 1
     let at = what & 0xFFFF_FFFF
     let f = p.vm.objs[p.vm.exec.stack[at].obj_or_none().id].quick
+    p.vm.exec.counts[896 + (ALL_QUICK[..].find_index({ q => q == f }) ?? 99)] += 1
     if f is .None | .Script | .Call | .Special { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
 }
+const ALL_QUICK: [Quick; 52] = [
+    .None, .Script, .Call, .Special, .CharAt, .CharCodeAt, .FromCharCode, .Abs, .Ceil, .Floor, .Imul, .Max, .Min, .Round, .Sqrt, .Trunc, .Is, .IsNaN, .IsFinite, .IsArray, .ToNumber, .ToText, .ToObject, .Random, .Pop, .Push,
+    .HasOwn, .ReflectGet, .ReflectHas, .MapGet, .MapHas, .MapSet, .SetHas, .SetAdd, .WeakMapGet, .WeakMapHas, .WeakMapSet, .TextIndexOf, .TextIncludes, .StartsWith, .EndsWith, .TextSlice, .Substring, .TextReplace, .IndexOf,
+    .Includes, .Slice, .TextItself, .NumberText, .Lower, .Upper, .Trim,
+]
 
 /// Some that are frequent, without a look at all the others.
 @inline(never)
 @overflow(wrap)
 priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1759] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (to, v): (u64, Value) = (base + w.a.to_u64(), EMPTY)
     match w.kind() {
@@ -114,6 +154,7 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
 /// There is a free cell again, slots of this class, and room on the list for what is new. These two change nothing that machine code knows.
 @inline(never)
 priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64 {
+    p.vm.exec.counts[1760] += 1
     if p.vm.fresh.on && p.vm.fresh.made[0].len() == p.vm.fresh.made[0].cap() { p.vm.fresh.made[0].reserve(256) }
     if p.vm.free_objs.is_empty() { p.vm.stock_cells() }
     if class != 0 && p.vm.free_slots[class].is_empty() { p.vm.stock_slots(class.to_u8()) }
@@ -123,6 +164,7 @@ priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64
 /// The object whose number is in the lower half has room for as many properties as the upper half says.
 @inline(never)
 priv fn help_grow(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
+    p.vm.exec.counts[1761] += 1
     p.vm.reserve_slots(Object { id: what.to_u32() }, what >> 32)
     0
 }
@@ -130,6 +172,7 @@ priv fn help_grow(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
 /// Not an instruction: the function that runs gets other machine code, and goes on with it at this one.
 @inline(never)
 priv fn help_rise(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1758] += 1
     jit.look_again(mut p.vm, at.to_u32())
     at
 }
@@ -138,11 +181,13 @@ priv fn help_rise(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
 @inline(never)
 @overflow(wrap)
 priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1741] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let first = base + w.b.to_u64()
     let f = p.vm.exec.stack[first]
     if f.is_obj() {
         let (quick, next) = (p.vm.objs[f.index()].quick, at + if w.op & WITH != 0 { 2 } else { 1 })
+        p.vm.exec.counts[768 + (ALL_QUICK[..].find_index({ q => q == quick }) ?? 99)] += 1
         if !(quick is .None | .Script | .Special) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
         if !(quick is .Special | .Call) && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
             p.vm.exec.pc = next.to_u32()
@@ -161,6 +206,7 @@ priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
 @inline(never)
 @overflow(wrap)
 priv fn help_return(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1742] += 1
     if is_late(p.vm) { return jit.because(jit.NOT_DONE, at) }
     let w = p.vm.exec.code[at]
     let (v, n) = (if w.op & OF_SPECIAL == 0 { p.vm.exec.stack[p.vm.exec.base + w.a.to_u32()] } else { constant_of(w) }, p.vm.exec.depth - 1)
@@ -228,6 +274,7 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
 
 @inline(never)
 priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1743] += 1
     let to = p.vm.call_getter(at, p.vm.exec.base.to_u64())
     if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
 }
@@ -236,6 +283,7 @@ priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) ->
 @inline(never)
 @overflow(wrap)
 priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1749] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, k) = (p.vm.exec.stack[base + w.b.to_u64()], if w.kind() == .GetIndex { Value.int(w.c.to_u64()) } else { p.vm.exec.stack[base + w.c.to_u64()] })
     let v = EMPTY
@@ -278,6 +326,7 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
 @inline(never)
 @overflow(wrap)
 priv fn help_put_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1750] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, k, v) = (p.vm.exec.stack[base + w.a.to_u64()], p.vm.exec.stack[base + w.b.to_u64()], p.vm.exec.stack[base + w.c.to_u64()])
     if x.is_obj() && !(p.vm.objs[x.index()].kind is .View(_)) && p.vm.write_plain(x.as_obj(), k, v) { at + 1 } else { help(mut p, commons, at) }
@@ -287,6 +336,7 @@ priv fn help_put_item(mut p: page.Page, commons: Option<view Commons>, at: u64) 
 @inline(never)
 @overflow(wrap)
 priv fn help_set(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1753] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, v) = (p.vm.exec.stack[base + w.a.to_u64()], if w.op & (OF_SPECIAL | OF_INT) == 0 { p.vm.exec.stack[base + w.b.to_u64()] } else { constant_of(w) })
     p.vm.exec.pc = at.to_u32() + 2
@@ -313,6 +363,7 @@ priv fn help_set(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u6
 @inline(never)
 @overflow(wrap)
 priv fn help_new(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1754] += 1
     if is_late(p.vm) { return jit.because(jit.NOT_DONE, at) }
     let w = p.vm.exec.code[at]
     let first = p.vm.exec.base + w.b.to_u32()
@@ -327,6 +378,7 @@ priv fn help_new(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
 @inline(never)
 @overflow(wrap)
 priv fn help_builtin(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1755] += 1
     if is_late(p.vm) { return jit.because(jit.NOT_DONE, at) }
     let (w, f) = (p.vm.exec.code[at], p.vm.exec.builtins[p.vm.exec.code[at + 1].bits()].0)
     let (to, first) = (p.vm.exec.base + w.a.to_u32(), p.vm.exec.base + w.b.to_u32())
@@ -342,6 +394,7 @@ priv fn help_builtin(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 
 @inline(never)
 @overflow(wrap)
 priv fn help_same(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1756] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let has_text = w.kind() == .JumpSameText
     let (x, y) = (p.vm.exec.stack[base + w.a.to_u64()], if has_text { Value { bits: STRING | p.vm.exec.code[at + 1].low().to_u64() } } else { p.vm.exec.stack[base + w.b.to_u64()] })
@@ -357,6 +410,7 @@ priv fn help_same(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
 @inline(never)
 @overflow(wrap)
 priv fn help_add(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1751] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, y) = (p.vm.exec.stack[base + w.b.to_u64()], if w.kind() == .AddInt { Value { bits: signed(w.c).to_bits() } } else { p.vm.exec.stack[base + w.c.to_u64()] })
     if p.vm.add_texts(x, y, base + w.a.to_u64()) { at + 1 } else { help(mut p, commons, at) }
@@ -365,12 +419,14 @@ priv fn help_add(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u6
 @inline(never)
 @overflow(wrap)
 priv fn help_switch(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1752] += 1
     let (w, base, table) = (p.vm.exec.code[at], p.vm.exec.base.to_u64(), p.vm.exec.code[at + 1].bits())
     if p.vm.switch_target(table, p.vm.exec.stack[base + w.a.to_u64()]) is .Some(to) { to.to_u64() } else { at + 2 }
 }
 
 @inline(never)
 priv fn help_closure(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1744] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base)
     let (scope, home) = (p.vm.exec.stack[base + w.b.to_u32()].as_obj(), if w.c == 0 { NO_OBJECT } else { p.vm.exec.stack[base + w.c.to_u32()].as_obj() })
     p.vm.exec.stack[base + w.a.to_u32()] = p.vm.new_function(p.vm.exec.code[at + 1].low(), scope, home).value()
@@ -379,6 +435,7 @@ priv fn help_closure(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 
 
 @inline(never)
 priv fn help_object(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1745] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base)
     p.vm.exec.stack[base + w.a.to_u32()] = p.vm.make_object(p.vm.exec.code[at + 1].bits(), base + w.b.to_u32()).value()
     at + 2
@@ -386,6 +443,7 @@ priv fn help_object(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
 
 @inline(never)
 priv fn help_scope(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1746] += 1
     let (w, base, more) = (p.vm.exec.code[at], p.vm.exec.base, p.vm.exec.code[at + 1].bits())
     p.vm.exec.stack[base + w.a.to_u32()] = p.vm.new_scope(p.vm.exec.stack[base + w.b.to_u32()].as_obj(), more.to_u32(), more.to_u32() - w.c.to_u32(), (more >> 32).to_u32()).value()
     at + 2
@@ -393,6 +451,7 @@ priv fn help_scope(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
 
 @inline(never)
 priv fn help_array(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1747] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let items = p.vm.take_from_stack(base + w.b.to_u64(), w.c.to_u64())
     p.vm.exec.stack[base + w.a.to_u64()] = p.vm.new_array(move items).value()
@@ -401,6 +460,7 @@ priv fn help_array(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
 
 @inline(never)
 priv fn help_empty(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
+    p.vm.exec.counts[1748] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base)
     p.vm.exec.stack[base + w.a.to_u32()] = p.vm.new_object().value()
     at + 1
