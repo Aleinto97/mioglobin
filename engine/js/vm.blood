@@ -375,3 +375,22 @@ pub fn Vm.new_bigint(mut vm: Vm, move x: std.bigint.BigInt) -> Value {
     let id = vm.bigints.add(move x)
     Value.bigint(vm.add_obj(NO_OBJECT, .BigInt(id), 0))
 }
+
+/// What memory goes to, for whoever wants to know.
+pub fn Vm.weigh(vm: Vm) -> Vec<(str, u64)> {
+    let (items, sources, packed, naps, chars) = (0u64, 0u64, 0u64, 0u64, 0u64)
+    for o in vm.objs { items += o.items.cap() * 8 }
+    for s in vm.exec.sources {
+        sources += s.text.len()
+        packed += s.packed.cap() + s.url.len() + s.base.len()
+    }
+    for n in vm.exec.naps { naps += n.packed.cap() }
+    for i in 0..vm.strs.len() { chars += match vm.strs[i].chars { .Ascii(t) => if t.len() > 23 { t.len() } else { 0 }, .Wide(u) => u.cap() * 2, _ => 0 } }
+    let rows = 0u64
+    for r in vm.rows { rows += r.props.cap() * std.mem.size_of<Prop>() + r.index.cap() * 4 }
+    [
+        ("js objs", vm.objs.cap() * 64), ("js objs used", vm.objs.len() * 64), ("js items", items), ("js slots", vm.slots.cap() * 8), ("js strs", vm.strs.cap() * std.mem.size_of<StrCell>()), ("js chars", chars), ("js atoms", vm.atoms.cap() * std.mem.size_of<Atom>()), ("js shapes", vm.shapes.cap() * std.mem.size_of<Shape>()), ("js rows", rows),
+        ("js buffers", vm.buffer_bytes), ("js code", vm.exec.code.cap() * 8), ("js codes", vm.exec.codes.cap() * std.mem.size_of<Code>()), ("js sites", vm.exec.sites.cap() * std.mem.size_of<Site>()), ("js source text", sources), ("js source packed", packed), ("js naps", naps), ("js positions", vm.exec.positions.cap()),
+        ("js consts keys", (vm.exec.consts.cap() + vm.exec.keys.cap()) * 8), ("js stack", vm.exec.stack.len() * 8), ("js frames", vm.exec.frames.len() * std.mem.size_of<Frame>()), ("js machine code", vm.exec.machine.weigh()), ("js free lists", (vm.free_objs.cap() + vm.free_strs.cap() + vm.free_slots.fold(0u64, { s, x => s + x.cap() })) * 4),
+    ]
+}

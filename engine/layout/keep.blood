@@ -891,3 +891,17 @@ priv fn Work.move_box(mut w: Work, b: BoxId, m: Moved, o: BoxId) {
     }
     w.info[n.i] = i
 }
+
+/// What memory goes to, for whoever wants to know.
+pub fn Tree.weigh(t: Tree, m: Memory) -> Vec<(str, u64)> {
+    [("layout boxes", t.boxes.cap() * std.mem.size_of<Box>()), ("layout lines", t.lines.cap() * std.mem.size_of<Line>()), ("layout runs", t.runs.cap() * std.mem.size_of<Run>()), ("layout glyphs", t.glyphs.cap() * std.mem.size_of<font.Glyph>()), ("layout info", m.info.cap() * std.mem.size_of<Info>()),
+        ("layout sizes", m.sizes.cap() * std.mem.size_of<Known>()), ("layout nodes", (t.of_node.cap() + m.of_node.cap()) * 4)]
+}
+
+pub fn Images.weigh(i: Images) -> Vec<(str, u64)> {
+    let (nodes, urls, files) = (0u64, 0u64, 0u64)
+    for b in i.nodes.values_view() { nodes += b.pixels.cap() * 4 }
+    for b in i.urls.values_view() { urls += b.pixels.cap() * 4 }
+    for f in i.files.values_view() { files += f.cap() }
+    [("pictures of nodes", nodes), ("pictures of addresses", urls), ("picture files", files), ("drawings", i.drawings.len() * 1_000)]
+}

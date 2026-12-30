@@ -964,3 +964,17 @@ priv fn mark_as(mut d: dom.Dom, n: dom.NodeId, dirty: dom.Dirty, most: dom.Dirty
 
 /// What a node is in, or the host of a shadow tree.
 priv fn up_from(d: dom.Dom, n: dom.NodeId) -> dom.NodeId { if d.nodes[n.i].parent.is_some() { d.nodes[n.i].parent } else { d.nodes[n.i].host } }
+
+/// What memory goes to, for whoever wants to know.
+pub fn Css.weigh(c: Css) -> Vec<(str, u64)> {
+    let k: view Cascade = c.cascade
+    let (lists, texts, tokens, decls, rules) = (k.lists.cap() * std.mem.size_of<Matched>() + k.ranks.cap() * 8, 0u64, 0u64, 0u64, 0u64)
+    for s in k.sheets {
+        for t in s.texts { texts += t.len() }
+        tokens += s.tokens.cap() * std.mem.size_of<Token>()
+        decls += s.decls.cap() * std.mem.size_of<Decl>()
+        rules += s.rules.cap() * std.mem.size_of<Rule>()
+    }
+    [("css styles", c.styles.cap() * std.mem.size_of<Style>()), ("css nodes", c.of_node.cap() * 4 + k.rows.cap() * std.mem.size_of<Row>()), ("css slots", k.slots.cap() * std.mem.size_of<Slot>()), ("css blocks", k.blocks.cap() * std.mem.size_of<Block>()),
+        ("css lists", lists), ("css sheet count", k.sheets.len()), ("css texts", texts), ("css tokens", tokens), ("css decls", decls), ("css rules", rules), ("css of style", std.mem.size_of<Style>())]
+}

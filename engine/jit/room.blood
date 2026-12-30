@@ -946,3 +946,5 @@ priv fn look_flat(d: Door, mut lay: Layout) -> bool {
     let sites: Vec<js.Site> = [js.Site { key: js.Key { bits: 1 }, last: js.Cache { shape: 2, slot: 3, holder: js.Object { id: 4 }, epoch: 5 }, before: js.Cache { shape: 6, slot: 7, holder: js.Object { id: 8 }, epoch: 9 }, misses: 10 }]
     counts(frame, 7) && frame[29] == 9 && counts(bytes_of(d, codes, d.codes, 64), 14) && counts(bytes_of(d, sites, d.sites, 40), 10)
 }
+
+pub fn Machine.weigh(m: Machine) -> u64 { m.used.to_u64() * 4 + m.places.len() * 4 }

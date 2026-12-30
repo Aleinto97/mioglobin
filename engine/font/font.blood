@@ -477,3 +477,14 @@ priv fn Fonts.first_face(mut f: Fonts, q: Query, size: f32, shown: bool = true) 
     let stack = if shown { f.shown_stack(q, size) } else { f.stack(q, size) }
     f.face_for_lines(stack, shown)
 }
+
+/// What memory goes to, for whoever wants to know.
+pub fn Fonts.weigh(f: Fonts, of: str) -> Vec<(str, u64)> {
+    let (files, letters, plans) = (0u64, 0u64, 0u64)
+    for x in f.fonts {
+        files += x.data.cap()
+        letters += x.letters.bytes.cap()
+        plans += x.classes.cap()
+    }
+    [("$of files", files), ("$of letters", letters), ("$of classes", plans), ("$of words", f.words.text.cap() + f.words.glyphs.cap() * std.mem.size_of<Glyph>() + f.words.index.len() * 48), ("$of masks", f.masks.bytes), ("$of stamps", f.stamps.pixels * 4), ("$of count", f.fonts.len())]
+}

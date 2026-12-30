@@ -966,6 +966,7 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     p.near.drawings.clear()
     p.near.wanted_drawings.clear()
     p.near.sort_files()
+    p.weigh()
     // Only where all cells of a page of memory are free can that go: `Vm.holes`.
     while p.vm.give_back_some() {}
     if !p.paused { p.vm.close_up() }
@@ -1241,3 +1242,43 @@ priv fn Page.work_in(mut p: Page, realm: u8, now: f64) -> Status {
 }
 
 test "whoever gives a page something more tells `trade`" { all_of(Page.new()) }
+/// Says what memory goes to.
+fn Page.weigh(p: Page) {
+    let all: Vec<(str, u64)> = p.vm.weigh()
+    p.weigh_one(mut all)
+    for q in p.near.away { q.weigh_one(mut all) }
+    let (files, strips) = (0u64, 0u64)
+    for f in p.near.files { files += f.cap() }
+    for b in p.near.strips { strips += b.pixels.cap() * 4 }
+    all.push(("near files", files))
+    all.push(("near strips", strips))
+    all.push(("pages", p.near.away.len() + 1))
+    if p.near.left is .Some(f) { all.append_move(f.weigh("left")) }
+    let sums: Map<str, u64> = Map.new()
+    for (name, n) in all { sums.insert(name.clone(), (sums.get_cloned(name) ?? 0) + n) }
+    let list = sums.entries()
+    list.sort_by { a, b => b.1.cmp(a.1) }
+    let (text, total) = ("", 0u64)
+    for (name, n) in list {
+        total += n
+        text.push(if n > 200_000 { "$name ${n / 100_000}  " } else if n < 100_000 { "" } else { "$name 1  " })
+    }
+    let _ = dbg("WEIGHS ${total / 1_000_000} MB, in tenths: $text")
+}
+
+priv fn Page.weigh_one(p: Page, mut all: Vec<(str, u64)>) {
+    all.append_move(p.dom.weigh())
+    all.append_move(p.css.weigh())
+    all.append_move(p.fonts.weigh("fonts"))
+    all.append_move(p.tree.weigh(p.memory))
+    all.append_move(p.images.weigh())
+    for (_, t) in p.behind { all.append_move(t.weigh(p.memory)) }
+    all.push(("screen canvas", p.screen.canvas.bitmap.pixels.cap() * 4))
+    let (bands, drafts) = (0u64, 0u64)
+    for b in p.screen.bands { bands += b.canvas.bitmap.pixels.cap() * 4 }
+    for b in p.screen.sketches { bands += b.canvas.bitmap.pixels.cap() * 4 }
+    for c in p.screen.drafts { drafts += c.bitmap.pixels.cap() * 4 }
+    all.push(("screen bands", bands))
+    all.push(("screen drafts", drafts))
+    for (f, _) in p.screen.lent { all.append_move(f.weigh("lent")) }
+}

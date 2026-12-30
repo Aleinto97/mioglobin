@@ -2075,3 +2075,14 @@ pub fn Dom.control(mut d: Dom, n: NodeId) -> u32 {
     }
     d.nodes[n.i].control
 }
+
+/// What memory goes to, for whoever wants to know.
+pub fn Dom.weigh(d: Dom) -> Vec<(str, u64)> {
+    let (attrs, values, texts) = (0u64, 0u64, 0u64)
+    for n in d.nodes {
+        attrs += n.attrs.cap() * std.mem.size_of<Attr>() + n.classes.cap() * 4
+        for a in n.attrs { if a.value.len() > 23 { values += a.value.len() } }
+        if n.text.len() > 23 { texts += n.text.len() }
+    }
+    [("dom nodes", d.nodes.cap() * std.mem.size_of<Node>()), ("dom attrs", attrs), ("dom values", values), ("dom texts", texts), ("dom words", d.words.len() * 80), ("dom of node", std.mem.size_of<Node>())]
+}
