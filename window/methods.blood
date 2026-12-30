@@ -106,7 +106,7 @@ fn Method.hear(mut m: Method, letters: [Letter]) -> Vec<MethodNews> {
     let news: Vec<MethodNews> = []
     if m.bus.is_open && m.context == "" && m.asked.is_empty() {
         let name = std.bytes.Bytes.new()
-        put_text(mut name, "hemo")
+        put_text(mut name, "mio")
         m.asked.push((m.bus.call(BUS, "/org/freedesktop/IBus", BUS, "CreateInputContext", "s", name), .Context))
     }
     for x in letters { m.take(mut news, x) }
