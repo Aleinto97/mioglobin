@@ -1,0 +1,30 @@
+# Only in this fork: each push to a branch train/NAME makes the profile that releases are built with. See tools/train.py.
+name: train
+on:
+  push:
+    branches: ["train/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: train-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  train:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (sudo fallocate -l 20G /mnt/room || sudo fallocate -l 12G /mnt/room) && sudo chmod 600 /mnt/room && sudo mkswap -q /mnt/room && sudo swapon /mnt/room
+      - run: sh .github/blood.sh
+      - run: sudo apt-get update && sudo apt-get install -y clang-20 lld-20 llvm-20 libclang-rt-20-dev libgcc-14-dev xvfb fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji && echo /usr/lib/llvm-20/bin >> "$GITHUB_PATH"
+      - run: blood pkg fetch
+      - run: xvfb-run -s '-screen 0 1600x1000x24' python3 tools/train.py out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile
+          path: out
+          if-no-files-found: error
+          compression-level: 0
