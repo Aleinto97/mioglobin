@@ -1,0 +1,18 @@
+#!/bin/sh
+# This browser comes from Hemoglobin and has a name of its own. This gives it to whatever comes from there: run it after each merge, as often as you like.
+# The name of the package stays, `hemo`, and so does that of the object that our own pages have, so that a merge finds the same lines.
+set -e
+cd "$(dirname "$0")/.."
+git ls-files '*.blood' docs/agents.md | grep -v -e '^site/' -e '^cocoa/' -e '^user32/' -e '^packaging/' > /tmp/mio-files
+# Its addresses first, then the name wherever somebody can read it.
+xargs sed -i -E \
+    -e 's|https://hemoglobin\.io/|https://github.com/Aleinto97/mioglobin|g' \
+    -e 's|https://github\.com/G-man3207/Hemoglobin|https://github.com/Aleinto97/mioglobin|g' \
+    -e 's/Hemoglobin/Mioglobin/g' -e 's/hemoglobin/mioglobin/g' < /tmp/mio-files
+# The program: in what it says, in the names of its files and folders, and in the first of its arguments. Not in comments, nor where it is the name of the package.
+grep -v -e '^package.blood$' -e '^engine/web/script/hemo.blood$' -e '^engine/web/parts.blood$' -e '^engine/web/script_tests.blood$' /tmp/mio-files | xargs sed -i -E \
+    -e '/^ *\/\//b' -e '/^namespace /b' -e '/typeof hemo/b' \
+    -e 's/(^|[^A-Za-z0-9_.$@-])hemo($|[^A-Za-z0-9_.:]|:[^a-z])/\1mio\2/g'
+rm /tmp/mio-files
+# One letter less in a text of which a test looks at the beginning.
+sed -i 's/sent\[24\.\.44\], "new: ID=mio-\${w\.id}"\[\.\.20\]/sent[24..43], "new: ID=mio-${w.id}"[..19]/' window/window_tests.blood

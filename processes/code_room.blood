@@ -6,7 +6,7 @@ namespace hemo
 priv const CODE_ROOM: u64 = 32 << 20
 
 /// Set for a page's process whose scripts may have machine code: `1`, or after how many calls and rounds of a loop a function gets some, `30,1000`.
-// shortcut: it is a trial, and only whoever starts the browser with it gets that. Make it a setting once people decided about it.
+// Without this it is `1` here: whoever this browser is for wants it as fast as it can be. `0` is for looking whether something is the fault of machine code.
 const MAKES_CODE: str = "HEMO_CODE"
 
 /// Makes room for the machine code of this page, if there is any for this processor. Without that its scripts run as they always did.

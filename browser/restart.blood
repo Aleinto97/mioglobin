@@ -206,7 +206,7 @@ fn Restart.hand_on(r: Restart) -> (u64, u64) needs { Paper, Win32, std.os.Libc, 
 
 priv fn restart_fd(data: [u8]) -> i32 needs { Paper, std.os.Libc, std.sys.Random } fails { std.os.Errno } {
     let fd = if std.os.target() is .MacOs {
-        let name = "/hemo-${hex(std.sys.Random.bytes(12)?)}"
+        let name = "/mio-${hex(std.sys.Random.bytes(12)?)}"
         provide { std.mem.Arena } {
             let path = std.ffi.CStr.from_str(name) catch { std.Malformed { .. } => fail std.os.Errno { code: std.os.EINVAL } }
             let made = Paper.shm_open(path, std.os.O_RDWR | std.os.O_CREAT | std.os.O_EXCL, 0o600)?
@@ -214,7 +214,7 @@ priv fn restart_fd(data: [u8]) -> i32 needs { Paper, std.os.Libc, std.sys.Random
             if Paper.shm_unlink(path) != 0 { fail std.os.Errno { code: std.os.EINVAL } }
             made
         }
-    } else { Paper.memfd_create(c"hemo", 1)? }
+    } else { Paper.memfd_create(c"mio", 1)? }
     errdefer std.sys.close_raw(fd)
     if fd < 3 { fail std.os.Errno { code: std.os.EINVAL } }
     if std.os.target() is .MacOs {

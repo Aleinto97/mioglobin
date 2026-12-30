@@ -92,12 +92,12 @@ pub fn Display.set_size(mut d: Display, w: Window, width: u32, height: u32) {
 /// Asks for the right to bring a window of Wayland to the front for a click into this one, of which only the X server can tell the desktop: something of ours
 /// starts at the time of that click. `EventKind.Right` brings the name of that start once the desktop must have heard of it.
 pub fn Display.announce(mut d: Display, w: Window) {
-    tell_starts(mut d, w, "new: ID=${name_of_start(w.id, d.time)} NAME=Hemoglobin SCREEN=0")
+    tell_starts(mut d, w, "new: ID=${name_of_start(w.id, d.time)} NAME=Mioglobin SCREEN=0")
     ask(mut d, .Start(w.id, d.time), GET_PROPERTY, 0, [d.screen.root, atom(d, "_NET_WORKAREA"), 0, 0, 0], [])
 }
 
 /// The desktop reads the time from its end.
-priv fn name_of_start(w: u32, at: u32) -> str { "hemo-${w}_TIME$at" }
+priv fn name_of_start(w: u32, at: u32) -> str { "mio-${w}_TIME$at" }
 
 /// Asks for `Display.free`.
 priv fn ask_free(mut d: Display) { ask(mut d, .Free, GET_PROPERTY, 0, [d.screen.root, atom(d, "_NET_WORKAREA"), 0, 0, 4], []) }

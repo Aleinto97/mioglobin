@@ -44,7 +44,7 @@ PROFILES = {
 }
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SHARE = pathlib.Path('usr/share')
-LICENCES = [('doc/hemoglobin/LICENSE', 'LICENSE'), ('doc/hemoglobin/UNICODE-LICENSE.txt', 'UNICODE-LICENSE.txt'), ('doc/hemoglobin/HYPHENS-LICENSE.txt', 'HYPHENS-LICENSE.txt')]
+LICENCES = [('doc/mioglobin/LICENSE', 'LICENSE'), ('doc/mioglobin/UNICODE-LICENSE.txt', 'UNICODE-LICENSE.txt'), ('doc/mioglobin/HYPHENS-LICENSE.txt', 'HYPHENS-LICENSE.txt')]
 
 
 def runtime():
@@ -336,22 +336,14 @@ def fill(app, hemo):
         (app / path).parent.mkdir(parents=True, exist_ok=True)
         (app / path).write_bytes(data)
 
-    put('usr/bin/hemo', loosened(hemo.read_bytes()))
-    (app / 'usr/bin/hemo').chmod(0o755)
+    put('usr/bin/mio', loosened(hemo.read_bytes()))
+    (app / 'usr/bin/mio').chmod(0o755)
     for path, name in LICENCES:
         put(SHARE / path, (HERE / name).read_bytes())
     for size in 16, 24, 32, 48, 64, 128, 256, 512:
-        put(SHARE / f'icons/hicolor/{size}x{size}/apps/hemoglobin.png', drawn(hemo, size))
-    for path, name in [
-        ('icons/hicolor/scalable/apps/hemoglobin.svg', 'brand/icon.svg'), ('applications/hemoglobin.desktop', 'packaging/hemoglobin.desktop'),
-        ('metainfo/io.hemoglobin.hemo.metainfo.xml', 'packaging/io.hemoglobin.hemo.metainfo.xml'),
-    ]:
+        put(SHARE / f'icons/hicolor/{size}x{size}/apps/mioglobin.png', drawn(hemo, size))
+    for path, name in [('icons/hicolor/scalable/apps/mioglobin.svg', 'brand/icon.svg'), ('applications/mioglobin.desktop', 'packaging/mioglobin.desktop')]:
         put(SHARE / path, (HERE / name).read_bytes())
-    # What the runtime starts, and what file managers and launchers look for.
-    (app / 'AppRun').symlink_to('usr/bin/hemo')
-    (app / 'hemoglobin.desktop').symlink_to(SHARE / 'applications/hemoglobin.desktop')
-    (app / 'hemoglobin.png').symlink_to(SHARE / 'icons/hicolor/256x256/apps/hemoglobin.png')
-    (app / '.DirIcon').symlink_to('hemoglobin.png')
 
 
 def main():
@@ -383,18 +375,13 @@ def main():
                 packed.writestr(zipfile.ZipInfo(file.name), file.read_bytes(), zipfile.ZIP_DEFLATED, 9)
         print(f'{archive}: {archive.stat().st_size / 1e6:.1f} MB')
         return
-    archive, image = out / f'hemoglobin-linux-{CPU}.tar.gz', out / f'Hemoglobin-{CPU}.AppImage'
-    head = runtime()
+    archive = out / 'mioglobin.tar.gz'
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
-        app, packed = folder / 'app', folder / 'packed'
+        app = folder / 'app'
         fill(app, built(folder))
         subprocess.run(['tar', '--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--mtime=@0', '-I', 'gzip -9n', '-C', app / 'usr', '-cf', archive, 'bin', 'share'], check=True)
-        subprocess.run(['mksquashfs', app, packed, '-root-owned', '-noappend', '-comp', 'zstd', '-Xcompression-level', '19', '-all-time', '0', '-mkfs-time', '0', '-quiet', '-no-progress'], check=True)
-        image.write_bytes(head + packed.read_bytes())
-    image.chmod(0o755)
-    for file in archive, image:
-        print(f'{file}: {file.stat().st_size / 1e6:.1f} MB')
+    print(f'{archive}: {archive.stat().st_size / 1e6:.1f} MB')
 
 
 main()

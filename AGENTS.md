@@ -1,4 +1,13 @@
-# Hemoglobin
+# Mioglobin
+
+A browser for one computer, a MacBook Air M1 with Linux, that comes from [Hemoglobin](https://github.com/G-man3207/Hemoglobin). What stands here holds in both, but for this:
+
+- **Ours is small, apart and easy to put on top of theirs.** Their newest release comes in with a merge, and `packaging/name.sh` gives what is new the name of this browser. What theirs does by now, ours no longer does.
+- **Only this computer counts**: arm64, pages of memory of 16 KB, Linux with Wayland. What is for Windows, macOS and x86-64 lies there as it came, and nobody builds or tests it.
+- **Speed is measured**, with Speedometer 3.1 beside Chromium in the same session. A step that brings nothing goes out again.
+- Machine code for scripts (`engine/jit/`) is off unless its owner says otherwise.
+
+## Hemoglobin
 
 A web browser written from scratch in [Blood](https://blood-lang.org), for Linux, macOS and Windows. The command is `hemo`. It has to be small, secure, easy to build on, and as good for agents that test web apps as for people. Language docs: `blood guide list`, and the `references/` in the `share/skill` folder of the toolchain.
 

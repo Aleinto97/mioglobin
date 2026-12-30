@@ -162,7 +162,7 @@ priv fn mismatch(all: Vec<(str, std.json.Value)>) -> str {
     for (name, x) in all {
         let text = x.as_str() ?? ""
         match name {
-            "browserName" => if text != "hemo" { return "This browser is \"hemo\", not \"$text\"" }
+            "browserName" => if text != "mio" { return "This browser is \"mio\", not \"$text\"" }
             "browserVersion" => if !fits_version(text) { return "This browser is version ${hemo.VERSION}, not \"$text\"" }
             "platformName" => if text != PLATFORM { return "This platform is \"$PLATFORM\", not \"$text\"" }
             "proxy" => {
@@ -211,7 +211,7 @@ priv fn accept(all: Vec<(str, std.json.Value)>, id: str, address: str, is_bidi: 
         else { "\"dismiss and notify\"" }
     let strategy = match w.strategy { .None => "none", .Eager => "eager", .Normal => "normal" }
     let socket = if w.speaks { ",\"webSocketUrl\":${hemo.quoted(address)}" } else { "" }
-    let answer = "{\"sessionId\":${hemo.quoted(id)},\"capabilities\":{\"browserName\":\"hemo\",\"browserVersion\":\"${hemo.VERSION}\",\"platformName\":\"$PLATFORM\",\"acceptInsecureCerts\":${w.trusts_here},\"pageLoadStrategy\":\"$strategy\",\"proxy\":$proxy,\"setWindowRect\":true,\"webauthn:virtualAuthenticators\":true,\"timeouts\":${timeouts_text(w)},\"strictFileInteractability\":${w.strict_files},\"unhandledPromptBehavior\":$prompts,\"userAgent\":${hemo.quoted(hemo.USER_AGENT)}$socket}}"
+    let answer = "{\"sessionId\":${hemo.quoted(id)},\"capabilities\":{\"browserName\":\"mio\",\"browserVersion\":\"${hemo.VERSION}\",\"platformName\":\"$PLATFORM\",\"acceptInsecureCerts\":${w.trusts_here},\"pageLoadStrategy\":\"$strategy\",\"proxy\":$proxy,\"setWindowRect\":true,\"webauthn:virtualAuthenticators\":true,\"timeouts\":${timeouts_text(w)},\"strictFileInteractability\":${w.strict_files},\"unhandledPromptBehavior\":$prompts,\"userAgent\":${hemo.quoted(hemo.USER_AGENT)}$socket}}"
     (w, answer)
 }
 
@@ -239,7 +239,7 @@ test "what a session can be" {
     assert of("{\"capabilities\":{}}").contains("\"unhandledPromptBehavior\":\"dismiss and notify\"") && of("{\"capabilities\":{}}").contains("\"acceptInsecureCerts\":false")
     assert of("{\"capabilities\":{\"alwaysMatch\":{\"acceptInsecureCerts\":true}}}").contains("\"acceptInsecureCerts\":true")
     assert of("{\"capabilities\":{\"alwaysMatch\":{\"timeouts\":{\"script\":null,\"pageLoad\":2.0}}}}").contains("{\"script\":null,\"pageLoad\":2,\"implicit\":0}")
-    assert of("{\"capabilities\":{\"firstMatch\":[{\"browserName\":\"chrome\"},{\"browserName\":\"hemo\",\"pageLoadStrategy\":\"eager\"}]}}").contains("\"eager\"")
+    assert of("{\"capabilities\":{\"firstMatch\":[{\"browserName\":\"chrome\"},{\"browserName\":\"mio\",\"pageLoadStrategy\":\"eager\"}]}}").contains("\"eager\"")
     assert of("{\"capabilities\":{\"alwaysMatch\":{\"webSocketUrl\":true}}}").contains("\"webSocketUrl\":\"ws://x\"") && !of("{\"capabilities\":{\"alwaysMatch\":{\"webSocketUrl\":false}}}").contains("ws:")
     for (caps, want) in [
         ("{\"alwaysMatch\":{\"browserName\":\"firefox\"}}", "session not created"),

@@ -924,9 +924,9 @@ test "windows: the small one stands in its corner, above all others, and keeps i
     d.time = 4321
     d.announce(w)
     let sent = d.outbox.view_of()
-    assert word_at(sent, 20) == atom(d, "_NET_STARTUP_INFO_BEGIN") && std.bytes.eq(sent[24..44], "new: ID=hemo-${w.id}"[..20])
+    assert word_at(sent, 20) == atom(d, "_NET_STARTUP_INFO_BEGIN") && std.bytes.eq(sent[24..43], "new: ID=mio-${w.id}"[..19])
     let events = hear(mut d, [property(d, 0, 0, 0, [])])
-    assert events.len() == 1 && events[0].window.id == w.id && events[0].kind is .Right(token) && token == "hemo-${w.id}_TIME4321"
+    assert events.len() == 1 && events[0].window.id == w.id && events[0].kind is .Right(token) && token == "mio-${w.id}_TIME4321"
 }
 
 /// A file of a theme: a picture of one pixel for each of these sizes, which has the size as its colour.

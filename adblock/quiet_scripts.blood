@@ -31,7 +31,7 @@ fn left_out(r: page.Request) -> Vec<page.In> {
 
 /// Before each of them, for boxes that keep room for ads: these take none as long as they stay empty. They are the places that a page tells Google's script,
 /// and whatever calls itself an advertisement and has nothing in it.
-priv const QUIET_BOXES: str = r##"if (self.document) self[Symbol.for('hemo')] ??= (() => {
+priv const QUIET_BOXES: str = r##"if (self.document) self[Symbol.for('mio')] ??= (() => {
   const USED = 'a, button, canvas, embed, iframe, img, input, object, select, svg, textarea, video', closed = new Set, look = new CSSStyleSheet
   // Not `display: none`: what waits in there until it is in view still comes. Nobody hears "Advertisement" read out for it either.
   look.replaceSync('[data-hemo-shut] { visibility: hidden !important; position: absolute !important; inset: auto !important; width: 0 !important; min-width: 0 !important; height: 0 !important; min-height: 0 !important; border: 0 !important; padding: 0 !important; overflow: clip !important }')
@@ -120,7 +120,7 @@ priv const QUIET_PLACES: str = r##"(() => {
     return o
   }
 
-  const { close, full } = self[Symbol.for('hemo')]
+  const { close, full } = self[Symbol.for('mio')]
 
   // No ad comes into any of these places, so they close. Whoever asked for one hears that it is empty.
   let timer = 0

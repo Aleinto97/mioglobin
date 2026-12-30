@@ -386,7 +386,6 @@ pub fn open(move options: hemo.Options, addresses: [str], move wishes: hemo.wind
             if b.tabs.is_empty() { shells[0].act(mut d, mut b, "new tab") }
             if again { shells[0].reopen(mut b, calm) }
         }
-        b.look_for_newer()
         read(mut shells, mut d, mut b)
         b.look_at(ends)
         go_on(mut shells, mut d, mut b, has_agents, { mut b, move n =>
@@ -531,7 +530,7 @@ priv fn open_shell(mut d: Desktop, has_agents: bool, size: Option<(f32, f32)>, i
     let (across, down) = if size.is_none() && d.last.is_some() { (1.0f32, 1.0f32) } else { (0.95f32, 0.85f32) }
     let width = (wide.max(MIN_WIDTH) * scale).min(most_width.to_f32() * across).round().to_u32()
     let height = (high.max(MIN_HEIGHT) * scale).min(most_height.to_f32() * down).round().to_u32()
-    let w = d.display.new_window("Hemoglobin", width, height, size.is_none() && !is_apart && d.last is .Some(x) && x.is_large)
+    let w = d.display.new_window("Mioglobin", width, height, size.is_none() && !is_apart && d.last is .Some(x) && x.is_large)
     d.display.set_min_size(w, (MIN_WIDTH * scale).to_u32(), (MIN_HEIGHT * scale).to_u32())
     d.display.set_icon(w, icon())
     let process = std.num.parse_u64(std.sys.Fs.read_link("/proc/self") ?? "") ?? 0
@@ -681,7 +680,7 @@ priv fn Shell.lose_face(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, why: 
 
 /// In the place of an interface that crashed four times in a minute. As high as `BAR`.
 priv const ONE_LINE: str = """
-    <!doctype html><html lang=en><title>Hemoglobin</title><style>
+    <!doctype html><html lang=en><title>Mioglobin</title><style>
     body { margin: 0 }
     p { box-sizing: border-box; height: 45px; margin: 0; padding: 0 16px; overflow: hidden; background: #f4f1ee; color: #161312; font: 14px/45px system-ui; white-space: nowrap; text-overflow: ellipsis }
     @media (prefers-color-scheme: dark) { p { background: #1a1716; color: #f4f1ee } }
@@ -1103,7 +1102,7 @@ priv fn Shell.follow(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) needs { 
         s.soil_all()
     }
     let name = b.tabs[i].name()
-    let program = if b.is_private() { "Hemoglobin (private)" } else { "Hemoglobin" }
+    let program = if b.is_private() { "Mioglobin (private)" } else { "Mioglobin" }
     let title = if s.little.is_some() { "Picture-in-Picture" } else if name == "" || name == "about:blank" { program } else { "$name — $program" }
     if title != s.title {
         d.display.set_title(s.w, title)
@@ -1251,7 +1250,7 @@ priv fn Shell.restart(s: Shell, mut d: Desktop, mut b: hemo.Browser, answer: str
     if question != "" && answer != question { return s.tell(mut b, "restart", "[${quote(question)},$files]") }
     if !after || !files { return b.start_again() }
     b.newer.after_downloads = b.newer()
-    s.tell(mut b, "notice", quote("Hemoglobin will restart when downloads finish. Choose Restart again to cancel."))
+    s.tell(mut b, "notice", quote("Mioglobin will restart when downloads finish. Choose Restart again to cancel."))
 }
 
 /// As JSON.
@@ -2028,7 +2027,6 @@ priv fn Shell.act(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, what: str) 
         }
         "about" => s.act(mut d, mut b, "settings about")
         _ if what.starts_with("settings") => {
-            b.look_for_newer()
             b.show_settings(s.id)
             // The interface has to know of the tab before it hears to which part of it to go.
             s.follow(mut d, mut b)
@@ -2110,7 +2108,7 @@ priv fn Shell.reopen(mut s: Shell, mut b: hemo.Browser, calm: bool = false) need
 }
 
 /// Where an entry of the menus leads, or nowhere.
-priv fn place_of(what: str) -> str { match what { "website" => "https://hemoglobin.io/", "report" => "https://github.com/G-man3207/Hemoglobin/issues", _ => "about:blank" } }
+priv fn place_of(what: str) -> str { match what { "website" => "https://github.com/Aleinto97/mioglobin", "report" => "https://github.com/Aleinto97/mioglobin/issues", _ => "about:blank" } }
 
 /// Closes the window, once no page objects or the user agrees to leave those that do. The last one ends the browser, but for a Mac.
 priv fn Shell.leave(mut s: Shell, d: Desktop, mut b: hemo.Browser) needs { Desk } {
