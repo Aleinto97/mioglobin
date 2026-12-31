@@ -265,9 +265,20 @@ test "the profile keeps exactly the plugin the user read, and its switches, unti
             assert b.plugins.len() == 1 && b.plugins[0].off && b.plugins[0].copy is .Some(c) && c.style == copy.style && c.day == 7
             b.switch_plugin(0, "", true)
             assert !b.plugins[0].on_here(address) && b.plugins[0].on_here("https://b.example/")
-            b.remove_plugin(0)
+            b.plugins[0].kept = "[1]"
+            assert b.remove_plugin(0)
             b.read_plugins()
-            assert b.plugins.is_empty()
+            assert b.plugins.is_empty() && !b.remove_plugin(0)
+            // "Undo" brings all of it back, once, and nothing beside one that is there again.
+            b.bring_plugin()
+            b.plugins.clear()
+            b.read_plugins()
+            assert b.plugins.len() == 1 && b.plugins[0].kept == "[1]" && !b.plugins[0].on_here(address) && b.plugins[0].on_here("https://b.example/")
+            b.bring_plugin()
+            assert b.plugins.len() == 1 && b.remove_plugin(0)
+            b.install_plugin(copy.clone())
+            b.bring_plugin()
+            assert b.plugins.len() == 1 && b.plugins[0].kept == "null" && b.remove_plugin(0)
         }
     } }
 }
@@ -294,7 +305,7 @@ test "keep replaces just this plugin's own JSON, with a megabyte for the whole v
             b.plugins.clear()
             b.read_plugins()
             assert b.plugins.len() == 1 && b.plugins[0].kept == "2" && b.plugins[0].off
-            b.remove_plugin(0)
+            assert b.remove_plugin(0)
         }
     } }
 }
@@ -593,7 +604,7 @@ test "a plugin's sheet comes and goes on open pages when it is added, switched o
             assert b.sent(top).any({ m => m is .Sheets(s) && s.is_empty() })
             b.switch_plugin(0, address, true)
             assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:blue}"] })
-            b.remove_plugin(0)
+            assert b.remove_plugin(0)
             assert b.sent(top).any({ m => m is .Sheets(s) && s.is_empty() })
         }
     } }
