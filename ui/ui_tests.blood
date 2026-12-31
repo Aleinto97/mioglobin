@@ -1299,7 +1299,7 @@ test "the bookmarks directly in a folder open in order behind the page and over 
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
     let work = "${hemo.BAR}/Work"
-    for (n, keys, count) in [(0u64, "☰↓", 0u64), (15, "☰↓\n", 15), (16, "☰↓\n", 0), (16, "↵\u{1b}", 0), (16, "☰↓\n\t\n", 16)] {
+    for (n, keys, count) in [(0u64, "☰↓", 0u64), (15, "☰↓\n", 15), (16, "☰↓\n", 0), (16, "↵\u{1b}", 0), (16, "☰↓\n\u{1b}", 0), (16, "☰↓\n\t\n", 16)] {
         let there: Vec<(str, str)> = [(work.clone(), ""), ("$work/Plans", ""), ("$work/Plans", "https://child.example/")]
         for i in 0..n { there.push((work.clone(), "https://$i.example/")) }
         let all = [hemo.Pin { folder: folder.clone(), is_folder: url == "", url: url.clone(), title: "", icon: "", is_shut: false } for (folder, url) in there]
@@ -1310,6 +1310,8 @@ test "the bookmarks directly in a folder open in order behind the page and over 
         for i in 0..count { assert opens[i].contains("\"url\":\"https://$i.example/\",\"new_tab\":true,\"behind\":true") }
         if n == 0 { assert here.contains("Rename") }
         if n == 16 && keys == "☰↓\n" { assert here.contains("Cancel") }
+        // No leads back to the folder.
+        if keys.ends_with("\u{1b}") { assert here.contains("Work") }
     }
 }
 

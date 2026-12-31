@@ -3309,7 +3309,13 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
             e.setAttribute('aria-expanded', false)
             e.submenu = () => open_menu(act, x, y, e, text, true)
             e.onclick = () => menu_beside(e, true)
-        } else e.onclick = () => { stays ? shut_actions() : close_sheet(); act() }
+        } else e.onclick = () => {
+            const before = before_sheet
+            stays ? shut_actions() : close_sheet()
+            act()
+            // Escape in what it opened leads to where the menu came from.
+            if (open) before_sheet ??= before
+        }
         return e
     }))
     if (over) {
