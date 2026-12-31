@@ -3989,7 +3989,7 @@ for (const [id, said] of [['keep', 'save'], ['later', ''], ['never', 'never']]) 
 let here = null, front_plugin = null, asked_plugin = null
 hemo.on('here', x => {
     // Somebody has just added the one in front: nobody asks them whether they want a newer one.
-    here = x && x.plugin === front_plugin?.plugin ? null : x
+    here = x?.has && front_plugin?.plugin === x.plugin && !front_plugin.has ? null : x
     front_plugin = x
     draw()
 })
