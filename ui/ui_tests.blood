@@ -1799,6 +1799,21 @@ test "what is pinned has the keyboard again once its new name is there, and Esca
     }
 }
 
+priv fn two_in_the_bar(first: str) -> str {
+    let all: Vec<hemo.Pin> = [hemo.Pin { folder: "${hemo.BAR}/$name", is_folder: true, url: "", title: "", icon: "", is_shut: false } for name in [first.clone(), "Other"]]
+    "{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}"
+}
+
+test "a folder in the bookmark bar has the keyboard again once its new name is there, and Escape leaves it the old one" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
+    // The same comes twice: the bar still stands for the first then.
+    let news: Vec<str> = ["{\"name\":\"bar\",\"data\":true}", "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", two_in_the_bar("Work"), two_in_the_bar("Work"), "{\"name\":\"address\",\"data\":false}"]
+    for (typed, name, times) in [("Play\n", "Play", 1u64), ("Play\u{1b}", "Work", 0)] {
+        let (asked, wrong, here) = interface_told(news, [("\"ui.name_pin\"", two_in_the_bar("Play"))], [], 1000.0, "\t\t\t\t☰↓\n$typed")
+        assert "$name $wrong ${here.contains("button \"$name\"")} $here" == "$name  true $here" && asked.count({ x => x.contains("\"ui.name_pin\"") }) == times
+    }
+}
+
 test "finding a tab gives a reader just the changes of the first match" {
     let there = [describe_place(hemo.Suggestion { url: "https://same.example/", title: "T$id", tab: id }) for id in [3u32, 2]]
     let answers = [("\"text\":\"t2\"", "[${there[1]}]"), ("\"text\":\"t2z", "[]"), ("\"ui.tabs\"", "[${std.text.join(there, ",")}]")]
