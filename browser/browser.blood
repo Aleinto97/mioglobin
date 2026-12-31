@@ -342,7 +342,7 @@ pub enum News {
     /// The browser shall end, or only this window: `ask_to_end`.
     Quit
     Ends(u32)
-    /// Whoever gives the commands wants the window like this. `view`: where it is and the size of its page, for `Normal`.
+    /// Whoever gives the commands wants the window like this. `view`: where it is and how large, with its bar, for `Normal`.
     Place { pose: Pose, view: page.View }
     /// What became of `run`.
     Answer(Answer)
