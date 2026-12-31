@@ -51,6 +51,8 @@ pub const INTERFACE: str = r##"<!DOCTYPE html>
     --goes: ease-in;
     /* The one among many that is in front, or that Enter takes: its ground alone is too close to that of the others. */
     --this: linear-gradient(var(--ink), var(--ink)) 2px 50% / 2px 16px no-repeat;
+    /* The same where they stand beside each other. */
+    --this-word: linear-gradient(var(--ink), var(--ink)) 50% 100% / 16px 2px no-repeat;
     /* Where the page is: it begins at `--left` and `--top`, and `--end` is free at the right of it and `--edge` below. The developer tools have a part of its view,
        so what is seen of it ends `--right` and `--below` before the edges of the window. If others stand beside it, all of them begin at `--first`, and `--edge` is
        free at the right of the last. */
@@ -127,7 +129,8 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #tabs { display: flex; gap: 2px; min-width: 0; padding: 5px 0 0 6px; clip-path: inset(0 -100vw); scrollbar-width: none; }
 /* So many have no room any more. While all of them have, what goes to another place isn't cut off on its way. */
 #strip:has(#find-tab:not([hidden])) #tabs { overflow-x: auto; clip-path: none; }
-#strip:has(#find-tab:not([hidden])) .tab[aria-selected=true] { background: var(--this) var(--bar); }
+/* `--this` as it fits a row: over the icon, since beside it that looked like a cursor. */
+#strip:has(#find-tab:not([hidden])) .tab[aria-selected=true] { background: linear-gradient(var(--ink), var(--ink)) 10px 0 / 16px 2px no-repeat var(--bar); }
 /* `--most`: while somebody closes one after the other, the next cross comes to where the mouse is. */
 .tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
     border-radius: var(--corner) var(--corner) 0 0; color: var(--soft); container-type: inline-size; }
@@ -731,7 +734,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #clear:not(:has([value="0"]:checked)) #all-sites { display: none; }
 .choices { display: flex; margin: 12px 0; padding: 3px; border-radius: var(--corner); background: var(--field); }
 .choices label { flex: 1; padding: 5px 0; border-radius: var(--corner-s); text-align: center; color: var(--soft); }
-.choices label:has(:checked) { background: var(--ink); color: var(--raised); }
+.choices label:has(:checked) { background: var(--this-word) var(--raised); color: var(--ink); }
 .choices label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .choices input { position: absolute; opacity: 0; }
 .tick { display: flex; gap: 8px; padding: 6px 0; }
@@ -794,7 +797,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #choose { max-width: calc(100% - 8px); padding: 12px; outline: 0; }
 #choose button { height: 30px; padding: 0 8px; }
 #choose button:hover { background: var(--hover); }
-#choose button[aria-selected=true] { background: var(--ink); color: var(--raised); }
+#choose button[aria-selected=true] { background: var(--this-word) var(--pick); }
 #choose button:disabled { opacity: var(--faint); background: transparent; }
 #choose input { height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--corner); background: var(--field); outline: 0; user-select: text; }
 #choose input:focus { border-color: var(--ink); }
