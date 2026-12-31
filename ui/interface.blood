@@ -3428,7 +3428,7 @@ function commands() {
         ['Clear history and data', 'Ctrl+Shift+Del', open_clear], ['Search engine', '', press('settings search')], ['Plugins', '', press('settings plugins')], ['Tabs on top', '', () => put_side('top')], ['About Hemoglobin', '', press('settings about')],
         ['Block ads and trackers', state.quiet === 'on' ? 'On' : 'Off', state.quiet && (() => set_quiet(state.quiet !== 'on'))],
         ['Full screen', 'F11', press('full screen')],
-        ['New space', '', !is_private && (() => change_space(null))], ['Name and colour of this space', '', !is_private && (() => change_space(space()))], ...spaces.filter(s => s !== space()).map(s => [`Space ${s.name}`, '', () => run('ui.space', { to: s.id })])]
+        ...spaces.filter(s => s !== space()).map(s => [`Space ${s.name}`, '', () => run('ui.space', { to: s.id })]), ['New space', '', !is_private && (() => change_space(null))], ['Name and colour of this space', '', !is_private && (() => change_space(space()))]]
 }
 /// Whether there is something to keep of what a tab shows. Files of this computer are here already, but somebody may have written into a form.
 const can_save = t => /^https?:|^file:.*\.pdf([?#]|$)/i.test(t?.url)
