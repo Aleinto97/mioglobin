@@ -959,7 +959,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
         <button class="choice" type="button" id="to-clear">Clear history and data</button>
         <button class="choice" type="button" id="to-passwords">Saved passwords</button>
     </section>
-    <section aria-labelledby="of-others" tabindex="-1" data-names="Firefox Chrome Edge Safari Opera Vivaldi Brave Arc"><h2 id="of-others">From another browser</h2>
+    <section aria-labelledby="of-others" tabindex="-1" data-names="Firefox Chrome Edge Safari Opera Vivaldi Brave Arc favorites favourites"><h2 id="of-others">From another browser</h2>
         <button class="choice" type="button" id="to-bring">Import bookmarks</button>
         <button class="choice" type="button" id="to-csv">Import passwords</button>
     </section>
