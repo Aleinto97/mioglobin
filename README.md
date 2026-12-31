@@ -123,7 +123,7 @@ Two, three or four pages can stand side by side in one window. Drag a tab to the
 
 Your spaces, favourites, pinned tabs and folders from Arc can come along. An empty tab can offer that where Arc has them, and so does "Import" in the list of bookmarks. On another computer choose "Import", then "From a file" if asked, and give it `StorableSidebar.json` from `~/Library/Application Support/Arc` on your Mac. A new space from a separate profile keeps its sign-ins to itself here, too, but you sign in anew.
 
-In an ordinary window with tabs above the page, `Ctrl+Shift+B` shows or hides the bookmark bar below the address. Drag the button in front of an address there, or a link from a page. Folders open as menus, what doesn't fit is behind the `»` at the end, and the right button opens in a new tab, renames, deletes and makes folders. With "Import" in the list of bookmarks the bar of your other browser comes along, with its folders. It is the folder "Bookmark bar" of your bookmarks. What wasn't on that bar comes with its folders into "Other bookmarks" at the end of ours.
+In an ordinary window with tabs above the page, `Ctrl+Shift+B` shows or hides the bookmark bar below the address. Drag the button in front of an address there, or a link from a page. Folders open as menus, what doesn't fit is behind the `»` at the end, and the right button opens in a new tab, renames, deletes and makes folders. With "Import" in the list of bookmarks, or "From another browser" in the settings, the bar of your other browser comes along, with its folders. It is the folder "Bookmark bar" of your bookmarks. What wasn't on that bar comes with its folders into "Other bookmarks" at the end of ours.
 
 The star or `Ctrl+D` bookmarks the page at once. Press it again to change the name, choose a folder or remove the bookmark. `Escape` leaves it as it was.
 
@@ -206,9 +206,13 @@ Commands answer with what an agent, or a person at a terminal, wants to know nex
 
 ## Plugins
 
-[Write a plugin in ten minutes](docs/plugins.md): a style, a key or a command, in up to three small files, that others add by its address. Before that they read what it may do, which stands in its `plugin.json`.
+[Write a plugin in ten minutes](docs/plugins.md): a style, a key, a command or a panel, in up to four small files. Others add it by its address. Before that they read what it may do, which stands in its `plugin.json`.
 
-[Five to use and to learn from](plugin/examples): the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+[Six to use and to learn from](plugin/examples): notes to write, search and copy, the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+
+A plugin with a panel gets a button beside the menu, or at the side if your tabs are there. If there isn't room, look in the menu itself. When you open the panel, the plugin learns the address of the website in front of you. `Escape` closes it.
+
+Right-click a button and choose "Hide the button". You can still type the plugin's name in the address bar and choose, for example, "Open Notes". To bring the button back, go to Settings, Plugins, "Change" and tick "Button in the window".
 
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/link-keys-dark.webp">
