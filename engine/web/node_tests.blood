@@ -424,6 +424,8 @@ test "tables make their parts" {
     let cell = d.call(row, "insertCell", [])?
     let _ = d.call(row, "insertCell", [js.ZERO])?
     assert d.text(cell, "cellIndex")? == "1" && d.text(d.get(row, "cells")?, "length")? == "2"
+    let last = d.call(row, "insertCell", [js.UNDEFINED])?
+    assert d.text(last, "cellIndex")? == "2"
     let head = d.call(table, "createTHead", [])?
     let top = d.call(head, "insertRow", [])?
     assert d.get(table, "firstChild")? == head && d.text(top, "rowIndex")? == "0" && d.text(row, "rowIndex")? == "1"
