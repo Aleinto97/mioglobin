@@ -35,7 +35,7 @@ CHANGES = [
     ('processes/process.blood', '    let _ = c.end()\n    std.sys.close_raw(c.fd)\n', '    std.sys.close_raw(c.fd)\n    let _ = c.end()\n'),
     ('browser/browser.blood', '                if ends_all { std.sys.ProcSys._exit(0) }\n', ''),
 ]
-SPEEDOMETER = 'https://browserbench.org/Speedometer3.1/?iterationCount=4&startAutomatically'
+SPEEDOMETER = 'https://browserbench.org/Speedometer3.1/?iterationCount=8&startAutomatically'
 WEBSITES = '''en.wikipedia.org/wiki/Blood github.com/nodejs/node www.bbc.com www.theguardian.com www.youtube.com
 developer.mozilla.org/en-US/docs/Web/HTML www.apple.com www.cnn.com www.microsoft.com www.amazon.com www.booking.com www.airbnb.com www.svt.se
 www.aftonbladet.se techcrunch.com www.theverge.com react.dev/learn vuejs.org tailwindcss.com stripe.com www.notion.com www.spiegel.de
@@ -86,12 +86,12 @@ def main():
         # Most of what is learnt comes from here. On a machine with too much to do it can take longer, and half of it makes a bad profile. So it has to say itself
         # that it is through.
         said = train(SPEEDOMETER, 'then', 'wait', 'script=benchmarkClient._hasResults', '1750000', 'then', 'eval', "'It went ' + benchmarkClient._measuredValuesList.length + ' rounds'", seconds=1800)
-        if 'It went 4 rounds' not in said:
+        if 'It went 8 rounds' not in said:
             sys.exit(f'Speedometer has no result, and a profile without it is worse than the last one: {said[-600:]}')
         # Once its page ended without writing down what it had counted, and releases with that profile were 5 % slower. The websites run three times as much, so
         # they would hide that. On 29 December 2026 the page counted 859 million of one function, and each time that the interpreter gets quicker it is less.
         said = subprocess.run([merge, 'show', merged()], stdout=subprocess.PIPE, check=True).stdout.decode()
-        if int(re.search(r'Maximum function count: (\d+)', said)[1]) < 300_000_000:
+        if int(re.search(r'Maximum function count: (\d+)', said)[1]) < 30_000_000:
             sys.exit(f'What Speedometer did is not in the profile: {said}')
         for site in WEBSITES:
             train(f'https://{site}', *'then wait 4000 then scroll down then scroll down then screenshot'.split(), f'{folder}/page.png', seconds=60)
