@@ -1826,7 +1826,7 @@ hemo.on('carried', c => {
     $('gap').style.cssText = side ? `left:12px;width:${width() - 24}px;height:2px;top:${to < all.length ? all[Math.max(to, 0)]?.y - 2 : all.at(-1)?.bottom}px` : `left:${to < all.length ? all[Math.max(to, 0)]?.x - 2 : all.at(-1)?.right}px;top:${low - 28}px`
     // Agents' tabs, which the list leaves out, keep their places among the others.
     if (c?.dropped && zone) run('ui.take', { to: -1, beside: zone.beside, left: zone.left })
-    else if (c?.dropped) run('ui.take', { to: to < 0 || to >= all.length ? to < 0 ? to : state.tabs.length : state.tabs.indexOf(in_list()[to]) })
+    else if (c?.dropped) run('ui.take', { to: to < 0 || to >= all.length ? to < 0 ? to : state.tabs.length : state.tabs.indexOf(in_list()[to]), x: c.x, y: c.y })
 })
 $('tabs').addEventListener('click', e => {
     // A cross that was on its way when somebody pressed it is the one they meant.
