@@ -27,6 +27,9 @@ test "an SVG file says how large it is, or at least of what shape" {
     }
     assert drawing_size("<html><svg/></html>") == "none"
     assert drawing_size("$open><path></svg>") == "none"
+    // A mistake anywhere is one, and so is a drawing without its namespace, as in Chrome: .work/exp/tmp/lang/frames/badsvg.js.
+    assert drawing_size("$open width='4' height='4'><!-- a -- b --></svg>") == "none"
+    assert drawing_size("<svg width='4' height='4'/>") == "none"
     assert drawing_size("") == "none"
 }
 
