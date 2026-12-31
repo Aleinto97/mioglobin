@@ -5081,6 +5081,8 @@ hemo.on('settings', async part => {
     await draw_settings()
     $(part).scrollIntoView()
     $(part).focus({ preventScroll: true })
+    // From the menu bar of a Mac.
+    if (part === 'to-bring') bring_stars($(part))
 })
 /// Pages without a dark look get one only while the window is dark, too.
 function darken_pages() {

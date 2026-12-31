@@ -2440,7 +2440,7 @@ priv fn act_alone(mut d: Desktop, mut b: hemo.Browser, e: hemo.window.EventKind)
         "quit" if !is_loading => b.ask_to_end()
         "new window" | "new tab" | "address" | "reopen" | "website" | "report" => { let _ = b.open_tab(place_of(what), true) }
         // With files on their way a window says so.
-        "quit" | "about" | "settings" | "open file" | "history" | "bookmarks" | "downloads" | "clear" => {
+        "quit" | "about" | "settings" | "settings to-bring" | "open file" | "history" | "bookmarks" | "downloads" | "clear" => {
             d.first = what.clone()
             let _ = b.open_tab("about:blank", true)
         }

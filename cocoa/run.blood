@@ -739,7 +739,7 @@ priv fn can_pick(_me: Obj, _name: Sel, item: Obj) -> bool {
         if what == "be quiet" { return object(head().voice) is .Some(voice) && flag(voice, c"isSpeaking") }
         // In a window nearly all of them do something, and without one these.
         if window_in_front() is .Some(view) { return !words(object(pane(view).dim)).contains("\n$what\n") }
-        what.starts_with("visit ") || what.starts_with("reopen ") || what is "about" | "settings" | "new tab" | "new window" | "private window" | "reopen" | "address" | "open file" | "history" | "bookmarks" | "downloads" | "clear" | "website" | "report"
+        what.starts_with("visit ") || what.starts_with("reopen ") || what is "about" | "settings" | "settings to-bring" | "new tab" | "new window" | "private window" | "reopen" | "address" | "open file" | "history" | "bookmarks" | "downloads" | "clear" | "website" | "report"
     }
 }
 
