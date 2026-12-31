@@ -4565,6 +4565,8 @@ const ACTS = { running: ['Stop', CROSS, 'stop'], done: ['Show in folder', 'M2 4.
 function open_downloads() {
     const none = $('loads').hidden
     if (open === 'downloads') return close_sheet()
+    // The list says the same.
+    if ($('notice').of_file) notify()
     if (none) $('downloads').ariaLabel = `Downloads. ${$('no_files').textContent}`
     open_sheet('downloads', $(none ? 'more' : 'loads'), $('list').querySelector('.what'))
 }
@@ -5147,6 +5149,7 @@ hemo.on('swipe', s => {
 function notify(text, ...act) {
     if (!text) return show('notice', false), cover()
     $('notice').textContent = text
+    $('notice').of_file = false
     $('notice').classList.toggle('high', !!state.full_screen)
     for (let i = 0; i < act.length; i += 2) $('notice').append(make('button', { textContent: act[i], onclick: () => { show('notice', false); cover(); act[i + 1]() } }))
     show('notice', true)
@@ -5174,6 +5177,7 @@ hemo.on('notice', text => notify(text))
 hemo.on('saved', ({ id, text, shows }) => {
     const file = what => () => run('ui.file', { id, do: what })
     notify(text, ...shows ? ['Open', file('open')] : [], 'Show in folder', file('show'))
+    $('notice').of_file = true
 })
 hemo.on('refused', r => r.system ? notify(`${r.system} doesn't let Hemoglobin ${WISHES[r.what]}.`, 'Open its settings', () => run('ui.privacy', { what: r.what }))
     : notify(`${r.who} wanted to ${WISHES[r.what]}, and you said never.`, 'Ask me again', () => run('ui.ask_again')))
