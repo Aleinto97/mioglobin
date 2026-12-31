@@ -819,7 +819,7 @@ test "the picture of a tab behind others is packed after a minute, or before tha
     } }
 }
 
-test "a packed picture has its first rows behind the last ones again, as whoever shows it hears, and that of a busy page, which still has rows beyond the view, is packed later" {
+test "a packed picture has its first rows behind the last ones again, as whoever shows it hears, and that of a page which still has rows beyond the view is packed later, once it has heard that nobody takes its last one any more" {
     if !std.os.linux() { return }
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
@@ -846,8 +846,12 @@ test "a packed picture has its first rows behind the last ones again, as whoever
             b.obey(number, Letter { message: .Shift { x: 0, y: 0, but: [], pane: .None }, pixels: [], lies: .Some(b.pages[i].sheet.lies) })
             b.say(number, .Painted)
             b.select(one)
+            let _ = b.sent(number)
             b.pack_next(now + 2 * PACKED_AFTER)
             assert b.is_whole(number) && b.next_packing() == now + 3 * PACKED_AFTER
+            // It showed another one just before somebody left it, and no window ever draws that.
+            b.beat(b.window_of(number), 0)
+            assert b.sent(number).any({ m => m is .Taken(_) })
             b.pages[i].role = .Resting(two)
             b.pack_next(now + 4 * PACKED_AFTER)
             assert !b.is_whole(number)
