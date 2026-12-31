@@ -674,6 +674,13 @@ test "text with readings comes out the same, whatever is in it and around it" {
     assert after("<section class=pa><div class=cw k=1><table><tr><td><ruby>a a abcd a abc abcdefgh <rt></rt></ruby></table>abcdefgh abcde abcdefg abcdef abc</div></section>", [look, wide], false) == ""
 }
 
+test "nothing says that something in it mixes with its background once the last that did has gone" {
+    let look = Turn { what: "look", on: "", name: "", text: "" }
+    assert after("<li>ab <rt class=bm k=1></rt></li>", [look.clone(), Turn { what: "free", on: "1", name: "", text: "" }], false) == ""
+    // The other one still does.
+    assert after("<section><button class=bm k=1></button></section><p k=2>ab</p><div class=bm>ab</div>", [look, Turn { what: "set", on: "1", name: "class", text: "" }, Turn { what: "append", on: "2", name: "", text: "abcd" }], false) == ""
+}
+
 test "what is anchored in columns has its place before the lines around it are finished" {
     let turns = [Turn { what: "look", on: "", name: "", text: "" }, Turn { what: "scroll", on: "1", name: "", text: "20" }, Turn { what: "text", on: "2", name: "", text: "abc" }]
     assert after("<div class=oa k=1>abcd<p>ab</p></div><div class=co><p k=2>ab</p><div class=rel><div class=an>abcd</div><div class=pa>ab</div></div></div>", turns, false) == ""
