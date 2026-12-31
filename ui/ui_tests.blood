@@ -2231,8 +2231,8 @@ test "Settings say what each plugin may do, and turn it off, update or remove it
         assert "$wrong$keys ${asked.any({ x => x.contains(wanted) })}" == "$keys true"
     }
     // Whoever didn't mean that gets it back.
-    for gone in [true, false] {
-        let (_, wrong, here) = interface_told([state.clone()], [with_one[0].clone(), with_one[1].clone(), ("\"remove\"", "$gone")], [], 1000.0, "⌕keys\t\n↓↓↓\n")
+    for (answer, gone) in [("null", true), ("false", false)] {
+        let (_, wrong, here) = interface_told([state.clone()], [with_one[0].clone(), with_one[1].clone(), ("\"remove\"", answer.to_owned())], [], 1000.0, "⌕keys\t\n↓↓↓\n")
         assert wrong == "" && here.contains("“Keys” is removed, with what it kept.\nUndo") == gone
     }
     // A private window has none.

@@ -1530,7 +1530,8 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
                 _ => if b.plugins.find_index({ x => x.copy is .Some(c) && c.address == at }) is .Some(k) {
                     match what {
                         "newer" => if b.plugins[k].offer.clone() is .Some(copy) { s.ask_about(mut d, mut b, copy) }
-                        "remove" => return "{\"result\":${b.remove_plugin(k)}}"
+                        // Settings only draw anew after an answer without a word: `.Asked`.
+                        "remove" => if !b.remove_plugin(k) { return "{\"result\":false}" }
                         _ => b.switch_plugin(k, if what == "here" { b.tabs[t].url.clone() } else { "" }, is_on(p, "on"))
                     }
                 }
