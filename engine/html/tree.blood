@@ -1441,10 +1441,10 @@ priv fn Tree.show_option(mut t: Tree, mut d: dom.Dom) {
 
 // --- Templates ----------------------------------------------------------------------------------
 
-/// The index of the innermost open element with this tag.
 /// Whether a template is open. The one whose `innerHTML` is read isn't: there a form in a form is left out as anywhere else.
 priv fn Tree.in_template(t: Tree, d: dom.Dom) -> bool { !t.templates.is_empty() && t.last_open(d, .Template).is_some() }
 
+/// The index of the innermost open element with this tag.
 priv fn Tree.last_open(t: Tree, d: dom.Dom, tag: dom.Tag) -> Option<u64> {
     let i = t.open.len()
     while i > 0 {
