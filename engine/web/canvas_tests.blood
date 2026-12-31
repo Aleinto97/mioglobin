@@ -23,6 +23,12 @@ test "pixels go in and out of a canvas" {
     assert read_pixels(b, -5, -5, 2, 2).all({ x => x == 0 })
 }
 
+test "text on a canvas that nobody gave a font is in the one that it names" {
+    let p = page.Page.new()
+    let id = small_board(mut p)
+    assert p.web.api.drawing.boards.cells[id].pen.query.families == p.fonts.family_list(["sans-serif"])
+}
+
 priv fn mixed(name: str) -> u32 { paint.mix_pixel(0xFFFF_0000, 0x8000_0080, word_place(MIXES, name) ?? 0) }
 
 test "to rub something out takes the same away as the numbers say" {
