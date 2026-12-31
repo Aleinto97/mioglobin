@@ -2804,7 +2804,7 @@ pub fn Browser.open_tabs(b: Browser, text: str) -> Vec<Suggestion> needs { std.s
     let (found, plain): (Vec<(u8, u64, Suggestion)>, js.Normalizer) = ([], js.Normalizer.new())
     for t in b.tabs {
         let (title, address) = (t.name().lower(), t.url.lower())
-        let without = plain.bare(title)
+        let without = if title.is_ascii() { "" } else { plain.bare(title) }
         if !t.is_own() || t.is_drawn() || !words.all({ w => title.contains(w) || without.contains(w) || address.contains(w) }) { continue }
         let fit: u8 = if title == typed { 3 } else if title.starts_with(typed) || without.starts_with(typed) { 2 } else if words.all({ w => title.contains(w) || without.contains(w) }) { 1 } else { 0 }
         let left = if b.is_up(t.id) { 0 } else if b.page(t.live) is .Some(i) { b.pages[i].left_at } else { 1 }

@@ -434,7 +434,7 @@ fn Profile.wrote(mut p: Profile, file: str, why: str) {
 fn Place.score(x: Place, words: [str], now: i64, plain: js.Normalizer) -> u64 {
     let address = std.text.lower(x.url)
     let title = std.text.lower(x.title)
-    let without = plain.bare(title)
+    let without = if title.is_ascii() { "" } else { plain.bare(title) }
     let from = if (try address.find("://")) is .Ok(i) { i + 3 } else { 0 }
     if address[from..].starts_with("www.") { from += 4 }
     let (bare, sum): (view str, u64) = (address[from..], 1)
