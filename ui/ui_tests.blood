@@ -2284,6 +2284,31 @@ test "the bar for finding begins below the print controls" {
     assert wrong == "" && c.get("rects")?.len() == 3 && c.get("rects")?.at(1)?.at(1)?.as_f64() == c.get("top")?.as_f64()
 }
 
+test "a Mac that shuts down waits as long as pages think, and hears that we stay once somebody has to be asked" {
+    if std.os.target() is .Windows { return }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (_, number) = b.pretend_tab("https://a.example/")
+            let (shells, d): (Vec<Shell>, Desktop) = ([], Desktop { display: hemo.window.Display.new(-1), wishes: hemo.window.Wishes.open() })
+            // Nobody minds.
+            for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
+            answer_quit(mut d, b)
+            assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.news.any({ n => n is .Quit })
+            b.news = []
+            b.say(number, .Minds { before: true })
+            for (objects, orders) in [(true, 1u64), (false, 0)] {
+                for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
+                answer_quit(mut d, b)
+                assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.is_ending()
+                b.say(number, .Left { may: !objects })
+                for n in move std.mem.take(mut b.news) { pass(mut shells, mut d, mut b, move n) }
+                for _ in 0..2 { answer_quit(mut d, b) }
+                assert d.done != objects && (hemo.window.mac_orders(mut d.display) ?? []).len() == orders
+            }
+        }
+    } }
+}
+
 test "the last one of several windows that come together asks for the front when another one gets the keyboard, until it had it for a moment" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         let (first, last) = (hemo.window.Window { id: 1 }, hemo.window.Window { id: 2 })

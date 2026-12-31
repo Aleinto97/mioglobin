@@ -441,6 +441,13 @@ priv fn comes_before_last(mut d: Desktop, w: hemo.window.Window) -> bool needs {
     w.id != d.comes.id && now < d.comes_until
 }
 
+/// A Mac that shuts down waits for us until we end, or until it is clear that somebody has to be asked first: that is a no, and stops it.
+priv fn answer_quit(mut d: Desktop, b: hemo.Browser) {
+    // With `News.Quit` on its way we do end.
+    if d.done || b.is_ending() || b.lives_on() || b.news.any({ n => n is .Quit }) { return }
+    d.display.goes_on()
+}
+
 /// Goes over to the display that has the small window, or back to that of the others.
 priv fn Desktop.turn(mut d: Desktop, is_little: bool) {
     if d.is_beside == is_little { return }
@@ -485,6 +492,7 @@ priv fn go_on(mut shells: Vec<Shell>, mut d: Desktop, mut b: hemo.Browser, has_a
         }
         d.turn(false)
         for n in move b.wait(watches, .Some(due)) { if move hear(mut b, move n) is .Some(x) { pass(mut shells, mut d, mut b, move x) } }
+        answer_quit(mut d, b)
         if std.sys.Clock.now() >= std.num.min(d.display.due, if d.beside is .Some(x) { x.due } else { std.u64.MAX }) { read(mut shells, mut d, mut b) }
         let looks_new = std.mem.take(mut d.looks_new)
         for s in mut shells {

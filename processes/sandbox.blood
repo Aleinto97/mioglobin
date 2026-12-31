@@ -167,7 +167,7 @@ fn leave_no_dump() needs { Jail } fails { std.os.Errno } {
 }
 
 /// Asks for all of this program at once, for a start with nothing of it in memory, and answers for how many bytes. Otherwise Linux reads it in some 250 small
-/// pieces, each only when it is missing: from a disk that reads 100 of those in a second a window took 3.4 s instead of 1. Where all is in memory this takes 1 ms.
+/// pieces, each only when it is missing: from a disk that reads 100 of those in a second a window took 3.2 s instead of 1.6. Where all is in memory this takes 1 ms.
 fn read_ahead() -> i64 needs { Jail, std.sys.Fs } {
     let asked: i64 = 0
     if std.os.target() is .Linux {

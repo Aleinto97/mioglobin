@@ -10,7 +10,7 @@ priv fn on_a_mac() -> (Display, Window) {
     (d, w)
 }
 
-priv fn mac_says(mut d: Display, n: desk.News) -> Vec<Event> {
+fn mac_says(mut d: Display, n: desk.News) -> Vec<Event> {
     let events: Vec<Event> = []
     hear_desk(mut d, mut events, n)
     events

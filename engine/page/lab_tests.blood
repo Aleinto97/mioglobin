@@ -7779,6 +7779,12 @@ test "a Worker is a page without a document" {
     assert l.log() == "error"
 }
 
+test "a Worker whose address leads to nothing says so" {
+    let l = played("<script>const gone = URL.createObjectURL(new Blob(['postMessage(1)'])), heard = []; URL.revokeObjectURL(gone); new Worker(gone).onerror = e => heard.push(e.constructor.name); new Worker('data:nothing').onerror = () => heard.push('data'); new SharedWorker(gone).onerror = () => heard.push('shared')</script>")
+    l.run(100.0)
+    assert l.p.children.all.is_empty() && l.eval("heard.join()") == "\"Event,data,shared\""
+}
+
 test "nobody hears what a Worker said before it was ended" {
     // Several search for the same thing, and who hears of the first one ends all of them: checks of whole websites do that in a Worker.
     let code = "const w = new Worker('x.js'); w.onmessage = e => { console.log('worker', e.data); w.terminate() }; onmessage = e => console.log('self', e.data); w.postMessage(1); w.postMessage(2)"
