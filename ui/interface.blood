@@ -154,6 +154,10 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .ghost { position: fixed !important; left: 0; top: 0; z-index: 1; outline: 1px solid var(--line); background: var(--raised) !important; box-shadow: var(--lift); pointer-events: none; }
 .side .tab.held:not(.ghost) { opacity: 0; }
 #gap { z-index: 2; }
+/* What lies on this ground in light: `--hover` is for lighter ones, and nothing would light up. */
+@media (prefers-color-scheme: light) and (forced-colors: none) {
+    html:not(.private, .side) :is(#strip:not([hidden]), #strip:not([hidden]) ~ .ends-of) { --hover: #dcd6cf; --press: #d2cac2; }
+}
 .tab:hover { background: var(--hover); }
 .tab[aria-selected=true] { background: var(--bar); color: var(--ink); }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -280,13 +284,13 @@ input::placeholder { color: var(--soft); }
 #agent.pleads #lower { background: var(--ink); color: var(--raised); }
 @media (max-width: 640px) { #agent span { display: none; } }
 /* It works as the user there: that stands in words wherever its tabs do. */
-/* The colours of the spaces: the ground of the window, and a dot. Text is readable on each, light and dark. */
-[data-colour=sand] { --dot: #9d8873; }
-[data-colour=moss] { --dot: #6b8b58; }
-[data-colour=sea] { --dot: #46897f; }
-[data-colour=sky] { --dot: #5480b0; }
+/* The colours of the spaces: the ground of the window, and a dot. Text is readable on each, light and dark, and each dot has 3 to 1 on all of them. */
+[data-colour=sand] { --dot: #867462; }
+[data-colour=moss] { --dot: #628050; }
+[data-colour=sea] { --dot: #428278; }
+[data-colour=sky] { --dot: #507aa8; }
 [data-colour=plum] { --dot: #94689a; }
-[data-colour=honey] { --dot: #b5832c; }
+[data-colour=honey] { --dot: #9b6f24; }
 .side[data-colour=moss] { --strip: #dee4d7; }
 .side[data-colour=sea] { --strip: #d8e4e1; }
 .side[data-colour=sky] { --strip: #dae2ea; }
@@ -424,17 +428,19 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* They are in the middle by themselves, without the sign for more. */
 #dots:has([role=tab]) { padding-left: 24px; }
 #dots button { width: 24px; height: 28px; display: grid; place-items: center; }
-#dots .dot { opacity: var(--pale); }
-#dots [aria-selected=true] .dot { opacity: 1; box-shadow: 0 0 0 2px var(--strip), 0 0 0 3px var(--dot); }
+#dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 3.5px var(--ink); }
 @media (prefers-contrast: more) {
-    #dots .dot { opacity: 1; box-shadow: 0 0 0 1px var(--ink); }
+    #dots .dot { box-shadow: 0 0 0 1px var(--ink); }
     #dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 4px var(--ink); }
 }
 #more-spaces { color: var(--soft); opacity: 0; }
 #bar:hover #more-spaces, #more-spaces:focus-visible { opacity: 1; }
 /* The other tabs come from where that space is. */
 .from-right #lists { animation: from-right var(--quick) var(--comes); }
-.from-left #lists, .returns #bar { animation: from-left var(--quick) var(--comes); }
+.from-left #lists { animation: from-left var(--quick) var(--comes); }
+/* Not by `transform`, or the buttons of the window, which are in here, would be at its edge and not at that of the window. */
+.returns #bar { animation: returns var(--quick) var(--comes); }
+@keyframes returns { from { left: -28px; opacity: 0; } }
 @keyframes from-right { from { transform: translateX(28px); opacity: 0; } }
 @keyframes from-left { from { transform: translateX(-28px); opacity: 0; } }
 #space { left: 8px; bottom: 44px; width: 300px; padding: var(--pad); }
@@ -1466,7 +1472,7 @@ function sign(what) {
     e.className = 'sign'
     if (SIGNS[what]) e.innerHTML = SIGNS[what]
     // A favourite shows no name, and all without a picture would look the same.
-    else if ([...what].length < 2) e.append(make('span', { textContent: what }))
+    else if ([...what].length < 2) e.append(make('b', { textContent: what }))
     else {
         const image = new Image(16, 16)
         // Whoever takes a tab by it wants the tab.
@@ -1871,16 +1877,26 @@ let leaves = false, carried = 0
 function lift(on) {
     if (on === leaves) return
     leaves = on
-    if (on) let_fall()
     show_zone(null)
-    const e = $('bar').querySelector(`.tab[data-id="${dragged}"]`)
-    e?.classList.toggle('leaves', on)
+    const id = dragged, e = $('bar').querySelector(`.tab[data-id="${id}"]`)
+    if (!on) e?.classList.remove('leaves'), run('ui.put_back')
     if (!on || !e) return
-    const { x, y, width, height } = e.getBoundingClientRect(), back = state.tabs.find(t => t.id === was_on)
-    if (side && back && was_on !== dragged && state.active === dragged) run('select', { tab: was_on })
-    carried = dragged
-    // The desktop may take it from here, with this picture of it, and says itself where it is.
-    run('ui.carry', { tab: dragged, x, y, width, height }).then(taken => { if (taken) let_loose(), lift(false), dragged = null })
+    const back = state.tabs.find(t => t.id === was_on)
+    if (side && back && was_on !== id && state.active === id) run('select', { tab: was_on })
+    carried = id
+    // The desktop may take it from here, and says itself where it is. Until that has its picture, nothing about it changes.
+    run('ui.carry', { tab: id, ...picture_of(e) }).then(taken => {
+        if (!taken && (!leaves || dragged !== id)) return
+        let_fall()
+        if (taken) return let_loose(), lift(false), dragged = lifted = null
+        e.classList.add('leaves')
+        if (held) hang_row(0, 0, false)
+    })
+}
+/// Where it shows right now, and where it was when the mouse took it.
+function picture_of(row) {
+    const { x, y, width, height } = (held?.ghost?.hidden === false ? held.ghost : row).getBoundingClientRect()
+    return { x, y, width, height, left: held ? held.x - held.at[0] : lifted?.left ?? x, top: held ? held.y - held.at[1] : y }
 }
 /// The mouse is up, and nobody said when: what it held stays where it is.
 addEventListener('pointermove', e => { if (!e.buttons && (dragged !== null || held)) dispatchEvent(new PointerEvent('pointercancel')) })
@@ -1893,7 +1909,10 @@ addEventListener('pointermove', e => {
 })
 /// The tab above the page that somebody holds: how far from its left edge, where the mouse was, whether it goes along by now, and which place it asked for last.
 let lifted = null
-function take_hold(e, row) { lifted = { row, at: e.clientX - row.getBoundingClientRect().x, x: e.clientX, goes: false, to: -1 } }
+function take_hold(e, row) {
+    const { x: left } = row.getBoundingClientRect()
+    lifted = { row, left, at: e.clientX - left, x: e.clientX, goes: false, to: -1 }
+}
 /// It hangs from the mouse, and is among the others where its middle is.
 function follow(x = lifted.x) {
     const { row, at } = lifted, list = $('tabs'), all = [...list.children], from = all.indexOf(row)
@@ -2690,15 +2709,15 @@ addEventListener('pointermove', e => {
     // Out of the window it is a link for other programs, and on the desktop a file that leads there.
     const link = is_sign ? tab() : dragged === null && held.k
     if (/^https?:/.test(link?.url) && (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)) {
-        const { url } = link, name = link.title || short(url), { x, y, width, height } = held.row.getBoundingClientRect()
+        const { url } = link, name = link.title || short(url), its = picture_of(held.row)
         let_loose()
-        return run('ui.carry', { url, name, html: make('a', { href: url, textContent: name }).outerHTML, x, y, width, height })
+        return run('ui.carry', { url, name, html: make('a', { href: url, textContent: name }).outerHTML, ...its })
     }
     if (open === 'menu') return show_aim(aim_in_menu(e.clientX, e.clientY, held.row), e.movementX)
     if (!side || is_sign) return show_aim(aim_at_shelf(e.clientX, e.clientY, held.row))
     const box = $('lists').getBoundingClientRect()
     $('lists').scrollTop += e.clientY < box.top + 12 ? -8 : e.clientY > box.bottom - 12 ? 8 : 0
-    if (leaves) return hang_row(e.clientX, e.clientY, false), show_aim(null)
+    if (leaves) return show_aim(null)
     // One that rests has no tab that could leave, and one of an agent has its place among theirs.
     const is_far = e.clientX > width() + 10, zone = is_far && (held.is_agents || held.k?.url && !held.id) ? zone_at(e.clientX, e.clientY, held.id) : null
     show_zone(zone)
@@ -2708,7 +2727,8 @@ addEventListener('pointermove', e => {
         a.line = null
         if (a.to !== state.tabs.findIndex(t => t.id === held.id) && a.to !== aim?.to) run('move', { tab: held.id, to: a.to })
     }
-    hang_row(e.clientX, e.clientY, !is_far, a?.folder)
+    // Its tab leaves only a little further out, and is there until then.
+    hang_row(e.clientX, e.clientY, !is_far || dragged !== null, a?.folder)
     show_aim(a)
 })
 
@@ -4773,7 +4793,7 @@ $('visits').addEventListener('contextmenu', e => {
         const { v } = row, { url } = v
         return open_menu([
             ['Open in a new tab', '', () => take({ url }, true)],
-            ['Copy address', '', () => run('ui.copy', { text: url })],
+            ['Copy address', '', () => { row.focus(); run('ui.copy', { text: url }) }, true],
             ...of_stars ? [['Rename or move', '', () => run('ui.edit_star', { url, folder: folder_of(v) }), true]] : [],
             null,
             [of_stars ? 'Remove bookmark' : 'Forget this', 'Del', () => drop(row, v), true],
