@@ -433,7 +433,10 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #bar:hover #more-spaces, #more-spaces:focus-visible { opacity: 1; }
 /* The other tabs come from where that space is. */
 .from-right #lists { animation: from-right var(--quick) var(--comes); }
-.from-left #lists, .returns #bar { animation: from-left var(--quick) var(--comes); }
+.from-left #lists { animation: from-left var(--quick) var(--comes); }
+/* Not by `transform`, or the buttons of the window, which are in here, would be at its edge and not at that of the window. */
+.returns #bar { animation: returns var(--quick) var(--comes); }
+@keyframes returns { from { left: -28px; opacity: 0; } }
 @keyframes from-right { from { transform: translateX(28px); opacity: 0; } }
 @keyframes from-left { from { transform: translateX(-28px); opacity: 0; } }
 #space { left: 8px; bottom: 44px; width: 300px; padding: var(--pad); }
