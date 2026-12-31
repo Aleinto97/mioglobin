@@ -364,6 +364,12 @@ test "a form still finds a field by the name that it had when a script asked for
     assert d.run("const w = document.createElement('input'); w.name = 'a'; w.value = 3; f.append(w); const now = f.a.value; one.remove(); w.remove(); now + f.a") == "3undefined"
 }
 
+test "a box that is half on isn't :checked, whatever its own state is" {
+    let d = Desk.new()
+    let _ = d.run("document.body.innerHTML = '<input id=x type=checkbox checked>'; const x = document.getElementById('x'), s = () => +x.matches(':checked') + '' + +x.matches(':indeterminate')")
+    assert d.run("const r = [s()]; x.indeterminate = true; r.push(s(), x.checked); x.type = 'radio'; r.push(s()); x.type = 'checkbox'; x.indeterminate = false; r.push(s()); r.join()") == "10,01,true,10,10"
+}
+
 test "a new last row goes behind the one that was last, wherever that is" {
     let d = Desk.new()
     let _ = d.run("const table = document.body.appendChild(document.createElement('table')), made = html => { table.innerHTML = html; const row = table.insertRow(-1), is_last = [...table.rows].at(-1) === row; row.id = 'new'; return is_last + row.parentNode.outerHTML }")
