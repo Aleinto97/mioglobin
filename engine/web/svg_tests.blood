@@ -224,8 +224,8 @@ test "attributes move by <animate> and its like, by the clock of their drawing" 
 = 0  c 1 0.5 true
 > try { by('k').getStartTime() } catch (e) { e.name }
 = InvalidStateError
-> s.insertAdjacentHTML('beforeend', '<path id=still d="M1 1H5"><animate attributeName=d values=" ; " dur=1s fill=freeze /></path><filter><feConvolveMatrix id=whole targetX=0><animate attributeName=targetX to=5 dur=1s /></feConvolveMatrix></filter>'); s.setCurrentTime(.5); [by('still').getBBox().width, by('whole').targetX.animVal].join()
-= 4,3
+> s.insertAdjacentHTML('beforeend', '<path id=still d="M1 1H5"><animate attributeName=d values=" ; " dur=1s fill=freeze /></path><filter><feConvolveMatrix id=whole targetX=0><animate attributeName=targetX to=5 dur=1s /></feConvolveMatrix></filter><rect id=plain x=5><set attributeName=x to=7 additive=sum accumulate=sum dur=.3s repeatCount=3 /></rect>'); s.setCurrentTime(.5); [by('still').getBBox().width, by('whole').targetX.animVal, by('plain').x.animVal.value].join()
+= 4,3,7
 > const click = id => by(id).dispatchEvent(new MouseEvent('click', { bubbles: true })), e = () => by('e').r.animVal.value + ' ' + by('e').cx.animVal.value; by('k').onbegin = e => heard.push('on ' + e.type); s.setCurrentTime(10); click('c'); click('e'); s.setCurrentTime(10.5); e()
 = 5 25
 > s.setCurrentTime(11.5); const late = e(); click('g'); late + ', ' + e()
