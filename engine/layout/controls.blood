@@ -5,7 +5,7 @@ namespace layout
 /// The size of an element's content before CSS has a say. 0 for a part that isn't known; with only a
 /// `ratio` it takes the width there is. `ratio`
 /// is width divided by height, or 0.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Natural {
     pub width: f32
     pub height: f32

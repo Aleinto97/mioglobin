@@ -2198,6 +2198,36 @@ test "removing the last match says so in Bookmarks and History" {
     }
 }
 
+test "the right button on a row of Bookmarks and History has what the bar has" {
+    let (state, answers) = settings_shown()
+    answers.push(("\"ui.history\"", "[{\"url\":\"https://b.example/\",\"title\":\"B\",\"last\":1,\"folder\":\"Bookmarks / Work\"}]"))
+    let star = "{\"url\":\"https://b.example/\",\"title\":\"B\",\"folder\":\"Bookmarks/Work\"}"
+    answers.push(("\"ui.edit_star\"", "{\"name\":\"bookmark\",\"data\":{\"star\":$star,\"folders\":[\"Bookmarks\",\"Bookmarks/Work\"],\"added\":false,\"listed\":true}}"))
+    answers.push(("\"ui.star\"", "\"Bookmark renamed.\""))
+    for (sheet, keys, wanted) in [
+        ("bookmarks", "↓\n", "\"ui.open\",\"params\":{\"url\":\"https://b.example/\""), ("history", "↓\n", "\"ui.open\",\"params\":{\"url\":\"https://b.example/\""),
+        ("bookmarks", "↓↓\n", "\"ui.copy\",\"params\":{\"text\":\"https://b.example/\"}"), ("history", "↓↓↓\n", "\"ui.forget\""), ("bookmarks", "↑\n", "\"ui.forget\""),
+        ("bookmarks", "↓↓↓\n", "\"ui.edit_star\",\"params\":{\"url\":\"https://b.example/\",\"folder\":\"Bookmarks/Work\"}"), ("bookmarks", "↓↓↓\nBee\n", "\"name\":\"Bee\",\"into\":\"Bookmarks/Work\""),
+    ] {
+        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"$sheet\",\"data\":null}"], answers, [], 1000.0, "↓☰$keys")
+        assert "$sheet $keys $wrong${asked.any({ x => x.contains(wanted) })}" == "$sheet $keys true"
+        // Whoever has changed one is in the list again.
+        if keys.contains("Bee") {
+            let changed = asked.find_index({ x => x.contains(wanted) }) ?? 0
+            assert here.contains("Search bookmarks") && here.contains("Bookmark renamed.") && asked.slice(changed, asked.len()).any({ x => x.contains("\"ui.history\"") })
+        }
+    }
+}
+
+test "the right button on a folder in Bookmarks renames it there" {
+    let (state, answers) = settings_shown()
+    answers.push(("\"ui.history\"", "[{\"url\":\"https://b.example/\",\"title\":\"B\",\"last\":1,\"folder\":\"Bookmarks / Work\"}]"))
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => $('visits').querySelector('h2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 99, clientY: 99 })), 2500)")
+    let (asked, wrong, here) = interface_told([state, "{\"name\":\"bookmarks\",\"data\":null}"], answers, [], 3000.0, "↓\nPlay\n", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+    assert "$wrong${asked.any({ x => x.contains("\"ui.name_pin\",\"params\":{\"what\":\"Bookmarks/Work\",\"folder\":\"Bookmarks/Work\",\"name\":\"Play\"}") })}" == "true"
+    assert here.contains("Search bookmarks")
+}
+
 test "a rejected search engine address is announced without changing the name of its field" {
     let (state, answers) = settings_shown()
     answers.push(("\"ui.set\"", "{\"error\":\"Bad address\"}"))

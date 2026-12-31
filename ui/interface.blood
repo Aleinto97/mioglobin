@@ -661,6 +661,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #secrets code { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 #visits h2 { margin: 0; padding: 8px 12px; font: 600 var(--words); overflow-wrap: anywhere; background: var(--raised); }
 #visits section:has(time) h2 { position: sticky; top: 0; }
+#visits .names { margin-block: -3px; }
 #visits p { margin: 0; padding: 8px 12px; }
 #visits time { flex: none; min-width: 58px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
@@ -1758,8 +1759,10 @@ $('home').onclick = $('home').onauxclick = e => { if (e.button < 2) press(anothe
 $('new').onclick = press('new tab')
 $('find-tab').onclick = press('find tab')
 $('star').onclick = press('bookmark')
-hemo.on('bookmark', ({ star, folders, added }) => {
-    const { url, title, folder } = star, name = $('star-name'), list = $('star-folder')
+/// `listed`: from the list of bookmarks, which comes back afterwards.
+hemo.on('bookmark', ({ star, folders, added, listed }) => {
+    const { url, title, folder } = star, name = $('star-name'), list = $('star-folder'), { scrollTop } = $('visits')
+    const back = () => { if (listed) open_sheet('history', null, $('past')), seek_again(scrollTop) }
     $('bookmark').ariaLabel = added ? 'Bookmark added' : 'Edit bookmark'
     $('star-said').textContent = ''
     name.value = title
@@ -1774,11 +1777,13 @@ hemo.on('bookmark', ({ star, folders, added }) => {
     $('unstar').onclick = async () => {
         close_sheet(true)
         if (await run('ui.forget', { url, folder, starred: true })) $('star-said').textContent = 'Bookmark removed.'
+        back()
     }
     $('bookmark').onsubmit = async e => {
         e.preventDefault()
         close_sheet(true)
         if (name.value !== title || list.value !== folder) $('star-said').textContent = await run('ui.star', { url, folder, name: name.value, into: list.value })
+        back()
     }
     list.onkeydown = e => { if (e.key === 'Enter') $('bookmark').onsubmit(e) }
     open_sheet('bookmark', $('star'), name)
@@ -1859,8 +1864,8 @@ function draw_kept() {
 const open_row = ({ k, dataset }) => !k ? run('select', { tab: +dataset.id }) : k.url ? run('ui.open_pin', { what: k.url, folder: k.folder }) : run('ui.fold', { what: k.folder, on: !k.is_shut })
 /// The keys with a number go by the rows as they show.
 hemo.on('row', to => { const row = $('bar').querySelectorAll('.tab:not(.folder, .part:not(.first))')[to]; if (row) open_row(row) })
-function rename(row) {
-    const { k, key } = row, label = row.children[1], had = k.url ? k.title || short(k.url) : last_part(k.folder)
+function rename(row, label = row.children[1]) {
+    const { k, key } = row, had = k.url ? k.title || short(k.url) : last_part(k.folder)
     const field = make('input', { className: 'names', value: had, ariaLabel: 'Name', spellcheck: false })
     const end = keeps => {
         if (!field.isConnected) return
@@ -1874,7 +1879,8 @@ function rename(row) {
             }
             run('ui.name_pin', { what: key, folder: k.folder, name })
         }
-        if (!keeps || row.closest('#menu')) row.focus()
+        if (row.closest('#history')) $('past').focus(), seek_again()
+        else if (!keeps || row.closest('#menu')) row.focus()
         else to_page()
     }
     field.onkeydown = e => {
@@ -2976,7 +2982,7 @@ function zoom_row() {
 }
 const is_dark = () => matchMedia('(prefers-color-scheme: dark)').matches
 
-/// `items` are `[text, keys, action or submenu]`, with `null` for a line between them, or rows of their own.
+/// `items` are `[text, keys, action or submenu, whether a sheet below stays open]`, with `null` for a line between them, or rows of their own.
 /// A menu of actions can open over a sheet or over a folder. Escape gives the keyboard back one step.
 let actions_for = null
 function shut_actions() {
@@ -2997,7 +3003,7 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
     box.replaceChildren(...items.map(item => {
         if (!item) return document.createElement('hr')
         if (item instanceof Element) return item
-        const [text, keys, act] = item, e = line(text, '', keys)
+        const [text, keys, act, stays] = item, e = line(text, '', keys)
         e.setAttribute('role', 'menuitem')
         e.disabled = !act
         if (Array.isArray(act)) {
@@ -3005,7 +3011,7 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
             e.setAttribute('aria-expanded', false)
             e.submenu = () => open_menu(act, x, y, e, text, true)
             e.onclick = () => menu_beside(e, true)
-        } else e.onclick = () => { close_sheet(); act() }
+        } else e.onclick = () => { stays ? shut_actions() : close_sheet(); act() }
         return e
     }))
     if (over) {
@@ -4390,12 +4396,21 @@ async function seek(more) {
         const day = of_stars ? v.folder || 'Bookmarks' : day_of(v.last)
         if (list.lastElementChild?.firstChild.textContent !== day) {
             list.insertAdjacentHTML('beforeend', '<section><h2></h2></section>')
-            list.lastElementChild.firstChild.textContent = day
+            Object.assign(list.lastElementChild.firstChild, { textContent: day, key: folder_of(v), k: { folder: folder_of(v) } })
         }
         list.lastElementChild.append(visit(v))
     }
     has_more = found.length > 0
 }
+
+/// The list anew, and as far down as before.
+async function seek_again(scrollTop = $('visits').scrollTop) {
+    const had = visits().length
+    await seek()
+    while (has_more && visits().length < had) await seek(true)
+    $('visits').scrollTop = scrollTop
+}
+const folder_of = v => (v.folder ?? '').replaceAll(' / ', '/')
 
 /// The day of a time in seconds, as people call it.
 function day_of(seconds) {
@@ -4411,6 +4426,7 @@ function visit(v) {
     e.prepend(...of_stars ? [] : [at], sign(v.icon || 'site'))
     e.insertAdjacentHTML('beforeend', of_stars ? cross('Remove bookmark') : (v.starred ? SIGNS.star : '') + cross('Forget this'))
     e.tabIndex = 0
+    e.v = v
     e.onclick = e.onauxclick = m => {
         if (m.button > 1) return
         if (m.target.closest('.forget')) return drop(e, v)
@@ -4435,6 +4451,26 @@ function seek_more() {
     if (has_more && e.scrollHeight - e.scrollTop - e.clientHeight < 800) seek(true)
 }
 $('visits').onscroll = seek_more
+$('visits').addEventListener('contextmenu', e => {
+    const row = e.target.closest('.row'), heading = e.target.closest('h2'), x = e.clientX, y = e.clientY
+    if (row) {
+        const { v } = row, { url } = v
+        return open_menu([
+            ['Open in a new tab', '', () => take({ url }, true)],
+            ['Copy address', '', () => run('ui.copy', { text: url })],
+            ...of_stars ? [['Rename or move', '', () => run('ui.edit_star', { url, folder: folder_of(v) }), true]] : [],
+            null,
+            [of_stars ? 'Remove bookmark' : 'Forget this', 'Del', () => drop(row, v), true],
+        ], x, y, row)
+    }
+    // `Bookmark bar` and the like keep their names, and only what the window shows can go as a whole.
+    if (!of_stars || !heading?.key.includes('/')) return
+    const { key } = heading, k = kept.find(k => !k.url && k.folder === key)
+    open_menu([
+        ...k ? [open_all_entry(k)] : [], ['Rename', '', () => rename(heading, heading.firstChild), true],
+        ...k ? [null, ['Remove the folder, and keep what is in it', '', () => run('ui.unpin', { what: key, folder: '' })], with_all(key)] : [],
+    ], x, y, heading)
+})
 $('past').oninput = () => seek()
 $('barred').onclick = () => { put_bar(!bar); close_sheet() }
 $('wipe').onclick = () => of_stars ? bring_stars($('wipe')) : open_clear()
