@@ -7781,7 +7781,10 @@ test "a Worker is a page without a document" {
 test "a Worker whose address leads to nothing says so" {
     let l = played("<script>const gone = URL.createObjectURL(new Blob(['postMessage(1)'])), heard = []; URL.revokeObjectURL(gone); new Worker(gone).onerror = e => heard.push(e.constructor.name); new Worker('data:nothing').onerror = () => heard.push('data'); new SharedWorker(gone).onerror = () => heard.push('shared')</script>")
     l.run(100.0)
-    assert l.p.children.all.is_empty() && l.eval("heard.join()") == "\"Event,data,shared\""
+    // Another page of the origin could have made what is behind a `blob:` address, so the browser is asked.
+    for id in [c.id for c in l.p.children.all] { l.p.hear(.ChildEnded { id, why: "There is nothing behind this address" }, l.now) }
+    l.run(200.0)
+    assert l.p.children.all.is_empty() && l.eval("heard.sort().join()") == "\"Event,data,shared\""
 }
 
 test "nobody hears what a Worker said before it was ended" {
