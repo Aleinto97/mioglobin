@@ -120,9 +120,11 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #bar { position: relative; background: var(--bar); border-bottom: 1px solid var(--line); }
 
 /* Tabs. A window with a single tab doesn't show them, unless the desktop draws no frame around it: then they are its title, too. */
-#tabs { display: flex; padding: 5px 6px 0; gap: 2px; background: var(--strip); overflow-x: auto; scrollbar-width: none; }
+#strip { display: flex; gap: 2px; height: 36px; padding-right: 6px; background: var(--strip); }
+#strip .tool { position: relative; width: 28px; height: 28px; margin-top: 6px; }
+#tabs { display: flex; gap: 2px; min-width: 0; padding: 5px 0 0 6px; overflow-x: auto; scrollbar-width: none; }
 /* `--most`: while somebody closes one after the other, the next cross comes to where the mouse is. */
-.tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
+.tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
     border-radius: var(--corner) var(--corner) 0 0; color: var(--soft); container-type: inline-size; }
 .tab:not([aria-selected=true]) + .tab:not([aria-selected=true])::before { content: ''; position: absolute; left: -2px; top: 8px; width: 1px; height: 15px;
     background: var(--press); }
@@ -173,7 +175,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .ends-of { position: absolute; top: 0; height: 36px; display: flex; align-items: center; gap: 2px; padding: 0 5px; background: var(--strip); }
 .ends-of:empty { display: none; }
 /* Another window has the keyboard. */
-.behind :is(.tab, .ends-of), :is(.tab, .helper).leaves { opacity: var(--pale); }
+.behind :is(.tab, #strip .tool, .ends-of), :is(.tab, .helper).leaves { opacity: var(--pale); }
 #bar.takes { outline: 2px solid var(--ink); outline-offset: -2px; }
 /* Two fingers on the touchpad lead back or forward. */
 #swipe { position: fixed; top: calc(50% - 22px); width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); color: var(--soft); box-shadow: var(--lift); pointer-events: none; }
@@ -183,8 +185,8 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #tail { right: 0; }
 .ends-of .tool { position: relative; height: 28px; }
 /* In a window as large as the screen all this goes up to the edge, and at the ends into the corner, for whoever throws the mouse there. */
-.large :is(.ends-of .tool, #tabs > .tab)::after { content: ''; position: absolute; inset: -6px 0 100%; }
-.large #front .tool:first-child::after, .large #tabs:has(~ #front:empty) > .tab:first-child::after { left: -6px; }
+.large :is(.ends-of .tool, #strip .tool, #tabs > .tab)::after { content: ''; position: absolute; inset: -6px 0 100%; }
+.large #front .tool:first-child::after, .large #strip:has(~ #front:empty) .tab:first-child::after { left: -6px; }
 .large #tail .tool:last-child::after { right: -6px; }
 .side #tabs > .tab::after { display: none; }
 /* On Windows they go up to the corner, and the last one is red below the mouse. */
@@ -831,7 +833,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     </section>
 </div></main>
 <div id="bar" hidden>
-    <div id="tabs" role="tablist" aria-label="Tabs" hidden></div>
+    <div id="strip" hidden><div id="tabs" role="tablist" aria-label="Tabs"></div><button class="tool" id="find-tab" aria-label="Find a tab" title="Find a tab (Ctrl+Shift+A)" hidden><svg width="16" height="16"><path d="M4 6l4 4 4-4"/></svg></button></div>
     <div class="ends-of" id="front"></div>
     <div class="ends-of" id="tail"></div>
     <div id="row">
@@ -856,7 +858,6 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="tool" id="others" aria-label="Agents behind this window" title="Agents behind this window" aria-haspopup="dialog" aria-expanded="false" hidden><svg width="16" height="16"><path d="M5.5 5V2.8h8v6.7h-2M2.5 5.5h9v7.7h-9z"/></svg><i></i><b class="you" id="as-you" hidden>as you</b></button>
         <button class="tool" id="loads" aria-label="Downloads" title="Downloads (Ctrl+J)" aria-haspopup="dialog" aria-expanded="false" hidden><svg width="16" height="16"><path d="M8 2.5v7M4.8 6.7 8 9.8l3.2-3.1M3 13h10"/></svg><i></i></button>
         <button class="choice" type="button" id="settle">Move to my tabs</button>
-        <button class="tool" id="find-tab" aria-label="Find a tab" title="Find a tab (Ctrl+Shift+A)" hidden><svg width="16" height="16"><path d="M4 6l4 4 4-4"/></svg></button>
         <button class="tool" id="new" aria-label="New tab" title="New tab (Ctrl+T)"><svg width="16" height="16"><path d="M8 3v10M3 8h10"/></svg></button>
         <button class="tool" id="more" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></button>
     </div>
@@ -1112,7 +1113,9 @@ function draw() {
     // Bookmarks that came before had no width in it.
     if (was_hidden) fit_shelf()
     for (const id of ['sheet', 'pull', 'verge']) show(id, !$('bar').hidden)
-    show('tabs', side || state.tabs.length > 1 || frame)
+    show('strip', !side && (state.tabs.length > 1 || frame))
+    // It is right behind the last tab, where people look for it. A window with only one shows no tabs.
+    if (!side && $('new').parentElement !== $($('strip').hidden ? 'row' : 'strip')) ($('strip').hidden ? $('more') : $('find-tab')).before($('new'))
     draw_spaces()
     draw_tabs()
     draw_agents()
@@ -1273,6 +1276,8 @@ const scroll_to_tab = () => $('bar').querySelector('.tab[aria-selected=true]')?.
 // At the side it gets shorter when agents come, and above the page when the window does.
 new ResizeObserver(() => { if (side) scroll_to_tab() }).observe($('lists'))
 new ResizeObserver(() => { if (!side) scroll_to_tab(); draw_find_tab() }).observe($('tabs'))
+/// The tabs would be above the page, and there is only one.
+const no_strip = () => !side && $('strip').hidden
 /// The tabs that the strip has. At the side those of agents are in a list of their own, and so are those that stay.
 const in_list = () => side ? state.tabs.filter(t => t.agent?.is !== 'own' && !t.home && t.here) : state.tabs
 /// For which tabs the strip was scrolled last.
@@ -1460,7 +1465,7 @@ function arrange() {
     draw_spaces()
     $('tabs').setAttribute('aria-orientation', side ? 'vertical' : 'horizontal')
     if (side) put('ways', 'back', 'forward', 'reload', 'home', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
-    else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'find-tab', 'new', 'more'), put('bar', 'tabs', 'front', 'tail', 'row', 'shelf', 'busy')
+    else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'new', 'more'), put('strip', 'tabs', 'find-tab'), put('bar', 'strip', 'front', 'tail', 'row', 'shelf', 'busy')
     make_room()
     draw_shelf()
     in_sight = ''
@@ -1693,18 +1698,18 @@ function lift(on) {
 addEventListener('pointermove', e => { if (!e.buttons && (dragged !== null || held)) dispatchEvent(new PointerEvent('pointercancel')) })
 addEventListener('pointermove', e => {
     if (dragged === null) return
-    const r = $(side ? 'bar' : 'tabs').getBoundingClientRect(), far = Math.max(r.top - e.clientY, e.clientY - r.bottom, r.left - e.clientX, e.clientX - r.right)
+    const r = $(side ? 'bar' : 'strip').getBoundingClientRect(), far = Math.max(r.top - e.clientY, e.clientY - r.bottom, r.left - e.clientX, e.clientX - r.right)
     lift(far > 25)
     if (leaves) show_zone(zone_at(e.clientX, e.clientY, dragged))
 })
 /// A tab from somewhere is over this window, or came in: a line shows where it goes. Below the bar it goes nowhere.
 hemo.on('carried', c => {
-    const strip = $('tabs').hidden || side ? $('bar') : $('tabs'), all = [...$('tabs').children].map(e => e.getBoundingClientRect()), { bottom: low, right: far } = strip.getBoundingClientRect()
-    const is_beside = !c || (side ? c.x > far + 10 : c.y > low + 10), to = is_beside ? -1 : $('tabs').hidden ? all.length : all.filter(r => side ? c.y > r.y + r.height / 2 : c.x > r.x + r.width / 2).length
+    const strip = $(side || no_strip() ? 'bar' : 'strip'), all = [...$('tabs').children].map(e => e.getBoundingClientRect()), { bottom: low, right: far } = strip.getBoundingClientRect()
+    const is_beside = !c || (side ? c.x > far + 10 : c.y > low + 10), to = is_beside ? -1 : no_strip() ? all.length : all.filter(r => side ? c.y > r.y + r.height / 2 : c.x > r.x + r.width / 2).length
     const shows = to >= 0 && !c.dropped, zone = c && zone_at(c.x, c.y, carried)
     show_zone(!c?.dropped && zone)
-    $('gap').hidden = !shows || $('tabs').hidden
-    $('bar').classList.toggle('takes', shows && $('tabs').hidden)
+    $('gap').hidden = !shows || no_strip()
+    $('bar').classList.toggle('takes', shows && no_strip())
     $('gap').style.cssText = side ? `left:12px;width:${width() - 24}px;height:2px;top:${to < all.length ? all[Math.max(to, 0)]?.y - 2 : all.at(-1)?.bottom}px` : `left:${to < all.length ? all[Math.max(to, 0)]?.x - 2 : all.at(-1)?.right}px;top:${low - 28}px`
     // Agents' tabs, which the list leaves out, keep their places among the others.
     if (c?.dropped && zone) run('ui.take', { to: -1, beside: zone.beside, left: zone.left })
@@ -2489,16 +2494,16 @@ hemo.on('frame', f => {
 /// How much of the strip these buttons need at its ends. At the side only those of a Mac lie over ours.
 const ends = [0, 0]
 function make_room() {
-    // A tab that lies below them isn't in sight.
-    ;['Left', 'Right'].forEach((end, i) => $('tabs').style['padding' + end] = $('tabs').style['scrollPadding' + end] = ends[i] && !side ? ends[i] + 'px' : '')
+    $('strip').style.paddingLeft = ends[0] ? ends[0] - 6 + 'px' : ''
+    $('strip').style.paddingRight = ends[1] ? ends[1] + 'px' : ''
     $('front').style.cssText = side && frame?.room ? `display: block; width: ${frame.room}px` : ''
     root.style.setProperty('--lights', (frame?.room ?? 0) + 'px')
 }
 hemo.on('front', on => document.body.classList.toggle('behind', !on))
 /// The empty places of the bar are what the user holds the window by, and at the side what is free around the page, too.
 let grip = null
-const holds = e => frame && e.target === e.currentTarget && (side || e.target.matches('#tabs, #row')) && !(e.target === document.body && is_modal())
-for (const place of [$('tabs'), $('row'), $('bar'), $('foot'), document.body]) {
+const holds = e => frame && e.target === e.currentTarget && (side || e.target.matches('#strip, #tabs, #row')) && !(e.target === document.body && is_modal())
+for (const place of [$('strip'), $('tabs'), $('row'), $('bar'), $('foot'), document.body]) {
     place.addEventListener('pointerdown', e => {
         if (!holds(e)) return
         if (e.button === 2) act_on_frame('menu', e.clientX, e.clientY)
@@ -4737,8 +4742,8 @@ hemo.on('onward', () => {
         const question = waits() ? $('message') : $('keeps')
         if (question.checkVisibility()) return run('ui.focus', { to: 'interface' }), question.focus()
     }
-    if ((at?.matches('#bar .tab') || at === $('address') && $('tabs').hidden) && !tab()?.fresh) return at.blur(), to_page()
-    if (at !== $('address') || !side && $('tabs').hidden) return focus_address()
+    if ((at?.matches('#bar .tab') || at === $('address') && no_strip()) && !tab()?.fresh) return at.blur(), to_page()
+    if (at !== $('address') || no_strip()) return focus_address()
     stop_asking()
     run('ui.focus', { to: 'interface' })
     ;($('bar').querySelector('.tab[aria-selected=true]') ?? $('new')).focus()
