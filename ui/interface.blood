@@ -4075,7 +4075,7 @@ hemo.on('panels', all => {
         const title = `${p.name}: ${p.title}`, b = make('button', { className: 'tool', title, ariaLabel: title }, face_of(p.name))
         b.setAttribute('aria-haspopup', 'dialog')
         b.setAttribute('aria-expanded', panel?.plugin === p.plugin)
-        if (panel?.plugin === p.plugin && return_to?.parentElement === $('panel-buttons')) return_to = before_sheet = b
+        if (panel?.plugin === p.plugin && return_to?.parentElement === $('panel-buttons')) return_to = b, before_sheet &&= b
         b.onclick = () => open_panel(p, b)
         b.oncontextmenu = e => {
             e.preventDefault()
@@ -4119,7 +4119,8 @@ async function open_panel(p, from) {
     if (panel?.plugin === p.plugin) return close_sheet(true)
     $('panel-name').textContent = p.name
     open_sheet('panel', from)
-    before_sheet = from ?? $('address')
+    // Whoever came by the keys goes on where they were, and whoever clicked in the page.
+    before_sheet = performance.now() - clicked_at < 300 ? null : from ?? $('address')
     // Nothing has been put into the frame yet. Don't let a late answer reopen it.
     const mine = panel = { plugin: p.plugin, high: highs.get(p.plugin) ?? 60 }
     place_panel()

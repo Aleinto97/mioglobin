@@ -895,6 +895,20 @@ test "the plugin panel has its own button and title, and gives the keyboard back
     }
 }
 
+test "after the plugin panel whoever clicked types in the page again, and whoever came by the keys is at its button" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let panels = "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write a note\",\"hidden\":false}]}"
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', detail => $('panel-buttons').firstElementChild.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))); run('ui.ready')")
+    for (clicks, to) in [(1, "page"), (0, "interface")] {
+        // The buttons are made anew while the panel is open, too.
+        let news = [state.clone(), panels.clone(), "{\"name\":\"try\",\"data\":$clicks}", panels.clone(), "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":0,\"why\":\"\"}}"]
+        let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        let focus = [x.clone() for x in asked if x.contains("\"ui.focus\"")]
+        assert "$clicks $wrong${!focus.is_empty() && focus[focus.len() - 1].contains("\"$to\"")}" == "$clicks true"
+    }
+}
+
 test "after somebody added a plugin its panel opens from the notice, though the button in the window comes later" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
