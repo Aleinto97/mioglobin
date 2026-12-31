@@ -795,6 +795,27 @@ test "a shortcut closes the menu that is open, and the field for finding has the
     }
 }
 
+test "the field for finding and a sheet in the same corner don't cover each other" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('try', what => ({ find: () => open_find(''), downloads: open_downloads, panel: () => $('panel-buttons').firstElementChild.click() })[what]())
+hemo.on('measure', what => {
+    const r = $(what).getBoundingClientRect()
+    run('ui.seen', { open, on: [r.x + 9, r.right - 9].map(x => document.elementFromPoint(x, r.y + 9)?.closest('.sheet')?.id).join() })
+})
+run('ui.ready')"##)
+    for (first, last, seen) in [("find", "panel", "\"open\":\"panel\",\"on\":\"panel,panel\""), ("panel", "find", "\"open\":\"\",\"on\":\"find,find\""), ("downloads", "find", "\"open\":\"\",\"on\":\"find,find\"")] {
+        let news = [
+            state.clone(), "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}",
+            "{\"name\":\"try\",\"data\":\"$first\"}", "{\"name\":\"try\",\"data\":\"$last\"}", "{\"name\":\"measure\",\"data\":\"$last\"}",
+        ]
+        let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        let got = ""
+        for x in asked { if x.contains("\"ui.seen\"") { got = x.clone() } }
+        assert "$wrong$first $last ${if got.contains(seen) { seen } else { got }}" == "$first $last $seen"
+    }
+}
+
 test "what is said of cleared tabs counts those that went, once all of them went or ask first" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=4u32]
     let asks = hemo.Tab { dialog: .Some(hemo.Dialog { kind: .Leave, message: "", initial: "" }), ..tabs[2].clone() }

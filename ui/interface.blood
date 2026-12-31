@@ -1044,7 +1044,6 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <p class="soft" id="there"></p>
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
-<section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b></section>
 <section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-can plugin-may" hidden>
     <header><i class="tile" id="plugin-tile" aria-hidden="true"></i><div><b id="plugin-title"></b><p class="soft" id="plugin-from"></p></div></header>
     <p id="plugin-can"></p>
@@ -1101,6 +1100,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     </div>
 </form>
 <section class="sheet" id="choose" role="dialog" aria-label="Choose a value" hidden></section>
+<section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b></section>
 <section class="sheet" id="downloads" role="dialog" aria-label="Downloads" hidden>
     <p class="soft" id="no_files">This list is empty.</p>
     <div id="list" role="list" aria-label="Files" tabindex="-1"></div>
@@ -3528,8 +3528,10 @@ function find(back = false, again = false) {
 }
 /// `sought`: what the user looked for last, maybe in another program.
 function open_find(sought, back) {
-    run('ui.focus', { to: 'interface' })
     const field = open === 'history' ? $('past') : open === 'passwords' ? $('which') : !open && tab()?.settings ? in_settings : null
+    // What hangs from a button lies in the same corner.
+    if (!field) close_sheet()
+    run('ui.focus', { to: 'interface' })
     if (field) {
         if (field === in_settings) stop_asking(), settings.scrollTop = 0
         field.focus()
