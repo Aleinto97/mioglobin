@@ -143,6 +143,9 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 @property --from { syntax: '*'; inherits: false; }
 .comes { animation: comes var(--quick) var(--comes); }
 .comes.new { animation-name: comes, shows; }
+/* The button for a new tab comes out from behind that one, and not across its cross. */
+#strip { isolation: isolate; }
+#strip > .comes { z-index: -1; }
 :is(#loads, #others, #capture) { animation: shows var(--quick); }
 @keyframes comes { from { translate: var(--from); } }
 @keyframes shows { from { opacity: 0; } }
