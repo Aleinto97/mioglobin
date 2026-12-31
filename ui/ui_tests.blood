@@ -889,6 +889,20 @@ test "the plugin panel has its own button and title, and gives the keyboard back
     }
 }
 
+test "after somebody added a plugin its panel opens from the notice, though the button in the window comes later" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', () => $('notice').querySelector('button')?.click()); run('ui.ready')")
+    for panel in ["one", ""] {
+        let news = [
+            state.clone(), "{\"name\":\"plugin_added\",\"data\":{\"name\":\"Notes\",\"panel\":\"$panel\"}}",
+            "{\"name\":\"panels\",\"data\":[{\"plugin\":\"two\",\"name\":\"Notes\",\"title\":\"Read\",\"hidden\":false},{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}", "{\"name\":\"try\",\"data\":null}",
+        ]
+        let (asked, wrong, here) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        assert "$wrong${asked.any({ x => x.contains("\"panel.open\"") && x.contains("\"plugin\":\"one\"") })} ${here.contains("“Notes” added")}" == "${panel != ""} ${panel == ""}"
+    }
+}
+
 test "the plugin panel stays in a low window, listens only to its own frame, and the next tab removes it" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "A", session: Map.new(), told: Set.new() } for id in 1..=2u32]
     let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"

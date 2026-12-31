@@ -3937,6 +3937,11 @@ hemo.on('panels', all => {
     }))
     fit_panels()
 })
+/// Its button is new, small and far from the mouse. The list of panels may come after this.
+hemo.on('plugin_added', x => notify(`“${x.name}” added`, ...x.panel ? ['Open', () => {
+    const p = panels.find(p => p.plugin === x.panel)
+    if (p) open_panel(p, p.button?.offsetWidth ? p.button : $('more'))
+}] : []))
 /// Leave the address 240 pixels and its margins. A tool with the gap next to it takes 34.
 function fit_panels() {
     const row = $(side ? 'ways' : 'row')

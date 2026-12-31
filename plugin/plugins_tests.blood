@@ -596,7 +596,7 @@ test "a plugin's sheet comes and goes on open pages when it is added, switched o
             let (_, top) = b.pretend_tab("https://a.example/")
             let _ = b.sent(top)
             b.install_plugin(copy.clone())
-            assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:red}"] }) && b.take_news().any({ x => x is .Notice(text) && text == "“A” added" })
+            assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:red}"] }) && b.take_news().any({ x => x is .PluginAdded { name: "A", panel: "" } })
             let .Ok(blue) = try PluginCopy.checked(address, "", manifest, "", "body{color:blue}", "", 7) else { assert false; return }
             b.install_plugin(blue)
             assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:blue}"] }) && b.take_news().any({ x => x is .Notice(text) && text == "“A” updated" })

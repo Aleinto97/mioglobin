@@ -1107,6 +1107,7 @@ priv fn Shell.hear(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, move n: he
         .Kept { id, text } => s.tell(mut b, "saved", "{\"id\":$id,\"text\":${quote(text)},\"shows\":${b.downloads.any({ x => x.id == id && x.shows })}}")
         .PluginReady(copy) => s.ask_about(mut d, mut b, move copy)
         .NoPlugin(why) => s.tell(mut b, "no_plugin", quote(why))
+        .PluginAdded { name, panel } => s.tell(mut b, "plugin_added", "{\"name\":${quote(name)},\"panel\":${quote(panel)}}")
         .Guessed { text, words } => s.tell(mut b, "guessed", "{\"text\":${quote(text)},\"words\":[${std.text.join([quote(x) for x in words], ",")}]}")
         .Start(x) => s.start(mut d, x)
         .Popup { page: number, address } => s.tell(mut b, "popup", "{\"url\":${quote(address)},\"tab\":${b.tab_with(number)},\"page\":${number}}")
