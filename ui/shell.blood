@@ -1335,7 +1335,8 @@ priv fn quote(text: str) -> str { std.json.Value.Str(text.clone()).encode() }
 
 priv fn quote_some(text: Option<str>) -> str { if text is .Some(x) { quote(x) } else { "null" } }
 
-priv fn quote_all(all: [str]) -> str { "[${std.text.join([quote(x) for x in all], ",")}]" }
+/// What a plugin may do: of what kind that is, and the sentence.
+priv fn quote_all(all: [(str, str)]) -> str { "[${std.text.join(["[${quote(kind)},${quote(text)}]" for (kind, text) in all], ",")}]" }
 
 /// Asks whether somebody wants this plugin, or a newer one in its place.
 priv fn Shell.ask_about(s: Shell, mut d: Desktop, mut b: hemo.Browser, move copy: hemo.PluginCopy) {
@@ -1362,7 +1363,7 @@ priv fn describe_copy(c: hemo.PluginCopy, old: Option<hemo.PluginCopy>) -> str {
         }
     }
     let shown = ["[${quote(name)},${quote(text)}]" for (name, text) in files if text != ""]
-    "{\"name\":${quote(c.powers.name)},\"about\":${quote(c.powers.about)},\"source\":${quote(c.source)},\"commit\":${quote(hemo.cut(c.commit, 7))},\"sum\":${quote(c.sha256)},\"lines\":${c.line_count()},\"others\":$others,\"may\":${quote_all(c.powers.sentences())},\"had\":$had,\"files\":[${std.text.join(shown, ",")}]}"
+    "{\"name\":${quote(c.powers.name)},\"about\":${quote(c.powers.about)},\"source\":${quote(c.source)},\"commit\":${quote(hemo.cut(c.commit, 7))},\"sum\":${quote(c.sha256)},\"icon\":\"${c.icon_address()}\",\"lines\":${c.line_count()},\"others\":$others,\"may\":${quote_all(c.powers.sentences())},\"had\":$had,\"files\":[${std.text.join(shown, ",")}]}"
 }
 
 /// `x`, or 0 when it isn't a place on a side of this length.
@@ -1879,8 +1880,8 @@ priv fn describe_settings(d: Desktop, b: hemo.Browser) -> str needs { Desk } {
         if can_guess { out.push("\"guess\":$guesses") }
         let plugins: Vec<str> = []
         for x in b.plugins {
-            let may: Vec<str> = if x.powers is .Some(all) { all.sentences() } else { ["It is a folder of your own and may do everything"] }
-            if x.said != "" { may.push("Its last error: ${x.said}") }
+            let may: Vec<(str, str)> = if x.powers is .Some(all) { all.sentences() } else { [("all", "It is a folder of your own and may do everything")] }
+            if x.said != "" { may.push(("trouble", "Its last error: ${x.said}")) }
             let panel = if x.powers is .Some(p) && p.panel != "" { "\"panel\":true,\"hidden\":${x.hidden}," } else { "" }
             plugins.push("{\"plugin\":${quote(x.key())},$panel\"name\":${quote(x.name)},\"source\":${quote(x.source)},\"may\":${quote_all(may)},\"on\":${x.on_here("")},\"at\":${quote(if x.copy is .Some(c) { c.address.clone() } else { "" })},\"newer\":${x.offer.is_some()}}")
         }

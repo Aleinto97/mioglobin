@@ -536,6 +536,11 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 /* With room for the ring around a button. */
 .sites [role=list] { max-height: 264px; margin: 0 -4px 6px -10px; padding-right: 4px; overflow: auto; }
 .sites .file { padding-right: 0; }
+#added [role=list] { max-height: none; margin-left: 0; }
+#added .file { flex-wrap: wrap; }
+#added .file:hover { background: none; }
+#added details { width: 100%; padding: 0 0 8px 48px; }
+#added summary { width: fit-content; color: var(--soft); font: var(--note); }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
 #own-engine, #own-home { display: block; padding: 2px 0 8px 24px; color: var(--soft); }
@@ -607,10 +612,27 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #visitor p, #offer p, #plea p, #passkey p { margin: 0; overflow-wrap: anywhere; }
 #plugin, #told { box-sizing: border-box; max-height: calc(100% - var(--top) - 40px); overflow: auto; outline: 0; }
-#plugin :is(p, ul) { margin: 8px 0; overflow-wrap: anywhere; }
-#plugin ul { padding-left: 18px; }
+#plugin p { margin: 0; overflow-wrap: anywhere; }
+#plugin header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+#plugin header b { margin: 0; }
+#plugin header p { font: var(--note); }
+/* The keys go from the button to the files and on to the answers, and it stands beside those. */
+#plugin { display: grid; grid-template-columns: auto 1fr; }
+#plugin > * { grid-column: 1 / -1; min-width: 0; }
+#plugin > #plugin-read { grid-column: 1; order: 1; margin-top: 16px; }
+#plugin > .ends { grid-column: 2; order: 1; }
+.tile img { width: 24px; height: 24px; border-radius: var(--corner-s); }
+.tile { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--corner); background: var(--field); font: 600 var(--title); }
+/* What a plugin may do. */
+.may { margin: 4px 0 8px; padding: 0; list-style: none; }
+.may li { display: flex; gap: 10px; padding: 5px 0; }
+.may i { flex: none; height: 20px; display: grid; place-items: center; color: var(--soft); }
+.may span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.may :is(.all, .trouble) i { color: var(--red); }
+.may .not { color: var(--soft); }
 /* What it didn't want before. */
-#plugin .more { color: var(--red); font-weight: 600; }
+.may .more { font-weight: 600; }
+.may em { flex: none; align-self: flex-start; padding: 0 6px; border-radius: var(--corner-s); background: var(--badge); color: white; font: 600 var(--note); line-height: 20px; }
 :is(#plugin textarea, #told pre) { max-height: 40vh; margin: 8px 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--corner); background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* A field, since a screen reader goes from line to line there. */
 #plugin textarea { display: block; box-sizing: border-box; width: 100%; field-sizing: content; resize: none; color: inherit; outline: 0; font: 12px/16px monospace; }
@@ -940,10 +962,10 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
 <section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b></section>
-<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-may" hidden>
-    <b id="plugin-title"></b>
-    <p class="soft" id="plugin-from"></p>
-    <ul id="plugin-may"></ul>
+<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-can plugin-may" hidden>
+    <header><i class="tile" id="plugin-tile" aria-hidden="true"></i><div><b id="plugin-title"></b><p class="soft" id="plugin-from"></p></div></header>
+    <p id="plugin-can"></p>
+    <ul class="may" id="plugin-may"></ul>
     <p class="soft" id="plugin-says"></p>
     <button class="choice" type="button" id="plugin-read" aria-expanded="false" aria-controls="plugin-files">Read its files</button>
     <textarea id="plugin-files" readonly spellcheck="false" aria-label="Its files" hidden></textarea>
@@ -3864,11 +3886,12 @@ hemo.on('plugin', p => {
     asked_plugin = p
     brings = false
     beside_plugin('')
-    // The last sentence says what it can't do.
-    const is_more = x => p.had && !p.had.includes(x) && x !== p.may.at(-1)
+    const is_more = ([kind, text]) => !!p.had && kind !== 'not' && !p.had.some(x => x[1] === text)
+    $('plugin-tile').replaceChildren(face_of(p.name, p.icon))
     $('plugin-title').textContent = `${p.had ? 'Update' : 'Add'} “${p.name}”?`
-    $('plugin-from').textContent = `From ${p.source}${p.commit && `, commit ${p.commit}`}. ${p.lines} ${p.lines === 1 ? 'line' : 'lines'}${p.had ? `, ${p.others} new` : ''}. ${p.had ? p.may.some(is_more) ? 'Check the changes to its permissions. This version can:' : 'No new permissions. This version can:' : 'It can:'}`
-    $('plugin-may').replaceChildren(...p.may.map(text => make('li', { textContent: text, className: is_more(text) ? 'more' : '' })))
+    $('plugin-from').textContent = `From ${p.source}${p.commit && `, commit ${p.commit}`}. ${p.lines} ${p.lines === 1 ? 'line' : 'lines'}${p.had ? `, ${p.others} new` : ''}.`
+    $('plugin-can').textContent = p.had ? p.may.some(is_more) ? 'Check the changes to its permissions. This version can:' : 'No new permissions. This version can:' : 'It can:'
+    $('plugin-may').replaceChildren(...p.may.map(x => may_row(x, is_more(x))))
     $('plugin-says').textContent = p.about && `The author says: “${p.about}”`
     $('plugin-files').value = p.files.map(([name, text]) => `--- ${name}${p.had ? ', new lines have a +' : ''} ---\n${text}`).join('\n\n')
     $('plugin-files').setSelectionRange(0, 0)
@@ -3878,6 +3901,25 @@ hemo.on('plugin', p => {
     open_sheet('plugin', null, $('no-plugin'))
     draw()
 })
+/// The picture of a plugin. One without any, or with a broken one, has its first letter.
+function face_of(name, icon) {
+    const letter = make('span', { textContent: [...name][0] })
+    return icon ? make('img', { src: icon, alt: '', onerror() { this.replaceWith(letter) } }) : letter
+}
+const MAY = {
+    stop: drawing('M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0zM3.8 3.8l8.4 8.4'),
+    all: SIGNS.site,
+    pages: drawing('M9 2.5H3.5v11h9V8.2M6.6 9.6l.4-2 4.9-4.9 1.6 1.6-4.9 4.9z'),
+    look: drawing('M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'),
+    read: drawing('M6 2.8c1.2 0 2 .4 2 1.4 0-1 .8-1.4 2-1.4M8 4.2v7.6M6 13.2c1.2 0 2-.4 2-1.4 0 1 .8 1.4 2 1.4M2 6h3M2 10h3M11 6h3M11 10h3'),
+    send: drawing('M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4h4'),
+    panel: drawing('M2.5 3h11v10h-11zM2.5 6h11M9 6v7'),
+    act: SIGNS.act,
+    not: drawing('M8 2.2l4.8 1.7v3.6c0 3-2 5-4.8 6.3-2.8-1.3-4.8-3.3-4.8-6.3V3.9zM5.8 7.9l1.6 1.6 2.9-3'),
+    trouble: SIGNS.trouble,
+}
+/// One thing that a plugin may do. `is_new`: the one that is here may not.
+const may_row = ([kind, text], is_new) => make('li', { className: kind }, make('i', { innerHTML: MAY[kind] }), make('span', { textContent: text, className: is_new ? 'more' : '' }), ...is_new ? [make('em', { textContent: 'New' })] : [])
 function read_plugin(on) {
     show('plugin-files', on)
     $('plugin-read').ariaExpanded = on
@@ -3889,6 +3931,7 @@ $('add-plugin').onclick = () => {
     if (is_early()) return
     here = $('plugin-at').value = ''
     close_sheet()
+    added = asked_plugin.had ? '' : asked_plugin.name
     run('ui.plugin', { do: 'add', sum: asked_plugin.sum })
 }
 /// Whether somebody waits beside the field in Settings: there it says what is wrong.
@@ -3908,13 +3951,15 @@ $('bring').onsubmit = e => {
     setTimeout(() => { if (brings) beside_plugin('Looking…') }, 1000)
     look_at(at)
 }
-/// A plugin's name is for people. Two with the same name still have different keys.
-let panels = [], panel = null
+/// A plugin's name is for people. Two with the same name still have different keys. `added`: what somebody just added, and `highs`: how high each panel was the last time.
+let panels = [], panel = null, added = ''
+const highs = new Map()
 hemo.on('panels', all => {
+    const come = all.find(p => p.name === added && !panels.some(x => x.plugin === p.plugin))
     panels = is_private ? [] : all
     if (panel && !panels.some(p => p.plugin === panel.plugin)) close_sheet()
     $('panel-buttons').replaceChildren(...panels.filter(p => !p.hidden).map(p => {
-        const title = `${p.name}: ${p.title}`, b = make('button', { className: 'tool', title, ariaLabel: title }, make('span', { textContent: [...p.name][0] }))
+        const title = `${p.name}: ${p.title}`, b = make('button', { className: 'tool', title, ariaLabel: title }, face_of(p.name))
         b.setAttribute('aria-haspopup', 'dialog')
         b.setAttribute('aria-expanded', panel?.plugin === p.plugin)
         if (panel?.plugin === p.plugin && return_to?.parentElement === $('panel-buttons')) return_to = before_sheet = b
@@ -3924,12 +3969,13 @@ hemo.on('panels', all => {
             open_menu([['Hide the button', '', () => hide_panel_button(p)]], e.clientX, e.clientY, b, p.name)
         }
         run('panel.icon', { plugin: p.plugin }).then(({ icon }) => {
-            if (icon) b.replaceChildren(make('img', { src: icon, alt: '' }))
+            if (icon) b.replaceChildren(face_of(p.name, icon))
         }, () => {})
         p.button = b
         return b
     }))
     fit_panels()
+    if (come?.button?.offsetWidth) added = '', ring_at(come.button.getBoundingClientRect())
 })
 /// Leave the address 240 pixels and its margins. A tool with the gap next to it takes 34.
 function fit_panels() {
@@ -3950,8 +3996,10 @@ function place_panel() {
     const top = Math.max(4, Math.min(r.bottom + 4, innerHeight - 40)), x = side ? r.left : r.right - box.offsetWidth
     box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 4)) + 'px'
     box.style.top = top + 'px'
-    const frame = box.querySelector('iframe')
-    if (frame) frame.style.height = Math.max(0, Math.min(panel.high, 600, innerHeight - top - $('panel-name').offsetHeight - 6)) + 'px'
+    const frame = box.querySelector('iframe'), above = $('panel-name').offsetHeight, high = Math.max(0, Math.min(panel.high, 600, innerHeight - top - above - 6))
+    if (frame) frame.style.height = high + 'px'
+    // Before its page is there, too.
+    box.style.minHeight = above + high + 2 + 'px'
 }
 async function open_panel(p, from) {
     if (panel?.plugin === p.plugin) return close_sheet(true)
@@ -3959,7 +4007,7 @@ async function open_panel(p, from) {
     open_sheet('panel', from)
     before_sheet = from ?? $('address')
     // Nothing has been put into the frame yet. Don't let a late answer reopen it.
-    const mine = panel = { plugin: p.plugin, high: 60 }
+    const mine = panel = { plugin: p.plugin, high: highs.get(p.plugin) ?? 60 }
     place_panel()
     try {
         const { address } = await run('panel.open', { plugin: p.plugin })
@@ -3976,7 +4024,7 @@ async function open_panel(p, from) {
 /// `high`: what is in it, or 0 when it is over.
 hemo.on('panel_high', ({ plugin, address, high, why }) => {
     if (!panel || panel.plugin !== plugin || panel.address !== address) return
-    if (high) panel.high = high, place_panel()
+    if (high) highs.set(plugin, panel.high = high), place_panel()
     else { close_sheet(true); if (why) notify(why) }
 })
 async function hide_panel_button(p) {
@@ -4080,7 +4128,8 @@ $('key-retry').onclick = () => { if (!is_early()) answer_key('again') }
 $('passkey').addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(), answer_key('close') })
 
 let ringing = 0
-hemo.on('ring', r => {
+hemo.on('ring', ring_at)
+function ring_at(r) {
     const e = $('ring')
     show('ring', false)
     e.style.cssText = `left: ${r.x - 5}px; top: ${r.y - 5}px; width: ${r.width + 10}px; height: ${r.height + 10}px`
@@ -4089,7 +4138,7 @@ hemo.on('ring', r => {
     show('ring', true)
     clearTimeout(ringing)
     ringing = setTimeout(show, 1100, 'ring', false)
-})
+}
 
 // --- Files for a page ---
 
@@ -4740,24 +4789,37 @@ async function draw_settings() {
     show('to-passwords', !is_private)
     show('to-csv', !is_private)
     show('plugins', is.plugins)
-    list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}. `}${p.may.join('. ')}`, !p.at && !p.panel ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
+    const unfolded = [...$('added').querySelectorAll('details[open]')].map(e => e.dataset.of)
+    list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}`}`, !p.at && !p.panel ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
         const r = b.getBoundingClientRect()
         open_menu(plugin_menu(p), r.left, r.bottom + 4, b, p.name)
-    } })]))
+    } }), plugin_powers(p, unfolded.includes(p.plugin)), plugin_tile(p)]))
     settings.firstChild.hidden = false
     filter_settings()
 }
 hemo.on('set', () => { if (tab()?.settings) draw_settings() })
-/// Fills a list there with the name of each website, more about it, and a button. When one goes, the keyboard that was on it comes to the next, or to that part.
+function plugin_tile(p) {
+    const e = make('i', { className: 'tile' }, face_of(p.name))
+    e.setAttribute('aria-hidden', true)
+    if (p.panel) run('panel.icon', { plugin: p.plugin }).then(({ icon }) => e.replaceChildren(face_of(p.name, icon)), () => {})
+    return e
+}
+/// What it may do, folded up. What went wrong with it stands there at once.
+function plugin_powers(p, open) {
+    const e = make('details', { open: open || p.may.some(x => x[0] === 'trouble') }, make('summary', { textContent: 'What it may do' }), make('ul', { className: 'may' }, ...p.may.map(x => may_row(x))))
+    e.dataset.of = p.plugin
+    return e
+}
+/// Fills a list there with the name of each website, more about it, a button, what else belongs to it, and what stands before all of it. When one goes, the keyboard that was on it comes to the next, or to that part.
 function list_sites(id, rows) {
     const list = $(id).lastChild, at = [...list.children].findIndex(e => e.contains(document.activeElement))
-    list.replaceChildren(...rows.map(([name, more, button]) => {
-        const e = make('div', { className: 'file' }, make('div', { className: 'what' }, make('span', { textContent: name }), ...more ? [make('span', { className: 'soft', textContent: more })] : []), button)
+    list.replaceChildren(...rows.map(([name, more, button, below = '', front = '']) => {
+        const e = make('div', { className: 'file' }, front, make('div', { className: 'what' }, make('span', { textContent: name }), ...more ? [make('span', { className: 'soft', textContent: more })] : []), button, below)
         e.setAttribute('role', 'listitem')
         return e
     }))
     show(id, rows.length)
-    if (at >= 0) (list.children[Math.min(at, rows.length - 1)]?.lastChild ?? $(id).closest('section')).focus({ preventScroll: true })
+    if (at >= 0) (list.children[Math.min(at, rows.length - 1)]?.querySelector('button') ?? $(id).closest('section')).focus({ preventScroll: true })
 }
 settings.onchange = ({ target: e }) => {
     const to = e.type === 'checkbox' ? e.checked : e.value.trim()
