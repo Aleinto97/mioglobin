@@ -1182,7 +1182,7 @@ pub fn Dom.touch(mut d: Dom, n: NodeId, dirty: Dirty) {
 }
 
 /// The same where nothing but new styles can change the layout.
-priv fn Dom.touch_styles(mut d: Dom, n: NodeId, dirty: Dirty) { d.mark_styles(n, dirty, std.num.min(dirty, Dirty.Inside)) }
+fn Dom.touch_styles(mut d: Dom, n: NodeId, dirty: Dirty) { d.mark_styles(n, dirty, std.num.min(dirty, Dirty.Inside)) }
 
 /// `around`: what that is for all elements around it.
 priv fn Dom.mark_styles(mut d: Dom, n: NodeId, dirty: Dirty, around: Dirty) {
