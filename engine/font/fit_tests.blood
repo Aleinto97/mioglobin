@@ -71,6 +71,13 @@ test "round letters end where flat ones do" {
     assert rows_of("0 0 0 30 400 30 400 0", 16.0) == "0 50" && rows_of("0 0 0 55 400 55 400 0", 16.0) == "0 100"
 }
 
+test "a flat top that goes on into a curve ends on its row, with nothing above" {
+    for (size, top) in [(11.0f32, " 800"), (14.0, " 1000"), (16.0, " 1200"), (20.0, " 1400"), (27.0, " 1900")] {
+        assert rows_of(H, size).ends_with(top)
+        assert rows_of("80 0 80 688 300 688 400 675 500 500 500 0", size).ends_with(top)
+    }
+}
+
 test "only the edges of the ink count where parts of a letter lie on each other" {
     // A bar in two parts: the top of the lower one lies within the upper one.
     assert rows_of("0 0 0 688 90 688 90 0|0 330 0 380 400 380 400 330|0 340 0 408 400 408 400 340", 16.0) == "0 575 591 655 700 1200"
