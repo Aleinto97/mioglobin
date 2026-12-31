@@ -2186,7 +2186,7 @@ test "Find in Settings searches headings, choices and hints without changing the
         ("privacy z.\t", "Block ads and trackers on z.example again", "1 result"), ("zzzz", "Search settings", "Nothing matches."),
     ] {
         let (asked, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, "⌕$keys")
-        assert wrong == "" && here.contains(field) && here.contains(count)
+        assert "$keys $wrong${here.contains(field) && here.contains(count)} $here" == "$keys true $here"
         assert !asked.any({ s => s.contains("\"ui.set\"") || s.contains("ui.find") || s.contains("ui.suggest") })
     }
     // At the side there is no bookmarks bar.
@@ -2197,8 +2197,19 @@ test "Find in Settings searches headings, choices and hints without changing the
     assert asked.contains("polite: All settings shown.")
 }
 
-/// After Search, `3 ` as three times Tab and a space.
-priv fn tabbed(keys: str) -> str { if keys == "" { "" } else { "${"\t".repeat((keys.byte(0) - '0').to_u64() + 1)}${keys[1..]}" } }
+/// After the list of the parts and Search, `3 ` as three times Tab and a space.
+priv fn tabbed(keys: str) -> str { if keys == "" { "" } else { "${"\t".repeat((keys.byte(0) - '0').to_u64() + 2)}${keys[1..]}" } }
+
+test "the list beside the settings leads to each part of them, with one stop for Tab" {
+    let (state, answers) = settings_shown()
+    for (keys, there) in [("\t", "Look"), ("\t↓↓", "Search"), ("\t⇥", "About"), ("\t⇥⇤", "Look"), ("\t⇥↓", "About"), ("\t↓↓\n\t", "DuckDuckGo"), ("\t\t", "Search settings")] {
+        let (_, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, keys)
+        assert "$keys $wrong${here.contains("\"$there\"")} $here" == "$keys true $here"
+    }
+    // Without room for it nobody meets it.
+    let (_, wrong, here) = interface_told([state], answers, [], 1000.0, "\t", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, INTERFACE, 700.0)
+    assert "$wrong${here.contains("\"Search settings\"")} $here" == "true $here"
+}
 
 test "Find in the history, bookmarks and passwords returns to their own Search" {
     let (state, answers) = settings_shown()

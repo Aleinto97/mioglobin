@@ -515,24 +515,46 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 #settings { position: fixed; inset: var(--top) var(--right) var(--below) var(--left); overflow: auto; outline: 0; background: var(--bar); }
 .side #settings { border-radius: var(--corner); }
 .side #settings label:has([name=bar]), .private #places-of small { display: none; }
-#settings > div { max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
+#settings { container-type: inline-size; }
+#settings > div { max-width: 672px; margin: 0 auto; padding: 28px 16px 40px; }
 #settings header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px 17px; }
+/* What there is, where it has room beside that. */
+#parts { display: none; }
+@container (min-width: 900px) {
+    #settings > div { position: relative; max-width: 864px; padding-left: 208px; }
+    #parts { position: absolute; left: 16px; top: 28px; bottom: 40px; width: 168px; display: block; }
+    #parts > div { position: sticky; top: 28px; display: grid; gap: 2px; padding-top: 44px; }
+    #parts button { height: 32px; padding: 0 12px; border-radius: var(--corner); text-align: left; color: var(--soft); }
+    #parts button:hover { background: var(--hover); color: var(--ink); }
+    #parts [aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 var(--ink); border-radius: 0 var(--corner) var(--corner) 0; }
+}
 #settings h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
 #in-settings { max-width: 220px; }
 #settings-count:not(:empty) { margin: 0 17px 12px; }
 #settings .miss { display: none !important; }
-#settings section { margin-bottom: 12px; padding: var(--pad); border: 1px solid var(--line); border-radius: var(--corner-l); outline: 0; background: var(--raised); }
-#settings h2 { margin: 0 0 6px; font: 600 var(--lead); }
+#settings section { margin-bottom: 16px; padding: 14px var(--pad) 6px; scroll-margin-top: 16px; border: 1px solid var(--line); border-radius: var(--corner-l); outline: 0; background: var(--raised); }
+#settings h2 { margin: 0 0 4px; font: 600 var(--lead); }
+/* One kind of row: what it is and what that means at the left, what can be done at the right. */
+#settings section > :is(#own, :not(h2, svg, p, button)):not([hidden], .miss) ~ :is(div, form, .tick) { border-top: 1px solid var(--line); }
+#settings :is(.tick, .pair), #settings #own { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; min-height: 44px; margin: 0; padding: 8px 0; }
+#settings .tick { flex-direction: row-reverse; }
+#settings .tick > span { flex: 1; }
+#settings .pair > :first-child { flex: 1 1 220px; }
+/* A box that somebody can tick, drawn as a switch: what is off is only an edge, and what is on is full. */
+#settings .tick input { position: relative; width: 36px; height: 20px; margin: 0; appearance: none; border: 1.5px solid var(--soft); border-radius: 10px; transition: background var(--quick), border-color var(--quick); }
+#settings .tick input::before { content: ''; position: absolute; left: 3px; top: 3px; width: 11px; height: 11px; border-radius: 50%; background: var(--soft); transition: transform var(--quick) var(--comes), background var(--quick); }
+#settings .tick input:checked { border-color: var(--ink); background: var(--ink); }
+#settings .tick input:checked::before { transform: translateX(16px); background: var(--raised); }
+#settings .tick input:focus-visible { border-radius: 10px; }
 #settings p { margin: 6px 0; user-select: text; }
-#settings .choice { height: auto; padding-block: 6px; margin: 6px 4px 6px 0; }
+#settings .choice { height: auto; padding-block: 6px; margin: 8px 4px 8px 0; }
+#settings :is(.pair, #own) .choice { margin: 0; }
 .pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 4px 0; }
 .pair .choices { flex-wrap: wrap; max-width: 100%; margin: 0; }
-.pair .choices label { flex: auto; padding: 5px 16px; }
+.pair .choices label { flex: auto; padding: 5px 14px; }
 #default-zoom { accent-color: var(--ink); width: min(200px, 40vw); vertical-align: middle; }
 :is(#default-zoom, #keeps, .tick [type=checkbox], .tick [type=radio]):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--corner-s); }
 #zoom-value { display: inline-block; min-width: 46px; text-align: right; }
-/* Below the words of its switch. */
-#allowed { margin-left: 24px; }
 /* With room for the ring around a button. */
 .sites [role=list] { max-height: 264px; margin: 0 -4px 6px -10px; padding-right: 4px; overflow: auto; }
 .sites .file { padding-right: 0; }
@@ -543,8 +565,12 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 #added summary { width: fit-content; color: var(--soft); font: var(--note); }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
-#own-engine, #own-home { display: block; padding: 2px 0 8px 24px; color: var(--soft); }
-#bring :is(label, span) { display: block; color: var(--soft); }
+#own-engine, #own-home { display: block; padding: 0 0 12px; color: var(--soft); }
+#bring { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px 0; }
+#bring > :is(label, #plugin-trouble, #more-plugins) { grid-column: 1 / -1; justify-self: start; }
+#bring :is(label, span) { color: var(--soft); }
+#bring #plugin-at { margin: 0; }
+#settings #bring .choice { margin: 0; }
 :is(#where, #home-address, #plugin-at) { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
 #about svg { width: min(226px, 100%); height: 40px; margin: 8px 0 12px; }
 
@@ -688,10 +714,8 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #clear:not(:has([value="0"]:checked)) #all-sites { display: none; }
 .choices { display: flex; margin: 12px 0; padding: 3px; border-radius: var(--corner); background: var(--field); }
 .choices label { flex: 1; padding: 5px 0; border-radius: var(--corner-s); text-align: center; color: var(--soft); }
-.choices label:has(:checked) { background: var(--raised); color: var(--ink); box-shadow: 0 1px 3px var(--shade); }
-.choices label:has(:focus-visible) { outline: 2px solid var(--ink); }
-/* A shade of the ground isn't enough there to say which one it is. */
-@media (prefers-contrast: more) { .choices label:has(:checked) { box-shadow: inset 0 0 0 1px var(--ink); } }
+.choices label:has(:checked) { background: var(--ink); color: var(--raised); }
+.choices label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .choices input { position: absolute; opacity: 0; }
 .tick { display: flex; gap: 8px; padding: 6px 0; }
 .tick input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--ink); }
@@ -816,9 +840,10 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <p id="promise"><b>This window forgets.</b> Close it, and nothing is left of where you were and of what sites kept. Files that you download and bookmarks stay. Websites and your network still see you.</p>
 </main>
 <main id="settings" aria-label="Settings" tabindex="-1" hidden><div hidden>
+    <nav id="parts" aria-label="Parts of the settings"><div></div></nav>
     <header><h1>Settings</h1><input id="in-settings" aria-label="Search settings" placeholder="Search" spellcheck="false" autocomplete="off"></header>
     <div id="settings-count" class="soft" role="status"></div>
-    <section aria-labelledby="of-look"><h2 id="of-look">Look</h2>
+    <section aria-labelledby="of-look" tabindex="-1"><h2 id="of-look">Look</h2>
         <div class="pair"><span id="shades-of">Colours</span><div class="choices" role="radiogroup" aria-labelledby="shades-of">
             <label><input type="radio" name="dark" value="desktop">As the system</label>
             <label><input type="radio" name="dark" value="light">Light</label>
@@ -837,19 +862,19 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <div id="home-choice"><label class="tick"><input type="checkbox" name="home"><span>Home button</span></label>
         <div id="own-home"><label>Home address. Leave empty for a new tab.<input id="home-address" spellcheck="false" autocomplete="off"></label><span id="bad-home" role="status" hidden>Not saved. Use an http:// or https:// address.</span></div></div>
     </section>
-    <section aria-labelledby="of-new"><h2 id="of-new">New tab</h2>
+    <section aria-labelledby="of-new" tabindex="-1"><h2 id="of-new">New tab</h2>
         <label class="tick"><input type="checkbox" name="places"><span>Show bookmarks and where I often go<small>Turn this off if others see your screen. The address bar still finds them as you type.</small></span></label>
         <label class="tick"><input type="checkbox" name="reopens"><span>Open my last tabs when Hemoglobin starts<small>Restores the windows and tabs of the last session at startup.</small></span></label>
     </section>
     <section id="search" aria-labelledby="of-search" tabindex="-1"><h2 id="of-search">Search</h2>
-        <div><div id="engines" role="radiogroup" aria-labelledby="of-search">
-            <label class="tick"><input type="radio" name="search" value="https://duckduckgo.com/?q=%s">DuckDuckGo</label>
-            <label class="tick"><input type="radio" name="search" value="https://www.google.com/search?q=%s">Google</label>
-            <label class="tick"><input type="radio" name="search" value="https://www.bing.com/search?q=%s">Bing</label>
-            <label class="tick"><input type="radio" name="search" value="https://search.brave.com/search?q=%s">Brave Search</label>
-            <label class="tick"><input type="radio" name="search" value="https://www.startpage.com/do/search?q=%s">Startpage</label>
-            <label class="tick"><input type="radio" name="search" value="">Another one</label>
-        </div>
+        <div><div class="pair"><span id="engine-of">Search with</span><div class="choices" id="engines" role="radiogroup" aria-labelledby="engine-of">
+            <label><input type="radio" name="search" value="https://duckduckgo.com/?q=%s">DuckDuckGo</label>
+            <label><input type="radio" name="search" value="https://www.google.com/search?q=%s">Google</label>
+            <label><input type="radio" name="search" value="https://www.bing.com/search?q=%s">Bing</label>
+            <label><input type="radio" name="search" value="https://search.brave.com/search?q=%s">Brave Search</label>
+            <label><input type="radio" name="search" value="https://www.startpage.com/do/search?q=%s">Startpage</label>
+            <label><input type="radio" name="search" value="">Another one</label>
+        </div></div>
         <div id="own-engine"><label>Address of that search engine, with %s where the words go<input id="where" spellcheck="false"></label><span id="bad-search" role="status" hidden>Not saved. Use an http:// or https:// address with %s where the words go.</span></div></div>
         <label class="tick"><input type="checkbox" name="guess"><span>Offer words while I type<small>It then hears what stands in the address bar at each pause, without cookies.</small></span></label>
     </section>
@@ -860,22 +885,22 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="choice" type="button" id="to-clear">Clear history and data</button>
         <button class="choice" type="button" id="to-passwords">Saved passwords</button>
     </section>
-    <section aria-labelledby="of-others" data-names="Firefox Chrome Edge Safari Opera Vivaldi Brave Arc"><h2 id="of-others">From another browser</h2>
+    <section aria-labelledby="of-others" tabindex="-1" data-names="Firefox Chrome Edge Safari Opera Vivaldi Brave Arc"><h2 id="of-others">From another browser</h2>
         <button class="choice" type="button" id="to-bring">Import bookmarks</button>
         <button class="choice" type="button" id="to-csv">Import passwords</button>
     </section>
-    <section aria-labelledby="of-downloads"><h2 id="of-downloads">Downloads</h2>
+    <section aria-labelledby="of-downloads" tabindex="-1"><h2 id="of-downloads">Downloads</h2>
         <label class="tick"><input type="checkbox" name="ask-save"><span>Ask where to save each file</span></label>
     </section>
-    <section aria-labelledby="of-links"><h2 id="of-links">Links and updates</h2>
-        <p id="own" hidden>Links in other programs open in your default browser, not here. <button class="choice" type="button" id="take">Open them here</button></p>
+    <section aria-labelledby="of-links" tabindex="-1"><h2 id="of-links">Links and updates</h2>
+        <p id="own" hidden><span>Links in other programs open in your default browser, not here.</span><button class="choice" type="button" id="take">Open them here</button></p>
         <label class="tick"><input type="checkbox" name="small"><span>Open links from other programs in a small window<small>A button in it moves the page to your tabs.</small></span></label>
         <label class="tick"><input type="checkbox" name="newer"><span>Say when there is a newer version<small>Asks GitHub now and then, without cookies.</small></span></label>
     </section>
     <section id="plugins" aria-labelledby="of-plugins" tabindex="-1" hidden><h2 id="of-plugins">Plugins</h2>
         <p class="soft">Small extensions that add something to Hemoglobin. You see what one may do before you add it.</p>
         <div class="sites" id="added" hidden><p id="added-of">You added these:</p><div role="list" aria-labelledby="added-of"></div></div>
-        <form id="bring"><label>Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code><input id="plugin-at" spellcheck="false" autocomplete="off"></label><button class="choice">Look at it</button><button class="choice" type="button" id="more-plugins">Look for some on GitHub</button><span id="plugin-trouble" role="status" hidden></span></form>
+        <form id="bring"><label for="plugin-at">Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code></label><input id="plugin-at" spellcheck="false" autocomplete="off"><button class="choice">Look at it</button><button class="choice" type="button" id="more-plugins">Look for some on GitHub</button><span id="plugin-trouble" role="status" hidden></span></form>
     </section>
     <section id="about" aria-labelledby="of-about" tabindex="-1"><h2 id="of-about">About</h2>
         <svg class="brand" role="img" aria-label="Hemoglobin"><use href="#logo"/></svg>
@@ -4733,13 +4758,35 @@ $('clear').onsubmit = async e => {
 
 /// Has one of them otherwise from now on: `change_setting` in `shell.blood`. The browser tells all windows, and those that show the settings draw them again.
 const set = (what, to) => run('ui.set', { what, to })
+/// The parts of the settings that show, and the one that somebody reads. The keys have one stop there, and the arrows go through them.
+function draw_parts() {
+    const list = $('parts').firstChild, had = list.contains(document.activeElement)
+    list.replaceChildren(...[...settings.querySelectorAll('section')].filter(x => x.checkVisibility()).map(section => {
+        const e = make('button', { textContent: section.firstChild.textContent, onclick() { section.scrollIntoView({ behavior: is_calm.matches ? 'auto' : 'smooth' }); section.focus({ preventScroll: true }) } })
+        e.section = section
+        return e
+    }))
+    mark_part()
+    if (had) list.querySelector('[aria-current]')?.focus()
+}
+const is_calm = matchMedia('(prefers-reduced-motion: reduce)')
+function mark_part() {
+    const all = [...$('parts').firstChild.children], top = settings.getBoundingClientRect().top + 90, is_end = settings.scrollTop + settings.clientHeight >= settings.scrollHeight - 2
+    const now = is_end && settings.scrollTop ? all.at(-1) : all.findLast(e => e.section.getBoundingClientRect().top < top) ?? all[0]
+    for (const e of all) e === now ? e.setAttribute('aria-current', 'true') : e.removeAttribute('aria-current'), e.tabIndex = e === now ? 0 : -1
+}
+$('settings').addEventListener('scroll', mark_part)
+$('parts').addEventListener('keydown', e => {
+    const all = [...$('parts').firstChild.children], at = all.indexOf(e.target), to = { ArrowDown: all[at + 1], ArrowUp: all[at - 1], Home: all[0], End: all.at(-1) }[e.key]
+    if (to) to.focus(), e.preventDefault()
+})
 const settings = $('settings'), in_settings = $('in-settings'), engines = [...$('engines').querySelectorAll('input')]
 /// A choice stays together so the arrow keys still work. Count the rows, not their headings.
 function filter_settings() {
     const text = in_settings.value.trim().toLowerCase(), words = text.split(/\s+/), hide = []
     let count = 0
-    const row = (e, heading) => {
-        const label = text && `${heading} ${e.innerText}`.toLowerCase()
+    const row = (e, heading, said = e.innerText) => {
+        const label = text && `${heading} ${said}`.toLowerCase()
         if (!text || words.every(w => label.includes(w))) count++
         else hide.push(e)
     }
@@ -4751,7 +4798,8 @@ function filter_settings() {
             if (e.matches('h2, svg') || !e.checkVisibility()) continue
             if (e.matches('.sites')) {
                 const had = count, title = `${heading} ${e.firstChild.textContent}`
-                for (const site of e.lastChild.children) row(site, title)
+                // With what is folded up.
+                for (const site of e.lastChild.children) row(site, title, site.textContent)
                 if (had === count) hide.push(e)
             } else row(e, heading)
         }
@@ -4761,6 +4809,7 @@ function filter_settings() {
     const status = $('settings-count')
     if (!text && status.textContent && settings.contains(document.activeElement)) document.ariaNotify('All settings shown.')
     status.textContent = !text ? '' : !count ? 'Nothing matches.' : count === 1 ? '1 result' : `${count} results`
+    draw_parts()
 }
 in_settings.oninput = filter_settings
 $('default-zoom').oninput = function () { $('zoom-value').textContent = this.ariaValueText = this.value + '%' }
