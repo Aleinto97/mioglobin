@@ -280,13 +280,13 @@ input::placeholder { color: var(--soft); }
 #agent.pleads #lower { background: var(--ink); color: var(--raised); }
 @media (max-width: 640px) { #agent span { display: none; } }
 /* It works as the user there: that stands in words wherever its tabs do. */
-/* The colours of the spaces: the ground of the window, and a dot. Text is readable on each, light and dark. */
-[data-colour=sand] { --dot: #9d8873; }
-[data-colour=moss] { --dot: #6b8b58; }
-[data-colour=sea] { --dot: #46897f; }
-[data-colour=sky] { --dot: #5480b0; }
+/* The colours of the spaces: the ground of the window, and a dot. Text is readable on each, light and dark, and each dot has 3 to 1 on all of them. */
+[data-colour=sand] { --dot: #867462; }
+[data-colour=moss] { --dot: #628050; }
+[data-colour=sea] { --dot: #428278; }
+[data-colour=sky] { --dot: #507aa8; }
 [data-colour=plum] { --dot: #94689a; }
-[data-colour=honey] { --dot: #b5832c; }
+[data-colour=honey] { --dot: #9b6f24; }
 .side[data-colour=moss] { --strip: #dee4d7; }
 .side[data-colour=sea] { --strip: #d8e4e1; }
 .side[data-colour=sky] { --strip: #dae2ea; }
@@ -424,10 +424,9 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* They are in the middle by themselves, without the sign for more. */
 #dots:has([role=tab]) { padding-left: 24px; }
 #dots button { width: 24px; height: 28px; display: grid; place-items: center; }
-#dots .dot { opacity: var(--pale); }
-#dots [aria-selected=true] .dot { opacity: 1; box-shadow: 0 0 0 2px var(--strip), 0 0 0 3px var(--dot); }
+#dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 3.5px var(--ink); }
 @media (prefers-contrast: more) {
-    #dots .dot { opacity: 1; box-shadow: 0 0 0 1px var(--ink); }
+    #dots .dot { box-shadow: 0 0 0 1px var(--ink); }
     #dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 4px var(--ink); }
 }
 #more-spaces { color: var(--soft); opacity: 0; }
