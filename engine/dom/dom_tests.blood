@@ -528,6 +528,7 @@ test "XPath finds what it says" {
         ("concat('a', substring('12345', 2, 3), translate('bar', 'ar', 'A'))", "a234bA"), ("//li = 'b'", "true"), ("//nope = ''", "false"),
         ("substring-after('a:b', ':')", "b"), ("5 mod 2 = 1 or false()", "true"), ("round(2.5)", "3"), ("local-name(//li[1])", "li"), ("1 div 0", "Infinity"),
         ("normalize-space(' a\u{c} \n b ')", "a\u{c} b"),
+        ("true() < 2.5", "true"), ("true() > ''", "false"), ("false() < //li", "true"), ("//nope >= true()", "false"),
     ] {
         let x = read_xpath(path)?
         let v = d.find_xpath(x, XNode { node: DOCUMENT, attr: 0 })
