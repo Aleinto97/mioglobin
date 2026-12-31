@@ -82,6 +82,8 @@ priv struct Shell {
     page_full: bool = false
     /// Until then the next picture may wait for all that belongs in there: `waits_for_rest`.
     whole_by: u64
+    /// Only its parts have another size, so that X11 shows the last picture until then as well.
+    stays: bool = false
     /// The one that it came together with shows first.
     after: hemo.window.Window = hemo.window.Window { id: 0 }
     /// And until then what was in the place of the page stays there while the tab that somebody went to has nothing to show: `lacks_page`.
@@ -1492,6 +1494,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
                 s.note_filled(d, b, 0, s.height)
                 s.lacks_bar = true
                 s.take_size(d, mut b)
+                s.stays = true
                 // Its buttons are lower where the tabs are at the side.
                 s.tell_frame(mut d, mut b)
             }
@@ -3772,7 +3775,7 @@ priv fn Shell.waits_for_rest(s: Shell, d: Desktop, b: hemo.Browser) -> bool need
     if std.sys.Clock.now() >= s.whole_by { return false }
     if !(if s.is_empty { s.draws_empty(d, b) } else { s.shown == 0 || b.has_picture(s.shown) }) { return true }
     if d.display.is_unseen(s.w) { return d.display.is_unseen(s.after) || s.little.is_none() && !s.filled.any({ row => row.0 < row.1 }) }
-    d.display.keeps_last() && (s.lacks_bar || !b.is_as_large(s.shown) || !b.is_as_large(s.face) || s.beside.any({ p => !b.is_as_large(p.page) }))
+    (d.display.keeps_last() || s.stays) && (s.lacks_bar || !b.is_as_large(s.shown) || !b.is_as_large(s.face) || s.beside.any({ p => !b.is_as_large(p.page) }))
 }
 
 /// Fills the screen, or no longer. The bar goes or comes in a moment, and the next picture waits for that.
@@ -3787,6 +3790,7 @@ priv fn Shell.fill_screen(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, on:
 /// that.
 priv fn Shell.take_size(mut s: Shell, d: Desktop, mut b: hemo.Browser) needs { Desk } {
     if !s.waits_for_rest(d, b) { s.whole_by = std.sys.Clock.now() + FOR_SIZE }
+    s.stays = false
     s.fit(d, mut b)
 }
 
