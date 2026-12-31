@@ -34,6 +34,8 @@ CHANGES = [
     ('processes/process.blood', '    let _ = std.sys.ProcSys.kill(c.pid, 9)\n', ''),
     ('processes/process.blood', '    let _ = c.end()\n    std.sys.close_raw(c.fd)\n', '    std.sys.close_raw(c.fd)\n    let _ = c.end()\n'),
     ('browser/browser.blood', '                if ends_all { std.sys.ProcSys._exit(0) }\n', ''),
+    # What stands for a function counts before it jumps to that, so the jump isn't the first thing there.
+    ('processes/code_room.blood', '        for _ in 0..3 {\n            let first', '        for _ in 0..16 {\n            if std.ffi.Ptr.from_raw<u32>(from).read() >> 26 == 5 { break }\n            from += 4\n        }\n        for _ in 0..3 {\n            let first'),
 ]
 SPEEDOMETER = 'https://browserbench.org/Speedometer3.1/?iterationCount=8&startAutomatically'
 WEBSITES = '''en.wikipedia.org/wiki/Blood github.com/nodejs/node www.bbc.com www.theguardian.com www.youtube.com
@@ -83,6 +85,12 @@ def main():
             subprocess.run([merge, 'merge', '-sparse', '-o', f'{folder}/profile', *counts.glob('*.profraw')], check=True)
             return pathlib.Path(folder, 'profile')
 
+        # Without machine code all that goes with it would be made small, as if it never ran.
+        loop = '(() => { const f = n => { let s = 0; for (let i = 0; i < n; i++) s += i & 7; return s }; const t = performance.now(); f(2e7); return `took ${performance.now() - t | 0} ms` })()'
+        took = re.search(r'took (\d+) ms', train('about:blank', 'then', 'eval', loop, seconds=60))
+        print(f'A loop {took and took[0]}', flush=True)
+        if os.environ.get('HEMO_CODE') and (not took or int(took[1]) > 300):
+            sys.exit('There is no machine code for scripts here')
         # Most of what is learnt comes from here. On a machine with too much to do it can take longer, and half of it makes a bad profile. So it has to say itself
         # that it is through.
         said = train(SPEEDOMETER, 'then', 'wait', 'script=benchmarkClient._hasResults', '1750000', 'then', 'eval', "'It went ' + benchmarkClient._measuredValuesList.length + ' rounds'", seconds=1800)
