@@ -532,7 +532,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .pair .choices label { flex: auto; padding: 5px 16px; }
 #default-zoom { accent-color: var(--ink); width: min(200px, 40vw); vertical-align: middle; }
 :is(#default-zoom, #keeps, .tick [type=checkbox], .tick [type=radio]):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--corner-s); }
-#zoom-value { display: inline-block; min-width: 46px; text-align: right; }
+#zoom-value { display: inline-block; min-width: 3.6em; text-align: right; }
 /* Below the words of its switch. */
 #allowed { margin-left: 24px; }
 /* With room for the ring around a button. */
