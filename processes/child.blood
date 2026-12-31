@@ -258,6 +258,7 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
                 is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen)
                 hand_on_orders(mut p, ordered, drawn)
                 if p.near.take_tidied() {
+                    tell_weight(mut p)
                     give_back(mut p.vm)
                     if is_first {
                         give_back_commons(p.vm.commons, crew.commons, page_time(ahead))
@@ -1575,4 +1576,9 @@ test "a tray that says a picture has no width or height is no picture" {
         assert got is .None
         s.close()
     }
+}
+
+priv fn tell_weight(mut p: page.Page) needs { std.sys.Stdio } {
+    if p.near.says != "" { std.sys.Stdio.eprintln(p.near.says) }
+    p.near.says = ""
 }
