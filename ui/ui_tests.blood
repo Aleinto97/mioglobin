@@ -29,11 +29,11 @@ test "shortcuts on a Mac" {
     for (key, code, mods) in [("ö", "Semicolon", command), ("Dead", "BracketLeft", command), ("˚", "KeyK", command | alt), ("Dead", "KeyN", command | alt)] { assert is_for_menu(press(key, code, mods)) }
     for (key, code, mods) in [("v", "KeyV", command), ("м", "KeyV", command), ("ö", "Semicolon", 0u8), ("ArrowUp", "ArrowUp", command), ("Meta", "MetaLeft", command)] { assert !is_for_menu(press(key, code, mods)) }
     assert is_to_paste(command | shift, command) && is_to_paste(command | shift | alt, command) && !is_to_paste(command | alt, command) && !is_to_paste(control | shift | alt, control)
-    let words = "title=\"New tab (Ctrl+T)\" ['Reopen closed tab', 'Ctrl+Shift+T'] 'Ctrl+Alt+S' 'Ctrl+H' 'Ctrl++' 'Alt+Left' m.ctrlKey"
+    let words = "title=\"New tab (Ctrl+T)\" ['Reopen closed tab', 'Ctrl+Shift+T'] 'Ctrl+Alt+S' 'Ctrl+H' 'Ctrl++' 'Alt+Left' 'Del' (Shift+Delete) m.ctrlKey"
     for (word, there) in MAC_WORDS { words = words.replace(word, there) }
-    assert words == "title=\"New tab (⌘T)\" ['Reopen closed tab', '⇧⌘T'] '⌥⌘S' '⌘Y' '⌘+' '⌘←' m.metaKey"
-    // Without these the interface would speak of a folder and a keyring there again.
-    for word in ["Show in folder", "your keyring"] { assert INTERFACE.contains(word) && MAC_WORDS[..].any({ w => w.0 == word }) }
+    assert words == "title=\"New tab (⌘T)\" ['Reopen closed tab', '⇧⌘T'] '⌥⌘S' '⌘Y' '⌘+' '⌘←' '⌫' (⇧⌦) m.metaKey"
+    // Without these the interface would speak of a folder, a keyring and a key there again that no MacBook has.
+    for word in ["Show in folder", "your keyring", "'Del'"] { assert INTERFACE.contains(word) && MAC_WORDS[..].any({ w => w.0 == word }) }
 }
 
 test "a large mouse pointer of a page stays off what is ours" {
@@ -704,7 +704,7 @@ priv fn interface_with(states: [str], places: [(f32, f32)], pause: f64 = 1000.0)
 
 /// The same with any news, and a browser that gives the second of `answers` to a question with the first in it. Also says what the developer tools
 /// or a form error show, or without them what has the keyboard, and any status, as screen readers hear it. In `typed`, `©` copies, `↵` is
-/// Ctrl+Enter, `⌕` is Find, `⌦` is Delete and `⇐` marks one letter more to the left. With `⇆` the window goes to the back and comes to the front again.
+/// Ctrl+Enter, `⌕` is Find, `⌦` is Delete, `⌫` is Backspace and `⇐` marks one letter more to the left. With `⇆` the window goes to the back and comes to the front again.
 /// `last`: where the mouse clicks at the end. `button`: the one for `places` and `last`. `side`: where the
 /// tabs were when the browser ended. `high`: the window. `lost`: nobody hears when the button goes up.
 /// `listen`: hear announcements too, with this much time between messages. `held`: keys held during the clicks. `repeat`: keys are held down.
@@ -730,7 +730,7 @@ priv fn interface_told(news: [str], answers: [(str, str)], places: [(f32, f32)],
             if i == said + 1 { p.hear(.Focused(true), now) }
             let c = keys[i - said - 1]
             let mods = match c { '©' => COMMAND, '↵' => page.CONTROL, '⇐' => page.SHIFT, _ => 0u8 }
-            let key = match c { '©' => "c", '⇐' => "ArrowLeft", '\n' | '↵' => "Enter", '\t' => "Tab", '\u{1b}' => "Escape", '⌦' => "Delete", '↓' => "ArrowDown", '↑' => "ArrowUp", '→' => "ArrowRight", '←' => "ArrowLeft", '☰' => "ContextMenu", '⇤' => "Home", '⇥' => "End", '⇞' => "PageUp", '⇟' => "PageDown", _ => std.text.from_scalar(c) }
+            let key = match c { '©' => "c", '⇐' => "ArrowLeft", '\n' | '↵' => "Enter", '\t' => "Tab", '\u{1b}' => "Escape", '⌦' => "Delete", '⌫' => "Backspace", '↓' => "ArrowDown", '↑' => "ArrowUp", '→' => "ArrowRight", '←' => "ArrowLeft", '☰' => "ContextMenu", '⇤' => "Home", '⇥' => "End", '⇞' => "PageUp", '⇟' => "PageDown", _ => std.text.from_scalar(c) }
             for on in [false, true] {
                 if c == '⇆' { p.hear(.Focused(on), now) }
                 else if c == '⌕' { if !on { p.hear(.Told { id: 0, text: "{\"name\":\"find\",\"data\":\"old words\"}" }, now) } }
@@ -1017,6 +1017,29 @@ test "the plugin panel buttons without room, or that somebody hid, are in the me
         let want = if kind == "" { "\"all\":16,\"last\":\"Open P16\",\"room\":true" } else { "\"all\":0,\"room\":true" }
         assert wrong == "" && asked.any({ x => x.contains("ui.seen") && x.contains(want) })
     }
+}
+
+test "beside the buttons of a Mac the side has room for that of one plugin, right behind Reload, on an empty tab as well" {
+    let panels = "{\"name\":\"panels\",\"data\":[${std.text.join(["{\"plugin\":\"$i\",\"name\":\"P$i\",\"title\":\"Write\",\"hidden\":false}" for i in 1..=2u32], ",")}]}"
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('measure', () => {
+    const at = e => e.getBoundingClientRect(), [reload, more] = [at($('reload')), at($('more'))], all = [...$('panel-buttons').querySelectorAll('button:not([hidden])')].map(at)
+    run('ui.seen', { buttons: all.length, behind: all.every(r => r.width > 24 && Math.abs(r.x - reload.right - 2) < 1 && r.right <= more.x) && more.right <= $('bar').clientWidth })
+}); run('ui.ready')"##)
+    for url in ["https://a.example/", "about:blank"] {
+        let t = hemo.Tab { id: 1, page: 1, live: 1, url: url.clone(), title: "", session: Map.new(), told: Set.new() }
+        let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"frame\",\"data\":{\"room\":68,\"large\":false}}", panels.clone(), "{\"name\":\"measure\",\"data\":null}"]
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "side 240", 600.0, 1.0, false, html, 1000.0)
+        assert "$url $wrong${asked.any({ x => x.contains("\"buttons\":1,\"behind\":true") })}" == "$url true"
+    }
+}
+
+test "the picture of a website stands in the middle of its row in the bookmark bar" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let star = hemo.Pin { folder: hemo.BAR, is_folder: false, url: "https://b.example/", title: "B", icon: "data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=", is_shut: false }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"kept\",\"data\":${describe_kept([star], [hemo.Space {}])}}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('measure', () => { const [row, img] = ['.book', '.book img'].map(s => document.querySelector(s).getBoundingClientRect()); run('ui.seen', { middle: Math.abs(img.y + img.height / 2 - row.y - row.height / 2) < 1 }) }); run('ui.ready')")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "top 240 bar", 600.0, 1.0, false, html)
+    assert wrong == "" && asked.any({ x => x.contains("ui.seen") && x.contains("\"middle\":true") })
 }
 
 test "what plugins can do is in the menu of the page and in the address bar, and what they say shows" {
@@ -2510,6 +2533,12 @@ test "removing the last match says so in Bookmarks and History" {
         let (asked, wrong, here) = interface_told(news, answers, [], 1000.0, "b↓⌦", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.any({ x => x.contains("\"ui.forget\"") })
         assert here.contains("Search") && here.contains("Nothing matches.")
+        // What a MacBook calls delete does it there, too, and in the search it takes a letter away.
+        for (mac, keys, goes) in [(true, "b↓⌫", true), (true, "bb⌫", false), (false, "b↓⌫", false)] {
+            let html = if mac { INTERFACE.replace("on_mac = 'Ctrl+' !== 'Ctrl' + '+'", "on_mac = true") } else { INTERFACE.clone() }
+            let (asked, wrong, _) = interface_told(news, answers, [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+            assert wrong == "" && asked.any({ x => x.contains("\"ui.forget\"") }) == goes
+        }
     }
 }
 
@@ -2679,7 +2708,7 @@ test "the bar for finding begins below the print controls" {
     assert wrong == "" && c.get("rects")?.len() == 3 && c.get("rects")?.at(1)?.at(1)?.as_f64() == c.get("top")?.as_f64()
 }
 
-test "a Mac that shuts down waits as long as pages think, and hears that we stay once somebody has to be asked" {
+test "a Mac that shuts down hears at once that we are there, waits as long as pages think, and hears that we stay once somebody has to be asked" {
     if std.os.target() is .Windows { return }
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
@@ -2688,13 +2717,14 @@ test "a Mac that shuts down waits as long as pages think, and hears that we stay
             // Nobody minds.
             for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
             answer_quit(mut d, b)
-            assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.news.any({ n => n is .Quit })
+            let orders = hemo.window.mac_orders(mut d.display) ?? []
+            assert orders.len() == 1 && orders[0] is .Heard && b.news.any({ n => n is .Quit })
             b.news = []
             b.say(number, .Minds { before: true })
             for (objects, orders) in [(true, 1u64), (false, 0)] {
                 for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
                 answer_quit(mut d, b)
-                assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.is_ending()
+                assert (hemo.window.mac_orders(mut d.display) ?? []).len() == 1 && b.is_ending()
                 b.say(number, .Left { may: !objects })
                 for n in move std.mem.take(mut b.news) { pass(mut shells, mut d, mut b, move n) }
                 for _ in 0..2 { answer_quit(mut d, b) }

@@ -187,6 +187,8 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #shelf p { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* What a tab or a line shows: the picture of its site, or one of ours. */
 .sign { position: relative; width: 16px; height: 16px; flex: none; }
+/* Or it would stand on the line of a text, which is lower where lines are high, as in the bookmark bar. */
+.sign img { display: block; }
 @media (prefers-color-scheme: dark) { .ink { border-radius: var(--corner-s); background: #f4f1ee; } }
 .private .ink { border-radius: var(--corner-s); background: #f4f1ee; }
 .sound { display: none; padding: 2px; margin: -2px; border-radius: var(--corner-s); }
@@ -356,6 +358,8 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side #ways { flex: 1 0 140px; min-width: 0; display: flex; gap: 2px; }
 .side #ways:has(#home:not([hidden])) { flex-basis: 164px; }
 .side #home { width: 28px; }
+/* Beside the buttons of a Mac the button of a plugin has room by that. */
+.side.lights #ways .tool { width: 28px; }
 .side #more { margin-left: auto; }
 .side #front { position: static; height: 28px; padding: 0 4px 0 0; background: none; }
 /* These stay when the side goes away. */
@@ -525,7 +529,7 @@ html:not(.away) #verge, .away #pull { display: none; }
 /* What the address bar offers is in the same place. */
 body:has(#suggest:not([hidden])) #promise { display: none; }
 .fresh #bar { border-color: transparent; }
-.fresh #row:has(#home[hidden]) #reload, .fresh #home { margin-right: auto; }
+html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-right: auto; }
 .fresh #field { position: fixed; --side: max(20px, (100% - var(--left) - var(--right)) / 2 - 300px); left: calc(var(--left) + var(--side)); right: calc(var(--right) + var(--side)); top: calc(var(--high) + 92px); height: 48px; margin: 0;
     border-radius: var(--corner-l); font: var(--title); background: var(--raised); border-color: var(--line); }
 .fresh #field:has(input:focus) { border-color: var(--ink); outline: 0; }
@@ -4164,16 +4168,16 @@ hemo.on('plugin_added', x => {
     }] : [])
     $('notice').about = x.panel
 })
-/// Leave the address 240 pixels and its margins. A tool with the gap next to it takes 34.
+/// Leave the address 240 pixels and its margins. Each takes as much as the menu beside them, with the gap next to it.
 function fit_panels() {
-    const row = $(side ? 'ways' : 'row')
+    const row = $(side ? 'ways' : 'row'), each = ($('more').offsetWidth || 32) + 2
     let room = row.clientWidth + 2 - (side ? 0 : 14 + 240 + 14)
     for (const e of row.children) {
         if (e.matches('#panel-buttons, #field, #slot') || !e.offsetWidth) continue
         room -= e.offsetWidth + (e.id === 'agent' ? 6 : 2)
     }
     for (const p of panels) if (p.button) {
-        room -= 34
+        room -= each
         if (p.button.hidden !== (room < 0)) p.button.hidden = room < 0
     }
     if (panel) place_panel()
@@ -4869,7 +4873,8 @@ async function bring_stars(button) {
 $('history').addEventListener('keydown', e => {
     const all = visits(), at = all.indexOf(document.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) (all[at + step] ?? (step < 0 ? $('past') : null))?.focus()
-    else if (e.key === 'Delete' && at >= 0) all[at].querySelector('.forget').click()
+    // That is the key which a MacBook has for it.
+    else if ((e.key === 'Delete' || on_mac && e.key === 'Backspace') && at >= 0) all[at].querySelector('.forget').click()
     else if (e.key === 'Enter' && (at >= 0 ? another_tab(e) : document.activeElement === $('past'))) {
         if (!e.repeat) (all[at] ?? all[0])?.onclick(e)
     } else return
