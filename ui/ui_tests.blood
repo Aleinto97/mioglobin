@@ -1598,13 +1598,28 @@ test "a dot for each space leads there, takes a tab, and the form makes another 
     assert wrong == "" && last_cover(asked)?.get("rects")?.len() == 1
 }
 
+/// Right before this the rows that move are on their way.
+const FOLLOWS: str = "if (lifted?.goes && !leaves) follow()"
+
+test "where many tabs are one opens and closes at the other end, and the others are there at once" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=60u32]
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
+    for side in ["", "{\"name\":\"side\",\"data\":null}"] {
+        let news: Vec<str> = if side == "" { [] } else { [side.clone()] }
+        for (many, front) in [(59u64, 1u32), (60, 60), (59, 1)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[..many], [], front, false, false, false, [])}}") }
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+        let went = [x.contains("\"go\":0}") || x.contains("\"go\":1}") for x in asked if x.contains("\"go\":")]
+        assert wrong == "" && went.len() >= 3 && !went.contains(false) && asked.any({ x => x.contains("\"go\":1}") })
+    }
+}
+
 test "the rows of another space come as one, also below favourites, which are in all of them" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=5u32]
     let faves: Vec<hemo.Pin> = [hemo.Pin { folder: "Favourites", is_folder: false, url: "https://f.example/f", title: "", icon: "", is_shut: false }]
     let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", "{\"name\":\"kept\",\"data\":${describe_kept(faves, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"]
     // One of three closes, and then there are the two of the other space.
     for (from, to, space) in [(0u64, 3u64, 0u32), (1, 3, 0), (3, 5, 3)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[from..to], [], tabs[from].id, false, false, false, [], "", space)}}") }
-    let look = INTERFACE.replace("    glide()\n    if (lifted", "    glide()\n    run('ui.says', { go: document.querySelectorAll('.comes').length })\n    if (lifted")
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
     let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
     let went = [x.contains("\"go\":0}") for x in asked if x.contains("\"go\":")]
     assert wrong == "" && went.contains(false) && went[went.len() - 1]
