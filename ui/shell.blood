@@ -1222,8 +1222,8 @@ priv fn Shell.follow(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) needs { 
     }
     let newer = "[${quote(b.newer())},\"${b.update_goes()}\"]"
     if std.mem.replace(mut s.newer, newer.clone()) != newer { s.tell(mut b, "newer", newer) }
-    let here = b.plugin_at(i)
-    if std.mem.replace(mut s.here, here.clone()) != here { s.tell(mut b, "here", quote(here)) }
+    let here = if b.plugin_at(i) is .Some((name, has)) { "{\"plugin\":${quote(name)},\"has\":$has}" } else { "null" }
+    if std.mem.replace(mut s.here, here.clone()) != here { s.tell(mut b, "here", here) }
     let extras = "[${std.text.join(["[${quote(name)},${quote(help)},${quote(plugin)}]" for (name, help, plugin) in b.extras()], ",")}]"
     if std.mem.replace(mut s.extras, extras.clone()) != extras { s.tell(mut b, "extras", extras) }
     let panels = "[${std.text.join(["{\"plugin\":${quote(plugin)},\"name\":${quote(name)},\"title\":${quote(title)},\"hidden\":$hidden}" for (plugin, name, title, hidden) in b.buttons()], ",")}]"

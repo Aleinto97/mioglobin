@@ -823,11 +823,17 @@ priv fn and_then(news: [str], last: str) -> Vec<str> {
 
 test "a plugin whose plugin.json is in front is offered, and comes once somebody has read what it may do and wants it" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/plugin.json", title: "", session: Map.new(), told: Set.new() }
-    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"here\",\"data\":\"Keys\"}"]
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"here\",\"data\":{\"plugin\":\"Keys\",\"has\":false}}"]
     let onward = and_then(news, "{\"name\":\"onward\",\"data\":false}")
     for (keys, looks) in [("\t\t\n", true), ("\t\n", false), ("\u{1b}", false)] {
         let (asked, wrong, _) = interface_told(onward, [], [], 1000.0, keys)
         assert "$wrong${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("look") })} ${asked.any({ x => x.contains("ui.keep_login") })}" == "$looks false"
+    }
+    // Whoever has it already and opens that again wants a newer one, but nobody does who added it a moment ago.
+    let has = "{\"name\":\"here\",\"data\":{\"plugin\":\"Keys\",\"has\":true}}"
+    for (told, keys, shows, looks) in [([news[0].clone(), has.clone()], "", true, false), (and_then([news[0].clone(), has.clone()], "{\"name\":\"onward\",\"data\":false}"), "\t\t\n", false, true), (and_then(news, has), "", false, false)] {
+        let (asked, wrong, here) = interface_told(told, [], [], 1000.0, keys)
+        assert "$wrong${here.contains("You have this plugin.") && here.contains("Look for a newer one")} ${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("look") })} ${here.contains("This is a plugin")}" == "$shows $looks false"
     }
     let plugin = "{\"name\":\"plugin\",\"data\":{\"name\":\"Keys\",\"about\":\"Letters for links\",\"source\":\"github.com/you/keys\",\"commit\":\"3f2a9c1\",\"sum\":\"abc\",\"lines\":12,\"others\":2,\"may\":[[\"pages\",\"Read pages\"],[\"send\",\"Send it to b.example\"],[\"not\",\"It can do no more.\"]],\"had\":null,\"files\":[[\"main.js\",\"one <b>\"]]}}"
     // No has the keyboard, and Add is behind it. From the files it goes on to them.
