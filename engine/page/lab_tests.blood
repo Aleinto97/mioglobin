@@ -3497,6 +3497,20 @@ test "the sheets in the head go before the scripts that need not run yet" {
     }
 }
 
+test "the sheets go before a preloaded font but not before the script that stopped the parser" {
+    let l = lab(at_once("<head><script src=/wait></script><link rel=preload as=font crossorigin href=/a><script defer src=/b></script><link rel=stylesheet href=/c><link rel=stylesheet href=/d>"))
+    l.holds = true
+    l.run(1000.0)
+    assert [r.url[18..].clone() for r in l.waiting] == ["wait", "c", "d", "a", "b"]
+}
+
+test "a sheet for the screen goes before a preloaded font but one for print does not" {
+    let l = lab(at_once("<head><link rel=preload as=font crossorigin href=/a><link rel=stylesheet media=print href=/b><link rel=stylesheet href=/c>"))
+    l.holds = true
+    l.run(1000.0)
+    assert [r.url[18..].clone() for r in l.waiting] == ["c", "a", "b"]
+}
+
 test "the sheets after a script that stops the parser stay behind it" {
     let l = lab("<head><script async src=/a></script><script src=/b></script><link rel=stylesheet href=/c>")
     l.holds = true
