@@ -390,6 +390,50 @@ test "page calls and events belong to one plugin and one live document, and aren
     } }
 }
 
+test "what a plugin asks of pages that nobody sees goes one after the other, and the one in front hears it at once" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let who = b.pretend_stranger("\"pages\":[\"a.example\"]")
+            let ((_, one), (_, two), (id, three), (front, shown)) = (b.pretend_tab("https://a.example/1"), b.pretend_tab("https://a.example/2"), b.pretend_tab("https://a.example/3"), b.pretend_tab("https://a.example/4"))
+            for n in [one, two, three, shown] { b.say(n, .Reached(.Parsed)) }
+            b.select(front)
+            for (n, what) in [(one, "a"), (one, "b"), (two, "c"), (three, "d"), (three, "e"), (shown, "f"), (shown, "g")] { assert b.says_as(who, "page.read", "{\"page\":$n,\"selector\":\"$what\"}") == "" }
+            assert [b.was_asked(n) for n in [one, two, three, shown]] == ["a", "", "", "fg"]
+            // With its answer the next one has its turn, in the order in which they were asked.
+            let now = std.sys.Clock.now()
+            b.say(one, .Reply { id: (b.guest_calls.find({ c => c.2 == one }) ?? (0, 0, 0)).0, reply: .Text("[]") })
+            b.let_guests(now)
+            assert [b.was_asked(n) for n in [one, two, three]] == ["b", "", ""]
+            // One that takes too long doesn't hold up the others for ever.
+            assert b.next_guest() > now && b.next_guest() <= now + 2 * GUEST_TURN
+            b.let_guests(now + 2 * GUEST_TURN)
+            assert [b.was_asked(n) for n in [one, two, three]] == ["", "c", ""]
+            // Whoever comes to the front has waited long enough, and nobody waits for a page that is gone.
+            b.select(id)
+            b.let_guests(now)
+            assert [b.was_asked(n) for n in [one, two, three]] == ["", "", "de"] && b.next_guest() == std.u64.MAX
+            let _ = b.sent(who)
+            for n in [one, two, two] { assert b.says_as(who, "page.read", "{\"page\":$n,\"selector\":\"h\"}") == "" }
+            b.drop_page(two)
+            assert b.sent(who).count({ m => m is .Told { id: 7, text } && text.contains(PAGE_GONE) }) == 3 && b.guest_line.len() == 1
+            // One that never stops asking is called by its name after a while, and no longer once it does.
+            for _ in 0..20 { assert b.says_as(who, "page.read", "{\"page\":$one,\"selector\":\"h\"}") == "" }
+            assert !b.plugins[0].slows(now + 9 * SECOND) && b.plugins[0].slows(now + 20 * SECOND)
+            // A panel is in no tab, and waits for nobody.
+            b.panels.push(Panel { id: 1, face: 0, plugin: who, page: one, front: 0, url: "" })
+            b.let_guests(now)
+            assert b.guest_line.is_empty() && !b.plugins[0].slows(now + 20 * SECOND)
+        }
+    } }
+}
+
+/// What a plugin asked page `n` to read since the last time.
+priv fn Browser.was_asked(mut b: Browser, n: u32) -> str {
+    let out = ""
+    for m in b.sent(n) { if m is .Do { command: .Guest { name: "read", params, .. }, .. } && (try std.json.Value.parse(params)) is .Ok(v) && v.get_view("selector") is .Some(x) { out.push(x.as_str() ?? "") } }
+    out
+}
+
 test "the selection of a command comes from the focused frame of the tab in front only" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>

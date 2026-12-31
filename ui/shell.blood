@@ -1887,6 +1887,7 @@ priv fn describe_settings(d: Desktop, b: hemo.Browser) -> str needs { Desk } {
         for x in b.plugins {
             let may: Vec<str> = if x.powers is .Some(all) { all.sentences() } else { ["It is a folder of your own and may do everything"] }
             if x.said != "" { may.push("Its last error: ${x.said}") }
+            if x.slows(std.sys.Clock.now()) { may.push("It keeps asking all your tabs without a pause, and slows Hemoglobin down") }
             let panel = if x.powers is .Some(p) && p.panel != "" { "\"panel\":true,\"hidden\":${x.hidden}," } else { "" }
             plugins.push("{\"plugin\":${quote(x.key())},$panel\"name\":${quote(x.name)},\"source\":${quote(x.source)},\"may\":${quote_all(may)},\"on\":${x.on_here("")},\"at\":${quote(if x.copy is .Some(c) { c.address.clone() } else { "" })},\"newer\":${x.offer.is_some()}}")
         }
