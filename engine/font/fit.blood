@@ -65,11 +65,16 @@ fn Fonts.x_drawn(mut f: Fonts, face: u32, size: f32, said: f32) -> f32 {
     let os2 = f.fonts[look.font].table(OS2)
     let glyph = f.fonts[look.font].glyph('x')
     if !std.os.linux() || f.grid != 1.0 || look.font == 0 || look.exact || look.slant != 0 || glyph == 0 || u16_at(os2, 0) >= 2 && i16_at(os2, 86) > 0 { return said }
-    let size = size * look.adjust
+    let r = f.fitted(face, glyph, size * look.adjust).extent()
+    if r.h > 0.0 { -r.y } else { said }
+}
+
+/// The outline of a glyph as Linux draws it on whole rows, if it does so with this face.
+fn Fonts.fitted(mut f: Fonts, face: u32, glyph: u32, size: f32) -> paint.Path {
+    if face < f.faces.len() && f.faces[face].look.exact { return f.outline(face, glyph, size) }
     let path = f.outline(face, glyph, size, 0.0, .Linux)
     f.fit(mut path, face, glyph, size)
-    let r = path.extent()
-    if r.h > 0.0 { -r.y } else { said }
+    path
 }
 
 /// Which glyphs stand on the line as Latin, Greek and Cyrillic letters do, with the signs among them, and which are signs of no alphabet.
@@ -156,7 +161,7 @@ priv fn Height.row(h: Height, size: f32, to: f32) -> Row { Row { low: h.low * si
 priv fn row_at(y: f32, k: f32) -> f32 { (fine(y * k) + 0.5).floor() }
 
 /// Heights count in whole 64ths of a pixel, as in the instructions of TrueType. With any other number of steps far more letters lie on other rows than in Chrome.
-priv fn fine(y: f32) -> f32 { (y * 64.0 + 0.5).floor() / 64.0 }
+fn fine(y: f32) -> f32 { (y * 64.0 + 0.5).floor() / 64.0 }
 
 /// A place where the outline of a letter goes level, with ink on one side only.
 @derive(Copy)

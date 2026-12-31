@@ -109,6 +109,9 @@ test "for the middle of a line an x is as high as it is drawn, unless its font s
         f.install(letter_font(chars, [("glyf", glyf.clone()), ("loca", words(loca)), ("OS/2", os2)]))?
         let got = [middle_of(mut f, q, size) for size in [10.0f32, 15.0, 16.0, 19.0]]
         assert "$says_it $got" == if says_it { "true [520, 780, 832, 988]" } else { "false [500, 800, 900, 1000]" }
+        // In a formula it takes these rows, and on a finer screen all that its outline touches.
+        let (face, x) = (f.metrics(q, 10.0).face, f.fonts[1].glyph('x'))
+        assert (f.ink(face, x, 10.0, 1.0), f.ink(face, x, 10.0, 2.0)) == ((5.0, 0.0), (5.5, 0.0))
         // Not on finer screens, and not where the letters lean.
         assert middle_of(mut f, Query { italic: true, ..q }, 16.0) == 832
         f.grid = 2.0
