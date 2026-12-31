@@ -831,7 +831,8 @@ test "a plugin whose plugin.json is in front is offered, and comes once somebody
     }
     // Whoever has it already and opens that again wants a newer one, but nobody does who added it a moment ago.
     let has = "{\"name\":\"here\",\"data\":{\"plugin\":\"Keys\",\"has\":true}}"
-    for (told, keys, shows, looks) in [([news[0].clone(), has.clone()], "", true, false), (and_then([news[0].clone(), has.clone()], "{\"name\":\"onward\",\"data\":false}"), "\t\t\n", false, true), (and_then(news, has), "", false, false)] {
+    let cases: Vec<(Vec<str>, str, bool, bool)> = [(and_then([news[0].clone()], has), "", true, false), (and_then(and_then([news[0].clone()], has), "{\"name\":\"onward\",\"data\":false}"), "\t\t\n", false, true), (and_then(news, has), "", false, false)]
+    for (told, keys, shows, looks) in cases {
         let (asked, wrong, here) = interface_told(told, [], [], 1000.0, keys)
         assert "$wrong${here.contains("You have this plugin.") && here.contains("Look for a newer one")} ${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("look") })} ${here.contains("This is a plugin")}" == "$shows $looks false"
     }
@@ -900,7 +901,7 @@ test "after the plugin panel whoever clicked types in the page again, and whoeve
     let panels = "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write a note\",\"hidden\":false}]}"
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
     let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', detail => $('panel-buttons').firstElementChild.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))); run('ui.ready')")
-    for (clicks, to) in [(1, "page"), (0, "interface")] {
+    for (clicks, to) in [(1u32, "page"), (0, "interface")] {
         // The buttons are made anew while the panel is open, too.
         let news = [state.clone(), panels.clone(), "{\"name\":\"try\",\"data\":$clicks}", panels.clone(), "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":0,\"why\":\"\"}}"]
         let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)

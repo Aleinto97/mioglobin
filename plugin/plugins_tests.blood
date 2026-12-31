@@ -183,11 +183,11 @@ test "the bar knows a plugin.json from its document alone, never from its name a
                 assert b.plugin_at(t).is_none()
                 b.hear_for(top, .Body { id: 0, data: std.bytes.of_str(rest), done: true })
                 b.tabs[t].loading = false
-                assert b.plugin_at(t) == if want == "" { .None } else { .Some((want, false)) }
+                assert b.plugin_at(t) == if want == "" { .None } else { .Some((want.clone(), false)) }
                 // Whoever has it is asked whether they want a newer one.
                 if want != "" {
                     b.plugins.push(Plugin { name: "A", pages: [], requests: [], script: "", page: 0, copy: .Some(PluginCopy { address: "https://a.example/$file", source: "", commit: "", sha256: "", manifest: "", main: "", style: "", day: 0, powers: Powers {} }), off_at: [] })
-                    assert b.plugin_at(t) == .Some((want, true))
+                    assert b.plugin_at(t) == .Some((want.clone(), true))
                     let _ = b.plugins.try_remove(b.plugins.len() - 1)
                 }
                 b.tabs[t].loading = true
