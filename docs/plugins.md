@@ -78,7 +78,7 @@ Start `hemo --plugin ./shout https://example.com`, select some words there, and 
 
 It is a command at a terminal as well. Nothing is selected there, and the words behind it come as `args`: `hemo --once --plugin ./shout shout hello` answers "HELLO". With `hemo --plugin ./shout mcp` an agent finds it among its `commands`, and calls `["shout", "hello"]`.
 
-`--plugin` only takes effect when the browser starts. Without `--once` a command leaves a browser in the background. Give it a name of its own with `hemo --session loud --plugin ./shout shout hello`. Before trying a change, end it with `hemo --session loud quit`.
+By default a terminal command uses a browser of its own, not your usual window. Without `--once` it stays in the background. Give it a name with `hemo --session loud --plugin ./shout shout hello`. Repeat `--plugin ./shout` so Hemoglobin knows you mean the command, not the folder. It only loads the plugin at startup, so before trying a change run `hemo --session loud quit`.
 
 ## Minute 8: a panel
 
@@ -105,7 +105,7 @@ and `main.js`:
 
 Start `hemo --session note --plugin ./little-note`. Click the L beside the menu. If there isn't room for it, choose "Open Little note" in the menu instead. Type a line, press `Escape` and open it again. The panel is new, but the line is still there. Click "Copy" and paste it somewhere.
 
-With `--plugin` the note lasts until you quit. To keep it for next time, add the plugin by its address as below.
+The window puts the plugin's name above the panel. With `--plugin` the note lasts until you quit. To keep it for next time, add the plugin by its address as below.
 
 In `note.on('input', 'input', …)` the first `input` is the event and the second says which fields to listen to. [Notes](../plugin/examples/notes/main.js) keeps more than one note, lists those for the current website first and searches as you type.
 
@@ -157,7 +157,11 @@ It may do what stands in `plugin.json`, and nothing else. Each key is a sentence
     hemo.kept, hemo.keep(value)                 one value that stays, up to 1 MB. With `--plugin` it goes with the browser
     fetch(url, { method, headers, body })       only to `talks_to`: GET, POST, PUT, PATCH or DELETE, with headers of yours, such as `authorization`, and without cookies
 
-While somebody waits for a command of yours, and for a moment after a click or a key that your `p.on` heard, it can also use these:
+A variable at the top of `main.js` lives on when the panel closes, but not when you turn the plugin off or quit. What an installed plugin saves with `hemo.keep` is readable in your profile. Don't keep passwords or keys there.
+
+[Explain](../plugin/examples/explain/main.js) sends JSON with `fetch`, checks `answer.ok` and `answer.status` and reads `await answer.json()`. You also have `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa`.
+
+While a command runs or within five seconds of a click or key that your `p.on` heard, these work too, even after an `await`:
 
     hemo.open(url)                              a tab, also only at `talks_to`
     hemo.copy(text)
@@ -176,15 +180,17 @@ On a page, and in a panel for what you put there:
 
 In a panel, `p.url` is the address of the website in front when the panel opened, or `''` if there is none or the plugin is off there. `p.page` is that page if `pages` lets the plugin read it, otherwise `null`. `p.close()` closes the panel.
 
+If `p.page` has a field with the ID `title`, fill it like this: `const [field] = await p.page.read('#title'); await p.page.fill(field, 'Summer')`.
+
 The first text field gets the keyboard. `p.on('key', 'Enter', f)` works even while somebody types there. In a panel you type dates: there are no date or colour pickers, and the right mouse button opens no menu.
 
-`const part = await p.put(html)` adds to the panel, or shows something over a page. `part.read`, `part.on`, `part.click` and `part.fill` work just within it. `part.show(html)` changes it, keeping the cursor and typed text in a field that stays the same. `part.remove()` takes it away.
+`const part = await p.put(html)` adds to the panel, or shows something over a page. `part.read`, `part.on`, `part.click` and `part.fill` work just within it. `part.show(html)` changes it, keeping the cursor and typed text in a field that stays the same. Listeners set with `part.on` keep working. `part.remove()` takes it away.
 
 The HTML can have `<style>`, buttons, fields, tables and simple drawings. It loads nothing and has no scripts, links or frames: hear of a click with `on`, and use `hemo.open`. Don't put it inside a text that people edit: the website would save it with the text.
 
 ## What it can't do
 
-- **Read a password**, a code or the number of a card on a website. Such fields have the value `null`. The plugin can read its own fields in its panel.
+- **Read a password**, a code or the number of a card on a website. Such fields have the value `null`. In its own panel a plugin can read even what you type in a password field.
 - **Hold a part of the page.** An `el` is only a name for it, good for `click`, `fill` and `put`. So nothing of the page can reach your code, nor yours the page.
 - **Load anything**: no picture, no font, no script from elsewhere. An address can carry away what the plugin has read.
 - **Take a click by surprise.** On a website, a click on what `p.put` shows counts once it has been in sight at the same place for half a second. In the panel it counts at once.
