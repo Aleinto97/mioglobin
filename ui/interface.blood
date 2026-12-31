@@ -811,7 +811,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
 #files .row[aria-selected=true] { background: var(--this) var(--pick); }
 
 /* What a field of the page takes: a day, a time or a colour. */
-#choose { max-width: calc(100% - 8px); padding: 12px; outline: 0; }
+#choose { max-width: calc(100% - 8px); max-height: calc(100% - 8px); overflow: auto; padding: 12px; outline: 0; }
 #choose button { height: 30px; padding: 0 8px; }
 #choose button:hover { background: var(--hover); }
 #choose button[aria-selected=true] { background: var(--this-word) var(--pick); }
@@ -822,13 +822,15 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
 .head b { flex: 1; padding-left: 6px; }
 .head input { width: 74px; }
 .foot { justify-content: space-between; margin-top: 6px; }
-.parts { display: flex; gap: 12px; }
+.parts { display: flex; flex-wrap: wrap; gap: 12px; }
 .days { display: grid; grid-template-columns: repeat(7, 34px); margin-top: 6px; text-align: center; }
 .days button { padding: 0; }
 .days .now { font-weight: 700; }
 .months { display: grid; grid-template-columns: repeat(3, 76px); gap: 2px; margin-top: 6px; }
 .times { display: flex; gap: 4px; }
 .times div { display: grid; align-content: start; height: 236px; overflow: auto; scrollbar-width: none; }
+/* Below the days, in a small window with large text. */
+@media (max-width: 400px) { div:has(> .days) + .times div { height: 80px; } }
 .offers { display: grid; align-content: start; max-height: 236px; overflow: auto; }
 .offers button { text-align: left; }
 /* Saturation from left to right, brightness from the bottom up, in the hue of the slider below. */
@@ -4566,6 +4568,8 @@ hemo.on('choose', c => {
     const from = day ?? today()
     page_day = new Date(Date.UTC(from.getUTCFullYear(), kind === 'month' ? 0 : from.getUTCMonth(), 1))
     $('choose').replaceChildren()
+    // As wide as it likes, wherever it was the last time.
+    $('choose').style.left = '4px'
     open_sheet('choose')
     draw_choice()
     const box = $('choose'), r = box.getBoundingClientRect(), below = c.y + c.height + 4
