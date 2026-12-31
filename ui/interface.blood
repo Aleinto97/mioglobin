@@ -624,7 +624,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .row .sign { color: var(--soft); }
 [role=menu] .row[aria-expanded=true] { background: var(--hover); }
 .row.on, [role=menu] .row:focus, #logins .row:focus, .zoom button:focus { background: var(--this) var(--pick); outline: 0; }
-.aims, #menu .row.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.aims, .book.aims, #menu .row.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .row .end { order: 1; margin-left: auto; padding-left: 24px; color: var(--soft); flex: none; }
 /* Easy to hit: as high as the row, up to its end. */
 .row .forget { align-self: stretch; display: grid; place-items: center; margin-right: -12px; padding: 0 12px; visibility: hidden; }
@@ -2583,7 +2583,7 @@ function hold(e, row, id = +row.dataset.id) {
     held = { row, k: row.k, key: row.key, id, x: e.clientX, y: e.clientY, goes: false, at: [e.clientX - r.x, e.clientY - r.y], wide: r.width, from: state.tabs.findIndex(t => t.id === id) }
 }
 /// A row at the side hangs from the mouse, but only over the side: beyond it the page shows where it would go.
-function hang_row(x, y, shows, folder) {
+function hang_row(x, y, shows, a) {
     const { row, wide } = held
     if (!side || !row.matches('.tab')) return
     if (!held.ghost) {
@@ -2597,8 +2597,9 @@ function hang_row(x, y, shows, folder) {
     held.ghost.hidden = !shows
     row.classList.toggle('held', shows)
     row.classList.toggle('leaves', !shows)
-    // Below the folder that it would go into, as its name says which one that is.
-    held.now = [Math.max(8, Math.min(x - held.at[0], width() - 8 - wide)), folder && folder.matches('.tab') ? folder.getBoundingClientRect().bottom - 6 : y - held.at[1]]
+    // Keep the name of the folder in sight, and the line between rows clear of the name that hangs there.
+    const top = a?.folder && a.folder.matches('.tab') ? a.folder.getBoundingClientRect().bottom - 6 : a?.line?.[3] === 2 ? a.line[1] + 3 : y - held.at[1]
+    held.now = [Math.max(8, Math.min(x - held.at[0], width() - 8 - wide)), top]
     held.ghost.style.transform = `translate(${held.now[0]}px, ${held.now[1]}px)`
 }
 function let_loose() {
@@ -2728,7 +2729,7 @@ addEventListener('pointermove', e => {
         if (a.to !== state.tabs.findIndex(t => t.id === held.id) && a.to !== aim?.to) run('move', { tab: held.id, to: a.to })
     }
     // Its tab leaves only a little further out, and is there until then.
-    hang_row(e.clientX, e.clientY, !is_far || dragged !== null, a?.folder)
+    hang_row(e.clientX, e.clientY, !is_far || dragged !== null, a)
     show_aim(a)
 })
 
