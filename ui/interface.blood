@@ -2545,6 +2545,8 @@ function aim_at(x, y) {
         const next = faves.find(e => y < rect(e).bottom && x < rect(e).x + rect(e).width / 2), r = rect(next ?? faves.at(-1) ?? $('faves'))
         return { into: FAVES, before: next?.key ?? '', folder: $('faves').matches(':empty') && $('faves'), line: faves.length ? [next ? r.x - 3 : r.right + 1, r.y, 2, r.height] : null }
     }
+    // Among rows the middle of the one that hangs there counts, wherever in it the mouse is.
+    if (row.matches('.tab')) y += row.offsetHeight / 2 - held.at[1]
     if (!is_private && y < ends) {
         // Nothing goes into itself.
         const is_inside = e => is_folder && (e.k.folder === k.folder || e.k.folder.startsWith(k.folder + '/')), all = rows.filter(e => !is_inside(e))
@@ -2557,11 +2559,13 @@ function aim_at(x, y) {
     }
     if (is_folder) return null
     // In its own row it changes places with those beside it.
+    const all = [...$('tabs').children], own = all.indexOf(row), top = today.y - (all[0]?.offsetTop ?? 0)
     if (row.matches('.part') && y >= rect(row).y && y < rect(row).bottom) {
         const e = [...$('tabs').children].find(e => rect(e).y === rect(row).y && x >= rect(e).x && x < rect(e).right), left = e && x < rect(e).x + rect(e).width / 2
         return e && e !== row ? { beside: +e.dataset.id, left, line: [left ? rect(e).x - 1 : rect(e).right - 1, rect(e).y, 2, rect(e).height] } : null
     }
-    const others = [...$('tabs').children].filter(e => e !== row), next = others.find(e => y < rect(e).y + rect(e).height / 2), last = others.at(-1)
+    // One of these makes room as soon as that middle is over it. Whoever comes from elsewhere goes before the one whose upper half it is over.
+    const next = all.find((e, i) => e !== row && y < top + e.offsetTop + (own < 0 ? e.offsetHeight / 2 : i < own ? e.offsetHeight : 0)), last = all.findLast(e => e !== row)
     // Counted without the one that goes.
     const strip = state.tabs.filter(t => t.id !== held.id), to = next ? strip.findIndex(t => t.id === +next.dataset.id) : strip.length
     return { to, line: next ? over(rect(next), rect(next).y) : last ? over(rect(last), rect(last).bottom + 2) : null }
