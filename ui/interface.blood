@@ -138,6 +138,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 @property --from { syntax: '*'; inherits: false; }
 .comes { animation: comes var(--quick) var(--comes); }
 .comes.new { animation-name: comes, shows; }
+:is(#loads, #others, #capture) { animation: shows var(--quick); }
 @keyframes comes { from { translate: var(--from); } }
 @keyframes shows { from { opacity: 0; } }
 /* Somebody holds it. The others make room for it, and no cross lights up on its way. */
@@ -679,7 +680,7 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #dialog, #crash, #pick, #clear, #caret, #restart, #many { left: var(--left); right: var(--right); top: calc(var(--top) + 12px); margin: 0 auto; max-width: min(100% - 32px, 100% - var(--left) - var(--right));
     /* A low window has less room than some of them need. */
     max-height: calc(100% - var(--top) - 76px); overflow: auto; }
-#find { right: calc(var(--right) + 14px); display: flex; align-items: center; gap: 2px; padding: var(--rim); border-top: 0; border-radius: 0 0 var(--corner-l) var(--corner-l); }
+#find { right: calc(var(--right) + 14px); max-width: calc(100% - var(--left) - var(--right) - 28px); display: flex; align-items: center; gap: 2px; padding: var(--rim); border-top: 0; border-radius: 0 0 var(--corner-l) var(--corner-l); }
 /* A row of its own, or the first sheet would have its top behind it. */
 #print { top: var(--top); left: var(--left); right: var(--edge); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 14px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
 .side:not(.away) #print { border-radius: var(--corner) var(--corner) 0 0; }
@@ -695,7 +696,7 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #message:focus { outline: 0; }
 /* One question at a time: what somebody does themselves comes before what a website wants, and that before what we offer. */
 body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not([hidden])) :is(#visitor, #offer, #plea) { display: none; }
-#words { width: min(220px, 40vw); }
+#words { width: 220px; min-width: 0; }
 
 #dialog, #crash { width: 420px; padding: var(--pad); outline: 0; }
 #dialog p, #crash p { margin: 0; user-select: text; }
@@ -724,10 +725,10 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 .tick input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--ink); }
 .tick small, #places-of small { display: block; font: var(--note); color: var(--soft); }
 
-#history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); bottom: calc(var(--edge) + 12px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
+#history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); max-height: calc(100% - var(--top) - var(--edge) - 24px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
 #seek, #sift { display: flex; gap: 8px; padding: var(--pad) var(--pad) 8px; }
 #past, #which, #in-settings { flex: 1; min-width: 0; }
-#visits, #secrets { flex: 1; padding: 0 var(--rim) var(--rim); overflow: auto; }
+#visits, #secrets { flex: 0 1 auto; padding: 0 var(--rim) var(--rim); overflow: auto; }
 #secrets p, #about-key { margin: 0; padding: 8px 12px; }
 #about-key { padding: 8px var(--pad) var(--pad); }
 #secrets .file { gap: 4px; }
@@ -738,15 +739,17 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #visits p { margin: 0; padding: 8px 12px; }
 #visits time { flex: none; min-width: 58px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
-/* What a button in the toolbar opens. */
-#downloads, #behind, #site, #bookmark { top: calc(var(--top) - 3px); max-width: calc(100% - 16px); outline: 0; }
-#bookmark { right: 8px; width: 320px; max-height: calc(100% - var(--top) - 12px); padding: var(--pad); overflow: auto; }
+/* What a button in the toolbar opens. `hang` says where. */
+#downloads, #behind, #site, #bookmark { max-width: calc(100% - 8px); overflow: auto; outline: 0; }
+#bookmark { width: 320px; padding: var(--pad); }
 #star-name, #star-folder { display: block; width: 100%; margin-top: 4px; }
 #star-name { margin-bottom: 12px; }
 #star-folder { height: 82px; padding: 4px; }
+#star-folder option { padding: 4px 8px; border-radius: var(--corner-s); }
+#star-folder option:checked { background: var(--ink); color: var(--raised); }
 #unstar { margin-right: auto; }
 #star-said { position: fixed; clip-path: inset(50%); }
-#downloads, #behind { right: 8px; width: 360px; max-height: calc(100% - var(--top) - 12px); padding: var(--rim); overflow: auto; }
+#downloads, #behind { width: 360px; padding: var(--rim); }
 #behind { width: 440px; }
 #behind p, #no_files { margin: 0; padding: 6px 12px; }
 #behind .choice, #secrets .choice { flex: none; height: 28px; padding: 0 10px; font: var(--note); }
@@ -762,7 +765,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 .file:not(.running) .bar { display: none; }
 #unlist { color: var(--soft); }
 #unlist:hover { background: var(--pick); }
-#site { left: min(115px, 100% - 336px); width: 320px; max-height: calc(100% - var(--top) - 36px); padding: var(--pad); overflow: auto; }
+#site { width: 320px; padding: var(--pad); }
 #site p { margin: 6px 0 0; }
 #site b, #site p { overflow-wrap: anywhere; user-select: text; }
 :is(#unblock, #darken, #plugins-here .choice, #unkeep, #unmay) { display: block; margin: 10px 0 0 auto; }
@@ -1538,6 +1541,7 @@ let covered = '', stood = ''
 function cover() {
     if (!state.tabs.length) return
     if (panels.length) fit_panels()
+    if (/^(site|downloads|bookmark|behind)$/.test(open)) hang($(open), return_to)
     const [left, high, edge] = page_at(), [begins, ends] = own_place(), end = innerWidth - ends
     const between = draw_panes(high, edge)
     // The sheets hang from there.
@@ -3073,18 +3077,24 @@ function open_sheet(id, from, first) {
     show(id, true)
     return_to = from ?? null
     from?.setAttribute('aria-expanded', true)
-    if (/^(site|downloads|bookmark)$/.test(id)) $(id).style.cssText = hang(from)
     cover()
     run('ui.focus', { to: 'interface' })
     $(id).tabIndex = -1
     const to = first ?? $(id)
-    to.focus()
+    // Whoever clicked sees where they are. Whoever came by the keys needs the ring.
+    to.focus({ focusVisible: performance.now() - clicked_at > 300 })
 }
-/// At the side a sheet hangs from its button, wherever that is, or stands on it.
-function hang(from) {
-    if (!side || !from) return ''
-    const r = from.getBoundingClientRect(), left = `left: ${width() < r.right ? r.x : 8}px; right: auto; `
-    return left + (r.y > innerHeight / 2 ? `top: auto; bottom: ${innerHeight - r.y + 4}px` : `top: ${r.bottom + 6}px`)
+let clicked_at = -1e3
+addEventListener('click', e => { if (e.detail) clicked_at = performance.now() }, true)
+/// Puts a sheet right below the button that opened it, or on top of one further down: they begin together, or end together where there is no room for that.
+/// Answers how high it can be there.
+function hang(box, from) {
+    const r = (from?.offsetWidth ? from : $('more')).getBoundingClientRect(), wide = box.offsetWidth, is_low = r.y > innerHeight / 2, room = Math.max(0, (is_low ? r.y : innerHeight - r.bottom) - 8)
+    box.style.left = Math.max(4, Math.min(r.x + wide > innerWidth - 4 ? r.right - wide : r.x, innerWidth - wide - 4)) + 'px'
+    box.style.top = is_low ? 'auto' : r.bottom + 4 + 'px'
+    box.style.bottom = is_low ? innerHeight - r.y + 4 + 'px' : 'auto'
+    box.style.maxHeight = room + 'px'
+    return room
 }
 function hide_sheet(cancel) {
     rest_on(null)
@@ -3232,7 +3242,8 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
         box.leftwards = parent.leftwards && left >= r.width || right < r.width && left > right
         x = box.leftwards ? p.left - r.width : p.right
         y = b.top - 6
-    } else if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
+    } else if (b && x === b.left && x + r.width > innerWidth - 4) x = b.right - r.width
+    else if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
     box.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px'
     box.style.top = (above > 4 ? above : Math.max(4, Math.min(y, low))) + 'px'
 }
@@ -3286,7 +3297,7 @@ for (const id of ['menu', 'actions', 'logins']) $(id).addEventListener('keydown'
 $('more').onclick = async () => {
     if (open === 'menu') return close_sheet()
     const r = $('more').getBoundingClientRect(), quiet = await quiet_here()
-    open_menu(entries(quiet, true), side ? r.left : r.right - 250, r.bottom + 4, $('more'))
+    open_menu(entries(quiet, true), r.left, r.bottom + 4, $('more'))
 }
 /// What is left out of this website, if anything can be.
 const quiet_here = async () => state.quiet === 'on' && /^https?:/.test(tab()?.url) ? (await run('ui.site')).quiet : undefined
@@ -4026,11 +4037,7 @@ function fit_panels() {
     if (panel) place_panel()
 }
 function place_panel() {
-    const box = $('panel'), r = (return_to?.offsetWidth ? return_to : $('more')).getBoundingClientRect()
-    const top = Math.max(4, Math.min(r.bottom + 4, innerHeight - 40)), x = side ? r.left : r.right - box.offsetWidth
-    box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 4)) + 'px'
-    box.style.top = top + 'px'
-    const frame = box.querySelector('iframe'), above = $('panel-name').offsetHeight, high = Math.max(0, Math.min(panel.high, 600, innerHeight - top - above - 6))
+    const box = $('panel'), frame = box.querySelector('iframe'), above = $('panel-name').offsetHeight, high = Math.max(0, Math.min(panel.high, 600, hang(box, return_to) - above - 2))
     if (frame) frame.style.height = high + 'px'
     // Before its page is there, too.
     box.style.minHeight = above + high + 2 + 'px'
