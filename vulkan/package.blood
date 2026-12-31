@@ -1,0 +1,8 @@
+/// Films by the graphics card on Linux: Vulkan. For a process of its own that has one page: `chips.blood` of the browser.
+Package {
+    name: "vulkan"
+    caps: []
+    deps: [Dep { name: "engine" }]
+    // Nothing is linked but the C library: who has no Vulkan has our own decoders.
+    ffi: Ffi { symbols: ["dlopen", "dlsym", "calloc", "free", "memcpy", "@indirect"] }
+}

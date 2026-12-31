@@ -1,0 +1,466 @@
+/// A card for tests, which answers the calls of `Driver` and is strict about them. It makes no pictures but numbers them as they come, and what it copies is full of that number.
+///
+/// What it knows of Vulkan is as true as what its author knew. The checks of https://github.com/KhronosGroup/Vulkan-ValidationLayers found nothing in the same calls (30 December 2026, 1.4.370).
+namespace vulkan
+
+layer Driver.Pretend(key: u64): Driver needs { Kit, std.Unsafe } {
+    fn call(_on: u64, name: std.ffi.CStr, a: [u64]) -> u64 {
+        let p = std.hot.box_take<Pretend>(key)
+        let out = p.answer((try name.to_str()).ok() ?? "", a)
+        std.hot.box_put(key, move p)
+        out
+    }
+}
+
+struct Pretend {
+    /// It shows the pictures that it keeps, or makes another one of each for that.
+    is_one: bool
+    /// The call that fails, if that can.
+    fails_at: u32 = 0
+    calls: u32 = 0
+    /// By handle, from `FIRST` on.
+    made: Vec<Made> = []
+    /// By slot the number of the picture in it, and the pictures so far: their bytes, and the numbers of those they are made from.
+    slots: Vec<u32>
+    pictures: Vec<(Vec<u8>, Vec<u32>)> = []
+    wrong: Vec<str> = []
+}
+
+/// Its key.
+fn pretend(is_one: bool, fails_at: u32 = 0) -> u64 { std.hot.box_new(Pretend { is_one, fails_at, slots: [0u32; 16].to_vec() }) }
+
+struct Made {
+    kind: str
+    /// Memory that both sides reach. For what lies in it, its handle.
+    at: u64 = 0
+    size: u64 = 0
+    /// Of an image by layer how it is laid out, and which picture is in there.
+    layouts: Vec<u32> = []
+    numbers: Vec<u32> = []
+    /// Of a view.
+    image: u64 = 0
+    layer: u64 = 0
+    orders: Vec<Order> = []
+    is_over: bool = false
+}
+
+/// What waits for a queue.
+enum Order {
+    Relay { image: u64, layer: u64, from: u32, to: u32 }
+    Unpack { bytes: Vec<u8>, into: (u64, u64, u64), shows: (u64, u64), refs: Vec<(u64, u64, u64)>, names: Vec<u32>, is_kept: bool }
+    Copy { image: u64, layer: u64, to: u64, places: Vec<(u64, u64)> }
+}
+
+priv const FIRST: u64 = 1000
+
+fn store(at: u64, x: u64) needs { Kit } { let _ = Kit.put(at, [(x >> i * 8 & 255).to_u8() for i in 0..8u64], 8) }
+fn store_word(at: u64, x: u32) needs { Kit } { let _ = Kit.put(at, [(x >> i * 8 & 255).to_u8() for i in 0..4u32], 4) }
+
+fn Pretend.make(mut p: Pretend, to: u64, move m: Made) -> u64 needs { Kit } {
+    p.made.push(move m)
+    store(to, FIRST + p.made.len() - 1)
+    0
+}
+
+/// What has this handle, if it is of this kind.
+fn Pretend.find(mut p: Pretend, x: u64, kind: str) -> Option<u64> {
+    if x >= FIRST && x - FIRST < p.made.len() && p.made[x - FIRST].kind == kind && !p.made[x - FIRST].is_over { return .Some(x - FIRST) }
+    p.wrong.push("$x is no $kind")
+    .None
+}
+
+fn Pretend.expects(mut p: Pretend, what: str, holds: bool) { if !holds { p.wrong.push(what.clone()) } }
+
+/// The image and the layer of `VkVideoPictureResourceInfoKHR`.
+fn Pretend.place(mut p: Pretend, at: u64) -> (u64, u64) needs { std.Unsafe } {
+    p.expects("a resource", word(at) == 1000023002 && word(at + 32) == 0)
+    if p.find(long(at + 40), "view") is .Some(v) { (p.made[v].image, p.made[v].layer) } else { (0, 0) }
+}
+
+fn Pretend.answer(mut p: Pretend, name: str, a: [u64]) -> u64 needs { Kit, std.Unsafe } {
+    p.calls += 1
+    let out_of_memory: u64 = 0xFFFF_FFFE
+    if p.calls == p.fails_at && !(name is "vkGetPhysicalDeviceProperties2" | "vkGetPhysicalDeviceQueueFamilyProperties2" | "vkGetPhysicalDeviceMemoryProperties" | "vkGetDeviceQueue" | "vkGetImageMemoryRequirements" | "vkGetBufferMemoryRequirements" | "vkDeviceWaitIdle") && !name.starts_with("vkCmd") && !name.starts_with("vkDestroy") && !name.starts_with("vkFree") { return out_of_memory }
+    match name {
+        "vkCreateInstance" | "vkCreateDevice" => { store(if name == "vkCreateDevice" { a[3] } else { a[2] }, 5) }
+        "vkEnumeratePhysicalDevices" => {
+            store_word(a[1], 1)
+            if a[2] != 0 { store(a[2], 7) }
+        }
+        "vkGetPhysicalDeviceProperties2" => {
+            store_word(a[1] + 16, 0x40_4000)
+            let _ = Kit.put(a[1] + 36, "Pretend", 7)
+            let more = long(a[1] + 8)
+            if word(more) == 1000353000 {
+                store_word(more + 16, 1)
+                store(more + 24, 226)
+                store(more + 32, 1)
+            }
+        }
+        "vkEnumerateDeviceExtensionProperties" => {
+            let names = ["VK_KHR_other", "VK_KHR_video_queue", "VK_KHR_video_decode_queue", "VK_KHR_video_decode_vp9", "VK_KHR_video_decode_av1"]
+            if a[3] != 0 { for i in 0..5u64 { let _ = Kit.put(a[3] + i * 260, names[i], names[i].len()) } }
+            store_word(a[2], 5)
+        }
+        "vkGetPhysicalDeviceQueueFamilyProperties2" => {
+            // One that draws, one that unpacks, and one that only copies.
+            if a[2] != 0 { for (i, does) in [(0u64, 7u32), (1, 0x20), (2, 4)] { store_word(a[2] + i * 40 + 16, does) } }
+            if a[2] != 0 { store_word(long(a[2] + 48) + 16, H264 | AV1 | VP9) }
+            store_word(a[1], 3)
+        }
+        "vkGetPhysicalDeviceMemoryProperties" => {
+            store_word(a[1], 3)
+            for (i, has) in [(0u64, 1u32), (1, 6), (2, 14)] { store_word(a[1] + 4 + i * 8, has) }
+        }
+        "vkGetDeviceQueue" => store(a[3], 50 + a[1])
+        "vkGetPhysicalDeviceVideoCapabilitiesKHR" => {
+            for (at, x) in [(24u64, 256u64), (32, 128)] { store(a[2] + at, x) }
+            for (at, x) in [(40u64, 32u32), (44, 16), (48, 48), (52, 48), (56, 4096), (60, 2304), (64, 9), (68, 7)] { store_word(a[2] + at, x) }
+            store_word(long(a[2] + 8) + 16, if p.is_one { 1 } else { 2 })
+        }
+        "vkGetPhysicalDeviceVideoFormatPropertiesKHR" => {
+            for (at, x) in [(16u64, 1000156003u32), (48, 0x1401)] { store_word(a[3] + at, x) }
+            store_word(a[2], 1)
+        }
+        "vkCreateVideoSessionKHR" => {
+            // Pictures end where a block of the card does.
+            p.expects("how large the session is", (word(a[1] + 36), word(a[1] + 40), word(a[1] + 48)) == (96, 64, 9))
+            return p.make(a[3], Made { kind: "session" })
+        }
+        "vkGetVideoSessionMemoryRequirementsKHR" => {
+            if a[3] != 0 { for (i, size, kinds) in [(0u64, 4096u64, 1u32), (1, 100, 2)] {
+                store_word(a[3] + i * 48 + 16, i.to_u32())
+                store(a[3] + i * 48 + 24, size)
+                store_word(a[3] + i * 48 + 40, kinds)
+            } }
+            store_word(a[2], 2)
+        }
+        "vkBindVideoSessionMemoryKHR" => {
+            p.expects("memory for all of the session", a[2] == 2)
+            for i in 0..a[2] { if p.find(long(a[3] + i * 48 + 24), "memory") is .Some(m) { p.expects("enough memory", p.made[m].size == long(a[3] + i * 48 + 40)) } }
+        }
+        "vkCreateVideoSessionParametersKHR" => {
+            let series = long(long(a[1] + 8) + 16)
+            p.expects("a series no larger than the session", word(series + 8) >> 16 <= 95 && word(series + 12) & 0xFFFF <= 63)
+            return p.make(a[3], Made { kind: "series" })
+        }
+        "vkCreateImage" => {
+            let layers = word(a[1] + 44).to_u64()
+            p.expects("an image for both queues", word(a[1] + 60) == 1 && word(a[1] + 64) == 2)
+            return p.make(a[3], Made { kind: "image", size: word(a[1] + 28).to_u64() * word(a[1] + 32).to_u64() * 2 * layers, layouts: Vec.filled(layers, 0), numbers: Vec.filled(layers, 0) })
+        }
+        "vkCreateBuffer" => return p.make(a[3], Made { kind: "buffer", size: long(a[1] + 24) })
+        "vkGetImageMemoryRequirements" | "vkGetBufferMemoryRequirements" => if p.find(a[1], if name == "vkGetImageMemoryRequirements" { "image" } else { "buffer" }) is .Some(i) {
+            store(a[2], p.made[i].size)
+            store_word(a[2] + 16, if p.made[i].kind == "image" { 1 } else { 6 })
+        }
+        "vkAllocateMemory" => {
+            let size = long(a[1] + 16)
+            return p.make(a[3], Made { kind: "memory", size, at: if word(a[1] + 24) == 0 { 0 } else { Kit.calloc(1, size) } })
+        }
+        "vkBindImageMemory" | "vkBindBufferMemory" => if p.find(a[1], if name == "vkBindImageMemory" { "image" } else { "buffer" }) is .Some(i) && p.find(a[2], "memory") is .Some(m) {
+            p.expects("enough memory", p.made[m].size >= p.made[i].size)
+            p.made[i].at = a[2]
+        }
+        "vkMapMemory" => if p.find(a[1], "memory") is .Some(m) { store(a[5], p.made[m].at) }
+        "vkCreateImageView" => {
+            let image = long(a[1] + 24)
+            if p.find(image, "image") is .Some(i) { p.expects("an image with memory", p.made[i].at != 0) }
+            return p.make(a[3], Made { kind: "view", image, layer: word(a[1] + 68).to_u64() })
+        }
+        "vkCreateCommandPool" => return p.make(a[3], Made { kind: "pool" })
+        "vkCreateFence" => return p.make(a[3], Made { kind: "fence" })
+        "vkAllocateCommandBuffers" => return p.make(a[2], Made { kind: "orders" })
+        "vkBeginCommandBuffer" => if p.find(a[0], "orders") is .Some(i) { p.made[i].orders.clear() }
+        "vkCmdPipelineBarrier2" => if p.find(a[0], "orders") is .Some(i) { for k in 0..word(a[1] + 48).to_u64() {
+            let at = long(a[1] + 56) + k * 96
+            p.made[i].orders.push(.Relay { image: long(at + 64), layer: word(at + 84).to_u64(), from: word(at + 48), to: word(at + 52) })
+        } }
+        "vkCmdBeginVideoCodingKHR" => {
+            let _ = p.find(long(a[1] + 24), "session")
+            if long(a[1] + 32) != 0 { let _ = p.find(long(a[1] + 32), "series") }
+        }
+        "vkCmdDecodeVideoKHR" => {
+            let (at, about) = (a[1], long(a[1] + 8))
+            let (size, begins, set_up, is_av1) = (long(at + 40), long(at + 32), long(at + 96), word(about) == 1000512001)
+            let buffer = p.find(long(at + 24), "buffer") ?? return 0
+            let memory = p.find(p.made[buffer].at, "memory") ?? return 0
+            p.expects("a packet in steps of 256", size % 256 == 0 && begins == 0 && size <= p.made[buffer].size)
+            let bytes = [std.ffi.Ptr.from_raw<u8>(p.made[memory].at + i).read() for i in 0..size]
+            let refs: Vec<(u64, u64, u64)> = []
+            for k in 0..word(at + 104).to_u64() {
+                let slot = long(at + 112) + k * 32
+                let (image, layer) = p.place(long(slot + 24))
+                refs.push((word(slot + 16).to_u64(), image, layer))
+                p.expects("what a picture of AV1 was", !is_av1 || word(long(slot + 8)) == 1000512005)
+            }
+            let (image, layer) = p.place(long(set_up + 24))
+            let shows = p.place(at + 48)
+            let names = [word(about + 24 + i * 4) for i in 0..(if is_av1 { 7u64 } else { 3 })]
+            let picture = long(about + 16)
+            // Where `refresh_frame_flags` is in the two.
+            let is_kept = std.ffi.Ptr.from_raw<u8>(picture + 14).read() != 0
+            let i = p.find(a[0], "orders") ?? return 0
+            p.made[i].orders.push(.Unpack { bytes: move bytes, into: (word(set_up + 16).to_u64(), image, layer), shows, refs: move refs, names: move names, is_kept })
+        }
+        "vkCmdCopyImageToBuffer" => {
+            let buffer = p.find(a[3], "buffer") ?? return 0
+            let memory = p.find(p.made[buffer].at, "memory") ?? return 0
+            let i = p.find(a[0], "orders") ?? return 0
+            let places = [(long(a[5] + k * 56), word(a[5] + k * 56 + 44).to_u64() * word(a[5] + k * 56 + 48).to_u64() * (if k == 0 { 1 } else { 2 })) for k in 0..a[4]]
+            p.made[i].orders.push(.Copy { image: a[1], layer: word(a[5] + 24).to_u64(), to: p.made[memory].at, places: move places })
+        }
+        "vkQueueSubmit" => {
+            if p.find(long(long(a[2] + 48)), "orders") is .Some(i) { for o in move std.mem.take(mut p.made[i].orders) { p.carry_out(move o) } }
+            if p.find(a[3], "fence") is .Some(f) { p.made[f].at = 1 }
+        }
+        "vkResetFences" => if p.find(long(a[2]), "fence") is .Some(f) { p.made[f].at = 0 }
+        "vkWaitForFences" => if p.find(long(a[2]), "fence") is .Some(f) { return if p.made[f].at == 1 { 0 } else { 2 } }
+        "vkFreeMemory" | "vkDestroyBuffer" | "vkDestroyImage" | "vkDestroyImageView" | "vkDestroyVideoSessionKHR" | "vkDestroyVideoSessionParametersKHR" | "vkDestroyCommandPool" | "vkDestroyFence" => {
+            let kind = match name { "vkFreeMemory" => "memory", "vkDestroyBuffer" => "buffer", "vkDestroyImage" => "image", "vkDestroyImageView" => "view", "vkDestroyVideoSessionKHR" => "session", "vkDestroyVideoSessionParametersKHR" => "series", "vkDestroyCommandPool" => "pool", _ => "fence" }
+            if p.find(a[1], kind) is .Some(i) {
+                if kind == "memory" && p.made[i].at != 0 { Kit.free(p.made[i].at) }
+                p.made[i].is_over = true
+            }
+        }
+        "vkEndCommandBuffer" | "vkCmdControlVideoCodingKHR" | "vkCmdEndVideoCodingKHR" | "vkDeviceWaitIdle" => {}
+        _ => p.wrong.push("nobody knows $name")
+    }
+    0
+}
+
+fn Pretend.layout(mut p: Pretend, image: u64, layer: u64) -> u32 { if p.find(image, "image") is .Some(i) { p.made[i].layouts[layer] } else { 0 } }
+
+fn Pretend.carry_out(mut p: Pretend, move o: Order) needs { Kit } {
+    match move o {
+        .Relay { image, layer, from, to } => {
+            let was = p.layout(image, layer)
+            p.expects("from $from, where it is $was", from == 0 || from == was)
+            if p.find(image, "image") is .Some(i) {
+                if from == 0 { p.made[i].numbers[layer] = 0 }
+                p.made[i].layouts[layer] = to
+            }
+        }
+        .Unpack { bytes, into: (slot, image, layer), shows, refs, names, is_kept } => {
+            let number = p.pictures.len().to_u32() + 1
+            for (k, x, y) in refs {
+                let there = if p.find(x, "image") is .Some(i) { p.made[i].numbers[y] } else { 0 }
+                let is_ready = p.layout(x, y) == 1000024002
+                p.expects("the picture of slot $k", there != 0 && there == p.slots[k] && is_ready)
+            }
+            // Those that it names are among them.
+            p.expects("only what is bound", names.all({ n => n == 0xFFFF_FFFF || refs.any({ r => r.0 == n.to_u64() }) }))
+            p.pictures.push((move bytes, [if n == 0xFFFF_FFFF { 0 } else { p.slots[n.to_u64()] } for n in names]))
+            let (at, seen) = (p.layout(image, layer), p.layout(shows.0, shows.1))
+            p.expects("where it goes", at == 1000024002 && seen == (if p.is_one { 1000024002 } else { 1000024000 }) && ((image, layer) == shows) == p.is_one)
+            p.slots[slot] = if is_kept { number } else { 0 }
+            for (x, y) in [(image, layer), shows] { if p.find(x, "image") is .Some(i) { p.made[i].numbers[y] = number } }
+        }
+        .Copy { image, layer, to, places } => {
+            let at = p.layout(image, layer)
+            p.expects("a copy", at == 6)
+            if p.find(image, "image") is .Some(i) { for (from, n) in places { let _ = Kit.put(to + from, Vec.filled<u8>(n, (p.made[i].numbers[layer] & 255).to_u8()), n) } }
+        }
+    }
+}
+
+/// Some small films, each sample behind its size in two bytes, of 96 by 64 pixels: VP9 by libvpx, and AV1 by SVT and by libaom. They have pictures that nobody sees at first and that show later.
+priv const FILMS: [(u32, str); 3] = [
+    (VP09, """
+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
+"""),
+    (AV01, """
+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
+"""),
+    (AV01, """
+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
+"""),
+]
+
+priv fn samples(text: str) -> Vec<Vec<u8>> {
+    let (all, out, at) = (url.base64(text.replace("\n", "")) ?? [], Vec<Vec<u8>>.new(), 0u64)
+    while at < all.len() {
+        let n = std.bytes.load_u16_le(all, at).to_u64()
+        out.push(all.view_of()[at + 2..at + 2 + n].to_vec())
+        at += 2 + n
+    }
+    out
+}
+
+/// What a card has to hear of these: of each picture the bytes, and the numbers of those it is made from. And the number of the one that each sample shows.
+priv fn plan_of(codec: u32, all: Vec<Vec<u8>>) -> (Vec<(Vec<u8>, Vec<u32>)>, Vec<u32>) fails { media.Broken } {
+    let (vp9, av1, pictures, shows, slots) = (media.Vp9.new(), media.Av1.new([]), Vec<(Vec<u8>, Vec<u32>)>.new(), Vec<u32>.new(), [0u32; 8])
+    for data in all {
+        let shown = 0u32
+        if codec == VP09 { for (s, (from, to)) in vp9.starts(data)? {
+            if s.again is .Some(k) {
+                shown = slots[k]
+                continue
+            }
+            pictures.push((data.view_of()[from..to].to_vec(), [if s.is_key || s.is_alone { 0 } else { slots[r] } for r in s.refs]))
+            for k in 0..8 { if s.refresh >> k.to_u32() & 1 != 0 { slots[k] = pictures.len().to_u32() } }
+            if s.is_shown { shown = pictures.len().to_u32() }
+        } } else { for s in av1.starts(data)? {
+            if s.again is .Some(k) {
+                shown = slots[k]
+                if s.h.kind == 0 { slots = [shown; 8] }
+                continue
+            }
+            pictures.push((data.view_of()[s.head_at..s.tiles[s.tiles.len() - 1].1].to_vec(), [if s.h.is_intra { 0 } else { slots[s.h.refs[i]] } for i in 1..8u64]))
+            for k in 0..8 { if s.h.refresh >> k.to_u32() & 1 != 0 { slots[k] = pictures.len().to_u32() } }
+            if s.h.is_shown { shown = pictures.len().to_u32() }
+        } }
+        shows.push(shown)
+    }
+    (move pictures, move shows)
+}
+
+test "a card gets each picture of a film with those that it is made from, and the one that is to be seen comes back" {
+    let is_mixed = false
+    for (codec, text) in FILMS { for is_one in [true, false] {
+        let (all, key) = (samples(text), pretend(is_one))
+        let (pictures, shows) = plan_of(codec, all)?
+        assert all.len() == 30 && pictures.len() == 30
+        // Some samples bring two, of which one is for later, and others only say that it is time for that.
+        is_mixed = is_mixed || shows != [i + 1 for i in 0..30u32]
+        provide { std.Unsafe } { provide { Kit, Driver.Pretend(key) } {
+            let some = cards()
+            assert some.len() == 1 && (some[0].major, some[0].minor) == (226, 1) && some[0].name() == "Pretend,  "
+            assert Chip.new(some[0], codec, 96, 64, []).is_none() && some[0].open()
+            let (chip, room) = (Chip.new(some[0], codec, 96, 64, []) ?? return, Kit.calloc(96 * 64, 2))
+            assert chip.suits(codec, 96, 64, []) && !chip.suits(codec, 96, 66, []) && chip.size() == (0, 0) && !chip.put(room, 96, 64)
+            for i in 0..all.len() {
+                assert chip.unpack(all[i]) && chip.size() == (96, 64) && !chip.put(room, 96, 62) && chip.put(room, 96, 64)
+                for at in [0u64, 6143, 6144, 9215] { assert std.ffi.Ptr.from_raw<u8>(room + at).read().to_u32() == shows[i] }
+            }
+            chip.close()
+            Kit.free(room)
+            // One of another size is none for it, nor are those of a codec that nobody asked about.
+            for (letters, wide, high) in [(codec, 0u32, 64u32), (codec, 5000, 64), (0x6176_6331, 96, 64)] { assert Chip.new(some[0], letters, wide, high, []).is_none() }
+        } }
+        let p = std.hot.box_take<Pretend>(key)
+        assert "$codec $is_one ${std.text.join(p.wrong, "; ")}" == "$codec $is_one "
+        assert p.pictures.len() == pictures.len() && p.made.all({ m => m.is_over || m.kind == "orders" })
+        for i in 0..pictures.len() {
+            let ((bytes, refs), (got, from)) = (pictures[i].clone(), p.pictures[i].clone())
+            assert refs == from && got.len() - bytes.len() < 256 && got.view_of()[..bytes.len()] == bytes.view_of() && got.view_of()[bytes.len()..].all({ x => x == 0 })
+        }
+    } }
+    assert is_mixed
+}
+
+test "whatever call of a card fails, the film is one for our own decoder, and nothing is left behind" {
+    let (codec, text) = FILMS[1]
+    let (all, last) = (samples(text), 0u32)
+    for fails_at in 0..200u32 {
+        let key = pretend(false, fails_at)
+        provide { std.Unsafe } { provide { Kit, Driver.Pretend(key) } {
+            let (some, room) = (cards(), Kit.calloc(96 * 64, 2))
+            if !some.is_empty() && some[0].open() && Chip.new(some[0], codec, 96, 64, []) is .Some(c) {
+                let chip = c
+                for i in 0..3 { if !chip.unpack(all[i]) || !chip.put(room, 96, 64) { break } }
+                chip.close()
+            }
+            Kit.free(room)
+        } }
+        let p = std.hot.box_take<Pretend>(key)
+        assert "$fails_at ${std.text.join(p.wrong, "; ")}" == "$fails_at " && p.made.all({ m => m.is_over || m.kind == "orders" })
+        if fails_at == 0 { last = p.calls } else if fails_at > last { break }
+    }
+    assert last > 60 && last < 200
+}
+
+test "damaged packets do no harm" {
+    let r = std.rand.seeded(5)
+    for round in 0..60u64 {
+        let (codec, text) = FILMS[round % 3]
+        let key = pretend(round % 2 == 0)
+        provide { std.Unsafe } { provide { Kit, Driver.Pretend(key) } {
+            let some = cards()
+            assert some[0].open()
+            let (chip, room) = (Chip.new(some[0], codec, 96, 64, []) ?? return, Kit.calloc(96 * 64, 2))
+            for data in samples(text) {
+                let d = data.clone()
+                if r.below(4) == 0 {
+                    for _ in 0..r.below(4) + 1 {
+                        let at = r.below(if r.below(2) == 0 { std.num.min(d.len(), 30) } else { d.len() })
+                        d[at] ^= 1u8 << r.below(8).to_u8()
+                    }
+                    if r.below(6) == 0 { d.truncate(r.below(d.len()) + 1) }
+                }
+                // A film that breaks ends here in the browser. Whoever goes on all the same gets nothing that isn't there.
+                if chip.unpack(d) { let _ = chip.put(room, 96, 64) }
+            }
+            chip.close()
+            Kit.free(room)
+        } }
+        let p = std.hot.box_take<Pretend>(key)
+        assert std.text.join(p.wrong, "; ") == ""
+    }
+}
