@@ -33,6 +33,32 @@ test "an SVG file says how large it is, or at least of what shape" {
     assert drawing_size("") == "none"
 }
 
+/// What shows in a drawing of 40 by 40, but for faint edges: from where to where, across and down.
+priv fn covered(markup: str) -> str {
+    let fonts = font.Fonts.new()
+    let Some(x) = Drawing.parse("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'>$markup</svg>", mut fonts) else { return "none" }
+    let all = x.filling(mut fonts, 40.0, 40.0)
+    let (left, top, right, bottom) = (99u64, 99u64, 0u64, 0u64)
+    for i in 0..1600u64 {
+        if all.pixels[i] >> 24 < 100 { continue }
+        left = std.num.min(left, i % 40)
+        right = std.num.max(right, i % 40 + 1)
+        top = std.num.min(top, i / 40)
+        bottom = i / 40 + 1
+    }
+    "$left $top $right $bottom"
+}
+
+// Measured in Chrome with .work/exp/tmp/lang/frames/usebox.js.
+test "what is said about a use counts from its place, and a box has room for what it shows" {
+    let defs = "<defs><rect id='r' width='10' height='4'/><clipPath id='c'><rect width='5' height='9'/></clipPath><clipPath id='b' clipPathUnits='objectBoundingBox'><rect width='.5' height='1'/></clipPath><mask id='m' maskUnits='userSpaceOnUse' x='0' y='0' width='5' height='9'><rect width='40' height='40' fill='white'/></mask><filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='5' height='9'><feOffset/></filter></defs>"
+    let turned = "style='transform-box: fill-box; transform-origin: center; transform: rotate(90deg)'"
+    for (markup, want) in [
+        ("<use href='#r' $turned/>", "3 0 7 7"), ("<g $turned><use href='#r' x='20' y='20'/></g>", "23 17 27 27"), ("<g $turned><svg x='20' y='20' width='20' height='20' viewBox='0 0 10 10'><use href='#r'/></svg></g>", "26 14 34 34"),
+        ("<use href='#r' x='20' y='20' clip-path='url(#c)'/>", "20 20 25 24"), ("<use href='#r' x='20' y='20' clip-path='url(#b)'/>", "20 20 25 24"), ("<use href='#r' x='20' y='20' mask='url(#m)'/>", "20 20 25 24"), ("<use href='#r' x='20' y='20' filter='url(#f)'/>", "20 20 25 24"),
+    ] { assert "$markup ${covered("$defs$markup")}" == "$markup $want" }
+}
+
 test "a drawing can fade as a whole, and what has no shape of its own is scaled by nothing but the density" {
     let fonts = font.Fonts.new()
     let .Some(x) = Drawing.parse("<svg xmlns='http://www.w3.org/2000/svg' opacity='0.5'><rect width='10' height='10' fill='#f00'/></svg>", mut fonts) else { assert false; return }
