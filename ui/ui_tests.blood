@@ -1008,6 +1008,15 @@ test "the plugin panel buttons without room, or that somebody hid, are in the me
     }
 }
 
+test "the picture of a website stands in the middle of its row in the bookmark bar" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let star = hemo.Pin { folder: hemo.BAR, is_folder: false, url: "https://b.example/", title: "B", icon: "data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=", is_shut: false }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"kept\",\"data\":${describe_kept([star], [hemo.Space {}])}}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('measure', () => { const [row, img] = ['.book', '.book img'].map(s => document.querySelector(s).getBoundingClientRect()); run('ui.seen', { middle: Math.abs(img.y + img.height / 2 - row.y - row.height / 2) < 1 }) }); run('ui.ready')")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "top 240 bar", 600.0, 1.0, false, html)
+    assert wrong == "" && asked.any({ x => x.contains("ui.seen") && x.contains("\"middle\":true") })
+}
+
 test "what plugins can do is in the menu of the page and in the address bar, and what they say shows" {
     let news = ["{\"name\":\"state\",\"data\":${password_question().replace("\"offer\":{\"host\":\"a.example\",\"name\":\"ada\"}", "\"offer\":null")}}", "{\"name\":\"extras\",\"data\":[[\"translate\",\"Translates what you selected\",\"Words\"]]}"]
     let menu = and_then(news, "{\"name\":\"menu\",\"data\":{\"x\":50,\"y\":120,\"selected\":\"Blut\",\"better\":[]}}")

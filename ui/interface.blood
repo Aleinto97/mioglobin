@@ -184,6 +184,8 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #shelf p { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* What a tab or a line shows: the picture of its site, or one of ours. */
 .sign { position: relative; width: 16px; height: 16px; flex: none; }
+/* Or it would stand on the line of a text, which is lower where lines are high, as in the bookmark bar. */
+.sign img { display: block; }
 @media (prefers-color-scheme: dark) { .ink { border-radius: var(--corner-s); background: #f4f1ee; } }
 .private .ink { border-radius: var(--corner-s); background: #f4f1ee; }
 .sound { display: none; padding: 2px; margin: -2px; border-radius: var(--corner-s); }
