@@ -704,6 +704,16 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #crash b { margin: 0 0 4px; font-weight: 600; }
 #crash #reason:not(:empty) { margin-top: 8px; font: var(--note); overflow-wrap: anywhere; }
 #asker, #why { overflow-wrap: anywhere; }
+/* What a website asks for hangs from the button at its address, which shows it as well: no page can draw there. `--tie` is the middle of that button. */
+#dialog.wish { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; }
+#dialog.wish > * { grid-column: 1 / -1; min-width: 0; }
+#dialog.wish > .tile { grid-area: 1 / 1 / 3; align-self: center; }
+#dialog.wish > :is(#asker, #message) { grid-column: 2; }
+#dialog.wish #message { margin-top: 2px; }
+#dialog.tied { right: auto; margin: 4px 0 0; overflow: visible; }
+#dialog.tied::before { content: ''; position: absolute; left: calc(var(--tie) - 7px); top: -7px; width: 12px; height: 12px; border: 1px solid var(--line); border-width: 1px 0 0 1px; background: var(--raised); transform: rotate(45deg); }
+#dialog.beside::before { left: -7px; top: 10px; border-width: 0 0 1px 1px; }
+body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: var(--raised); }
 #answer, #password { width: 100%; margin-top: 12px; }
 .ends { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .choice { height: 32px; padding: 0 16px; border: 1px solid var(--line); }
@@ -1030,6 +1040,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 <div class="sheet" id="menu" role="menu" hidden></div>
 <div class="sheet" id="logins" role="listbox" aria-label="Sign in as" hidden></div>
 <form class="sheet" id="dialog" role="dialog" aria-labelledby="asker" autocomplete="off" hidden>
+    <i class="tile" id="about-what" aria-hidden="true" hidden></i>
     <p class="soft" id="asker"></p>
     <p id="message" tabindex="-1"></p>
     <input id="answer">
@@ -1228,7 +1239,7 @@ function draw() {
     const is_plain = !t?.failed && (t?.safety === 'http' || t?.safety === 'let_in')
     show('safety', /^https?:/.test(t?.url))
     $('safety').classList.toggle('plain', is_plain)
-    $('safety').innerHTML = is_plain ? 'Not secure' : SIGNS.about
+    $('safety').innerHTML = is_plain ? 'Not secure' : is_wished(t?.dialog) ? sign_of(t.dialog) : SIGNS.about
     show('star', can_star(t))
     $('star').setAttribute('aria-pressed', !!t?.starred)
     $('star').title = `${star_text(t)} (Ctrl+D)`
@@ -1542,6 +1553,7 @@ function cover() {
     if (!state.tabs.length) return
     if (panels.length) fit_panels()
     if (/^(site|downloads|bookmark|behind)$/.test(open)) hang($(open), return_to)
+    if ($('dialog').matches('.wish')) tie($('dialog'))
     const [left, high, edge] = page_at(), [begins, ends] = own_place(), end = innerWidth - ends
     const between = draw_panes(high, edge)
     // The sheets hang from there.
@@ -3096,6 +3108,14 @@ function hang(box, from) {
     box.style.maxHeight = room + 'px'
     return room
 }
+/// The same for what the website asks. At the side that stands beside the address, as the tabs are below it, and where no address shows in the middle.
+function tie(box) {
+    const r = $('safety').getBoundingClientRect(), on = r.width > 0 && r.x >= 0, field = $('field').getBoundingClientRect(), is_beside = on && side && field.right + box.offsetWidth + 12 < innerWidth
+    box.classList.toggle('tied', on)
+    box.classList.toggle('beside', is_beside)
+    box.style.cssText = is_beside ? `left: ${field.right + 8}px; top: ${field.y - 4}px` : ''
+    if (on && !is_beside) hang(box, $('safety')), box.style.setProperty('--tie', r.x + r.width / 2 - parseFloat(box.style.left) + 'px')
+}
 function hide_sheet(cancel) {
     rest_on(null)
     moved_book = null
@@ -3526,6 +3546,10 @@ const WISHES = {
     camera: 'use your camera', microphone: 'use your microphone', 'camera microphone': 'use your camera and microphone',
     geolocation: 'know where you are',
 }
+/// Something that the page waits for while it goes on, and the sign for it.
+const is_wished = d => d?.kind === 'wish' || d?.calm === true
+const OUTWARD = 'M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4h4'
+const sign_of = d => drawing(d.kind !== 'wish' ? OUTWARD : { notifications: 'M3.2 11.6h9.6c-1-1-1.3-2-1.3-4.3a3.5 3.5 0 0 0-7 0c0 2.3-.3 3.3-1.3 4.3zM6.8 13.7c.6.7 1.8.7 2.4 0', 'clipboard-read': 'M5.5 3.5h-2v10h9v-10h-2M5.5 2.3h5v2.4h-5z', geolocation: CAPTURES.location, microphone: CAPTURES.microphone }[d.message] ?? CAPTURES.camera)
 /// What a tab has of the user now: `camera and microphone`.
 const listed = all => all.replace(/ (?=.* )/g, ', ').replace(/ (?=\w+$)/, ' and ')
 const captured = t => listed(t.captures)
@@ -3557,7 +3581,7 @@ function draw_dialog(d) {
     asked = key
     asked_at = performance.now()
     // The page goes on while a calm one shows.
-    const is_wish = d?.kind === 'wish', is_calm = is_wish || d?.calm === true, had = $('dialog').contains(document.activeElement)
+    const is_wish = d?.kind === 'wish', is_calm = is_wished(d), had = $('dialog').contains(document.activeElement)
     if (d && !is_calm) close_sheet()
     // It can go by itself, with the page that asked.
     if (!d) return show('dialog', false), had && to_page()
@@ -3565,6 +3589,8 @@ function draw_dialog(d) {
     box.hidden = false
     box.classList.toggle('wish', is_calm)
     box.role = is_calm ? 'alert' : 'dialog'
+    part('about-what').hidden = !is_calm
+    if (is_calm) part('about-what').innerHTML = sign_of(d)
     box.onsubmit = e => { e.preventDefault(); answer(true) }
     part('cancel').onclick = () => answer(false)
     knows_who_comes(box)
@@ -3957,7 +3983,7 @@ const MAY = {
     pages: drawing('M9 2.5H3.5v11h9V8.2M6.6 9.6l.4-2 4.9-4.9 1.6 1.6-4.9 4.9z'),
     look: drawing('M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'),
     read: drawing('M6 2.8c1.2 0 2 .4 2 1.4 0-1 .8-1.4 2-1.4M8 4.2v7.6M6 13.2c1.2 0 2-.4 2-1.4 0 1 .8 1.4 2 1.4M2 6h3M2 10h3M11 6h3M11 10h3'),
-    send: drawing('M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v4H2.5V4h4'),
+    send: drawing(OUTWARD),
     panel: drawing('M2.5 3h11v10h-11zM2.5 6h11M9 6v7'),
     act: SIGNS.act,
     not: drawing('M8 2.2l4.8 1.7v3.6c0 3-2 5-4.8 6.3-2.8-1.3-4.8-3.3-4.8-6.3V3.9zM5.8 7.9l1.6 1.6 2.9-3'),
