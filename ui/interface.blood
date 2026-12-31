@@ -377,21 +377,23 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side #lists.roomy { overflow: visible; }
 .side :is(#tabs, #pins) { display: flex; flex-flow: row wrap; gap: 2px 0; padding: 0; clip-path: none; }
 .side .tab { flex: none; width: 100%; height: 32px; padding: 0 8px; color: var(--ink); }
-/* Tabs beside each other are one row. Of three or four there is only room for the pictures. */
+/* Tabs beside each other are one row. Of three or four only the one in front has room for its name. */
 .side .part { width: calc(100% / var(--parts)); min-width: 0; background: var(--field); }
 .side #tabs .part:not(.last) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .side #tabs .part:not(.first) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.side .part:not(.first)::before { display: block; content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 16px; background: var(--soft); opacity: 0.3; }
+.side #tabs .part:not(.first, [aria-selected=true])::before { display: block; content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 16px; background: var(--soft); opacity: 0.3; }
 .side .tab.shows { background: var(--raised); }
 .side .tab.shows:not([aria-selected=true]) { color: var(--soft); }
 .many.shows:not([aria-selected=true], :hover) .sign { opacity: var(--pale); }
 .side .part:not(.shows):hover { background: var(--press); }
-.side .many { justify-content: center; gap: 4px; }
-.side .many > :is(span, em) { display: none; }
+.side .many.shows { width: 38px; }
+.side .many.shows[aria-selected=true] { width: calc(100% - 38px * (var(--parts) - 1)); }
+.side .many:not([aria-selected=true]) { justify-content: center; gap: 4px; }
+.side .many:not([aria-selected=true]) > :is(span, em) { display: none; }
 .side .tab button { margin-right: -2px; }
 /* Room for two rows, once there are two. */
 .side #lists:has(.tab:not(:first-child, .part:not(.first))) { min-height: 66px; }
-.side .tab:not(.part)::before { display: none; }
+.side :is(.first, .tab:not(.part))::before { display: none; }
 .side .tab[aria-selected=true] { background: var(--this) var(--raised); }
 .side .tab:not(:hover) button { display: none; }
 .side #new { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 auto; padding: 0 8px; color: var(--soft); }
@@ -1841,11 +1843,13 @@ function show_zone(z) {
 let dragged = null
 /// The tab that showed before somebody took hold of the one that they drag. That one comes back as soon as it leaves the side, to have it beside this one.
 let was_on = 0
-/// What of a tab somebody pressed: its cross, or its sound.
-let pressed = null
+/// What of a tab somebody pressed: its cross, or its sound. `first` is that of several quick clicks: a tab gets its cross with the first one, perhaps right
+/// below the mouse, and two clicks on a tab don't close it.
+let pressed = null, first = null
 $('tabs').addEventListener('mousedown', e => {
     const at = under(e), t = at.closest('.tab')
     pressed = at.closest('button, .sound')
+    if (e.detail < 2) first = pressed
     if (!t || at.closest('button')) return
     if (e.button === 1) e.preventDefault(), close_tab(+t.dataset.id)
     if (e.button === 0 && !pressed) was_on = state.active, run('select', { tab: +t.dataset.id }), dragged = +t.dataset.id, side ? hold(e, t) : take_hold(e, t)
@@ -1980,7 +1984,7 @@ $('tabs').addEventListener('click', e => {
     // A cross that was on its way when somebody pressed it is the one they meant.
     const at = pressed?.contains(document.elementFromPoint(e.clientX, e.clientY)) ? pressed : e.target, id = +at.closest('.tab')?.dataset.id
     pressed = null
-    if (at.closest('button')) close_tab(id)
+    if (at.closest('button') && (first || !e.detail)) close_tab(id)
     if (at.closest('.sound')) run('ui.hush', { tab: id, on: !at.closest('.silent') })
 })
 /// Where the tab was, the nearest first: for the right button, and for the left one when it stays down.
