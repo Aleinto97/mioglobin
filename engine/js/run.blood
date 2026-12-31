@@ -254,6 +254,9 @@ fn Exec.part(x: Exec, source: u64) -> (Extent, Extent) {
 
 /// Drops all that was compiled after that.
 fn Exec.cut(mut x: Exec, to: Extent) {
+    // What stays can be packed together with what goes.
+    let i = 0u64
+    while i < x.naps.len() { if x.naps[i].from < to.code && x.naps[i].to > to.code { x.unfold(x.naps.swap_remove(i) ?? return) } else { i += 1 } }
     x.code.truncate(to.code)
     x.code_len = std.num.min(x.code_len, to.code)
     x.codes.truncate(to.codes)
