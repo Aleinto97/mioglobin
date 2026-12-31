@@ -1468,7 +1468,7 @@ function sign(what) {
     e.className = 'sign'
     if (SIGNS[what]) e.innerHTML = SIGNS[what]
     // A favourite shows no name, and all without a picture would look the same.
-    else if ([...what].length < 2) e.append(make('span', { textContent: what }))
+    else if ([...what].length < 2) e.append(make('b', { textContent: what }))
     else {
         const image = new Image(16, 16)
         // Whoever takes a tab by it wants the tab.
