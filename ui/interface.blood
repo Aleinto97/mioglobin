@@ -4021,7 +4021,7 @@ const may_row = ([kind, text], is_new) => make('li', { className: kind }, make('
 function read_plugin(on) {
     show('plugin-files', on)
     $('plugin-read').ariaExpanded = on
-    if (on) $('plugin-files').focus()
+    if (on) $('plugin-files').focus(), $('plugin-files').scrollIntoView({ block: 'nearest' })
 }
 $('plugin-read').onclick = () => read_plugin($('plugin-files').hidden)
 $('no-plugin').onclick = () => close_sheet()
