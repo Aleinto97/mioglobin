@@ -508,7 +508,7 @@ class PeriodicWave {
     real ??= new Float32Array(imag.length)
     imag ??= new Float32Array(real.length)
     if (real.length !== imag.length || real.length < 2) fail('IndexSizeError', `The lengths of real (${real.length}) and imag (${imag.length}) must be the same, and at least 2.`)
-    this.#parts = [context, real, imag, !!disableNormalization]
+    this.#parts = [real, imag, !!disableNormalization]
   }
   static { waveOf = value => isObject(value) && #parts in value ? value.#parts : undefined }
 }
@@ -532,8 +532,7 @@ class OscillatorNode extends AudioScheduledSourceNode {
     $.soundSet(hostOf(this), 'shape', SHAPES.indexOf(type))
   }
   setPeriodicWave(wave) {
-    const [context, real, imag, isRaw] = waveOf(wave) ?? illegal()
-    if (context !== this.context) fail('InvalidAccessError', 'The PeriodicWave belongs to another audio context.')
+    const [real, imag, isRaw] = waveOf(wave) ?? illegal()
     this.#type = 'custom'
     $.soundWave(hostOf(this), real, imag, isRaw)
   }
