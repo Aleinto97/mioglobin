@@ -1261,7 +1261,8 @@ function draw() {
     show('start', fresh)
     show('settings', t?.settings)
     if (t?.settings) $('settings').firstChild.style.zoom = t.zoom
-    else if (in_settings.value && !state.tabs.some(x => x.settings)) in_settings.value = ''
+    // Whoever opens them anew begins at the top.
+    else if ((last_field || in_settings.value) && !state.tabs.some(x => x.settings)) in_settings.value = '', last_field = null
     const was_hidden = $('bar').hidden
     show('bar', !state.full_screen || fresh)
     // Bookmarks that came before had no width in it.
