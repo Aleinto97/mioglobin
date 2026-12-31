@@ -4858,7 +4858,8 @@ async function bring_stars(button) {
 $('history').addEventListener('keydown', e => {
     const all = visits(), at = all.indexOf(document.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) (all[at + step] ?? (step < 0 ? $('past') : null))?.focus()
-    else if (e.key === 'Delete' && at >= 0) all[at].querySelector('.forget').click()
+    // That is the key which a MacBook has for it.
+    else if ((e.key === 'Delete' || on_mac && e.key === 'Backspace') && at >= 0) all[at].querySelector('.forget').click()
     else if (e.key === 'Enter' && (at >= 0 ? another_tab(e) : document.activeElement === $('past'))) {
         if (!e.repeat) (all[at] ?? all[0])?.onclick(e)
     } else return
