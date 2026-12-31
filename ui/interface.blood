@@ -409,6 +409,10 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #dots button { width: 24px; height: 28px; display: grid; place-items: center; }
 #dots .dot { opacity: var(--pale); }
 #dots [aria-selected=true] .dot { opacity: 1; box-shadow: 0 0 0 2px var(--strip), 0 0 0 3px var(--dot); }
+@media (prefers-contrast: more) {
+    #dots .dot { opacity: 1; box-shadow: 0 0 0 1px var(--ink); }
+    #dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 4px var(--ink); }
+}
 #more-spaces { color: var(--soft); opacity: 0; }
 #bar:hover #more-spaces, #more-spaces:focus-visible { opacity: 1; }
 /* The other tabs come from where that space is. */
@@ -1835,7 +1839,7 @@ for (const [id, step] of [['back', -1], ['forward', 1]]) {
 $('reload').onclick = e => run('ui.key', { do: tab()?.loading ? 'stop' : e.ctrlKey || e.shiftKey ? 'reload all' : 'reload' })
 $('home').onclick = $('home').onauxclick = e => { if (e.button < 2) press(another_tab(e) ? 'home behind' : 'home')() }
 $('new').onclick = press('new tab')
-$('find-tab').onclick = press('find tab')
+$('find-tab').onclick = e => { by_button = !e.detail; run('ui.key', { do: 'find tab' }) }
 $('star').onclick = press('bookmark')
 hemo.on('bookmark', ({ star, folders, added }) => {
     const { url, title, folder } = star, name = $('star-name'), list = $('star-folder')
@@ -1880,6 +1884,7 @@ hemo.on('kept', now => {
         moved_book = null
         book_row(key, folder)?.focus()
     }
+    if (renamed >= 0) $('pins').children[renamed]?.focus(), renamed = -1
     cover()
 })
 /// The one that is open here for something of these, if any is. Favourites are in all spaces.
@@ -1934,29 +1939,31 @@ function draw_kept() {
 const open_row = ({ k, dataset }) => !k ? run('select', { tab: +dataset.id }) : k.url ? run('ui.open_pin', { what: k.url, folder: k.folder }) : run('ui.fold', { what: k.folder, on: !k.is_shut })
 /// The keys with a number go by the rows as they show.
 hemo.on('row', to => { const row = $('bar').querySelectorAll('.tab:not(.folder, .part:not(.first))')[to]; if (row) open_row(row) })
+/// The place of a row at the side that gets another name: it has the keyboard again once that is there, so that a screen reader says the new one.
+let renamed = -1
 function rename(row) {
     const { k, key } = row, label = row.children[1], had = k.url ? k.title || short(k.url) : last_part(k.folder)
     const field = make('input', { className: 'names', value: had, ariaLabel: 'Name', spellcheck: false })
-    const end = keeps => {
+    const end = (keeps, by_key) => {
         if (!field.isConnected) return
-        const name = field.value.trim()
+        const name = field.value.trim(), is_new = keeps && name && name !== had, is_book = row.closest('#menu')
         field.onblur = null
         field.replaceWith(label)
-        if (keeps && name && name !== had) {
+        if (is_new) {
             if (row.closest('#menu:not([hidden])')) {
                 const folder = book_folder(k)
                 moved_book = [books_in(folder).indexOf(k), folder]
-            }
+            } else if (by_key && !is_book) renamed = [...$('pins').children].indexOf(row)
             run('ui.name_pin', { what: key, folder: k.folder, name })
         }
-        if (!keeps || row.closest('#menu')) row.focus()
-        else to_page()
+        if (is_book || by_key && !is_new) row.focus()
+        else if (!by_key) to_page()
     }
     field.onkeydown = e => {
         e.stopPropagation()
         // Enter ends the edit, not a click on the row that gets the keyboard back.
-        if (e.key === 'Enter') e.preventDefault(), end(true)
-        else if (e.key === 'Escape') end(false)
+        if (e.key === 'Enter') e.preventDefault(), end(true, true)
+        else if (e.key === 'Escape') end(false, true)
     }
     // The menu that this came from has just given the keyboard back to the page, and the field loses it once for that.
     run('ui.focus', { to: 'interface' }).then(() => { field.onblur = () => end(true) })
@@ -2676,6 +2683,8 @@ function to_page() {
 }
 /// Somebody types in the middle of the window which `tab` they want, and with the tabs at the side where to go, in a `new` tab or in the one that is `here`. '' while nobody does.
 let asking = '', quiet_there
+/// The keyboard was on the button that leads there, and Escape brings it back.
+let by_button = false
 function ask(what) {
     const url = goal()
     asking = what
@@ -2694,15 +2703,17 @@ function ask(what) {
     look()
 }
 /// Everything is as it was before.
-function stop_asking() {
+function stop_asking(back) {
     if (!asking) return
+    const to_button = back && by_button
+    by_button = false
     asking = typed = ''
     show('ask', false)
     if (side) $('slot').prepend($('field'))
     else $('slot').before($('field')), $('bar').append($('slot'))
     $('ask').after($('suggest'))
     $('address').placeholder = 'Search or enter an address'
-    to_page()
+    to_button ? $('find-tab').focus() : to_page()
     reset_address()
     close_offers()
 }
@@ -2946,7 +2957,7 @@ $('address').addEventListener('keydown', e => {
         e.preventDefault()
         forget(offers[chosen])
     } else if (e.key === 'Escape') {
-        if (asking) return stop_asking()
+        if (asking) return stop_asking(true)
         if (tab()?.fresh) return drafts.delete(state.active), write(typed = ''), chosen = -1, look()
         if (offers.length) return close_offers()
         drafts.delete(state.active)
