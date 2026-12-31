@@ -689,6 +689,8 @@ test "every open tab is found by its title or address, also when the history has
             // Whoever types a whole title means that one, and not one with a longer name that they left later.
             b.tabs[1].title = "Field trip to the sea and back"
             assert [x.tab for x in b.open_tabs("field trip to the sea")] == [ids[0], ids[1]] && [x.tab for x in b.open_tabs("trip")] == [ids[1], ids[0]] && b.open_tabs("trip")[0].folder == ""
+            b.tabs[1].title = "Ålesund"
+            assert [x.tab for x in b.open_tabs("alesund")] == [ids[1]] && b.open_tabs("å").len() == 1
             b.tabs[1].title = "Tides"
             b.profile.spaces.push(Space { id: 7, name: "Work" })
             b.tabs[0].space = 7

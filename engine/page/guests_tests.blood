@@ -340,6 +340,11 @@ test "the panel of a plugin: what it puts there counts at once, the first field 
     l.said.clear()
     let _ = l.ask(.Press { key: "Escape" })
     assert l.said.contains("idle")
+    // Taking all of it out gives the window the height of what is left.
+    l.said.clear()
+    assert l.guest("put", "{\"part\":9,\"html\":\"\",\"where\":\"\"}") == "null"
+    l.run(100.0)
+    assert l.said.contains("high 20.0")
 }
 
 test "a plugin hears what somebody types or chooses on a page, but no passwords, and not what a script or its own hand does" {

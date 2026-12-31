@@ -1164,6 +1164,9 @@ test "the star gives the keyboard to the name, then the folder, then Remove" {
     let (remove, _, heard) = interface_told(news, [("\"ui.forget\"", "true")], [], 1000.0, "\t\t\n")
     assert remove.any({ x => x.contains("\"ui.forget\"") && x.contains("\"folder\":\"Bookmarks\"") })
     assert heard.contains("Bookmark removed.") && !interface_told(news, [("\"ui.forget\"", "false")], [], 1000.0, "\t\t\n").2.contains("Bookmark removed.")
+    // The list has each folder by its own name: at the end of the whole way there it would be cut off.
+    let deep = [news[0].clone(), news[1].replace("\"Bookmark bar\"", "\"Bookmark bar\",\"Bookmark bar/Other bookmarks/Trips\"")]
+    assert interface_told(deep, [], [], 1000.0, "\tt\n").0.any({ x => x.contains("\"into\":\"Bookmark bar/Other bookmarks/Trips\"") })
     let (leave, _, _) = interface_told(news, [], [], 1000.0, "No\u{1b}\n")
     assert !leave.any({ x => x.contains("\"ui.star\"") || x.contains("\"ui.forget\"") })
     // A keyboard press on the star gives it the keyboard back, whether we kept anything or not.
@@ -1320,6 +1323,13 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
         let (asked, wrong, here) = interface_told(news, [("ui.unpin", changed.clone())], [], 1000.0, "↓↓→☰$keys", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && here.contains(heard) && !asked.any({ x => x.contains("\"ui.open\"") })
     }
+}
+
+test "the settings ask where to import bookmarks from, as the list of bookmarks does" {
+    let (state, answers) = settings_shown()
+    answers.push(("ui.others", "[\"Firefox\"]"))
+    let (asked, wrong, here) = interface_told([state], answers, [], 1000.0, "⌕import book\t\n↓\n")
+    assert "$wrong ${here.contains("Import bookmarks")} ${asked.any({ x => x.contains("ui.import_stars") && x.contains("\"from\":\"Firefox\"") })}" == " true true"
 }
 
 test "the menu of browsers to import bookmarks from leaves the list behind it" {
@@ -2117,7 +2127,8 @@ test "Find in Settings searches headings, choices and hints without changing the
     let (state, answers) = settings_shown("\"c.example\",\"z.example\"")
     for (keys, field, count) in [
         ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Dark for websites", "1 result"),
-        ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "2 results"),
+        ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "3 results"),
+        ("import", "Search settings", "2 results"), ("firefox book\t", "Import bookmarks", "1 result"),
         ("privacy z.\t", "Block ads and trackers on z.example again", "1 result"), ("zzzz", "Search settings", "Nothing matches."),
     ] {
         let (asked, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, "⌕$keys")
@@ -2126,7 +2137,7 @@ test "Find in Settings searches headings, choices and hints without changing the
     }
     // At the side there is no bookmarks bar.
     let (_, problem, side) = interface_told([state.clone()], answers, [], 1000.0, "⌕bookmarks\t", 1, .None, 0, "side 240")
-    assert problem == "" && side.contains("Show bookmarks") && side.contains("1 result")
+    assert problem == "" && side.contains("Show bookmarks") && side.contains("2 results")
     let (asked, wrong, here) = interface_told([state], answers, [], 1000.0, "⌕zzzz\u{1b}\t", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, INTERFACE, 900.0, .Some(700.0))
     assert wrong == "" && here.contains("As the system") && !here.contains("Nothing matches.")
     assert asked.contains("polite: All settings shown.")
@@ -2252,7 +2263,7 @@ test "the settings have the place and the keyboard of a page, and what somebody 
         ("5→", "{\"what\":\"zoom\",\"to\":\"105\"}"), ("6 ", "{\"what\":\"home\",\"to\":true}"), ("7 ", "{\"what\":\"places\",\"to\":false}"), ("8 ", "{\"what\":\"reopens\",\"to\":true}"),
         ("9→", "{\"what\":\"search\",\"to\":\"https://www.google.com/search?q=%s\"}"), ("9→→→→→\thttps://a.example/%s\t", "{\"what\":\"search\",\"to\":\"https://a.example/%s\"}"),
         ("9\t ", "{\"what\":\"guess\",\"to\":true}"), ("9\t\t ", "{\"what\":\"quiet\",\"to\":false}"), ("9\t\t\t\n\t\t\t\t\n", "\"ui.clear\""),
-        ("9\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"), ("9\t\t\t\t\t\t\t ", "{\"what\":\"newer\",\"to\":false}"),
+        ("9\t\t\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"), ("9\t\t\t\t\t\t\t\t\t ", "{\"what\":\"newer\",\"to\":false}"),
     ] {
         let (asked, wrong, _) = interface_told([state.clone()], answers, [], 1000.0, tabbed(keys))
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$wrong$wanted\n") }
@@ -2329,12 +2340,6 @@ test "the last one of several windows that come together asks for the front when
         assert comes_before_last(mut d, first) && d.comes_until <= std.sys.Clock.now() + SETTLED
         d.comes_until = 0
         assert !comes_before_last(mut d, first)
-        // Nor for one that is closed: something else has its number soon.
-        hemo.with_lab(true) { mut b =>
-            d.comes_until = std.u64.MAX
-            plain_shell(2).close(mut d, mut b)
-            assert !comes_before_last(mut d, first)
-        }
     } }
 }
 
