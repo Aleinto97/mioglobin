@@ -1490,7 +1490,7 @@ test "pages beside each other have a line between them that one can pull, and a 
         let (asked, wrong, _) = interface_told(news, [], places, 1000.0, "", 0)
         assert wrong == "" && asked.any({ x => x.contains(wanted) }) && asked.any({ x => x.contains("ui.cover") && x.contains("[562,8,8,584]") })
     }
-    for (x, wanted) in [(860u64, "\"beside\":2,\"left\":false"), (600, "\"beside\":2,\"left\":true"), (260, "\"beside\":1,\"left\":true"), (400, "\"to\":-1}")] {
+    for (x, wanted) in [(860u64, "\"beside\":2,\"left\":false"), (600, "\"beside\":2,\"left\":true"), (260, "\"beside\":1,\"left\":true"), (400, "\"to\":-1,\"x\":400,\"y\":300}")] {
         let more = news.clone()
         more.push("{\"name\":\"carried\",\"data\":{\"x\":$x,\"y\":300,\"dropped\":true}}")
         let (asked, wrong, _) = interface_told(more, [], [])
