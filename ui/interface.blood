@@ -27,10 +27,12 @@ pub const INTERFACE: str = r##"<!DOCTYPE html>
     --shade: rgba(60, 40, 30, 0.16);
     --face: system-ui, sans-serif;
     /* One measure for all of it. The type: a remark, the text itself, what a sheet is about, and its title. */
-    --note: 12px/16px var(--face);
-    --words: 13px/18px var(--face);
-    --lead: 14px/20px var(--face);
-    --title: 16px/22px var(--face);
+    --note: calc(12px * var(--by))/max(16px, round(up, 1.15em, 1px)) var(--face);
+    --words: calc(13px * var(--by))/max(18px, round(up, 1.15em, 1px)) var(--face);
+    --lead: calc(14px * var(--by))/max(20px, round(up, 1.15em, 1px)) var(--face);
+    --title: calc(16px * var(--by))/max(22px, round(up, 1.15em, 1px)) var(--face);
+    /* `Browser.text_by`: programs of GNOME write in 14.67 px, and rows are as high as theirs. */
+    --by: 1;
     /* Corners: what lies in a control, a control or a row, and a sheet. A sheet has `--rim` around rows and `--pad` around words, so that both begin at the same
        place. Other distances are 2 or a multiple of 4. */
     --corner-s: 5px;
