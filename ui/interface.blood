@@ -622,6 +622,7 @@ html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-righ
 #panel { width: min(362px, 100% - 8px); overflow: hidden; outline: 0; }
 #panel-name { display: block; padding: 8px var(--pad) 0; font: 600 var(--lead); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #panel iframe { display: block; width: 100%; border: 0; }
+#panel-empty { position: absolute; margin: 8px var(--pad); }
 #suggest { padding: var(--rim); overflow: auto; }
 #suggest p { margin: 8px; }
 .fresh #suggest { background: transparent; border-color: transparent; box-shadow: none; }
@@ -1114,7 +1115,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     </div>
 </form>
 <section class="sheet" id="choose" role="dialog" aria-label="Choose a value" hidden></section>
-<section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b></section>
+<section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b><p class="soft" id="panel-empty" role="status" hidden>Nothing here yet. Settings, Plugins may say why.</p></section>
 <section class="sheet" id="downloads" role="dialog" aria-label="Downloads" hidden>
     <p class="soft" id="no_files">This list is empty.</p>
     <div id="list" role="list" aria-label="Files" tabindex="-1"></div>
@@ -4198,6 +4199,9 @@ async function open_panel(p, from) {
     // Nothing has been put into the frame yet. Don't let a late answer reopen it.
     const mine = panel = { plugin: p.plugin, high: highs.get(p.plugin) ?? 60 }
     place_panel()
+    // A mistake in its main.js, which stands in Settings, leaves it empty.
+    $('panel-empty').hidden = true
+    setTimeout(() => { if (panel === mine && !mine.filled) $('panel-empty').hidden = false }, 2000)
     try {
         const { address } = await run('panel.open', { plugin: p.plugin })
         if (panel !== mine) return
@@ -4213,7 +4217,7 @@ async function open_panel(p, from) {
 /// `high`: what is in it, or 0 when it is over.
 hemo.on('panel_high', ({ plugin, address, high, why }) => {
     if (!panel || panel.plugin !== plugin || panel.address !== address) return
-    if (high) highs.set(plugin, panel.high = high), place_panel()
+    if (high) highs.set(plugin, panel.high = high), $('panel-empty').hidden = panel.filled = true, place_panel()
     else { close_sheet(true); if (why) notify(why) }
 })
 async function hide_panel_button(p) {

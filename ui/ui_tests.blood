@@ -967,6 +967,17 @@ test "after somebody added a plugin its panel opens from the notice, though the 
     }
 }
 
+test "a plugin panel that stays empty says where to look, and one that was filled doesn't" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', () => $('panel-buttons').firstElementChild.click()); run('ui.ready')")
+    let news: Vec<str> = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}", "{\"name\":\"try\",\"data\":null}"]
+    for (high, says) in [("", true), ("{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":90,\"why\":\"\"}}", false)] {
+        let told = if high == "" { news.clone() } else { and_then(news, high) }
+        let (_, wrong, here) = interface_told(told, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 3000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        assert "$wrong${here.contains("Nothing here yet")}" == "$says"
+    }
+}
+
 test "the plugin panel stays in a low window, listens only to its own frame, and the next tab removes it" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "A", session: Map.new(), told: Set.new() } for id in 1..=2u32]
     let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"
