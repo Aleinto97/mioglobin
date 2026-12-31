@@ -16,6 +16,7 @@ pub struct Look {
     pub fill_opacity: f32
     pub stroke_opacity: f32
     pub stroke_width: f32
+    pub thick: css.Length
     pub even_odd: bool
     pub visible: bool
     pub ends: css.LineEnds
@@ -161,7 +162,7 @@ priv fn made_of(d: dom.Dom, s: css.Css, root: dom.NodeId) -> (u64, u64) {
 /// The look of something that has nothing around it.
 priv fn plain_look(w: f32, h: f32, depth: u32) -> Look {
     Look {
-        color: css.BLACK, fill: .None, stroke: .None, fill_opacity: 1.0, stroke_opacity: 1.0, stroke_width: 1.0,
+        color: css.BLACK, fill: .None, stroke: .None, fill_opacity: 1.0, stroke_opacity: 1.0, stroke_width: 1.0, thick: css.px(1.0),
         even_odd: false, visible: true, ends: .Butt, corners: .Miter, miter_limit: 4.0, dashes: 0, dash_offset: css.px(0.0),
         markers: [0; 3], anchor: .Start, baseline: .Auto, order: 0, fixed: false, w, h, depth, used: false, context: (.None, .None),
     }
@@ -362,7 +363,7 @@ priv fn draw_use(mut c: Canvas, d: dom.Dom, s: css.Css, mut fonts: font.Fonts, m
         // this one.
         let link = d.href_or_empty(n)
         let node = if link.contains("#") { pointed(file.d, dom.DOCUMENT, link[link.find("#") ?? 0..]) } else { file.d.html() }
-        let look = Look { fill: own_paint(l.fill), stroke: own_paint(l.stroke), dashes: 0, dash_offset: css.px(0.0), markers: [0; 3], ..l }
+        let look = Look { fill: own_paint(l.fill), stroke: own_paint(l.stroke), thick: css.px(l.stroke_width), dashes: 0, dash_offset: css.px(0.0), markers: [0; 3], ..l }
         let inside = Walk { left: walk.left, open: [], pictures: file.pictures, around: .Some((s, s.style(n).vars)), scale: walk.scale }
         if used_in(d, s, n, look, em, file.d, file.c, node, mut inside.left) is .Some(u) { draw_used(mut c, file.d, file.c, mut fonts, mut inside, u) }
         walk.left = inside.left
@@ -476,30 +477,32 @@ priv fn look_at(d: dom.Dom, s: css.Css, n: dom.NodeId, around: Look, page: Optio
     let l = around
     l.depth += 1
     l.zoom = own.zoom
-    // Where a `use` put it, only what the element doesn't share with its parent is its own, and a paint that it asks for itself.
-    // shortcut: any other property that it says as its parent has it counts for nothing, mark those like paints once a drawing needs that
+    // Where a `use` put it, only what the element doesn't share with its parent is its own, and what it asks for itself.
+    // shortcut: what a rule says as the parent has it counts for nothing but for paints, mark all like those once a drawing needs that
     let parent = s.style(d.parent_element(n))
     let all = !around.used
     if all { l.dark = own.scheme.dark }
-    if all || own.color != parent.color { l.color = own.color }
+    if all || own.color != parent.color || asks_itself(d, n, "color") { l.color = own.color }
     if all || own.fill_text == css.SAID || !same_paint(own.fill, parent.fill) { l.fill = own.fill }
     if all || own.stroke_text == css.SAID || !same_paint(own.stroke, parent.stroke) { l.stroke = own.stroke }
-    if all || own.fill_opacity != parent.fill_opacity { l.fill_opacity = own.fill_opacity }
-    if all || own.stroke_opacity != parent.stroke_opacity { l.stroke_opacity = own.stroke_opacity }
-    if all || own.stroke_width != parent.stroke_width { l.stroke_width = s.px(own.stroke_width, l.diagonal()).max(0.0) }
-    if all || own.fill_even_odd != parent.fill_even_odd { l.even_odd = own.fill_even_odd }
-    if all || own.visibility != parent.visibility { l.visible = own.visibility == .Visible }
-    if all || own.line_ends != parent.line_ends { l.ends = own.line_ends }
-    if all || own.line_corners != parent.line_corners { l.corners = own.line_corners }
-    if all || own.miter_limit != parent.miter_limit { l.miter_limit = own.miter_limit }
-    if all || own.dashes != parent.dashes { l.dashes = own.dashes }
-    if all || own.dash_offset != parent.dash_offset { l.dash_offset = own.dash_offset }
-    if all || own.marker_start != parent.marker_start { l.markers[0] = own.marker_start }
-    if all || own.marker_mid != parent.marker_mid { l.markers[1] = own.marker_mid }
-    if all || own.marker_end != parent.marker_end { l.markers[2] = own.marker_end }
-    if all || own.text_anchor != parent.text_anchor { l.anchor = own.text_anchor }
-    if all || own.baseline != parent.baseline { l.baseline = own.baseline }
-    if all || own.paint_order != parent.paint_order { l.order = own.paint_order }
+    if all || own.fill_opacity != parent.fill_opacity || asks_itself(d, n, "fill-opacity") { l.fill_opacity = own.fill_opacity }
+    if all || own.stroke_opacity != parent.stroke_opacity || asks_itself(d, n, "stroke-opacity") { l.stroke_opacity = own.stroke_opacity }
+    if all || own.stroke_width != parent.stroke_width || asks_itself(d, n, "stroke-width") { l.thick = own.stroke_width }
+    // A share is one of the view that the line is in, also where something around that said it.
+    l.stroke_width = s.px(l.thick, l.diagonal()).max(0.0)
+    if all || own.fill_even_odd != parent.fill_even_odd || asks_itself(d, n, "fill-rule") { l.even_odd = own.fill_even_odd }
+    if all || own.visibility != parent.visibility || asks_itself(d, n, "visibility") { l.visible = own.visibility == .Visible }
+    if all || own.line_ends != parent.line_ends || asks_itself(d, n, "stroke-linecap") { l.ends = own.line_ends }
+    if all || own.line_corners != parent.line_corners || asks_itself(d, n, "stroke-linejoin") { l.corners = own.line_corners }
+    if all || own.miter_limit != parent.miter_limit || asks_itself(d, n, "stroke-miterlimit") { l.miter_limit = own.miter_limit }
+    if all || own.dashes != parent.dashes || asks_itself(d, n, "stroke-dasharray") { l.dashes = own.dashes }
+    if all || own.dash_offset != parent.dash_offset || asks_itself(d, n, "stroke-dashoffset") { l.dash_offset = own.dash_offset }
+    if all || own.marker_start != parent.marker_start || asks_itself(d, n, "marker-start") { l.markers[0] = own.marker_start }
+    if all || own.marker_mid != parent.marker_mid || asks_itself(d, n, "marker-mid") { l.markers[1] = own.marker_mid }
+    if all || own.marker_end != parent.marker_end || asks_itself(d, n, "marker-end") { l.markers[2] = own.marker_end }
+    if all || own.text_anchor != parent.text_anchor || asks_itself(d, n, "text-anchor") { l.anchor = own.text_anchor }
+    if all || own.baseline != parent.baseline || asks_itself(d, n, "dominant-baseline") { l.baseline = own.baseline }
+    if all || own.paint_order != parent.paint_order || asks_itself(d, n, "paint-order") { l.order = own.paint_order }
     if all || own.extra.kept != parent.extra.kept { l.crisp = s.word_of(own, .ShapeRendering) is "crispedges" | "optimizespeed" }
     l.fixed = own.fixed_stroke
     if l.fill is .ContextFill { l.fill = around.context.0 } else if l.fill is .ContextStroke { l.fill = around.context.1 }
@@ -558,6 +561,9 @@ priv fn own_value(d: dom.Dom, n: dom.NodeId, name: str) -> Option<view str> from
     }
     d.shown(n, name)
 }
+
+/// Whether it says anything about a property that doesn't come from around it.
+priv fn asks_itself(d: dom.Dom, n: dom.NodeId, name: str) -> bool { !((own_value(d, n, name) ?? "") is "" | "inherit" | "unset") }
 
 /// The length in an attribute.
 priv fn size_of(d: dom.Dom, n: dom.NodeId, name: str, whole: f32, em: f32) -> Option<f32> {

@@ -59,6 +59,16 @@ test "what is said about a use counts from its place, and a box has room for wha
     ] { assert "$markup ${covered("$defs$markup")}" == "$markup $want" }
 }
 
+// Measured in Chrome with .work/exp/tmp/lang/frames/sprites.js.
+test "what a use shows keeps the lines that it asks for itself" {
+    let defs = "<defs><path id='l' d='M0 5h10' stroke='red' stroke-width='1' stroke-dasharray='none' stroke-linecap='butt'/><symbol id='s' viewBox='0 0 10 10'><use href='#l'/></symbol><symbol id='t' viewBox='0 0 10 10'><path d='M0 5h10' stroke='red'/></symbol></defs>"
+    for (markup, want) in [
+        ("<use href='#s' width='40' height='40' stroke-width='4'/>", "0 18 40 22"), ("<use href='#s' width='40' height='40' stroke-width='4' stroke-dasharray='1' stroke-linecap='square'/>", "0 18 40 22"),
+        // A share of the line around it is one of its own view.
+        ("<use href='#t' width='40' height='40' stroke-width='10%'/>", "0 18 40 22"), ("<use href='#t' width='40' height='40' stroke-width='2'/>", "0 16 40 24"),
+    ] { assert "$markup ${covered("$defs$markup")}" == "$markup $want" }
+}
+
 test "a drawing can fade as a whole, and what has no shape of its own is scaled by nothing but the density" {
     let fonts = font.Fonts.new()
     let .Some(x) = Drawing.parse("<svg xmlns='http://www.w3.org/2000/svg' opacity='0.5'><rect width='10' height='10' fill='#f00'/></svg>", mut fonts) else { assert false; return }
