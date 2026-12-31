@@ -1873,17 +1873,21 @@ let leaves = false, carried = 0
 function lift(on) {
     if (on === leaves) return
     leaves = on
-    if (on) let_fall()
     show_zone(null)
-    const e = $('bar').querySelector(`.tab[data-id="${dragged}"]`)
-    e?.classList.toggle('leaves', on)
-    if (!on) run('ui.put_back')
+    const id = dragged, e = $('bar').querySelector(`.tab[data-id="${id}"]`)
+    if (!on) e?.classList.remove('leaves'), run('ui.put_back')
     if (!on || !e) return
     const back = state.tabs.find(t => t.id === was_on)
-    if (side && back && was_on !== dragged && state.active === dragged) run('select', { tab: was_on })
-    carried = dragged
-    // The desktop may take it from here, with this picture of it, and says itself where it is.
-    run('ui.carry', { tab: dragged, ...picture_of(e) }).then(taken => { if (taken) let_loose(), lift(false), dragged = null })
+    if (side && back && was_on !== id && state.active === id) run('select', { tab: was_on })
+    carried = id
+    // The desktop may take it from here, and says itself where it is. Until that has its picture, nothing about it changes.
+    run('ui.carry', { tab: id, ...picture_of(e) }).then(taken => {
+        if (!taken && (!leaves || dragged !== id)) return
+        let_fall()
+        if (taken) return let_loose(), lift(false), dragged = lifted = null
+        e.classList.add('leaves')
+        if (held) hang_row(0, 0, false)
+    })
 }
 /// Where it shows right now, and where it was when the mouse took it.
 function picture_of(row) {
@@ -2709,7 +2713,7 @@ addEventListener('pointermove', e => {
     if (!side || is_sign) return show_aim(aim_at_shelf(e.clientX, e.clientY, held.row))
     const box = $('lists').getBoundingClientRect()
     $('lists').scrollTop += e.clientY < box.top + 12 ? -8 : e.clientY > box.bottom - 12 ? 8 : 0
-    if (leaves) return hang_row(e.clientX, e.clientY, false), show_aim(null)
+    if (leaves) return show_aim(null)
     // One that rests has no tab that could leave, and one of an agent has its place among theirs.
     const is_far = e.clientX > width() + 10, zone = is_far && (held.is_agents || held.k?.url && !held.id) ? zone_at(e.clientX, e.clientY, held.id) : null
     show_zone(zone)

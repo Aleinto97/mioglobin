@@ -1188,8 +1188,8 @@ test "what stays at the side opens with a click, and tabs go there and back with
     assert missing == ""
     // One that leaves the side has the picture of what hung from the mouse: its place in the list is empty. And it hangs just as it was taken.
     let (out, _, _) = interface_told(news, [], [third, (60.0, 270.0), (400.0, 300.0)], 1000.0, "", 0)
-    let asked = std.json.Value.parse(out.find({ x => x.contains("ui.carry") })?)?
-    let its = [asked.get("params")?.get(name)?.as_f64()? for name in ["left", "x", "top", "y", "width"]]
+    let asked = std.json.Value.parse(out.find({ x => x.contains("ui.carry") }) ?? "")?
+    let its = [asked.get("params")?.get(name)?.as_f64() ?? 0.0 for name in ["left", "x", "top", "y", "width"]]
     assert its[0] == its[1] && its[2] - its[3] == 25.0 && its[4] > 200.0
     let rows = news.clone()
     for _ in 0..2 { rows.push("{\"name\":\"onward\",\"data\":false}") }
