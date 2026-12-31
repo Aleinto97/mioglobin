@@ -170,8 +170,9 @@ priv fn Browser.do_for_stranger(mut b: Browser, k: u64, run: u32, number: u32, n
         let value = p.all.get_view("value") ?? return "Give a JSON value to keep"
         let kept = value.encode()
         if kept.len() > PLUGIN_BYTES { return "A plugin may keep at most 1 MB" }
-        let old = std.mem.replace(mut b.plugins[k].kept, move kept)
-        if b.plugins[k].copy.is_some() && !b.write_plugin(b.plugins[k]) { b.plugins[k].kept = move old; return "Couldn't keep that value in the profile" }
+        b.plugins[k].kept = move kept
+        b.plugins[k].unsaved = true
+        b.save_soon()
         b.told(run, "{}")
         return ""
     }

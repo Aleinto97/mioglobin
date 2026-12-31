@@ -884,6 +884,7 @@ pub fn Browser.save(mut b: Browser) needs { Machine } {
     b.save_caches()
     b.save_tabs()
     b.save_downloads()
+    b.save_plugins()
 }
 
 fn Browser.save_soon(mut b: Browser) needs { std.sys.Clock } { b.save_at = std.num.min(b.save_at, std.sys.Clock.now() + SAVE_AFTER) }

@@ -170,7 +170,7 @@ test "the profile keeps the picture of a button and whether it shows, and one wi
                 let .Ok(copy) = try PluginCopy.checked(address, "", manifest, "// main", "", icon, 7) else { assert false; return }
                 b.install_plugin(copy)
                 b.plugins[0].hidden = true
-                assert b.write_plugin(b.plugins[0])
+                assert b.write_plugin(b.plugins[0].clone())
                 let data = (std.sys.Fs.read_regular_bounded("${b.copies()}/${file_name(address)}", PLUGIN_BYTES) ?? { assert false; return }).into_vec()
                 assert (try unpack<PluginV1>(data)).is_ok() == is_first
                 b.plugins.clear()

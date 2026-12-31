@@ -170,6 +170,6 @@ fn Browser.check_copy(mut b: Browser, k: u64, now: i64) -> Option<Looking> needs
     if c.source.pinned != "" { return .None }
     c.was = old.sha256.clone()
     b.plugins[k].copy = .Some(PluginCopy { day: now, ..old.clone() })
-    if !b.write_plugin(b.plugins[k]) { return .None }
+    if !b.write_plugin(b.plugins[k].clone()) { return .None }
     .Some(c)
 }

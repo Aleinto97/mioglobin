@@ -53,6 +53,8 @@ pub struct Plugin {
     pub off: bool = false
     off_at: Vec<str> = []
     kept: str = "null"
+    /// That is not in the profile yet.
+    unsaved: bool = false
     pages: Vec<str>
     requests: Vec<str>
     script: str

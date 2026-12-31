@@ -51,13 +51,29 @@ fn Browser.read_plugins(mut b: Browser) needs { Machine } {
     }
 }
 
-fn Browser.write_plugin(b: Browser, p: Plugin) -> bool needs { Machine } {
-    if !b.may_install() || p.kept.len() > PLUGIN_BYTES { return false }
-    let .Some(c) = p.copy else { return false }
+/// Its file in the profile, and what stands there.
+priv fn Browser.file_of(b: Browser, p: Plugin) -> Option<(str, Vec<u8>)> {
+    if !b.may_install() || p.kept.len() > PLUGIN_BYTES { return .None }
+    let .Some(c) = p.copy else { return .None }
     let was = PluginV1 { address: c.address.clone(), commit: c.commit.clone(), manifest: c.manifest.clone(), main: c.main.clone(), style: c.style.clone(), day: c.day, sha256: c.sha256.clone(), kept: p.kept.clone(), off: p.off, off_at: p.off_at.clone() }
     let data = if c.powers.panel == "" { pack(was) } else { pack(PluginV2 { was, icon: c.icon.clone(), hidden: p.hidden }) }
+    if data.len() > 3 * PLUGIN_BYTES { .None } else { .Some(("${b.copies()}/${file_name(c.address)}", data)) }
+}
+
+/// For what somebody just did with it.
+fn Browser.write_plugin(mut b: Browser, p: Plugin) -> bool needs { Machine } {
+    let (file, data) = b.file_of(p) ?? return false
+    // An older one may still be on its way.
+    b.let_keep()
     make_private(b.copies())
-    data.len() <= 3 * PLUGIN_BYTES && (try std.sys.Fs.write_atomic("${b.copies()}/${file_name(c.address)}", data)).is_ok()
+    (try write_safely(file, data)).is_ok()
+}
+
+/// What plugins kept by themselves since the last time, maybe a hundred times a second.
+fn Browser.save_plugins(mut b: Browser) needs { Machine } {
+    for k in 0..b.plugins.len() {
+        if std.mem.replace(mut b.plugins[k].unsaved, false) && b.file_of(b.plugins[k]) is .Some((file, data)) { b.keep(file, data.clone()) }
+    }
 }
 
 pub fn Browser.install_plugin(mut b: Browser, move copy: PluginCopy) needs { Machine } {
@@ -84,7 +100,9 @@ pub fn Browser.install_plugin(mut b: Browser, move copy: PluginCopy) needs { Mac
 pub fn Browser.remove_plugin(mut b: Browser, k: u64) needs { Machine } {
     if !b.may_install() || k >= b.plugins.len() { return }
     let .Some(c) = b.plugins[k].copy else { return }
-    if (try std.sys.Fs.remove("${b.copies()}/${file_name(c.address)}")).is_err() { return b.news.push(.Notice("Couldn't remove the plugin from this profile")) }
+    let file = "${b.copies()}/${file_name(c.address)}"
+    b.let_keep()
+    if (try std.sys.Fs.remove(file)).is_err() { return b.news.push(.Notice("Couldn't remove the plugin from this profile")) }
     b.stop_copy(k)
     let _ = b.plugins.try_remove(k)
     b.refresh_sheets()
