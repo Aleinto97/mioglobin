@@ -389,7 +389,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #faves .tab:hover { background: var(--press); }
 #faves .tab[aria-selected=true] { background: var(--raised); }
 #faves .tab :is(span, button) { display: none; }
-#faves .tab .sign { display: block; }
+#faves .tab .sign { display: block; font: 600 var(--title); line-height: 16px; text-align: center; }
 #faves .sounds .sound { position: absolute; display: block; right: 3px; top: 3px; pointer-events: none; }
 #faves .uses:not(:empty) { position: absolute; display: flex; flex-direction: column; justify-content: center; left: 2px; top: 0; bottom: 0; margin: 0; pointer-events: none; }
 #faves :is(.sound, .uses) svg { width: 10px; height: 10px; stroke-width: 2; }
@@ -1349,7 +1349,7 @@ function draw_busy(t) {
 const new_row = () => make('div', { className: 'tab', role: 'tab', innerHTML: `<i></i><span></span><b class="sound" role="img"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 6.2v3.6h2.3L8 12.5v-9L4.8 6.2z"/><path d="M10.5 5.7a3.3 3.3 0 0 1 0 4.6M12.4 3.8a6 6 0 0 1 0 8.4"/><path d="M11 6.2l3.6 3.6M14.6 6.2 11 9.8"/></svg></b><b class="uses" role="img"></b><button aria-label="Close tab">${drawing(SMALL_CROSS)}</button>` })
 /// Shows in it how a tab is, or what is known of one that rests. `where`: what screen readers say of its place.
 function dress(e, t, name, where) {
-    const what = t.crashed || t.failed ? 'trouble' : t.fresh ? 'ours' : t.settings ? 'settings' : icons.get(t.id) || t.icon || of_site.get(site_of(t.url)) || 'site', is_on = t.id === state.active
+    const what = t.crashed || t.failed ? 'trouble' : t.fresh ? 'ours' : t.settings ? 'settings' : icons.get(t.id) || t.icon || of_site.get(site_of(t.url)) || (e.k?.folder === FAVES ? [...name][0] : 'site'), is_on = t.id === state.active
     e.classList.toggle('loads', is_busy(t))
     e.classList.toggle('sounds', !!t.heard || !!t.silent)
     e.classList.toggle('silent', !!t.silent)
@@ -1463,6 +1463,8 @@ function sign(what) {
     const e = document.createElement('i')
     e.className = 'sign'
     if (SIGNS[what]) e.innerHTML = SIGNS[what]
+    // A favourite shows no name, and all without a picture would look the same.
+    else if ([...what].length < 2) e.append(make('span', { textContent: what }))
     else {
         const image = new Image(16, 16)
         // Whoever takes a tab by it wants the tab.
