@@ -1305,7 +1305,7 @@ priv fn Board.canvas_aside(mut b: Board, x: Round) -> Option<paint.Canvas> {
     }
     b.canvas.save()
     match x {
-        .Whole => b.canvas.push_layer(1.0, [css.Filter.DropShadow(b.pen.shadow)])
+        .Whole => b.canvas.push_layer(1.0, [css.Filter.DropShadow(css.Shadow { blur: b.pen.shadow.blur / 2.0, ..b.pen.shadow })])
         .Shadow => {
             b.canvas.translate(b.pen.shadow.x, b.pen.shadow.y)
             b.canvas.push_layer(1.0, [css.Filter.Blur(b.pen.shadow.blur / 2.0)])

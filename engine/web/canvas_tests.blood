@@ -164,6 +164,14 @@ priv fn furthest(a: paint.Bitmap, b: paint.Bitmap) -> u32 {
     out
 }
 
+test "the shadow of a canvas is as soft as half of its blur" {
+    let p = page_with("")
+    // Its edge is at 40. Where there is a tenth, half and nine tenths of it in Chrome: `exp/tmp/lang/frames/shadow.js`.
+    for mix in ["source-over", "xor"] {
+        assert ran(mut p, "g = document.createElement('canvas').getContext('2d'); g.globalCompositeOperation = '$mix'; g.shadowColor = 'black'; g.shadowBlur = 12; g.shadowOffsetX = 100; g.fillRect(-60, 0, 60, 150); seen = [...g.getImageData(0, 70, 100, 1).data].filter((x, i) => i % 4 === 3); [25, 127, 229].map(x => seen.findIndex(y => y > x)).join() === '32,40,48'") == "true"
+    }
+}
+
 test "clearRect takes away as much as somebody who rubs out the same rectangle" {
     let p = page_with("")
     // The same on two canvases, with edges between pixels, under transforms and through clips.
