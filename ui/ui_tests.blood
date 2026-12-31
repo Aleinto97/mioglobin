@@ -1186,6 +1186,11 @@ test "what stays at the side opens with a click, and tabs go there and back with
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$finger $wrong$wanted\n") }
     } }
     assert missing == ""
+    // One that leaves the side has the picture of what hung from the mouse: its place in the list is empty. And it hangs just as it was taken.
+    let (out, _, _) = interface_told(news, [], [third, (60.0, 270.0), (400.0, 300.0)], 1000.0, "", 0)
+    let asked = std.json.Value.parse(out.find({ x => x.contains("ui.carry") })?)?
+    let its = [asked.get("params")?.get(name)?.as_f64()? for name in ["left", "x", "top", "y", "width"]]
+    assert its[0] == its[1] && its[2] - its[3] == 25.0 && its[4] > 200.0
     let rows = news.clone()
     for _ in 0..2 { rows.push("{\"name\":\"onward\",\"data\":false}") }
     for (keys, heard) in [("↑", "pinned, at rest"), ("↑↑↑", "pinned"), ("↑↑↑↑", "favourite, at rest")] {
@@ -2807,13 +2812,15 @@ test "a finger on the bar: a tap goes to a tab, and else it takes one along, scr
     let many: Vec<str> = [describe(0, [hemo.Tab { id, page: 1, live: 1, url: "https://a.example/", title: "$id", session: Map.new(), told: Set.new() } for id in 1..=40u32], [], 1, false, false, false, [])]
     let cases: Vec<(Vec<str>, Vec<(f32, f32)>, str)> = [
         (few.clone(), [(300.0, 20.0)], "select {\"tab\":2}"), (few.clone(), [(100.0, 20.0), (110.0, 20.0), (250.0, 20.0), (400.0, 20.0)], "move {\"tab\":1,\"to\":1}"),
-        (few.clone(), [(700.0, 20.0), (702.0, 20.0), (710.0, 25.0), (740.0, 40.0)], "ui.frame {\"do\":\"move\"}"), (few.clone(), [(100.0, 20.0), (100.0, 55.0), (100.0, 300.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31}, ui.let_go {\"x\":100,\"y\":300}"),
-        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31}"), (many, [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
+        (few.clone(), [(700.0, 20.0), (702.0, 20.0), (710.0, 25.0), (740.0, 40.0)], "ui.frame {\"do\":\"move\"}"), (few.clone(), [(100.0, 20.0), (100.0, 55.0), (100.0, 300.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":100,\"y\":300}, ui.put_back {}"),
+        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.put_back {}"), (many, [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
+        // One that went along with the mouse first hangs from it just as it was taken.
+        (few.clone(), [(100.0, 20.0), (150.0, 20.0), (150.0, 300.0)], "ui.carry {\"tab\":1,\"x\":56,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":150,\"y\":300}, ui.put_back {}"),
     ]
     for (states, places, want) in cases {
         let (asked, wrong) = interface_with(states, places)
         let all = [std.json.Value.parse(x)? for x in asked]
-        let found = ["${x.get("name")?.as_str() ?? ""} ${x.get("params")?.encode()}" for x in all if x.get("name")?.as_str() is .Some(name) && name is "select" | "move" | "ui.frame" | "ui.carry" | "ui.let_go"]
+        let found = ["${x.get("name")?.as_str() ?? ""} ${x.get("params")?.encode()}" for x in all if x.get("name")?.as_str() is .Some(name) && name is "select" | "move" | "ui.frame" | "ui.carry" | "ui.let_go" | "ui.put_back"]
         assert "$wrong${std.text.join(found, ", ")}" == want
         // The keyboard is the page's again.
         assert asked.any({ x => x.contains("ui.focus") })

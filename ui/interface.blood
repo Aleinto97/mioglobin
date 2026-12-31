@@ -1874,12 +1874,18 @@ function lift(on) {
     show_zone(null)
     const e = $('bar').querySelector(`.tab[data-id="${dragged}"]`)
     e?.classList.toggle('leaves', on)
+    if (!on) run('ui.put_back')
     if (!on || !e) return
-    const { x, y, width, height } = e.getBoundingClientRect(), back = state.tabs.find(t => t.id === was_on)
+    const back = state.tabs.find(t => t.id === was_on)
     if (side && back && was_on !== dragged && state.active === dragged) run('select', { tab: was_on })
     carried = dragged
     // The desktop may take it from here, with this picture of it, and says itself where it is.
-    run('ui.carry', { tab: dragged, x, y, width, height }).then(taken => { if (taken) let_loose(), lift(false), dragged = null })
+    run('ui.carry', { tab: dragged, ...picture_of(e) }).then(taken => { if (taken) let_loose(), lift(false), dragged = null })
+}
+/// Where it shows right now, and where it was when the mouse took it.
+function picture_of(row) {
+    const { x, y, width, height } = (held?.ghost?.hidden === false ? held.ghost : row).getBoundingClientRect()
+    return { x, y, width, height, left: held ? held.x - held.at[0] : lifted?.left ?? x, top: held ? held.y - held.at[1] : y }
 }
 /// The mouse is up, and nobody said when: what it held stays where it is.
 addEventListener('pointermove', e => { if (!e.buttons && (dragged !== null || held)) dispatchEvent(new PointerEvent('pointercancel')) })
@@ -1892,7 +1898,10 @@ addEventListener('pointermove', e => {
 })
 /// The tab above the page that somebody holds: how far from its left edge, where the mouse was, whether it goes along by now, and which place it asked for last.
 let lifted = null
-function take_hold(e, row) { lifted = { row, at: e.clientX - row.getBoundingClientRect().x, x: e.clientX, goes: false, to: -1 } }
+function take_hold(e, row) {
+    const { x: left } = row.getBoundingClientRect()
+    lifted = { row, left, at: e.clientX - left, x: e.clientX, goes: false, to: -1 }
+}
 /// It hangs from the mouse, and is among the others where its middle is.
 function follow(x = lifted.x) {
     const { row, at } = lifted, list = $('tabs'), all = [...list.children], from = all.indexOf(row)
@@ -2689,9 +2698,9 @@ addEventListener('pointermove', e => {
     // Out of the window it is a link for other programs, and on the desktop a file that leads there.
     const link = is_sign ? tab() : dragged === null && held.k
     if (/^https?:/.test(link?.url) && (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)) {
-        const { url } = link, name = link.title || short(url), { x, y, width, height } = held.row.getBoundingClientRect()
+        const { url } = link, name = link.title || short(url), its = picture_of(held.row)
         let_loose()
-        return run('ui.carry', { url, name, html: make('a', { href: url, textContent: name }).outerHTML, x, y, width, height })
+        return run('ui.carry', { url, name, html: make('a', { href: url, textContent: name }).outerHTML, ...its })
     }
     if (open === 'menu') return show_aim(aim_in_menu(e.clientX, e.clientY, held.row), e.movementX)
     if (!side || is_sign) return show_aim(aim_at_shelf(e.clientX, e.clientY, held.row))
@@ -2707,7 +2716,8 @@ addEventListener('pointermove', e => {
         a.line = null
         if (a.to !== state.tabs.findIndex(t => t.id === held.id) && a.to !== aim?.to) run('move', { tab: held.id, to: a.to })
     }
-    hang_row(e.clientX, e.clientY, !is_far, a?.folder)
+    // Its tab leaves only a little further out, and is there until then.
+    hang_row(e.clientX, e.clientY, !is_far || dragged !== null, a?.folder)
     show_aim(a)
 })
 
