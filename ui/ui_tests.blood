@@ -500,6 +500,22 @@ test "an address goes to the tab in which it was typed, even if another program 
     } }
 }
 
+test "after a plugin was removed or brought back the answer has no word in it, as then alone all windows draw their Settings anew" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let _ = b.pretend_tab("https://a.example/", 0, 1)
+            let at = "https://a.example/plugin.json"
+            let .Ok(copy) = try hemo.PluginCopy.checked(at, "", "{\"api\":1,\"name\":\"A\",\"pages\":[\"a.example\"]}", "", "body{color:red}", "", 7) else { assert false; return }
+            b.install_plugin(copy)
+            let (s, d) = (plain_shell(1), Desktop { display: hemo.window.Display.new(-1), wishes: hemo.window.Wishes.open() })
+            for (what, left) in [("remove", 0u64), ("bring", 1)] {
+                let answer = serve(mut s, mut d, mut b, "ui.plugin", std.json.Value.parse("{\"do\":\"$what\",\"at\":\"$at\"}") ?? .Null)
+                assert "$answer ${b.plugins.len()}" == "{} $left"
+            }
+        }
+    } }
+}
+
 test "a window draws its bar where the page before still shows, while the one that somebody went to has no picture yet" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
@@ -2232,7 +2248,7 @@ test "Settings say what each plugin may do, and turn it off, update or remove it
     }
     // Whoever didn't mean that gets it back.
     for (answer, gone) in [("null", true), ("false", false)] {
-        let (_, wrong, here) = interface_told([state.clone()], [with_one[0].clone(), with_one[1].clone(), ("\"remove\"", answer.to_owned())], [], 1000.0, "⌕keys\t\n↓↓↓\n")
+        let (_, wrong, here) = interface_told([state.clone()], [with_one[0].clone(), with_one[1].clone(), ("\"remove\"", answer.clone())], [], 1000.0, "⌕keys\t\n↓↓↓\n")
         assert wrong == "" && here.contains("“Keys” is removed, with what it kept.\nUndo") == gone
     }
     // A private window has none.
