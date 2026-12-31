@@ -1598,6 +1598,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
         "ui.bring_folder" => b.bring_folder()
         "ui.name_pin" => b.rename_pin(word(p, "what"), word(p, "folder"), word(p, "name"))
         "ui.star" => return "{\"result\":${quote(b.edit_star(word(p, "url"), word(p, "name"), (word(p, "folder"), word(p, "into"))))}}"
+        "ui.edit_star" => if b.star_in(word(p, "url"), word(p, "folder")) is .Some((star, folders)) { s.show_star(mut b, star, folders, false, true) }
         "ui.open_pin" => b.open_pin(word(p, "what"), word(p, "folder"), s.id)
         "ui.space" => b.go_to_space(s.id, number(p.get_view("to")).to_u32())
         "ui.next_space" => b.next_space(s.id, is_on(p, "back"))
@@ -2184,8 +2185,7 @@ priv fn Shell.act(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, what: str) 
         "bookmark" => if b.star(tab) is .Some((star, folders, added)) {
             // What the user types right behind is for its field.
             s.give_keys(mut d, mut b)
-            let names = std.text.join([quote(x) for x in folders], ",")
-            s.tell(mut b, "bookmark", "{\"star\":${describe_place(star)},\"folders\":[$names],\"added\":$added}")
+            s.show_star(mut b, star, folders, added, false)
         }
         "caret" | "start caret" => {
             let mode = b.caret_browsing()
@@ -2602,6 +2602,12 @@ priv fn Shell.follow_mouse(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, x:
         if b.tabs.find_index({ t => t.id == (if tab == 0 { s.tab } else { tab }) }) is .Some(i) { s.page_look = b.tabs[i].look.clone() }
     }
     s.point(mut d)
+}
+
+/// Shows a bookmark to change, for the page in front or `listed` among all.
+priv fn Shell.show_star(mut s: Shell, mut b: hemo.Browser, star: hemo.Suggestion, folders: Vec<str>, added: bool, listed: bool) {
+    let names = std.text.join([quote(x) for x in folders], ",")
+    s.tell(mut b, "bookmark", "{\"star\":${describe_place(star)},\"folders\":[$names],\"added\":$added,\"listed\":$listed}")
 }
 
 /// The mouse is over something else now, or did something, so that a hint is in the way.
