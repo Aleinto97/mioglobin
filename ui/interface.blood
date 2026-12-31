@@ -2944,8 +2944,8 @@ function add_own(text) {
         .map(t => ({ url: t.url, title: name_of(t), tab: t.id }))
     // What is pinned is in sight already. To have something beside this page, one mostly takes what is open.
     if (!text) return offers = [...is_beside ? tabs : [], ...others.filter(o => !pin_of(o))].slice(0, asking ? 8 : 30)
-    offers = [...first, ...others.filter(o => o.tab), ...tabs,
-        ...is_beside ? [] : acts_in(commands(), text), ...others.filter(o => !o.tab)].slice(0, 10)
+    const acts = is_beside ? [] : acts_in(commands(), text), is_name = panels.some(p => p.name.toLowerCase() === text.toLowerCase())
+    offers = [...first, ...is_name ? acts : [], ...others.filter(o => o.tab), ...tabs, ...is_name ? [] : acts, ...others.filter(o => !o.tab)].slice(0, 10)
 }
 const is_pinned = o => side && !!o.folder && [FAVES, ...spaces.map(s => s.root)].includes(root_of(o.folder))
 /// Where a tab is that is open already.
