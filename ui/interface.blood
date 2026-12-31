@@ -122,12 +122,27 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 /* Tabs. A window with a single tab doesn't show them, unless the desktop draws no frame around it: then they are its title, too. */
 #strip { display: flex; gap: 2px; height: 36px; padding-right: 6px; background: var(--strip); }
 #strip .tool { position: relative; width: 28px; height: 28px; margin-top: 6px; }
-#tabs { display: flex; gap: 2px; min-width: 0; padding: 5px 0 0 6px; overflow-x: auto; scrollbar-width: none; }
+#tabs { display: flex; gap: 2px; min-width: 0; padding: 5px 0 0 6px; clip-path: inset(0 -100vw); scrollbar-width: none; }
+/* So many have no room any more. While all of them have, what goes to another place isn't cut off on its way. */
+#strip:has(#find-tab:not([hidden])) #tabs { overflow-x: auto; clip-path: none; }
 /* `--most`: while somebody closes one after the other, the next cross comes to where the mouse is. */
 .tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
     border-radius: var(--corner) var(--corner) 0 0; color: var(--soft); container-type: inline-size; }
 .tab:not([aria-selected=true]) + .tab:not([aria-selected=true])::before { content: ''; position: absolute; left: -2px; top: 8px; width: 1px; height: 15px;
     background: var(--press); }
+/* Something goes to its place from where it was, or was not there before. */
+.comes { animation: comes var(--quick) var(--comes); }
+.comes.new { animation-name: comes, shows; }
+@keyframes comes { from { transform: translate(var(--x), var(--y)); } }
+@keyframes shows { from { opacity: 0; } }
+/* Somebody holds it. The others make room for it, and no cross lights up on its way. */
+.tab.held { z-index: 1; }
+.tab.held[aria-selected=true] { box-shadow: 0 0 0 1px var(--line), var(--lift); }
+:is(#tabs, #lists):has(.held) .tab:not(.held) { pointer-events: none; }
+/* At the side this hangs from the mouse, and its row keeps the place where it would go. */
+.ghost { position: fixed !important; left: 0; top: 0; z-index: 1; outline: 1px solid var(--line); background: var(--raised) !important; box-shadow: var(--lift); pointer-events: none; }
+.side .tab.held:not(.ghost) { opacity: 0; }
+#gap { z-index: 2; }
 .tab:hover { background: var(--hover); }
 .tab[aria-selected=true] { background: var(--bar); color: var(--ink); }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -328,8 +343,9 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side #slot { position: relative; flex: none; margin: 6px 0 8px; }
 .side #field { height: 32px; margin: 0; background: none; }
 .side #busy { left: 8px; right: 8px; bottom: 0; }
-.side #lists { flex: 0 1 auto; overflow: hidden auto; scrollbar-width: none; }
-.side :is(#tabs, #pins) { display: flex; flex-flow: row wrap; gap: 2px 0; padding: 0; background: none; overflow: visible; }
+.side #lists { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+.side #lists.roomy { overflow: visible; }
+.side :is(#tabs, #pins) { display: flex; flex-flow: row wrap; gap: 2px 0; padding: 0; clip-path: none; }
 .side .tab { flex: none; width: 100%; height: 32px; padding: 0 8px; color: var(--ink); }
 /* Tabs beside each other are one row. Of three or four there is only room for the pictures. */
 .side .part { width: calc(100% / var(--parts)); min-width: 0; background: var(--field); }
@@ -1101,6 +1117,9 @@ let shown = ''
 function draw() {
     // The window shows itself together with the bar.
     if (!state.tabs.length) return
+    const ids = state.tabs.map(t => t.id).join()
+    // Before anything else changes: then it takes no layout of its own.
+    if (ids !== order) order = ids, mark_rows()
     const t = tab(), fresh = !!t?.fresh, now = `${t?.id} ${fresh} ${!!t?.settings}`
     document.title = t?.title ?? ''
     document.body.classList.toggle('fresh', fresh)
@@ -1246,7 +1265,45 @@ function dress(e, t, name, where) {
 }
 const name_of = t => t.title || (short(t.url) || short(t.to)).replace('http://', '') || 'New tab'
 /// Puts something into a list, unless it is there already.
-const set_at = (list, i, e) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null) }
+const set_at = (list, i, e) => { if (list.children[i] !== e) mark_rows(), list.insertBefore(e, list.children[i] ?? null) }
+
+/// Where each row stood before the first of them got another place, which tabs there were, and what ends the way of the rows.
+let rows_at = null, order = '', arrived = 0
+const all_rows = () => [...$('bar').querySelectorAll('.tab, #new, #find-tab, #line')]
+const on_their_way = () => $('bar').querySelector('.comes')
+function mark_rows() { rows_at ??= new Map(all_rows().map(e => [e, e.getBoundingClientRect()])) }
+/// Shows where the rows went, and where a new one came from.
+function glide() {
+    if (!rows_at) return
+    const was = rows_at, rows = all_rows().filter(e => e !== (lifted ?? held)?.row)
+    rows_at = null
+    // The first ones, or those of another space, come from nowhere.
+    if (rows.some(e => e.matches('.tab') && was.get(e)?.width)) set_off(rows, (e, now) => {
+        const old = was.get(e)
+        return old?.width ? [old.x - now.x, old.y - now.y] : !e.matches('.tab') ? [0, 0] : side ? [0, -12, true] : [0, now.height / 2]
+    })
+}
+/// Each of them begins so far from its place and goes there. `far` gets where that place is, and says of a new one that it is.
+function set_off(rows, far) {
+    arrive(rows)
+    const from = rows.map(e => far(e, e.getBoundingClientRect()))
+    rows.forEach((e, i) => {
+        const [x, y, is_new] = from[i]
+        if (!x && !y) return
+        e.style.setProperty('--x', x + 'px')
+        e.style.setProperty('--y', y + 'px')
+        e.classList.add('comes', ...is_new ? ['new'] : [])
+    })
+    clearTimeout(arrived)
+    arrived = setTimeout(arrive, 200)
+}
+function arrive(rows = all_rows()) { for (const e of rows) e.classList.remove('comes', 'new') }
+/// What is below the mouse once all rows are where they go: nobody aims at one that is still on its way.
+function under(e) {
+    if (!on_their_way()) return e.target
+    arrive()
+    return document.elementFromPoint(e.clientX, e.clientY) ?? e.target
+}
 
 function draw_tabs() {
     const list = $('tabs'), old = new Map([...list.children].map(e => [e.dataset.id, e])), mine = in_list()
@@ -1261,21 +1318,31 @@ function draw_tabs() {
         for (const [name, on] of [['part', n > 1], ['first', n > 1 && row[0] === t], ['last', n > 1 && row[n - 1] === t], ['many', n > 2], ['shows', others && all.includes(tab())]]) e.classList.toggle(name, !!on)
         e.style.setProperty('--parts', n)
     })
+    if (old.size) mark_rows()
     for (const e of old.values()) e.remove()
     draw_kept()
     // One that went behind the window comes back as it was.
     for (const kept of [icons, drafts]) for (const id of kept.keys()) if (![...state.tabs, ...behind].some(t => t.id === id)) kept.delete(id)
+    // Once all else has changed as well, so that one layout does for everything.
+    queueMicrotask(settle)
+}
+function settle() {
     // Where there are too many the strip scrolls.
     const now = `${state.active} ${state.tabs.length}`
-    if (now !== in_sight) in_sight = now, scroll_to_tab()
     draw_find_tab()
+    if (now !== in_sight) in_sight = now, scroll_to_tab()
+    draw_room()
+    glide()
+    if (lifted?.goes && !leaves) follow()
 }
+/// While the side has room for all rows, none is cut off on its way.
+const draw_room = () => $('lists').classList.toggle('roomy', side && $('lists').scrollHeight <= $('lists').clientHeight + 1)
 /// Once the titles have no room above the page any more, a button leads to them.
 const draw_find_tab = () => show('find-tab', !side && state.tabs.length > 1 && state.tabs.length * 140 > $('tabs').clientWidth)
 const scroll_to_tab = () => $('bar').querySelector('.tab[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 // At the side it gets shorter when agents come, and above the page when the window does.
-new ResizeObserver(() => { if (side) scroll_to_tab() }).observe($('lists'))
-new ResizeObserver(() => { if (!side) scroll_to_tab(); draw_find_tab() }).observe($('tabs'))
+new ResizeObserver(() => { if (side && !on_their_way()) scroll_to_tab(), draw_room() }).observe($('lists'))
+new ResizeObserver(() => { if (!side && !on_their_way()) scroll_to_tab(); draw_find_tab() }).observe($('tabs'))
 /// The tabs would be above the page, and there is only one.
 const no_strip = () => !side && $('strip').hidden
 /// The tabs that the strip has. At the side those of agents are in a list of their own, and so are those that stay.
@@ -1621,11 +1688,14 @@ function show_zone(z) {
 let dragged = null
 /// The tab that showed before somebody took hold of the one that they drag. That one comes back as soon as it leaves the side, to have it beside this one.
 let was_on = 0
+/// What of a tab somebody pressed: its cross, or its sound.
+let pressed = null
 $('tabs').addEventListener('mousedown', e => {
-    const t = e.target.closest('.tab')
-    if (!t || e.target.closest('button')) return
+    const at = under(e), t = at.closest('.tab')
+    pressed = at.closest('button, .sound')
+    if (!t || at.closest('button')) return
     if (e.button === 1) e.preventDefault(), close_tab(+t.dataset.id)
-    if (e.button === 0 && !e.target.closest('.sound')) was_on = state.active, run('select', { tab: +t.dataset.id }), dragged = +t.dataset.id, side && hold(e, t)
+    if (e.button === 0 && !pressed) was_on = state.active, run('select', { tab: +t.dataset.id }), dragged = +t.dataset.id, side ? hold(e, t) : take_hold(e, t)
 })
 /// Closes a tab with the mouse, unless its page has a reason to stay.
 function close_tab(id) {
@@ -1670,20 +1740,22 @@ for (const id of ['tabs', 'faves', 'pins']) $(id).addEventListener('pointerdown'
     $(id).style.touchAction = t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight ? '' : 'none'
     dragged = +row?.dataset.id || null
     was_on = 0
-    if (side && row) hold(e, row)
+    if (row) side ? hold(e, row) : take_hold(e, row)
 })
 for (const type of ['pointerup', 'mouseup', 'pointercancel']) addEventListener(type, e => {
     if (leaves && type !== 'pointercancel') run('ui.let_go', { x: e.clientX, y: e.clientY })
     else if (type !== 'pointercancel') put_down()
     let_loose()
     lift(false)
-    dragged = grip = null
+    let_fall()
+    dragged = grip = lifted = null
 })
 /// One that is far from the strip goes to another window, or gets one of its own.
 let leaves = false, carried = 0
 function lift(on) {
     if (on === leaves) return
     leaves = on
+    if (on) let_fall()
     show_zone(null)
     const e = $('bar').querySelector(`.tab[data-id="${dragged}"]`)
     e?.classList.toggle('leaves', on)
@@ -1701,7 +1773,30 @@ addEventListener('pointermove', e => {
     const r = $(side ? 'bar' : 'strip').getBoundingClientRect(), far = Math.max(r.top - e.clientY, e.clientY - r.bottom, r.left - e.clientX, e.clientX - r.right)
     lift(far > 25)
     if (leaves) show_zone(zone_at(e.clientX, e.clientY, dragged))
+    else if (lifted && (lifted.goes ||= Math.abs(e.clientX - lifted.x) > 4)) follow(e.clientX)
 })
+/// The tab above the page that somebody holds: how far from its left edge, where the mouse was, whether it goes along by now, and which place it asked for last.
+let lifted = null
+function take_hold(e, row) { lifted = { row, at: e.clientX - row.getBoundingClientRect().x, x: e.clientX, goes: false, to: -1 } }
+/// It hangs from the mouse, and is among the others where its middle is.
+function follow(x = lifted.x) {
+    const { row, at } = lifted, list = $('tabs'), all = [...list.children], from = all.indexOf(row)
+    if (from < 0) return
+    const place = Math.max(all[0].offsetLeft, Math.min(x - at + list.scrollLeft, all.at(-1).offsetLeft)), middle = place + row.offsetWidth / 2
+    lifted.x = x
+    row.classList.add('held')
+    row.style.transform = `translateX(${place - row.offsetLeft}px)`
+    const to = all.findIndex(e => middle < e.offsetLeft + e.offsetWidth + 1)
+    if (to >= 0 && to !== from && to !== lifted.to) run('move', { tab: dragged, to: lifted.to = to })
+}
+/// And lands in its place.
+function let_fall() {
+    if (!lifted?.goes) return
+    const { row } = lifted, was = row.getBoundingClientRect().x
+    row.classList.remove('held')
+    row.style.transform = ''
+    set_off([row], (e, now) => [was - now.x, 0])
+}
 /// A tab from somewhere is over this window, or came in: a line shows where it goes. Below the bar it goes nowhere.
 hemo.on('carried', c => {
     const strip = $(side || no_strip() ? 'bar' : 'strip'), all = [...$('tabs').children].map(e => e.getBoundingClientRect()), { bottom: low, right: far } = strip.getBoundingClientRect()
@@ -1715,20 +1810,12 @@ hemo.on('carried', c => {
     if (c?.dropped && zone) run('ui.take', { to: -1, beside: zone.beside, left: zone.left })
     else if (c?.dropped) run('ui.take', { to: to < 0 || to >= all.length ? to < 0 ? to : state.tabs.length : state.tabs.indexOf(in_list()[to]) })
 })
-$('tabs').addEventListener('pointermove', e => {
-    if (dragged === null || side) return
-    // What a finger touched first hears of all that it does.
-    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tab')
-    if (!over || +over.dataset.id === dragged) return
-    const to = state.tabs.findIndex(t => t.id === +over.dataset.id), from = state.tabs.findIndex(t => t.id === dragged)
-    const r = over.getBoundingClientRect()
-    // Only past the middle, or two tabs of different width would swap back and forth.
-    if (to > from ? e.clientX > r.x + r.width / 2 : e.clientX < r.x + r.width / 2) run('move', { tab: dragged, to })
-})
 $('tabs').addEventListener('click', e => {
-    const id = +e.target.closest('.tab')?.dataset.id
-    if (e.target.closest('button')) close_tab(id)
-    if (e.target.closest('.sound')) run('ui.hush', { tab: id, on: !e.target.closest('.silent') })
+    // A cross that was on its way when somebody pressed it is the one they meant.
+    const at = pressed?.contains(document.elementFromPoint(e.clientX, e.clientY)) ? pressed : e.target, id = +at.closest('.tab')?.dataset.id
+    pressed = null
+    if (at.closest('button')) close_tab(id)
+    if (at.closest('.sound')) run('ui.hush', { tab: id, on: !at.closest('.silent') })
 })
 /// Where the tab was, the nearest first: for the right button, and for the left one when it stays down.
 async function open_trail(e, step) {
@@ -1814,7 +1901,7 @@ function draw_kept() {
         list.push(e)
         e.style.paddingLeft = depth > 0 ? 8 + depth * 16 + 'px' : ''
         if (!k.url) {
-            e.className = 'tab folder'
+            e.classList.add('folder')
             e.children[1].textContent = last_part(k.folder)
             e.setAttribute('role', 'button')
             e.setAttribute('aria-expanded', !k.is_shut)
@@ -1836,6 +1923,7 @@ function draw_kept() {
         if (is_gone) e.children[1].append(make('em', { textContent: ` / ${name_of(t)}` }))
     }
     for (const [id, list] of Object.entries(lists)) list.forEach((e, i) => set_at($(id), i, e))
+    if (old.size) mark_rows()
     for (const e of old.values()) e.remove()
     // With only a few tabs and nothing pinned, there is nothing to tell apart.
     const today = in_list().filter(t => !t.fresh).length
@@ -2340,16 +2428,45 @@ let held = null
 let aim = null
 /// It was put down right now, and the click that comes with that is none.
 let is_dropped = false
-function hold(e, row, id = +row.dataset.id) { held = { row, k: row.k, key: row.key, id, x: e.clientX, y: e.clientY, goes: false } }
+function hold(e, row, id = +row.dataset.id) {
+    const r = row.getBoundingClientRect()
+    held = { row, k: row.k, key: row.key, id, x: e.clientX, y: e.clientY, goes: false, at: [e.clientX - r.x, e.clientY - r.y], wide: r.width, from: state.tabs.findIndex(t => t.id === id) }
+}
+/// A row at the side hangs from the mouse, but only over the side: beyond it the page shows where it would go.
+function hang_row(x, y, shows, folder) {
+    const { row, wide } = held
+    if (!side || !row.matches('.tab')) return
+    if (!held.ghost) {
+        held.ghost = row.cloneNode(true)
+        held.ghost.classList.add('ghost')
+        held.ghost.classList.remove('held', 'leaves')
+        held.ghost.style.width = wide + 'px'
+        held.ghost.inert = true
+        document.body.append(held.ghost)
+    }
+    held.ghost.hidden = !shows
+    row.classList.toggle('held', shows)
+    row.classList.toggle('leaves', !shows)
+    // Below the folder that it would go into, as its name says which one that is.
+    held.now = [Math.max(8, Math.min(x - held.at[0], width() - 8 - wide)), folder && folder.matches('.tab') ? folder.getBoundingClientRect().bottom - 6 : y - held.at[1]]
+    held.ghost.style.transform = `translate(${held.now[0]}px, ${held.now[1]}px)`
+}
 function let_loose() {
     if (!held) return
     rest_on(null)
-    held.row.classList.remove('leaves')
+    held.row.classList.remove('leaves', 'held')
+    const { ghost, now, row, id, from } = held
+    // Nobody let it go here: it is where it was.
+    if (ghost && !is_dropped && !held.k && from >= 0 && state.tabs[from]?.id !== id) run('move', { tab: id, to: from })
+    ghost?.remove()
+    // It lands from where it was let go.
+    if (ghost && !ghost.hidden && row.isConnected) set_off([row], (e, r) => [now[0] - r.x, now[1] - r.y])
     held = null
     show_aim(null)
     show_zone(null)
     root.classList.remove('invites')
     draw_kept()
+    glide()
 }
 function put_down() {
     if (!held?.goes) return
@@ -2425,7 +2542,7 @@ addEventListener('pointermove', e => {
     if (!held.goes) {
         if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 5) return
         held.goes = true
-        held.row.classList.add('leaves')
+        held.row.classList.add(side && held.row.matches('.tab') ? 'held' : 'leaves')
         // Until release, Escape belongs to the drag and not to the page.
         if (!open) run('ui.focus', { to: 'interface' })
         // A folder stays among what is pinned.
@@ -2446,11 +2563,18 @@ addEventListener('pointermove', e => {
     if (!side || is_sign) return show_aim(aim_at_shelf(e.clientX, e.clientY, held.row))
     const box = $('lists').getBoundingClientRect()
     $('lists').scrollTop += e.clientY < box.top + 12 ? -8 : e.clientY > box.bottom - 12 ? 8 : 0
-    if (leaves) return show_aim(null)
+    if (leaves) return hang_row(e.clientX, e.clientY, false), show_aim(null)
     // One that rests has no tab that could leave, and one of an agent has its place among theirs.
     const is_far = e.clientX > width() + 10, zone = is_far && (held.is_agents || held.k?.url && !held.id) ? zone_at(e.clientX, e.clientY, held.id) : null
     show_zone(zone)
-    show_aim(is_far ? zone : held.is_agents ? null : aim_at(e.clientX, e.clientY))
+    const a = is_far ? zone : held.is_agents ? null : aim_at(e.clientX, e.clientY)
+    // Among the tabs of today it is there at once, and the others make room.
+    if (a?.to >= 0 && !held.k && !held.row.matches('.part')) {
+        a.line = null
+        if (a.to !== state.tabs.findIndex(t => t.id === held.id) && a.to !== aim?.to) run('move', { tab: held.id, to: a.to })
+    }
+    hang_row(e.clientX, e.clientY, !is_far, a?.folder)
+    show_aim(a)
 })
 
 // --- The frame of the window, where the desktop draws none ---
