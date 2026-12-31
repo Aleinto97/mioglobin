@@ -154,16 +154,18 @@ pub fn Dom.is_disabled(d: Dom, n: NodeId) -> bool {
     let inner = n
     let at = d.parent_element(n)
     while at.is_some() {
-        if d.is_tag(at, .Fieldset) && d.has_attr(at, "disabled") {
-            // What is in its first legend stays usable, to turn the rest on.
-            let legend = d.first_element(at)
-            while legend.is_some() && !d.is_tag(legend, .Legend) { legend = d.next_element(legend) }
-            if legend != inner { return true }
-        }
+        // What is in its first legend stays usable, to turn the rest on.
+        if d.is_tag(at, .Fieldset) && d.has_attr(at, "disabled") && !(d.is_tag(inner, .Legend) && d.is_first_legend(inner)) { return true }
         inner = at
         at = d.parent_element(at)
     }
     false
+}
+
+priv fn Dom.is_first_legend(d: Dom, n: NodeId) -> bool {
+    let at = d.prev_element(n)
+    while at.is_some() && !d.is_tag(at, .Legend) { at = d.prev_element(at) }
+    at.is_none()
 }
 
 /// Whether the user can type at `n`, as the nearest `contenteditable` around it has it that says so.
