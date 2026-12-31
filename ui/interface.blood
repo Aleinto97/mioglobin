@@ -814,6 +814,10 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="choice" type="button" id="to-clear">Clear history and data</button>
         <button class="choice" type="button" id="to-passwords">Saved passwords</button>
     </section>
+    <section aria-labelledby="of-others" data-names="Firefox Chrome Edge Safari Opera Vivaldi Brave Arc"><h2 id="of-others">From another browser</h2>
+        <button class="choice" type="button" id="to-bring">Import bookmarks</button>
+        <button class="choice" type="button" id="to-csv">Import passwords</button>
+    </section>
     <section aria-labelledby="of-downloads"><h2 id="of-downloads">Downloads</h2>
         <label class="tick"><input type="checkbox" name="ask-save"><span>Ask where to save each file</span></label>
     </section>
@@ -1760,7 +1764,12 @@ hemo.on('bookmark', ({ star, folders, added }) => {
     $('star-said').textContent = ''
     name.value = title
     name.placeholder = short(url)
-    list.replaceChildren(...folders.map(value => make('option', { value, textContent: value.replaceAll('/', ' / ') })))
+    // Each stands below the one that it is in. The whole way there would be cut off just where they differ.
+    list.replaceChildren(...folders.map(value => {
+        const way = value.split('/'), e = make('option', { value, textContent: way.at(-1), ariaLabel: way.join(' / ') })
+        e.style.paddingLeft = 14 * way.length - 10 + 'px'
+        return e
+    }))
     list.value = folder
     $('unstar').onclick = async () => {
         close_sheet(true)
@@ -4428,11 +4437,12 @@ function seek_more() {
 $('visits').onscroll = seek_more
 $('past').oninput = () => seek()
 $('barred').onclick = () => { put_bar(!bar); close_sheet() }
-$('wipe').onclick = async () => {
-    if (!of_stars) return open_clear()
-    const all = await run('ui.others'), { left, bottom } = $('wipe').getBoundingClientRect(), pick = () => run('ui.import_stars')
-    if (open !== 'history' || !of_stars) return
-    if (all.length) return open_menu([...all.map(name => [`From ${name}`, '', () => run('ui.import_stars', { from: name })]), null, ['From a file', '', pick]], left, bottom + 4, $('wipe'))
+$('wipe').onclick = () => of_stars ? bring_stars($('wipe')) : open_clear()
+/// Asks below that button where the bookmarks are.
+async function bring_stars(button) {
+    const all = await run('ui.others'), { left, bottom } = button.getBoundingClientRect(), pick = () => run('ui.import_stars')
+    if (!button.checkVisibility() || button === $('wipe') && !of_stars) return
+    if (all.length) return open_menu([...all.map(name => [`From ${name}`, '', () => run('ui.import_stars', { from: name })]), null, ['From a file', '', pick]], left, bottom + 4, button)
     close_sheet()
     pick()
 }
@@ -4537,7 +4547,7 @@ function filter_settings() {
     // Read only what this window shows, before hiding anything for the search.
     for (const e of settings.querySelectorAll('.miss')) e.classList.remove('miss')
     for (const section of settings.querySelectorAll('section')) {
-        const before = count, heading = section.firstChild.textContent
+        const before = count, heading = `${section.firstChild.textContent} ${section.dataset.names ?? ''}`
         for (const e of section.children) {
             if (e.matches('h2, svg') || !e.checkVisibility()) continue
             if (e.matches('.sites')) {
@@ -4578,6 +4588,7 @@ async function draw_settings() {
     const by = Object.groupBy(is.grants, g => g[0])
     list_sites('granted', Object.values(by).sort((a, b) => a[0][1] < b[0][1] ? -1 : 1).map(all => [all[0][1], sayings(all.map(g => ['', g[2], g[3]])), make('button', { className: 'choice', textContent: 'Ask me again', ariaLabel: `Ask me again about ${all[0][1]}`, onclick: () => set('grants', all[0][0]) })]))
     show('to-passwords', !is_private)
+    show('to-csv', !is_private)
     show('plugins', is.plugins)
     list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}. `}${p.may.join('. ')}`, !p.at && !p.panel ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
         const r = b.getBoundingClientRect()
@@ -4625,7 +4636,8 @@ function darken_pages() {
     set('night', on)
 }
 $('to-clear').onclick = open_clear
-$('to-passwords').onclick = open_passwords
+$('to-passwords').onclick = $('to-csv').onclick = open_passwords
+$('to-bring').onclick = () => bring_stars($('to-bring'))
 
 // --- The developer tools ---
 
@@ -4780,7 +4792,8 @@ function notify(text, ...act) {
         show('notice', false)
         cover()
     }
-    quiet = setTimeout(end, act.length ? 12000 : 7000)
+    // Longer ones take longer to read.
+    quiet = setTimeout(end, Math.max(act.length ? 12000 : 7000, 60 * text.length))
 }
 let opened = 0, say_opened = 0
 hemo.on('opened_behind', () => {
