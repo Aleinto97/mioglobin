@@ -2980,7 +2980,8 @@ $('address').addEventListener('keydown', e => {
         e.preventDefault()
         forget(offers[chosen])
     } else if (e.key === 'Escape') {
-        if (asking) return stop_asking(true)
+        // Or the button that has the keyboard then would hear of it as well.
+        if (asking) return e.stopPropagation(), stop_asking(true)
         if (tab()?.fresh) return drafts.delete(state.active), write(typed = ''), chosen = -1, look()
         if (offers.length) return close_offers()
         drafts.delete(state.active)
