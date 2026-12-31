@@ -1585,7 +1585,11 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             if beside != 0 {
                 if !strip.contains(tab) { b.move_over(tab, s.id, strip.len()) }
                 let _ = b.put_beside(tab, beside, is_on(p, "left"))
-            } else if to < 0.0 { b.move_out(tab) } else if strip.find_index({ id => id == tab }) is .Some(at) {
+            } else if to < 0.0 {
+                let had = b.windows()
+                b.move_out(tab)
+                if b.windows() > had { d.display.let_go_over(s.w, number(p.get_view("x")), number(p.get_view("y"))) }
+            } else if strip.find_index({ id => id == tab }) is .Some(at) {
                 b.move_tab(tab, to.to_u64() - if at < to.to_u64() { 1 } else { 0 })
                 // While it was over the page, the one before showed there.
                 b.select(tab)
