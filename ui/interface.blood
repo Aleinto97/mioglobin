@@ -200,6 +200,9 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .tool:hover { background: var(--hover); }
 .tool:active, .tool[aria-expanded=true] { background: var(--press); }
 .tool:disabled { opacity: var(--faint); background: transparent; }
+#panel-buttons { display: contents; }
+#panel-buttons :is(img, span) { width: 18px; height: 18px; border-radius: var(--corner-s); }
+#panel-buttons span { background: var(--press); font-weight: 600; }
 /* A small window for a link from another program. */
 html:not(.visit) #settle, .visit #new { display: none; }
 #settle { flex: none; height: 28px; margin: 0 4px; padding: 0 12px; white-space: nowrap; }
@@ -310,7 +313,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side .corner #tail .tool { height: 30px; }
 .side #row { flex: none; flex-wrap: wrap; height: auto; padding: 0; }
 #ways { display: contents; }
-.side #ways { flex: 1 0 140px; display: flex; gap: 2px; }
+.side #ways { flex: 1 0 140px; min-width: 0; display: flex; gap: 2px; }
 .side #ways:has(#home:not([hidden])) { flex-basis: 164px; }
 .side #home { width: 28px; }
 .side #more { margin-left: auto; }
@@ -528,6 +531,9 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 
 /* What lies over the page. `--top` is where that begins. */
 .sheet { position: fixed; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-l); box-shadow: var(--lift); }
+#panel { width: min(362px, 100% - 8px); overflow: hidden; outline: 0; }
+#panel-name { display: block; padding: 8px var(--pad) 0; font: 600 var(--lead); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#panel iframe { display: block; width: 100%; border: 0; }
 #suggest { padding: var(--rim); overflow: auto; }
 #suggest p { margin: 8px; }
 .fresh #suggest { background: transparent; border-color: transparent; box-shadow: none; }
@@ -862,6 +868,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="choice" type="button" id="settle">Move to my tabs</button>
         <button class="tool" id="find-tab" aria-label="Find a tab" title="Find a tab (Ctrl+Shift+A)" hidden><svg width="16" height="16"><path d="M4 6l4 4 4-4"/></svg></button>
         <button class="tool" id="new" aria-label="New tab" title="New tab (Ctrl+T)"><svg width="16" height="16"><path d="M8 3v10M3 8h10"/></svg></button>
+        <span id="panel-buttons"></span>
         <button class="tool" id="more" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></button>
     </div>
     <div id="shelf" role="toolbar" aria-label="Bookmark bar" hidden><button type="button" id="beyond" title="More bookmarks" aria-label="More bookmarks" aria-haspopup="menu" tabindex="-1">»</button></div>
@@ -909,6 +916,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <p class="soft" id="there"></p>
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
+<section class="sheet" id="panel" role="dialog" aria-labelledby="panel-name" hidden><b id="panel-name" dir="auto"></b></section>
 <section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-may" hidden>
     <b id="plugin-title"></b>
     <p class="soft" id="plugin-from"></p>
@@ -1397,6 +1405,7 @@ const page_at = () => $('bar').hidden ? [0, 0, 0] : !side ? [0, height_of('bar')
 let covered = '', stood = ''
 function cover() {
     if (!state.tabs.length) return
+    if (panels.length) fit_panels()
     const [left, high, edge] = page_at(), [begins, ends] = own_place(), end = innerWidth - ends
     const between = draw_panes(high, edge)
     // The sheets hang from there.
@@ -1463,8 +1472,8 @@ function arrange() {
     if (tab()?.settings && in_settings.value) filter_settings()
     draw_spaces()
     $('tabs').setAttribute('aria-orientation', side ? 'vertical' : 'horizontal')
-    if (side) put('ways', 'back', 'forward', 'reload', 'home', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
-    else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'find-tab', 'new', 'more'), put('bar', 'tabs', 'front', 'tail', 'row', 'shelf', 'busy')
+    if (side) put('ways', 'back', 'forward', 'reload', 'home', 'panel-buttons', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
+    else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'find-tab', 'new', 'panel-buttons', 'more'), put('bar', 'tabs', 'front', 'tail', 'row', 'shelf', 'busy')
     make_room()
     draw_shelf()
     in_sight = ''
@@ -2673,8 +2682,13 @@ async function look() {
     draw_offers()
 }
 /// What of these is found by the words that somebody typed. Some have more names than the one that shows.
-const acts_in = (all, text) => text.length < 2 ? [] : all.filter(c => c?.[2] && text.toLowerCase().split(/\s+/).every(w => `${c[0]} ${c[3] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
-    .map(([title, keys, act]) => ({ url: '', title, keys, act }))
+function acts_in(all, text) {
+    // The full name of a plugin, even a single letter, finds its panel first.
+    const name = text.toLowerCase(), exact = panels.filter(p => p.name.toLowerCase() === name)
+    if (exact.length) return exact.slice(0, 3).map(p => ({ url: '', title: `Open ${p.name}`, act: () => open_panel(p) }))
+    return text.length < 2 ? [] : all.filter(c => c?.[2] && name.split(/\s+/).every(w => `${c[0]} ${c[3] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
+        .map(([title, keys, act]) => ({ url: '', title, keys, act }))
+}
 /// At the side the field also finds what is open in this window, and what the browser can do, by its name.
 function add_own(text) {
     const words = text.toLowerCase().split(/\s+/), first = offers.filter(o => o.is_typed || o.is_whole), is_beside = asking === 'beside'
@@ -2872,6 +2886,7 @@ function hide_sheet(cancel) {
     shut_actions()
     // Of a time or a colour the page heard while somebody chose. From now on it counts, or after Escape it is again what it was.
     if (open === 'choose' && wish.waits) put(cancel ? wish.was : wish.value, !cancel)
+    if (open === 'panel') $('panel').querySelector('iframe')?.remove(), panel = null
     if (open) show(open, false)
     open = ''
     return_to?.setAttribute('aria-expanded', false)
@@ -2889,6 +2904,7 @@ function close_sheet(cancel = false) {
         field.setSelectionRange(from, to)
         menu_of = null
     } else if (from?.closest('#print, #tools')) from.focus()
+    else if (cancel && !from && before === $('address')) focus_address()
     else if (cancel && before?.checkVisibility()) before.focus()
     else if (tab()?.fresh) focus_address()
     else to_page()
@@ -3064,7 +3080,7 @@ for (const id of ['menu', 'actions', 'logins']) $(id).addEventListener('keydown'
 $('more').onclick = async () => {
     if (open === 'menu') return close_sheet()
     const r = $('more').getBoundingClientRect(), quiet = await quiet_here()
-    open_menu(entries(quiet), side ? r.left : r.right - 250, r.bottom + 4, $('more'))
+    open_menu(entries(quiet, true), side ? r.left : r.right - 250, r.bottom + 4, $('more'))
 }
 /// What is left out of this website, if anything can be.
 const quiet_here = async () => state.quiet === 'on' && /^https?:/.test(tab()?.url) ? (await run('ui.site')).quiet : undefined
@@ -3086,7 +3102,7 @@ function commands() {
 const can_save = t => /^https?:|^file:.*\.pdf([?#]|$)/i.test(t?.url)
 
 /// The menu of the browser. `quiet`: what `quiet_here` says.
-function entries(quiet) {
+function entries(quiet, menu = false) {
     return [
         ['New tab', 'Ctrl+T', press('new tab')],
         ['New window', 'Ctrl+N', press('new window')],
@@ -3099,6 +3115,7 @@ function entries(quiet) {
         ['History', 'Ctrl+H', !is_private && open_history],
         ['Downloads', 'Ctrl+J', open_downloads],
         ['Passwords', '', !is_private && open_passwords],
+        ...menu ? panels.filter(p => p.button?.hidden).map(p => [`Open ${p.name}`, '', () => open_panel(p, $('more'))]) : [],
         null,
         [tab()?.settings ? 'Find in settings' : 'Find in page', 'Ctrl+F', !tab()?.fresh && press('find')],
         zoom_row(),
@@ -3741,9 +3758,94 @@ $('bring').onsubmit = e => {
     setTimeout(() => { if (brings) beside_plugin('Looking…') }, 1000)
     look_at(at)
 }
+/// A plugin's name is for people. Two with the same name still have different keys.
+let panels = [], panel = null
+hemo.on('panels', all => {
+    panels = is_private ? [] : all
+    if (panel && !panels.some(p => p.plugin === panel.plugin)) close_sheet()
+    $('panel-buttons').replaceChildren(...panels.filter(p => !p.hidden).map(p => {
+        const title = `${p.name}: ${p.title}`, b = make('button', { className: 'tool', title, ariaLabel: title }, make('span', { textContent: [...p.name][0] }))
+        b.setAttribute('aria-haspopup', 'dialog')
+        b.setAttribute('aria-expanded', panel?.plugin === p.plugin)
+        if (panel?.plugin === p.plugin && return_to?.parentElement === $('panel-buttons')) return_to = before_sheet = b
+        b.onclick = () => open_panel(p, b)
+        b.oncontextmenu = e => {
+            e.preventDefault()
+            open_menu([['Hide the button', '', () => hide_panel_button(p)]], e.clientX, e.clientY, b, p.name)
+        }
+        run('panel.icon', { plugin: p.plugin }).then(({ icon }) => {
+            if (icon) b.replaceChildren(make('img', { src: icon, alt: '' }))
+        }, () => {})
+        p.button = b
+        return b
+    }))
+    fit_panels()
+})
+/// Leave the address 240 pixels and its margins. A tool with the gap next to it takes 34.
+function fit_panels() {
+    const row = $(side ? 'ways' : 'row')
+    let room = row.clientWidth + 2 - (side ? 0 : 14 + 240 + 14)
+    for (const e of row.children) {
+        if (e.matches('#panel-buttons, #field, #slot') || !e.offsetWidth) continue
+        room -= e.offsetWidth + (e.id === 'agent' ? 6 : 2)
+    }
+    for (const p of panels) if (p.button) {
+        room -= 34
+        if (p.button.hidden !== (room < 0)) p.button.hidden = room < 0
+    }
+    if (panel) place_panel()
+}
+function place_panel() {
+    const box = $('panel'), r = (return_to?.offsetWidth ? return_to : $('more')).getBoundingClientRect()
+    const top = Math.max(4, Math.min(r.bottom + 4, innerHeight - 40)), x = side ? r.left : r.right - box.offsetWidth
+    box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 4)) + 'px'
+    box.style.top = top + 'px'
+    const frame = box.querySelector('iframe')
+    if (frame) frame.style.height = Math.max(0, Math.min(panel.high, 600, innerHeight - top - $('panel-name').offsetHeight - 6)) + 'px'
+}
+async function open_panel(p, from) {
+    if (panel?.plugin === p.plugin) return close_sheet(true)
+    $('panel-name').textContent = p.name
+    open_sheet('panel', from)
+    before_sheet = from ?? $('address')
+    // Nothing has been put into the frame yet. Don't let a late answer reopen it.
+    const mine = panel = { plugin: p.plugin, high: 60 }
+    place_panel()
+    try {
+        const { address } = await run('panel.open', { plugin: p.plugin })
+        if (panel !== mine) return
+        mine.address = address
+        const frame = make('iframe', { src: address, title: p.name, tabIndex: 0 })
+        $('panel').append(frame)
+        place_panel()
+        frame.focus()
+    } catch (e) {
+        if (panel === mine) close_sheet(true), notify(e.message)
+    }
+}
+/// `high`: what is in it, or 0 when it is over.
+hemo.on('panel_high', ({ plugin, address, high, why }) => {
+    if (!panel || panel.plugin !== plugin || panel.address !== address) return
+    if (high) panel.high = high, place_panel()
+    else { close_sheet(true); if (why) notify(why) }
+})
+async function hide_panel_button(p) {
+    try {
+        await run('panel.hide', { plugin: p.plugin, hidden: !p.hidden })
+        if (tab()?.settings) draw_settings()
+    } catch (e) { notify(e.message) }
+}
+function panel_tick(p) {
+    const e = line('Button in the window', '', p.hidden ? '' : '✓')
+    e.setAttribute('role', 'menuitemcheckbox')
+    e.setAttribute('aria-checked', !p.hidden)
+    e.onclick = () => { close_sheet(); hide_panel_button(p) }
+    return e
+}
+
 /// The commands that plugins add: `[name, what it does, plugin]`. Each stands in the menu of the page, and the address bar finds it by its words, its name and that of the plugin.
 let extras = []
-const plugin_acts = () => extras.map(x => [x[1], x[2], call_extra(x), `${x[0]} ${x[2]}`])
+const plugin_acts = () => [...panels.map(p => [`Open ${p.name}`, '', () => open_panel(p)]), ...extras.map(x => [x[1], x[2], call_extra(x), `${x[0]} ${x[2]}`])]
 hemo.on('extras', all => extras = all)
 const call_extra = ([name, , plugin]) => async () => {
     let text, is_late = false
@@ -3762,9 +3864,10 @@ $('copy-told').onclick = () => { close_sheet(); run('ui.copy', { text: $('told-t
 $('end-told').onclick = () => close_sheet()
 /// What somebody can do with one that is there.
 const plugin_menu = p => [
+    p.panel && panel_tick(p),
     p.newer && ['Update…', '', () => set_plugin('newer', p.at)],
-    [p.on ? 'Turn off' : 'Turn on', '', () => set_plugin('switch', p.at, !p.on)],
-    ['Remove, with what it kept', '', () => set_plugin('remove', p.at)],
+    p.at && [p.on ? 'Turn off' : 'Turn on', '', () => set_plugin('switch', p.at, !p.on)],
+    p.at && ['Remove, with what it kept', '', () => set_plugin('remove', p.at)],
 ].filter(Boolean)
 const set_plugin = (what, at, on) => run('ui.plugin', { do: what, at, on })
 $('more-plugins').onclick = () => run('ui.open', { url: 'https://github.com/G-man3207/Hemoglobin/tree/main/plugin/examples', new_tab: true })
@@ -4487,7 +4590,7 @@ async function draw_settings() {
     show('to-passwords', !is_private)
     show('to-csv', !is_private)
     show('plugins', is.plugins)
-    list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}. `}${p.may.join('. ')}`, !p.at ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
+    list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}. `}${p.may.join('. ')}`, !p.at && !p.panel ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
         const r = b.getBoundingClientRect()
         open_menu(plugin_menu(p), r.left, r.bottom + 4, b, p.name)
     } })]))

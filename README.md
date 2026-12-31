@@ -206,9 +206,13 @@ Commands answer with what an agent, or a person at a terminal, wants to know nex
 
 ## Plugins
 
-[Write a plugin in ten minutes](docs/plugins.md): a style, a key or a command, in up to three small files, that others add by its address. Before that they read what it may do, which stands in its `plugin.json`.
+[Write a plugin in ten minutes](docs/plugins.md): a style, a key, a command or a panel, in up to four small files. Others add it by its address. Before that they read what it may do, which stands in its `plugin.json`.
 
-[Five to use and to learn from](plugin/examples): the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+[Six to use and to learn from](plugin/examples): notes to write, search and copy, the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+
+A plugin with a panel gets a button beside the menu, or at the side if your tabs are there. If there isn't room, look in the menu itself. When you open the panel, the plugin learns the address of the website in front of you. `Escape` closes it.
+
+Right-click a button and choose "Hide the button". You can still type the plugin's name in the address bar and choose, for example, "Open Notes". To bring the button back, go to Settings, Plugins, "Change" and tick "Button in the window".
 
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/link-keys-dark.webp">

@@ -119,6 +119,7 @@ pub struct Browser {
     traced: Vec<TracedRequest> = []
     pub plugins: Vec<Plugin> = []
     plugin_loads: Vec<PluginLoad> = []
+    panels: Vec<Panel> = []
     /// A page call: the run, the plugin that asked, and the document that can answer.
     guest_calls: Vec<(u32, u32, u32)> = []
     plugin_commands: Vec<PluginCommand> = []
@@ -421,8 +422,8 @@ struct Page {
     /// How far that has come.
     reached: Option<page.Stage> = .None
     guests: Vec<u32> = []
-    /// Wishes of plugins that hear of what appears: (who, id). A page may make those happen by itself.
-    guest_wishes: Vec<(u32, u64)> = []
+    /// Wishes of plugins that hear of what appears, which a page may make happen by itself, or of what somebody types: (who, id, whether it is the first).
+    guest_wishes: Vec<(u32, u64, bool)> = []
     /// How many requests of it and of what is in it were left out: `quiet.blood`.
     left_out: u32 = 0
     view: page.View
@@ -883,6 +884,7 @@ pub fn Browser.save(mut b: Browser) needs { Machine } {
     b.save_caches()
     b.save_tabs()
     b.save_downloads()
+    b.save_plugins()
 }
 
 fn Browser.save_soon(mut b: Browser) needs { std.sys.Clock } { b.save_at = std.num.min(b.save_at, std.sys.Clock.now() + SAVE_AFTER) }
@@ -1331,6 +1333,7 @@ fn Browser.end_process(mut b: Browser, i: u64) needs { Machine } {
     if b.page(number) is .Some(i) { b.leave_service(i) }
     b.leave_databases(number)
     b.leave_windows(number)
+    b.panels.retain({ x => x.page != number && x.face != number })
     if b.tabs.any({ t => t.wish is .Some(w) && w.page == number }) { b.news.push(.Tabs) }
     for t in mut b.tabs {
         if t.dialog is .Some(d) && d.page == number { t.dialog = .None }
@@ -1419,6 +1422,7 @@ priv fn Browser.lose_one(mut b: Browser, number: u32, why: str) needs { Machine 
     if role is .Spare { b.spares_fail = true }
     if role is .Interface(window) { b.news.push(.FaceGone { window, why: why.clone() }) }
     b.fail_runs(number, "The page crashed: $why")
+    if b.panel(number) is .Some(k) { return b.close_panel(k, "The plugin stopped") }
     if role is .Child(_) {
         if b.top_of(number) is .Some((top, tab)) {
             let text = "A frame or a Worker crashed: $why"
