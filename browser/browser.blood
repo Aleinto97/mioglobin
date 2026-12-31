@@ -2801,11 +2801,12 @@ pub fn Browser.suggest(b: Browser, text: str, most: u64) -> Vec<Suggestion> need
 pub fn Browser.open_tabs(b: Browser, text: str) -> Vec<Suggestion> needs { std.sys.Fs } {
     let typed = text.trim().lower()
     let words = [x.clone() for x in typed.split(" ") if x != ""]
-    let found: Vec<(u8, u64, Suggestion)> = []
+    let (found, plain): (Vec<(u8, u64, Suggestion)>, js.Normalizer) = ([], js.Normalizer.new())
     for t in b.tabs {
         let (title, address) = (t.name().lower(), t.url.lower())
-        if !t.is_own() || t.is_drawn() || !words.all({ w => title.contains(w) || address.contains(w) }) { continue }
-        let fit: u8 = if title == typed { 3 } else if title.starts_with(typed) { 2 } else if words.all({ w => title.contains(w) }) { 1 } else { 0 }
+        let without = plain.bare(title)
+        if !t.is_own() || t.is_drawn() || !words.all({ w => title.contains(w) || without.contains(w) || address.contains(w) }) { continue }
+        let fit: u8 = if title == typed { 3 } else if title.starts_with(typed) || without.starts_with(typed) { 2 } else if words.all({ w => title.contains(w) || without.contains(w) }) { 1 } else { 0 }
         let left = if b.is_up(t.id) { 0 } else if b.page(t.live) is .Some(i) { b.pages[i].left_at } else { 1 }
         let space = if b.profile.spaces.len() > 1 && b.profile.spaces.find({ s => s.id == t.space }) is .Some(s) { s.name.clone() } else { "" }
         found.push((fit, left, Suggestion { url: t.url.clone(), title: t.name(), tab: t.id, icon: b.profile.icon(site_of(t.url)), folder: space }))

@@ -56,17 +56,18 @@ fn Profile.add_stars(mut p: Profile, all: [(str, str, str)]) -> u64 needs { std.
 const MOST_STARS: u64 = 12
 
 /// The bookmarks that fit what was typed, one folder after the other and in the order in which they came: at most `most`, after `from` others. `by_use`: if there
-/// are more, those where the user is most often.
-fn Profile.starred(p: Profile, words: [str], now: i64, from: u64, most: u64, by_use: bool) -> Vec<Suggestion> needs { std.sys.Fs } {
-    let (folders, at): (Vec<Vec<Suggestion>>, Map<str, u64>) = ([], Map.new())
+/// are more, those where the user is most often. `in_folders`: words of the folders around them count, too.
+fn Profile.starred(p: Profile, words: [str], now: i64, from: u64, most: u64, by_use: bool, in_folders: bool = false) -> Vec<Suggestion> needs { std.sys.Fs } {
+    let (folders, at, plain): (Vec<Vec<Suggestion>>, Map<str, u64>, js.Normalizer) = ([], Map.new(), js.Normalizer.new())
     for s in shelve(p.stars) {
         // What is right in one comes before the folders in there, also if it stands behind them.
         for name in [root_in(s.folder), s.folder.clone()] { if at.get_cloned(name).is_none() { at.insert(name.clone(), folders.len()); folders.push([]) } }
         let (address, x) = (address_in(s.line), s.line.clone())
         if !can_star(address) && (try url.parse(address, .None)).is_err() { continue }
         let title = x[address.len()..].clone().trim()
-        let place = Place { url: address.clone(), title: title.clone(), visits: 0, last: 0 }
-        if place.score(words, now) == 0 { continue }
+        let around = if in_folders { s.folder[s.folder.find("/") ?? s.folder.len()..].clone() } else { "" }
+        let place = Place { url: address.clone(), title: "$title$around", visits: 0, last: 0 }
+        if place.score(words, now, plain) == 0 { continue }
         folders[at.get_cloned(s.folder) ?? continue].push(Suggestion { url: address, title, tab: 0, starred: true, folder: s.folder.replace("/", " / ") })
     }
     let found: Vec<Suggestion> = []
@@ -94,7 +95,7 @@ pub fn Browser.starred_tabs(b: Browser) -> Vec<u32> {
 
 /// The bookmarks that fit a text: at most `most`, after `from` others.
 pub fn Browser.stars(b: Browser, text: str, from: u64, most: u64) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Clock } {
-    b.profile.starred(std.text.lower(text).split_whitespace(), wall_seconds(), from, most, false)
+    b.profile.starred(std.text.lower(text).split_whitespace(), wall_seconds(), from, most, false, true)
 }
 
 /// Gives the page its star if it had none, and answers with what is on the shelf, not what the page is called now.
@@ -115,13 +116,17 @@ pub fn Browser.star(mut b: Browser, id: u32) -> Option<(Suggestion, Vec<str>, bo
 
 /// Don't offer a move that would replace another bookmark.
 priv fn star_folders(all: [Shelved], spaces: [Space], address: str, from: str) -> Vec<str> {
-    let (folders, taken): (Vec<str>, Set<str>) = ([OTHERS, BAR, FAVOURITES], Set.new())
-    folders.append_move([s.root() for s in spaces])
+    let (roots, folders, taken): (Vec<str>, Vec<str>, Set<str>) = ([OTHERS, BAR, FAVOURITES], [], Set.new())
+    roots.append_move([s.root() for s in spaces])
     for x in all {
         let root = root_in(x.folder)
-        if !folders.contains(root) { folders.push(root.clone()) }
-        if x.is_folder { folders.push(x.folder.clone()) }
-        else if x.folder != from && address_in(x.line) == address { let _ = taken.insert(root.clone()) }
+        if !roots.contains(root) { roots.push(root.clone()) }
+        if !x.is_folder && x.folder != from && address_in(x.line) == address { let _ = taken.insert(root) }
+    }
+    // Each with those in it behind it: the window shows them that way.
+    for root in roots {
+        folders.push(root.clone())
+        for x in all { if x.is_folder && root_in(x.folder) == root { folders.push(x.folder.clone()) } }
     }
     [x.clone() for x in folders if x == from || !taken.contains(root_in(x))]
 }
@@ -187,6 +192,9 @@ test "bookmarks are lines of a text file, whoever wrote them" {
         let bar = [("", "https://n.example/", "N"), ("$BAR/Work/Deep", "https://c.example/", "C"), (BAR, "https://b.example/", "B"), (BAR, "https://d.example/", "D"), ("", "https://b.example/", "B")]
         assert (try p.add_stars(bar)) == .Ok(4) && (try p.add_stars(bar)) == .Ok(0)
         assert [x.title.clone() for x in p.starred([], 0, 0, 9, false)] == ["Mine", "D", "C", "", "N"]
+        // Whoever remembers the folder finds what is in it, but an address that somebody types is no folder.
+        assert [x.title.clone() for x in p.starred(["deep"], 0, 0, 9, false, true)] == ["C"] && p.starred(["work", "c.ex"], 0, 0, 9, false, true).len() == 1
+        assert p.starred(["deep"], 0, 0, 9, false).is_empty() && p.starred(["bar"], 0, 0, 9, false, true).is_empty()
         assert p.stars == ["[$BAR/Work]", "[$BAR/Work/Deep]", "https://c.example/ C", "[$BAR]", "https://b.example/ Mine", "https://d.example/ D", "[Bookmarks]", "https://a.example/", "https://n.example/ N"]
         dir.close()?
     }

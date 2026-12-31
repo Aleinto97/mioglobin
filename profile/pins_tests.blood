@@ -20,6 +20,8 @@ test "the star saves a page, and a second press keeps its name and folder" {
     let address = "https://a.example/"
     assert star_folders([], [Space {}], address, OTHERS) == [OTHERS, BAR, FAVOURITES, PINNED]
     assert star_folders(shelve(["[Trips/May]", "$address Walk"]), [], address, "Trips/May").contains("Trips")
+    // Each folder comes right behind the one that it is in.
+    assert star_folders(shelve(["[$BAR/Trips/May]", "[Work/Bills]", "[$BAR/Trips]", "[$BAR/Club]"]), [], address, OTHERS) == [OTHERS, BAR, "$BAR/Trips", "$BAR/Trips/May", "$BAR/Club", FAVOURITES, "Work", "Work/Bills"]
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
             let (id, _) = b.pretend_tab(address)

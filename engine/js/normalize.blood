@@ -49,7 +49,7 @@ priv fn text_normalize(mut p: page.Page, s: Str, form: Value) -> Value fails { T
     p.vm.new_wide(move out).value()
 }
 
-priv fn Normalizer.new() -> Normalizer {
+pub fn Normalizer.new() -> Normalizer {
     let n = Normalizer { chars: [], ends: [], parts: [], compatible: [], classes: [], pairs: Map.new() }
     let c = TableReader.new(CLASS_TABLE)
     let at: u32 = 0
@@ -108,6 +108,26 @@ pub fn Vm.composed(mut vm: Vm, s: Str) -> Vec<u16> {
     if units.all({ u => u < 0x300 }) { return units }
     vm.make_normalizer()
     if vm.normalizer is .Some(n) { n.normalize(units, NormalForm { compose: true, compatible: false }) } else { units }
+}
+
+/// `text` without the accents of its letters, for whoever looks for it and doesn't type them. Unicode takes `ø` and its like for letters of their own. What stands for
+/// a vowel or a sound stays.
+pub fn Normalizer.bare(n: Normalizer, text: str) -> str {
+    let chars: Vec<u32> = []
+    for c: u32 in text.chars() {
+        match c {
+            'ø' => chars.push('o')
+            'đ' => chars.push('d')
+            'ł' => chars.push('l')
+            'ß' => chars.append_copy(['s', 's'])
+            'æ' => chars.append_copy(['a', 'e'])
+            'œ' => chars.append_copy(['o', 'e'])
+            _ => n.decompose(c, false, mut chars)
+        }
+    }
+    let out = std.text.Builder.new()
+    for c in chars { if n.class(c) < 200 { out.push_char(std.text.Char(c)) } }
+    out.finish()
 }
 
 /// Appends what `c` is made of. True if that is only like it: `2` for `²`.
