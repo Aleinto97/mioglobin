@@ -1515,10 +1515,14 @@ test "bookmarks below the address open with a click, what doesn't fit is behind 
     more.push("{\"name\":\"more_books\",\"data\":null}")
     let (asked, wrong, _) = interface_told(more, [], [(800.0, 132.0), last], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
     assert wrong == "" && asked.any({ x => x.contains("\"what\":\"https://long-name-3.example/with-more\",\"into\":\"Bookmark bar\",\"before\":\"https://long-name-4.example/with-more\"") })
-    // It goes with the keys.
+    // It goes with the keys, and the button in the list of bookmarks knows that.
+    news.push("{\"name\":\"bookmarks\",\"data\":null}")
     news.push("{\"name\":\"bar\",\"data\":null}")
-    let (asked, wrong, _) = interface_told(news, [], [])
+    let label = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => hemo.run('says', { button: $('history').hidden ? '' : $('barred').textContent }), 300)")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, label)
     assert wrong == "" && asked.any({ x => x.contains("\"ui.side\",\"params\":{\"how\":\"top\",\"wide\":240,\"bar\":false}") })
+    let said = [x.clone() for x in asked if x.contains("\"button\"")]
+    assert said.any({ x => x.contains("Hide the bar") }) && said[said.len() - 1].contains("Show the bar")
 }
 
 test "whoever holds a tab sees where the first one goes that stays, and nothing moves for that" {

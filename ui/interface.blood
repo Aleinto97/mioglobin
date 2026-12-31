@@ -2335,6 +2335,7 @@ let shelf_drawn = ''
 function draw_shelf() {
     const all = shows_bar() ? books_in(BAR) : [], now = JSON.stringify(all)
     show('shelf', shows_bar())
+    $('barred').textContent = bar ? 'Hide the bar' : 'Show the bar'
     // Nobody loses the field that they type a name into.
     if (now === shelf_drawn && all.length || $('shelf').querySelector('.names')) return fit_shelf()
     shelf_drawn = now
@@ -4744,7 +4745,6 @@ function open_places(stars) {
     $('past').setAttribute('aria-label', stars ? 'Search bookmarks' : 'Search the history')
     $('wipe').textContent = stars ? 'Import' : 'Clear history and data'
     show('barred', stars && how === 'top' && !is_private && KEPT)
-    $('barred').textContent = bar ? 'Hide the bar' : 'Show the bar'
     $('past').value = ''
     open_sheet('history', null, $('past'))
     seek()
