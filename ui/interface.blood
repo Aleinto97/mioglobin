@@ -1775,8 +1775,8 @@ function draw_kept() {
     const lists = { faves: [], pins: [] }
     for (const k of side ? kept.filter(k => [FAVES, space().root].includes(root_of(k.folder))) : []) {
         const t = tab_for(k), key = k.url || k.folder, place = k.folder + ' ' + key
-        // Of a folder that is shut only the one shows that is in front.
-        if (shut.some(f => k.folder.startsWith(f + '/') || k.url && k.folder === f) && !(t && t.id === state.active)) continue
+        // Of a folder that is shut only the one shows that is in front. Another tab may be there from the press on, but no row moves while somebody holds one.
+        if (shut.some(f => k.folder.startsWith(f + '/') || k.url && k.folder === f) && !(t && (t.id === state.active || held && old.has(place)))) continue
         let e = old.get(place)
         if (!e) e = new_row(), e.key = key, k.url && e.lastChild.before(make('button', { className: 'home', title: 'Back to its address', ariaLabel: 'Back to its address', innerHTML: drawing(HOME) }))
         old.delete(place)
@@ -2321,6 +2321,7 @@ function let_loose() {
     show_aim(null)
     show_zone(null)
     root.classList.remove('invites')
+    draw_kept()
 }
 function put_down() {
     if (!held?.goes) return
