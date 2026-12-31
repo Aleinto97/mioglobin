@@ -1049,7 +1049,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <p class="soft" id="there"></p>
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
-<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-can plugin-may" hidden>
+<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title plugin-can plugin-may" aria-describedby="plugin-from" hidden>
     <header><i class="tile" id="plugin-tile" aria-hidden="true"></i><div><b id="plugin-title"></b><p class="soft" id="plugin-from"></p></div></header>
     <p id="plugin-can"></p>
     <ul class="may" id="plugin-may"></ul>
