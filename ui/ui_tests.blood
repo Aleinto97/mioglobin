@@ -2850,12 +2850,12 @@ test "a menu lies over a notice, and in a narrow window the bar of bookmarks is 
     }
 }
 
-test "a menu without room below its button stands beside it, where a second click hits no entry" {
+test "the menu is whole below its button also in a low window, and without room there it stands beside it, where a second click hits no entry" {
     let state = describe(0, [hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }], [], 1, false, false, false, [])
-    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom }) }, 2800)")
-    for high in [600.0f32, 900.0] {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom, whole: m.top >= b.bottom && $('menu').scrollHeight <= $('menu').clientHeight }) }, 2800)")
+    for (high, whole) in [(500.0f32, false), (600.0, true), (672.0, true), (900.0, true)] {
         let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$state}", "{\"name\":\"more\",\"data\":null}"], [], [], 1000.0, "", 1, .None, 0, "{SIDE}", high, 1.0, false, html)
-        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true") })
+        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true,\"whole\":$whole") })
     }
 }
 

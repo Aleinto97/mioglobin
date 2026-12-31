@@ -656,6 +656,8 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .zoom button { min-width: 32px; height: 26px; padding: 0 7px; border-radius: var(--corner-s); text-align: center; }
 #percent { min-width: 52px; color: var(--soft); }
 [role=menu] hr { border: 0; border-top: 1px solid var(--line); margin: 4px 12px; }
+/* Up to 19 rows have room below its button, also on a laptop with 150 %. Else it would lie over the tabs and the buttons of the window. */
+[aria-label=Hemoglobin] .row { min-height: clamp(24px, (100vh - 142px) / 19, 32px); }
 /* As high as menus are there. */
 .mac [role=menu] .row { min-height: 24px; border-radius: var(--corner-s); }
 .mac .zoom button { height: 22px; }
