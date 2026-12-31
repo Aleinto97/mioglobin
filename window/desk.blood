@@ -382,6 +382,9 @@ pub fn Display.show_loads(mut d: Display, w: Window, got: u64, of: u64) { if !(s
 /// We don't quit, or not before the user has answered something: whoever wanted that hears so.
 pub fn Display.goes_on(mut d: Display) { if std.mem.take(mut d.desk.quits) { want(mut d, .Stays) } }
 
+/// The user let go of a tab at this place over the window, in CSS pixels, and gets the next one there.
+pub fn Display.let_go_over(mut d: Display, w: Window, x: f32, y: f32) { if pane_of(d, w.id) is .Some(k) { d.desk.let_go = .Some((d.desk.panes[k].about.left + x, d.desk.panes[k].about.top + y)) } }
+
 /// Nobody needs it any more. On Windows its notifications go, too, and the files with their pictures.
 pub fn Display.leave(mut d: Display) needs { hemo.Win32, std.os.Libc } {
     if std.os.target() is .Windows { if move std.mem.replace(mut d.desk.process, .None) is .Some(p) { p.leave() } }

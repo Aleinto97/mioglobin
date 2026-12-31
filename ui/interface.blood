@@ -131,9 +131,11 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .tab:not([aria-selected=true]) + .tab:not([aria-selected=true])::before { content: ''; position: absolute; left: -2px; top: 8px; width: 1px; height: 15px;
     background: var(--press); }
 /* Something goes to its place from where it was, or was not there before. */
+/* Handed down to all that is in a row, it would cost more than the way itself. */
+@property --from { syntax: '*'; inherits: false; }
 .comes { animation: comes var(--quick) var(--comes); }
 .comes.new { animation-name: comes, shows; }
-@keyframes comes { from { transform: translate(var(--x), var(--y)); } }
+@keyframes comes { from { translate: var(--from); } }
 @keyframes shows { from { opacity: 0; } }
 /* Somebody holds it. The others make room for it, and no cross lights up on its way. */
 .tab.held { z-index: 1; }
@@ -1303,12 +1305,15 @@ function glide() {
 /// Each of them begins so far from its place and goes there. `far` gets where that place is, and says of a new one that it is.
 function set_off(rows, far) {
     arrive(rows)
-    const from = rows.map(e => far(e, e.getBoundingClientRect()))
+    const from = rows.map(e => {
+        const now = e.getBoundingClientRect()
+        // Nobody sees those beyond the edge.
+        return now.right < 0 || now.x > innerWidth || now.bottom < 0 || now.y > innerHeight ? [0, 0] : far(e, now)
+    })
     rows.forEach((e, i) => {
         const [x, y, is_new] = from[i]
         if (!x && !y) return
-        e.style.setProperty('--x', x + 'px')
-        e.style.setProperty('--y', y + 'px')
+        e.style.setProperty('--from', `${x}px ${y}px`)
         e.classList.add('comes', ...is_new ? ['new'] : [])
     })
     clearTimeout(arrived)
@@ -1826,7 +1831,7 @@ hemo.on('carried', c => {
     $('gap').style.cssText = side ? `left:12px;width:${width() - 24}px;height:2px;top:${to < all.length ? all[Math.max(to, 0)]?.y - 2 : all.at(-1)?.bottom}px` : `left:${to < all.length ? all[Math.max(to, 0)]?.x - 2 : all.at(-1)?.right}px;top:${low - 28}px`
     // Agents' tabs, which the list leaves out, keep their places among the others.
     if (c?.dropped && zone) run('ui.take', { to: -1, beside: zone.beside, left: zone.left })
-    else if (c?.dropped) run('ui.take', { to: to < 0 || to >= all.length ? to < 0 ? to : state.tabs.length : state.tabs.indexOf(in_list()[to]) })
+    else if (c?.dropped) run('ui.take', { to: to < 0 || to >= all.length ? to < 0 ? to : state.tabs.length : state.tabs.indexOf(in_list()[to]), x: c.x, y: c.y })
 })
 $('tabs').addEventListener('click', e => {
     // A cross that was on its way when somebody pressed it is the one they meant.
@@ -2546,6 +2551,8 @@ function aim_at(x, y) {
         const next = faves.find(e => y < rect(e).bottom && x < rect(e).x + rect(e).width / 2), r = rect(next ?? faves.at(-1) ?? $('faves'))
         return { into: FAVES, before: next?.key ?? '', folder: $('faves').matches(':empty') && $('faves'), line: faves.length ? [next ? r.x - 3 : r.right + 1, r.y, 2, r.height] : null }
     }
+    // Among rows the middle of the one that hangs there counts, wherever in it the mouse is.
+    if (row.matches('.tab')) y += row.offsetHeight / 2 - held.at[1]
     if (!is_private && y < ends) {
         // Nothing goes into itself.
         const is_inside = e => is_folder && (e.k.folder === k.folder || e.k.folder.startsWith(k.folder + '/')), all = rows.filter(e => !is_inside(e))
@@ -2558,11 +2565,13 @@ function aim_at(x, y) {
     }
     if (is_folder) return null
     // In its own row it changes places with those beside it.
+    const all = [...$('tabs').children], own = all.indexOf(row), top = today.y - (all[0]?.offsetTop ?? 0)
     if (row.matches('.part') && y >= rect(row).y && y < rect(row).bottom) {
         const e = [...$('tabs').children].find(e => rect(e).y === rect(row).y && x >= rect(e).x && x < rect(e).right), left = e && x < rect(e).x + rect(e).width / 2
         return e && e !== row ? { beside: +e.dataset.id, left, line: [left ? rect(e).x - 1 : rect(e).right - 1, rect(e).y, 2, rect(e).height] } : null
     }
-    const others = [...$('tabs').children].filter(e => e !== row), next = others.find(e => y < rect(e).y + rect(e).height / 2), last = others.at(-1)
+    // One of these makes room as soon as that middle is over it. Whoever comes from elsewhere goes before the one whose upper half it is over.
+    const next = all.find((e, i) => e !== row && y < top + e.offsetTop + (own < 0 ? e.offsetHeight / 2 : i < own ? e.offsetHeight : 0)), last = all.findLast(e => e !== row)
     // Counted without the one that goes.
     const strip = state.tabs.filter(t => t.id !== held.id), to = next ? strip.findIndex(t => t.id === +next.dataset.id) : strip.length
     return { to, line: next ? over(rect(next), rect(next).y) : last ? over(rect(last), rect(last).bottom + 2) : null }
@@ -2986,7 +2995,8 @@ $('address').addEventListener('keydown', e => {
         e.preventDefault()
         forget(offers[chosen])
     } else if (e.key === 'Escape') {
-        if (asking) return stop_asking(true)
+        // Or the button that has the keyboard then would hear of it as well.
+        if (asking) return e.stopPropagation(), stop_asking(true)
         if (tab()?.fresh) return drafts.delete(state.active), write(typed = ''), chosen = -1, look()
         if (offers.length) return close_offers()
         drafts.delete(state.active)
