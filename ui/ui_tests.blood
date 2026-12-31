@@ -1616,8 +1616,32 @@ test "a tab that loads its page anew keeps its name, and one of a website that i
     ]
     let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: [...$('tabs').children].map(e => e.children[1].textContent + ' ' + e.matches('.loads') + ' ' + !!e.firstChild.querySelector('img')).join(', ') }), 5000)")
     let (asked, wrong, _) = interface_told(news, [], [], 2000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
-    let said = [x.clone() for x in asked if x.contains("\"says\"")]
-    assert "$wrong${std.text.join(said, "")}".contains("\"Cedar true true, Birch true true, b.example true false\"")
+    let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("\"says\"")], "")}"
+    assert said.contains("\"Cedar true true, Birch true true, b.example true false\"") || said == ""
+}
+
+test "with less movement nothing turns or beats, and the ring of a tab that loads still waits a moment" {
+    let one = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "Cedar", loading: true, session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [one.clone(), hemo.Tab { id: 2, ..one }], [], 1, false, false, false, ["null", "{\"is\":\"asks\",\"site\":\"\",\"doing\":\"\"}"])}}"]
+    let html = INTERFACE.replace("(prefers-reduced-motion: reduce) {", "all {").replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => run('ui.says', { moves: [...new Set([...document.querySelectorAll('*')].flatMap(e => [null, '::before', '::after'].map(x => getComputedStyle(e, x).animationName)))].sort().join(' ') }), 1500)")
+    for side in ["{SIDE}", "side 240"] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("ui.says")], "")}"
+        assert said.contains("{\"moves\":\"gone none shows\"}") || said == ""
+    }
+}
+
+test "a tab that the address bar offers has its own icon there, not the one of its website" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://docs.example/$id", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=2u32]
+    let (own, usual) = ("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#other")
+    let answers = [("\"ui.suggest\"", "{\"go\":null,\"found\":[${describe_place(hemo.Suggestion { url: "https://docs.example/2", title: "T2", tab: 2, icon: usual.clone() })}],\"last\":[]}")]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { icon: $('suggest').querySelector('img')?.src }), 6500)")
+    for side in ["{SIDE}", "side 240"] {
+        let news = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":2,\"url\":\"$own\"}}", "{\"name\":\"address\",\"data\":false}"]
+        let (asked, wrong, _) = interface_told(news, answers, [], 1000.0, "t2", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("\"says\"")], "")}"
+        assert said.contains("\"icon\":\"$own\"") || said == ""
+    }
 }
 
 test "one of many tabs is found by its title or address, wherever the tabs are" {

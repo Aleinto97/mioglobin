@@ -2892,7 +2892,7 @@ async function look() {
     try { r = asking === 'tab' ? { found: await run('ui.tabs', { text }) } : text || (asking || tab()?.fresh) && !is_private ? await run('ui.suggest', { text }) : { found: [] } } finally { again = looked > 1, looked = 0 }
     if (again) return look()
     if (typed.trim() !== text || shown + asking !== at) return
-    if (asking === 'tab') return offers = r.found.map(o => ({ ...o, icon: icons.get(o.tab) || o.icon })), chosen = offers.length ? 0 : -1, draw_offers()
+    if (asking === 'tab') return offers = r.found, chosen = offers.length ? 0 : -1, draw_offers()
     const n = text ? 0 : r.last?.length
     offers = r.go ? [{ ...r.go, is_typed: true }, ...r.found] : r.found
     whole = r.go?.more ? typed + r.go.more : ''
@@ -2925,9 +2925,9 @@ function acts_in(all, text) {
 /// At the side the field also finds what is open in this window, and what the browser can do, by its name.
 function add_own(text) {
     const words = text.toLowerCase().split(/\s+/), first = offers.filter(o => o.is_typed || o.is_whole), is_beside = asking === 'beside'
-    const others = offers.filter(o => !first.includes(o) && o.tab !== state.active && !(is_beside && o.tab && !can_join(state.tabs.find(t => t.id === o.tab)))).map(o => ({ ...o, icon: icons.get(o.tab) || pin_of(o)?.icon || o.icon }))
+    const others = offers.filter(o => !first.includes(o) && o.tab !== state.active && !(is_beside && o.tab && !can_join(state.tabs.find(t => t.id === o.tab)))).map(o => ({ ...o, icon: pin_of(o)?.icon || o.icon }))
     const tabs = state.tabs.filter((t, i, all) => t.id !== state.active && !is_drawn(t) && !(is_beside && !can_join(t)) && words.every(w => `${name_of(t)} ${t.url}`.toLowerCase().includes(w)) && !others.some(o => o.url === t.url) && all.findIndex(x => x.url === t.url) === i)
-        .map(t => ({ url: t.url, title: name_of(t), tab: t.id, icon: icons.get(t.id) }))
+        .map(t => ({ url: t.url, title: name_of(t), tab: t.id }))
     // What is pinned is in sight already. To have something beside this page, one mostly takes what is open.
     if (!text) return offers = [...is_beside ? tabs : [], ...others.filter(o => !pin_of(o))].slice(0, asking ? 8 : 30)
     offers = [...first, ...others.filter(o => o.tab), ...tabs,
@@ -2954,7 +2954,7 @@ function draw_offers() {
         else if (o.from) picture = sign('star')
         else if (o.act) picture = sign('act')
         else if (o.is_typed || o.is_guess) picture = sign(o.search || o.is_guess ? 'search' : 'site')
-        else if (!picture) signs.set(key, picture = sign(o.icon || 'site'))
+        else if (!picture) signs.set(key, picture = sign(icons.get(o.tab) || o.icon || 'site'))
         // A new button for the same tab makes a screen reader say it again for every letter.
         const row = asking === 'tab' && picture.parentElement
         if (row) row.replaceChildren(...e.children), e = row
