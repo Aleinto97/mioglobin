@@ -227,7 +227,7 @@ test "what a plugin has for the pages that it may see" {
           note.on('click', 'b', () => note.remove())
           console.log(p.url, p.inFrame, a.text, (await p.film({ rate: 2 })).rate)
         })
-        const send = async () => { const r = await fetch('https://b.example/', { method: 'POST', body: 'x', headers: { 'Content-Type': 'text/plain' } }); console.log(r.status, await r.text()) }
+        const send = async () => { const r = await fetch('https://b.example/', { method: 'POST', body: 'x', headers: { Authorization: 'Bearer 1', Cookie: 'a=1', 'x-two': '2' } }); console.log(r.status, await r.text()) }
         </script>
         """)], Opening { trusted: true, kept: "{\"n\":1}", ..Opening.blank() })
     l.run(100.0)
@@ -249,9 +249,9 @@ test "what a plugin has for the pages that it may see" {
     l.tells(0, "{\"name\":\"heard\",\"data\":{\"page\":5,\"it\":{\"id\":3,\"it\":{}}}}")
     assert l.said.is_empty()
     let _ = l.eval("void send(); void hemo.keep({ n: 2 }); void hemo.open('https://b.example/x'); void hemo.copy(1); void hemo.save('a.txt', 'text')", 50.0)
-    for (name, params) in [("fetch", "\"url\":\"https://b.example/\",\"method\":\"POST\",\"body\":\"x\",\"content_type\":\"text/plain\""), ("keep", "\"value\":{\"n\":2}"), ("open", "\"url\":\"https://b.example/x\""), ("copy", "\"text\":\"1\""), ("save", "\"name\":\"a.txt\",\"text\":\"text\"")] {
+    for (name, params) in [("fetch", "\"url\":\"https://b.example/\",\"method\":\"POST\",\"headers\":[\"authorization\",\"Bearer 1\",\"content-type\",\"text/plain;charset=UTF-8\",\"x-two\",\"2\"],\"body\":\"x\""), ("keep", "\"value\":{\"n\":2}"), ("open", "\"url\":\"https://b.example/x\""), ("copy", "\"text\":\"1\""), ("save", "\"name\":\"a.txt\",\"text\":\"text\"")] {
         assert l.said.any({ x => asks(x, name, params) })
     }
-    l.tells(9, "{\"result\":{\"url\":\"https://b.example/\",\"status\":200,\"text\":\"there\"}}")
+    l.tells(13, "{\"result\":{\"url\":\"https://b.example/\",\"status\":200,\"text\":\"there\"}}")
     assert l.log() == "200 there" && l.eval("hemo.kept.n") == "2"
 }

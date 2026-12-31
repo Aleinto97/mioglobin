@@ -119,7 +119,7 @@ It may do what stands in `plugin.json`, and nothing else. Each key is a sentence
     hemo.command(name, help, f)                 f({ selection, args }) gives the answer: text, or whatever JSON can hold
     hemo.on('request', f)                       f({ url, method, kind, page }); { block: true } stops it, { redirect: url } asks for the same address without some parts of its query
     hemo.kept, hemo.keep(value)                 one value that stays, up to 1 MB. With `--plugin` it goes with the browser
-    fetch(url, { method, headers, body })       only to `talks_to`: GET or POST, with a `content-type` and no other header, and without cookies
+    fetch(url, { method, headers, body })       only to `talks_to`: GET, POST, PUT, PATCH or DELETE, with headers of yours, such as `authorization`, and without cookies
 
 While somebody waits for a command of yours, and for a moment after a click or a key that your `p.on` heard, it can also use these:
 

@@ -14,10 +14,11 @@ struct PluginLoad {
 fn Browser.fetch_for_plugin(mut b: Browser, run: u32, powers: Powers, p: Params) -> str {
     let address = p.text("url") ?? ""
     if !powers.reaches(address) { return "That address isn't allowed by \"talks_to\" in plugin.json" }
-    let (method, body, kind) = (std.text.upper(p.text("method") ?? "GET"), p.text("body") ?? "", p.text("content_type") ?? "")
+    // Each name comes with its value behind it.
+    let (method, body, words) = (std.text.upper(p.text("method") ?? "GET"), p.text("body") ?? "", p.list("headers"))
     if b.plugin_loads.len() >= 32 || body.len() > PLUGIN_BYTES { return "Too much for a plugin to send" }
     let number = b.take_number()
-    b.net.for_plugin(number, address, method, body, kind)
+    b.net.for_plugin(number, address, method, body, [(words[2 * i].clone(), words[2 * i + 1].clone()) for i in 0..words.len() / 2])
     b.plugin_loads.push(PluginLoad { number, run, address })
     ""
 }
