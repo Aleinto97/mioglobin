@@ -992,6 +992,17 @@ test "the address finds a hidden plugin panel by name and opens that one, not a 
     } }
 }
 
+test "at the side the address finds what the browser can do also by what others call it" {
+    let news = [state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":true}"]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); new MutationObserver(() => run('ui.says', { all: $('suggest').textContent })).observe($('suggest'), { childList: true })")
+    for (words, name) in [("split", "Open something side by side"), ("hide", "Put the side away"), ("sidebar", "Put the side away"), ("vertical tabs", "Tabs on top"), ("profile", "New space"), ("workspace", "New space"), ("extension", "Plugins"), ("incognito", "New private window")] {
+        let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}")], [], 1000.0, words, 1, .None, 0, "side 240", 600.0, 1.0, false, html)
+        let last = ""
+        for x in asked { if x.contains("\"ui.says\"") { last = x.clone() } }
+        assert "$words $wrong${last.contains(name)}" == "$words true"
+    }
+}
+
 test "the plugin panel buttons without room, or that somebody hid, are in the menu instead and a private window has none" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     // Somebody took the button of the last one out.
@@ -1621,13 +1632,28 @@ test "a dot for each space leads there, takes a tab, and the form makes another 
     assert wrong == "" && last_cover(asked)?.get("rects")?.len() == 1
 }
 
+/// Right before this the rows that move are on their way.
+const FOLLOWS: str = "if (lifted?.goes && !leaves) follow()"
+
+test "where many tabs are one opens and closes at the other end, and the others are there at once" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=60u32]
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
+    for side in ["", "{\"name\":\"side\",\"data\":null}"] {
+        let news: Vec<str> = if side == "" { [] } else { [side.clone()] }
+        for (many, front) in [(59u64, 1u32), (60, 60), (59, 1)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[..many], [], front, false, false, false, [])}}") }
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+        let went = [x.contains("\"go\":0}") || x.contains("\"go\":1}") for x in asked if x.contains("\"go\":")]
+        assert wrong == "" && went.len() >= 3 && !went.contains(false) && asked.any({ x => x.contains("\"go\":1}") })
+    }
+}
+
 test "the rows of another space come as one, also below favourites, which are in all of them" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=5u32]
     let faves: Vec<hemo.Pin> = [hemo.Pin { folder: "Favourites", is_folder: false, url: "https://f.example/f", title: "", icon: "", is_shut: false }]
     let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", "{\"name\":\"kept\",\"data\":${describe_kept(faves, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"]
     // One of three closes, and then there are the two of the other space.
     for (from, to, space) in [(0u64, 3u64, 0u32), (1, 3, 0), (3, 5, 3)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[from..to], [], tabs[from].id, false, false, false, [], "", space)}}") }
-    let look = INTERFACE.replace("    glide()\n    if (lifted", "    glide()\n    run('ui.says', { go: document.querySelectorAll('.comes').length })\n    if (lifted")
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
     let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
     let went = [x.contains("\"go\":0}") for x in asked if x.contains("\"go\":")]
     assert wrong == "" && went.contains(false) && went[went.len() - 1]
@@ -2426,7 +2452,7 @@ test "the list of the parts of Settings marks the one that somebody went to, als
 test "Find in Settings searches headings, choices and hints without changing the search engine" {
     let (state, answers) = settings_shown("\"c.example\",\"z.example\"")
     for (keys, field, count) in [
-        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Dark for websites", "1 result"),
+        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Darken websites", "1 result"),
         ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "3 results"),
         ("import", "Search settings", "2 results"), ("firefox book\t", "Import bookmarks", "1 result"),
         ("privacy z.\t", "Block ads and trackers on z.example again", "1 result"), ("zzzz", "Search settings", "Nothing matches."),
@@ -2865,12 +2891,12 @@ test "a menu lies over a notice, and in a narrow window the bar of bookmarks is 
     }
 }
 
-test "a menu without room below its button stands beside it, where a second click hits no entry" {
+test "the menu is whole below its button also in a low window, and without room there it stands beside it, where a second click hits no entry" {
     let state = describe(0, [hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }], [], 1, false, false, false, [])
-    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom }) }, 2800)")
-    for high in [600.0f32, 900.0] {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom, whole: m.top >= b.bottom && $('menu').scrollHeight <= $('menu').clientHeight }) }, 2800)")
+    for (high, whole) in [(500.0f32, false), (600.0, true), (672.0, true), (900.0, true)] {
         let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$state}", "{\"name\":\"more\",\"data\":null}"], [], [], 1000.0, "", 1, .None, 0, "{SIDE}", high, 1.0, false, html)
-        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true") })
+        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true,\"whole\":$whole") })
     }
 }
 
