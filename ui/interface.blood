@@ -154,6 +154,10 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .ghost { position: fixed !important; left: 0; top: 0; z-index: 1; outline: 1px solid var(--line); background: var(--raised) !important; box-shadow: var(--lift); pointer-events: none; }
 .side .tab.held:not(.ghost) { opacity: 0; }
 #gap { z-index: 2; }
+/* What lies on this ground in light: `--hover` is for lighter ones, and nothing would light up. */
+@media (prefers-color-scheme: light) and (forced-colors: none) {
+    html:not(.private, .side) :is(#strip:not([hidden]), #strip:not([hidden]) ~ .ends-of) { --hover: #dcd6cf; --press: #d2cac2; }
+}
 .tab:hover { background: var(--hover); }
 .tab[aria-selected=true] { background: var(--bar); color: var(--ink); }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
