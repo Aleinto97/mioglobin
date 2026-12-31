@@ -122,6 +122,10 @@ pub struct Browser {
     panels: Vec<Panel> = []
     /// A page call: the run, the plugin that asked, and the document that can answer.
     guest_calls: Vec<(u32, u32, u32)> = []
+    /// Those that wait for their turn, and which run of those has it until when, among the pages that nobody sees: `let_guests`.
+    guest_line: Vec<GuestAsk> = []
+    guest_run: u32 = 0
+    guest_until: u64 = 0
     plugin_commands: Vec<PluginCommand> = []
     /// Until when nobody at the door is heard, since plugins were just started, or the end of time: `plugins_began`.
     plugins_due: u64 = std.u64.MAX
