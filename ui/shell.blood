@@ -228,7 +228,7 @@ priv struct Shell {
     /// The newer version that it knows of, and how an update to that goes.
     newer: str = ""
     /// The name of the plugin whose `plugin.json` is in front.
-    here: str = ""
+    here: str = "null"
     /// What it was told last of the commands that plugins add.
     extras: str = "[]"
     panels: str = "[]"
@@ -1477,7 +1477,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             s.told = ""
             s.framed = ""
             s.newer = ""
-            s.here = ""
+            s.here = "null"
             s.extras = "[]"
             s.panels = "[]"
             s.behind = ""
