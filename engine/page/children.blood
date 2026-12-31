@@ -253,6 +253,8 @@ priv fn Page.frame_source(mut p: Page, n: dom.NodeId) -> Option<(str, Option<Mad
     if address == "" { return .None }
     let u = web.resolve(p, address)?
     match u.scheme {
+        // Behind this one is what the browser has: the panel of a plugin. It gives that to its own interface alone.
+        "about" if p.opening.trusted && u.path.starts_with("panel/") => .Some((u.text(), .None))
         "about" | "javascript" => .None
         "blob" | "data" => {
             let made = p.own_made(u)?

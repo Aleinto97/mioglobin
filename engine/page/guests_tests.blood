@@ -255,3 +255,45 @@ test "what a plugin has for the pages that it may see" {
     l.tells(9, "{\"result\":{\"url\":\"https://b.example/\",\"status\":200,\"text\":\"there\"}}")
     assert l.log() == "200 there" && l.eval("hemo.kept.n") == "2"
 }
+
+test "the panel of a plugin: what it puts there counts at once, the first field gets the keyboard, and the window hears how high it is" {
+    let l = lab_of([("about:panel/3", "<!doctype html><title>Notes</title><style>body { margin: 0; padding: 10px; font: 16px/20px sans-serif }</style><body>")], Opening { origin: "null", kind: .Frame, in_panel: true, ..Opening.blank() })
+    l.tell(.Focused(true))
+    l.run(500.0)
+    // Wishes may come first.
+    for (id, kind, name) in [(1u32, "click", "button"), (2, "input", "input, select"), (3, "key", "Enter"), (4, "key", "n")] { assert l.guest("on", "{\"id\":$id,\"kind\":\"$kind\",\"name\":\"$name\"}") == "null" }
+    l.said.clear()
+    let html = "<div style='height: 200px'><button id=b>Copy</button><input type=checkbox id=c><input id=q><input id=p type=password><select id=s><option>one<option>two</select></div>"
+    assert l.guest("put", "{\"part\":9,\"html\":\"$html\",\"where\":\"\"}") == "null"
+    l.run(100.0)
+    assert l.said.contains("high 220.0") && l.eval("document.body.firstChild.localName") == "\"hemo\""
+    let _ = l.heard()
+    assert l.pressed("x").contains("\"id\":2") && l.guest("read", "{\"what\":\"#q\",\"of\":[\"value\"]}").contains("\"value\":\"x\"")
+    // An "n" is a letter there, and Enter is for the plugin.
+    assert !l.pressed("n").contains("\"id\":4") && l.pressed("Enter").contains("\"id\":3")
+    // It asked for this password itself.
+    let _ = l.pressed("Tab")
+    assert l.pressed("w").contains("\"value\":\"w\"")
+    // Its own hand is no news to it, but to another one it would be.
+    assert l.guest("fill", "{\"what\":\"#q\",\"text\":\"filled\"}") == "null" && !l.heard().contains("\"id\":2")
+    let _ = l.guest("fill", "{\"what\":\"#q\",\"text\":\"other\"}", 8)
+    assert l.heard().contains("\"value\":\"other\"")
+    let _ = l.pressed("Shift+Tab")
+    let _ = l.pressed("Shift+Tab")
+    assert l.pressed("Enter").contains("\"id\":1")
+    l.said.clear()
+    let _ = l.ask(.Press { key: "Escape" })
+    assert l.said.contains("idle")
+}
+
+test "a plugin hears what somebody types or chooses on a page, but no passwords, and not what a script or its own hand does" {
+    let l = played("<input id=a><input id=p type=password><input id=c type=checkbox><div id=e contenteditable>old</div><script>addEventListener('input', e => e.stopImmediatePropagation(), true)</script>")
+    assert l.guest("on", "{\"id\":1,\"kind\":\"input\",\"name\":\"input, div\"}") == "null" && l.guest("on", "{\"id\":2,\"kind\":\"inputs\",\"name\":\"p\"}").contains("click, key, input or appears")
+    let _ = l.eval("const a = document.getElementById('a'); a.value = 'script'; a.dispatchEvent(new Event('input', { bubbles: true }))")
+    let _ = l.guest("fill", "{\"what\":\"#a\",\"text\":\"mine\"}")
+    assert l.heard() == ""
+    for (id, key, want) in [("a", "End", ""), ("a", "x", "\"value\":\"minex\""), ("p", "x", "\"value\":null"), ("c", "Space", "\"value\":true"), ("e", "x", "\"value\":\"xold\"")] {
+        let _ = l.eval("document.getElementById('$id').focus()")
+        assert "$id $key ${if want == "" { l.pressed(key) == "" } else { l.pressed(key).contains(want) }}" == "$id $key true"
+    }
+}

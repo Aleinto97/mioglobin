@@ -623,6 +623,7 @@ fn Lab.hear(mut l: Lab) {
             }
             .Focus(to) => l.said.push("focus ${FocusMove.name(FocusMove.index(to))}")
             .KeyIdle { .. } => l.said.push("idle")
+            .Drawn { height, .. } if l.p.opening.in_panel => l.said.push("high $height")
             .HeldOver { id, x, y } => l.said.push("held over $id ${x.to_i32()} ${y.to_i32()}")
             .Reveal(part) => l.said.push("reveal ${part.area.x} ${part.area.y} ${part.area.width}x${part.area.height}, ${part.down} ${part.across} ${part.pace}")
             .Post { to, data, target, ports } => {
