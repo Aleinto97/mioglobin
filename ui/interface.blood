@@ -450,7 +450,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #space p { margin: 0; }
 #colours { display: flex; gap: 4px; margin: 12px 0 4px; }
 #colours label { flex: 1; height: 32px; display: grid; place-items: center; border-radius: var(--corner); }
-#colours label:has(:checked) { background: var(--pick); box-shadow: inset 0 0 0 1px var(--ink); }
+#colours label:has(:checked) { box-shadow: inset 0 0 0 1px var(--ink); }
 #colours label:has(:focus-visible) { outline: 2px solid var(--ink); }
 #colours input { position: absolute; opacity: 0; }
 #colours .dot { width: 14px; height: 14px; }
