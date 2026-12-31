@@ -1008,13 +1008,13 @@ test "the plugin panel buttons without room, or that somebody hid, are in the me
     }
 }
 
-test "beside the buttons of a Mac the side has room for that of one plugin, right behind Reload" {
+test "beside the buttons of a Mac the side has room for that of one plugin, right behind Reload, on an empty tab as well" {
     let panels = "{\"name\":\"panels\",\"data\":[${std.text.join(["{\"plugin\":\"$i\",\"name\":\"P$i\",\"title\":\"Write\",\"hidden\":false}" for i in 1..=2u32], ",")}]}"
     let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('measure', () => {
     const at = e => e.getBoundingClientRect(), [reload, more] = [at($('reload')), at($('more'))], all = [...$('panel-buttons').querySelectorAll('button:not([hidden])')].map(at)
     run('ui.seen', { buttons: all.length, behind: all.every(r => r.width > 24 && Math.abs(r.x - reload.right - 2) < 1 && r.right <= more.x) && more.right <= $('bar').clientWidth })
 }); run('ui.ready')"##)
-    for url in ["https://a.example/"] {
+    for url in ["https://a.example/", "about:blank"] {
         let t = hemo.Tab { id: 1, page: 1, live: 1, url: url.clone(), title: "", session: Map.new(), told: Set.new() }
         let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"frame\",\"data\":{\"room\":68,\"large\":false}}", panels.clone(), "{\"name\":\"measure\",\"data\":null}"]
         let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "side 240", 600.0, 1.0, false, html, 1000.0)

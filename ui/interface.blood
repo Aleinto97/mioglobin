@@ -526,7 +526,7 @@ html:not(.away) #verge, .away #pull { display: none; }
 /* What the address bar offers is in the same place. */
 body:has(#suggest:not([hidden])) #promise { display: none; }
 .fresh #bar { border-color: transparent; }
-.fresh #row:has(#home[hidden]) #reload, .fresh #home { margin-right: auto; }
+html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-right: auto; }
 .fresh #field { position: fixed; --side: max(20px, (100% - var(--left) - var(--right)) / 2 - 300px); left: calc(var(--left) + var(--side)); right: calc(var(--right) + var(--side)); top: calc(var(--high) + 92px); height: 48px; margin: 0;
     border-radius: var(--corner-l); font: var(--title); background: var(--raised); border-color: var(--line); }
 .fresh #field:has(input:focus) { border-color: var(--ink); outline: 0; }
