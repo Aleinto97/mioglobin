@@ -458,6 +458,29 @@ test "wayland: another program gets the right to come to the front" {
     assert !d.ask_right(w)
 }
 
+test "wayland: no request names a window that is gone, a seat that isn't there, or what an older compositor doesn't know" {
+    let d = desk()
+    let two = d.new_window("Other", 300, 200)
+    // The page there has the mouse for itself.
+    assert d.hold_pointer(two, true)
+    provide { hemo.Paper, std.os.Libc } { d.close_window(two) }
+    let _ = said(mut d)
+    let _ = d.hold_pointer(two, false)
+    let all = said(mut d)
+    assert all.len() == 2 && all.all({ s => s.0 != two.id && s.1 == DESTROY })
+    let (offer, device, manager) = (FIRST_OFFER, d.way.seat.data, global(d, "wl_data_device_manager"))
+    for (version, many) in [(2u32, 1u64), (3, 2)] {
+        d.way.globals.insert("wl_data_device_manager", (manager, version))
+        let _ = hear(mut d, [event(device, 0, [offer]), event(offer, 0, [], FILES), event(device, 1, [9, d.way.tops[0].surface, 0, 0, offer])])
+        assert said(mut d).count({ s => s.0 == offer }) == many
+        let _ = hear(mut d, [event(device, 2, [])])
+        let _ = said(mut d)
+    }
+    let _ = d.way.globals.remove("wl_seat")
+    d.raise(window_of(d), "")
+    assert said(mut d).is_empty()
+}
+
 test "wayland: only an inactive window with no answer for three seconds puts its page away" {
     let d = desk()
     let _ = hear(mut d, wish(d, 1, 0, 0, [4]))

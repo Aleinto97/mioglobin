@@ -558,7 +558,7 @@ fn Display.activate(mut d: Display, w: Window, token: str) {
 /// Asks the desktop for such a token: for this window, since nobody gave us one, or for another program (`.Right`). It knows whether the user
 /// has to see the window now.
 priv fn ask_token(mut d: Display, w: Window, kind: Kind) -> bool {
-    if !is_open(d, w) { return false }
+    if !is_open(d, w) || global(d, "wl_seat") == 0 { return false }
     let token = get_from(mut d, global(d, "xdg_activation_v1"), 1, kind, [])
     if token == 0 { return false }
     d.way.seat.asks = w.id
