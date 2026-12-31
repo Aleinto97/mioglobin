@@ -99,6 +99,7 @@ test "the picture of what somebody drags goes along with the mouse, and nobody c
     assert requests(mut d).any({ x => x.0 == CONFIGURE_WINDOW && x.2.view_of() == [ghost, 0x43, 690, 40, 0] })
     let _ = hear(mut d, [mouse_at(710, 70, true)])
     assert requests(mut d).count({ x => x.0 == DESTROY_WINDOW && x.2[0] == ghost }) == 1
+    d.giving = .None
     // With a tab the interface goes on and hears of the mouse. That one goes when the button is up, when the tab is back in the bar, and with nobody holding it any more.
     for end in 0..4 {
         assert !give_x(mut d, w, desk.Load { is_tab: true }, desk.Spot { x: 20.0, y: 10.0, width: 10.0, height: 5.0 }, 2, [0x8000_0010, 0xFF10_2030])
