@@ -5712,7 +5712,7 @@ test "the caret of a field is where the next letter goes, on the last pixel at t
         """)
     for (field, where) in [
         ("<input>", "10, 30"), ("<input style='text-align: center'>", "50, 30"), ("<input style='text-align: center' placeholder=hint>", "50, 30"), ("<input style='text-align: right'>", "89, 30"), ("<input style='text-align: end' placeholder=hint>", "89, 30"),
-        ("<input dir=rtl>", "89, 30"), ("<input dir=rtl style='text-align: left'>", "10, 30"), ("<input style='text-indent: 20px'>", "30, 30"), ("<input class=small placeholder=hint>", "10, 30"), ("<input style='text-align: right' value=x>", "89, 30"),
+        ("<input dir=rtl>", "89, 30"), ("<input dir=rtl style='text-align: left'>", "10, 30"), ("<input style='text-indent: 20px'>", "30, 30"), ("<input class=small placeholder=hint>", "10, 30"), ("<input style='text-align: right' value=x>", "89, 30"), ("<input readonly style='text-align: right' value=x>", "89, 30"),
         ("<textarea></textarea>", "10, 20"), ("<textarea style='align-content: center'></textarea>", "10, 30"), ("<textarea style='align-content: end; text-align: center' placeholder=hint></textarea>", "50, 40"),
         ("<textarea style='align-content: center; line-height: 20px'>\n\n</textarea>", "10, 40"),
     ] {
