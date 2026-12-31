@@ -119,7 +119,7 @@ It may do what stands in `plugin.json`, and nothing else. Each key is a sentence
     hemo.command(name, help, f)                 f({ selection, args }) gives the answer: text, or whatever JSON can hold
     hemo.on('request', f)                       f({ url, method, kind, page }); { block: true } stops it, { redirect: url } asks for the same address without some parts of its query
     hemo.kept, hemo.keep(value)                 one value that stays, up to 1 MB. With `--plugin` it goes with the browser
-    fetch(url, { method, headers, body })       only to `talks_to`: GET or POST, with a `content-type` and no other header, and without cookies
+    fetch(url, { method, headers, body })       only to `talks_to`: GET, POST, PUT, PATCH or DELETE, with headers of yours, such as `authorization`, and without cookies
 
 While somebody waits for a command of yours, and for a moment after a click or a key that your `p.on` heard, it can also use these:
 
@@ -137,7 +137,7 @@ And a page:
     p.click(el), p.fill(el, text)               as a person does it
     p.film(), p.film({ rate, time, paused })    the film or song that somebody means
 
-`p.put` gives `{ show(html), remove(), on, read }`. Its HTML can have `<style>`, buttons, fields, tables and simple drawings. It loads nothing, and has no scripts, links or frames: hear of a click with `on`, and use `hemo.open`. Don't put it inside a text that people edit: the website would save it with the text.
+`p.put` gives `{ show(html), remove(), on, read }`. `show` puts other HTML in its place and keeps all that is the same, with the cursor in a field and what somebody has typed there: show a whole list again with each letter of a search. Its HTML can have `<style>`, buttons, fields, tables and simple drawings. It loads nothing, and has no scripts, links or frames: hear of a click with `on`, and use `hemo.open`. Don't put it inside a text that people edit: the website would save it with the text.
 
 ## What it can't do
 

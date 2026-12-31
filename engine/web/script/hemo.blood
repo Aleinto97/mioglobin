@@ -16,7 +16,7 @@ namespace web
 /// back like that. `script/guest.blood` has what the page does about it. `hemo.on('panel', p => ..)` gets an empty one of its own whenever somebody opens its
 /// panel, with the `url` of the page in front, that page itself as `page` if the plugin may see it, and `close()`.
 pub const SOURCE_HEMO: str = r##"
-const { Map, Error, TypeError, define, resolved, rejected, then } = $.use('base')
+const { List, Map, Error, TypeError, define, resolved, rejected, then } = $.use('base')
 const { report } = $.use('events')
 const { parse, stringify } = JSON
 
@@ -56,9 +56,11 @@ if (kept) {
   hemo.copy = text => run('copy', { text: `${text}` })
   hemo.save = (name, text) => run('save', { name: `${name}`, text: `${text}` })
   define(globalThis, 'fetch', {
-    async value(url, { method = 'GET', body, headers } = {}) {
-      const { Headers, Response } = $.use('fetch'), type = new Headers(headers).get('content-type') ?? ''
-      const { status, text } = await run('fetch', { url: `${url}`, method: `${method}`, body: `${body ?? ''}`, content_type: type })
+    async value(url, init) {
+      // What sort of body it is, and which headers are only for a browser, is as in every fetch.
+      const { Request, Response } = $.use('fetch'), r = new Request(url, init), headers = new List
+      r.headers.forEach((value, name) => headers.push(name, value))
+      const { status, text } = await run('fetch', { url: r.url, method: r.method, headers, body: await r.text() })
       return new Response(text || null, { status })
     },
     writable: true, configurable: true,
