@@ -914,7 +914,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
             <label><input type="radio" name="dark" value="light">Light</label>
             <label><input type="radio" name="dark" value="dark">Dark</label>
         </div></div>
-        <label class="tick"><input type="checkbox" name="night"><span>Dark for websites without such a look, too<small>Only when this window is dark. Photos and films stay as they are.</small></span></label>
+        <label class="tick"><input type="checkbox" name="night"><span>Darken websites without a dark mode<small>Only when this window is dark. Photos and films stay as they are.</small></span></label>
         <div class="pair" data-names="sidebar vertical"><span id="places-of">Tabs<small>At the side you can pin tabs and make spaces. Like a profile, a space can have its own accounts.</small></span><div class="choices" role="radiogroup" aria-labelledby="places-of">
             <label><input type="radio" name="side" value="top">Above the page</label>
             <label><input type="radio" name="side" value="side">At the side</label>

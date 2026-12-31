@@ -2418,7 +2418,7 @@ test "the list of the parts of Settings marks the one that somebody went to, als
 test "Find in Settings searches headings, choices and hints without changing the search engine" {
     let (state, answers) = settings_shown("\"c.example\",\"z.example\"")
     for (keys, field, count) in [
-        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Dark for websites", "1 result"),
+        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Darken websites", "1 result"),
         ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "3 results"),
         ("import", "Search settings", "2 results"), ("firefox book\t", "Import bookmarks", "1 result"),
         ("privacy z.\t", "Block ads and trackers on z.example again", "1 result"), ("zzzz", "Search settings", "Nothing matches."),
