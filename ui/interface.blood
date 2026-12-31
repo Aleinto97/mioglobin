@@ -443,8 +443,8 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* Not by `transform`, or the buttons of the window, which are in here, would be at its edge and not at that of the window. */
 .returns #bar { animation: returns var(--quick) var(--comes); }
 @keyframes returns { from { left: -28px; } }
-@keyframes from-right { from { transform: translateX(28px); opacity: 0; } }
-@keyframes from-left { from { transform: translateX(-28px); opacity: 0; } }
+@keyframes from-right { from { transform: translateX(28px); } }
+@keyframes from-left { from { transform: translateX(-28px); } }
 #space { left: 8px; bottom: 44px; width: 300px; padding: var(--pad); }
 #space #called { width: 100%; }
 #space p { margin: 0; }
@@ -1404,7 +1404,7 @@ function glide() {
     if (!rows_at) return
     const was = rows_at, rows = all_rows().filter(e => e !== (lifted ?? held)?.row)
     rows_at = null
-    // The first ones, or those of another space, come from nowhere.
+    // The first ones come from nowhere.
     if (rows.some(e => e.matches('.tab') && was.get(e)?.width)) set_off(rows, (e, now) => {
         const old = was.get(e)
         return old?.width ? [old.x - now.x, old.y - now.y] : !e.matches('.tab') ? [0, 0] : side ? [0, -12, true] : [0, now.height / 2]
@@ -2255,6 +2255,8 @@ function draw_spaces() {
         return e
     }), make('button', { type: 'button', id: 'more-spaces', title: 'New space', ariaLabel: 'New space', innerHTML: drawing('M8 4v8M4 8h8'), onclick: () => change_space(null) }))
     if (space_shown === now.id) return
+    // Its rows come as one, and none of them from a place that a row had in the other space.
+    rows_at = new Map
     // From where its dot is.
     root.classList.remove('from-left', 'from-right')
     if (was >= 0 && $('lists').offsetWidth) root.classList.add(at > was ? 'from-right' : 'from-left')
