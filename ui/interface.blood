@@ -131,9 +131,11 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .tab:not([aria-selected=true]) + .tab:not([aria-selected=true])::before { content: ''; position: absolute; left: -2px; top: 8px; width: 1px; height: 15px;
     background: var(--press); }
 /* Something goes to its place from where it was, or was not there before. */
+/* Handed down to all that is in a row, it would cost more than the way itself. */
+@property --from { syntax: '*'; inherits: false; }
 .comes { animation: comes var(--quick) var(--comes); }
 .comes.new { animation-name: comes, shows; }
-@keyframes comes { from { transform: translate(var(--x), var(--y)); } }
+@keyframes comes { from { translate: var(--from); } }
 @keyframes shows { from { opacity: 0; } }
 /* Somebody holds it. The others make room for it, and no cross lights up on its way. */
 .tab.held { z-index: 1; }
@@ -1302,12 +1304,15 @@ function glide() {
 /// Each of them begins so far from its place and goes there. `far` gets where that place is, and says of a new one that it is.
 function set_off(rows, far) {
     arrive(rows)
-    const from = rows.map(e => far(e, e.getBoundingClientRect()))
+    const from = rows.map(e => {
+        const now = e.getBoundingClientRect()
+        // Nobody sees those beyond the edge.
+        return now.right < 0 || now.x > innerWidth || now.bottom < 0 || now.y > innerHeight ? [0, 0] : far(e, now)
+    })
     rows.forEach((e, i) => {
         const [x, y, is_new] = from[i]
         if (!x && !y) return
-        e.style.setProperty('--x', x + 'px')
-        e.style.setProperty('--y', y + 'px')
+        e.style.setProperty('--from', `${x}px ${y}px`)
         e.classList.add('comes', ...is_new ? ['new'] : [])
     })
     clearTimeout(arrived)
