@@ -97,7 +97,7 @@ fn Browser.open_panel(mut b: Browser, face: u32, c: page.Child) needs { Machine 
     }))
     b.pages[i].send(.Head(text_head(c.url, "text/html;charset=utf-8")))
     let name = if b.stranger(b.panels[k].plugin) is .Some(x) && b.plugins[x].powers is .Some(p) { p.name.clone() } else { "" }
-    b.pages[i].send(.Body { id: 0, data: std.bytes.of_str("<!doctype html><meta name=color-scheme content=\"light dark\"><title>${page.escaped(name)}</title><style>body { margin: 0; padding: 12px; font: 14px/1.4 system-ui }</style><body>"), done: true })
+    b.pages[i].send(.Body { id: 0, data: std.bytes.of_str("<!doctype html><meta name=color-scheme content=\"light dark\"><title>${page.escaped(name)}</title><style>body { margin: 0; padding: 8px 16px 16px; font: 14px/20px system-ui }</style><body>"), done: true })
     b.pages[i].send(.Shown(true))
 }
 

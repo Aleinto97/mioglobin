@@ -2,7 +2,7 @@
 const STYLE = `<style>
     ul { margin: 8px 0 0; padding: 0; list-style: none }
     li { display: flex }
-    button { padding: 6px 8px; border: 0; border-radius: 6px; font: inherit; color: inherit; background: none }
+    button { padding: 6px 8px; border: 0; border-radius: 8px; font: inherit; color: inherit; background: none }
     button:hover { background: #8883 }
     .note { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: start }
     small { display: block; opacity: 0.7 }
