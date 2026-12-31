@@ -951,8 +951,11 @@ class AudioContext extends BaseAudioContext {
     const rate = sampleRate === undefined ? 48000 : between(float(sampleRate), 3000, 768000, 'NotSupportedError', 'sample rate')
     super(KEY, rate, 2, true, ahead)
     this.#ahead = ahead
-    if ($.soundMay(true)) go(this)
-    else waiting.add(this)
+    // The standard says `suspended` for a moment. In Chrome it runs at once where it may, and websites ask that to learn whether they need a click: js-acstate.js
+    if ($.soundMay(true)) {
+      go(this)
+      move(this, 'running')
+    } else waiting.add(this)
   }
   get baseLatency() { return this.#ahead / 1000 }
   get outputLatency() { return this.state === 'running' ? this.#ahead / 1000 : 0 }
