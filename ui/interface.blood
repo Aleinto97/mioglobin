@@ -4006,6 +4006,7 @@ function face_of(name, icon) {
 const MAY = {
     stop: drawing('M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0zM3.8 3.8l8.4 8.4'),
     all: SIGNS.site,
+    site: SIGNS.site,
     pages: drawing('M9 2.5H3.5v11h9V8.2M6.6 9.6l.4-2 4.9-4.9 1.6 1.6-4.9 4.9z'),
     look: drawing('M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'),
     read: drawing('M6 2.8c1.2 0 2 .4 2 1.4 0-1 .8-1.4 2-1.4M8 4.2v7.6M6 13.2c1.2 0 2-.4 2-1.4 0 1 .8 1.4 2 1.4M2 6h3M2 10h3M11 6h3M11 10h3'),
