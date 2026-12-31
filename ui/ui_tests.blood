@@ -2245,6 +2245,16 @@ test "a page may count on a time or a colour once the choice is over, and after 
     }
 }
 
+test "a day with a time has it beside the days, and below them in a small window with large text" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"choose\",\"data\":{\"kind\":\"datetime-local\",\"value\":\"2026-03-16T12:15\",\"min\":\"\",\"max\":\"\",\"step\":60,\"suggested\":[],\"x\":20,\"y\":90,\"height\":20,\"width\":140}}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('measure', () => { const r = e => e.getBoundingClientRect(), box = r($('choose')), [days, ...times] = [...$('choose').querySelectorAll('.days, .times div')].map(r); hemo.run('says', { fits: box.x >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && [days, ...times].every(e => e.x >= box.x && e.right <= box.right), below: times.every(e => e.y >= days.bottom) }) }); run('ui.ready')")
+    for (wide, high, below) in [(900.0f32, 600.0f32, false), (320.0, 410.0, true)] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", high, 1.0, false, html, wide)
+        assert wrong == "" && asked.any({ x => x.contains("\"says\",\"params\":{\"fits\":true,\"below\":$below}") })
+    }
+}
+
 test "the link menu opens another window or a private one" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
