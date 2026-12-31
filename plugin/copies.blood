@@ -38,9 +38,9 @@ fn Browser.read_plugins(mut b: Browser) needs { Machine } {
         if e.name.len() != 32 { continue }
         let data = std.sys.Fs.read_regular_bounded_nofollow("$folder/${e.name}", 3 * PLUGIN_BYTES) ?? continue
         let PluginV2 { was: r, icon, hidden } = read_copy(data) ?? continue
-        if file_name(r.address) != e.name || r.kept.len() > PLUGIN_BYTES || (try std.json.Value.parse(r.kept)).is_err() { continue }
+        if r.kept.len() > PLUGIN_BYTES || (try std.json.Value.parse(r.kept)).is_err() { continue }
         let c = PluginCopy.checked(r.address, r.commit, r.manifest, r.main, r.style, icon, r.day) ?? continue
-        if c.sha256 != r.sha256 { continue }
+        if c.sha256 != r.sha256 || file_name(c.address) != e.name { continue }
         found.push(Plugin { hidden, off: r.off, off_at: move r.off_at, kept: move r.kept, ..from_copy(move c) })
     }
     // Folders have no order, and people look for each where it was.
@@ -89,9 +89,8 @@ pub fn Browser.install_plugin(mut b: Browser, move copy: PluginCopy) needs { Mac
         p.kept = b.plugins[k].kept.clone()
     }
     if !b.write_plugin(p) { return b.news.push(.Notice("Couldn't keep the plugin in this profile")) }
-    b.news.push(if k < b.plugins.len() { .Notice("“${p.name}” updated") } else {
-        .PluginAdded { name: p.name.clone(), panel: if p.powers is .Some(all) && all.panel != "" { p.key() } else { "" } }
-    })
+    let (finds, panel) = if p.powers is .Some(w) { (if w.commands.is_empty() { "" } else { ". What it can do is in the menu of each page" }, if w.panel == "" { "" } else { p.key() }) } else { ("", "") }
+    b.news.push(if k == b.plugins.len() { .PluginAdded { text: "“${p.name}” added$finds", panel } } else { .Notice("“${p.name}” updated") })
     if k == b.plugins.len() { b.plugins.push(move p) } else { b.stop_copy(k); b.plugins[k] = move p }
     b.start_copy(k)
     b.refresh_guests()

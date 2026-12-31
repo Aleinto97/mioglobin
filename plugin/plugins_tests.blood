@@ -184,6 +184,12 @@ test "the bar knows a plugin.json from its document alone, never from its name a
                 b.hear_for(top, .Body { id: 0, data: std.bytes.of_str(rest), done: true })
                 b.tabs[t].loading = false
                 assert b.plugin_at(t) == want
+                // Nobody is asked about one that they have.
+                if want != "" {
+                    b.plugins.push(Plugin { name: "A", pages: [], requests: [], script: "", page: 0, copy: .Some(PluginCopy { address: "https://a.example/$file", source: "", commit: "", sha256: "", manifest: "", main: "", style: "", day: 0, powers: Powers {} }), off_at: [] })
+                    assert b.plugin_at(t) == ""
+                    let _ = b.plugins.try_remove(b.plugins.len() - 1)
+                }
                 b.tabs[t].loading = true
                 assert b.plugin_at(t) == ""
                 b.tabs[t].loading = false
@@ -596,7 +602,7 @@ test "a plugin's sheet comes and goes on open pages when it is added, switched o
             let (_, top) = b.pretend_tab("https://a.example/")
             let _ = b.sent(top)
             b.install_plugin(copy.clone())
-            assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:red}"] }) && b.take_news().any({ x => x is .PluginAdded { name: "A", panel: "" } })
+            assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:red}"] }) && b.take_news().any({ x => x is .PluginAdded { text: "“A” added", panel: "" } })
             let .Ok(blue) = try PluginCopy.checked(address, "", manifest, "", "body{color:blue}", "", 7) else { assert false; return }
             b.install_plugin(blue)
             assert b.sent(top).any({ m => m is .Sheets(s) && s == ["body{color:blue}"] }) && b.take_news().any({ x => x is .Notice(text) && text == "“A” updated" })
