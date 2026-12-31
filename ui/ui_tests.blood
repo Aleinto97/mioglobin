@@ -2329,6 +2329,12 @@ test "the last one of several windows that come together asks for the front when
         assert comes_before_last(mut d, first) && d.comes_until <= std.sys.Clock.now() + SETTLED
         d.comes_until = 0
         assert !comes_before_last(mut d, first)
+        // Nor for one that is closed: something else has its number soon.
+        hemo.with_lab(true) { mut b =>
+            d.comes_until = std.u64.MAX
+            plain_shell(2).close(mut d, mut b)
+            assert !comes_before_last(mut d, first)
+        }
     } }
 }
 

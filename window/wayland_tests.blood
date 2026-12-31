@@ -440,9 +440,20 @@ test "wayland: another program gets the right to come to the front" {
     d.raise(two, "")
     let token = said(mut d)[0].2[0]
     provide { hemo.Paper, std.os.Libc } { d.close_window(two) }
-    let _ = said(mut d)
+    let gone = [x.0 for x in said(mut d) if x.0 != two.id]
     let _ = hear(mut d, [event(token, 0, [], "abc")])
     assert said(mut d) == [(token, 4, [])]
+    d.set_title(two, "Late")
+    d.put_away(two)
+    assert said(mut d).is_empty()
+    // A part of another window can have its number since then.
+    for id in [two.id, gone[0], gone[1]] { let _ = hear(mut d, [event(1, 1, [id])]) }
+    let _ = d.new_window("Third", 300, 200)
+    assert d.way.find(two.id).is_some() && !d.way.tops.any({ t => t.surface == two.id })
+    let _ = said(mut d)
+    d.raise(two, "")
+    d.raise(two, "abc")
+    assert said(mut d).is_empty()
     d = Display.new(-1)
     assert !d.ask_right(w)
 }
