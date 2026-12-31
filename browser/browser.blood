@@ -1623,8 +1623,9 @@ pub fn Browser.cover(b: Browser, number: u32) -> Option<view paint.Bitmap> from 
     .Some(b.pages[i].cover)
 }
 
-fn Browser.is_shown(b: Browser, id: u32) -> bool {
-    let t = b.tab(id) ?? return false
+fn Browser.is_shown(b: Browser, id: u32) -> bool { b.tab(id) is .Some(t) && b.is_shown_at(t) }
+
+fn Browser.is_shown_at(b: Browser, t: u64) -> bool {
     let k = b.front_at(b.tabs[t].window)
     (b.shows_at(k, t) || b.all_shown) && !b.fronts[k].is_away
 }

@@ -16,9 +16,11 @@ const MANY_WAIT: u64 = 10
 /// Hands on what plugins ask. A page that somebody sees hears it at once, and all others one after the other: a plugin that asks a hundred tabs without a pause has all of them at work at the same time otherwise,
 /// and the window waits for a processor as they do.
 fn Browser.let_guests(mut b: Browser, now: u64) {
-    let (is_taken, k) = (now < b.guest_until && b.guest_calls.any({ c => c.0 == b.guest_run }), 0u64)
+    let (is_taken, k, seen): (bool, u64, Vec<u32>) = (now < b.guest_until && b.guest_calls.any({ c => c.0 == b.guest_run }), 0, [p.page for p in b.panels])
+    // Looked up once: hundreds of tabs may have hundreds of these waiting.
+    if !b.guest_line.is_empty() { for t in 0..b.tabs.len() { if b.is_shown_at(t) { seen.append_move(b.all_in(b.tabs[t].live)) } } }
     while k < b.guest_line.len() {
-        let is_seen = if b.top_of(b.guest_line[k].page) is .Some((_, id)) { b.is_shown(id) } else { true }
+        let is_seen = seen.contains(b.guest_line[k].page)
         if !is_seen && is_taken {
             k += 1
             continue
