@@ -1371,11 +1371,10 @@ priv fn Board.clear(mut b: Board, r: paint.Rect) {
     b.note(part)
 }
 
-/// Fills a path, or draws its outline. It is in pixels.
 /// Letters that a gradient or a pattern fills, about in which colour, and what is around their outlines.
 priv struct Letters { glyphs: Vec<font.Glyph>, size: f32, place: paint.Matrix, color: css.Color, outlines: paint.Rect }
 
-/// `letters`: only as much of the path as these cover.
+/// Fills a path, or draws its outline. It is in pixels. `letters`: only as much of the path as these cover.
 priv fn draw_path(mut p: page.Page, id: u32, move path: paint.Path, rule: paint.FillRule, is_stroke: bool, letters: Option<Letters> = .None) {
     let ink: Ink = if is_stroke { p.web.api.drawing.boards.cells[id].pen.stroke } else { p.web.api.drawing.boards.cells[id].pen.fill }
     if ink is .Color(c) && p.web.api.drawing.boards.cells[id].pen.is_plain() {
