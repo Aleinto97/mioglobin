@@ -756,6 +756,7 @@ priv fn Shell.close(move s: Shell, mut d: Desktop, mut b: hemo.Browser) needs { 
     if d.saving is .Some((id, ask)) && id == s.id { b.stop_download(ask); d.finish_save(mut b, ask, .Some("")) }
     b.close_front(s.id)
     d.display.close_window(s.w)
+    if d.comes.id == s.w.id { d.comes_until = 0 }
 }
 
 /// When it has something to do, whatever comes.
