@@ -2982,12 +2982,17 @@ async function look() {
     chosen = r.go ? 0 : -1
     draw_offers()
 }
+/// What people call some of these who come from elsewhere.
+const OTHER_NAMES = {
+    'New private window': 'incognito', 'Put the side away': 'hide sidebar', 'Keep the side here': 'show sidebar', 'Tabs on top': 'sidebar vertical horizontal',
+    'Open something side by side': 'split view', 'New space': 'profile workspace', Plugins: 'extensions add-ons',
+}
 /// What of these is found by the words that somebody typed. Some have more names than the one that shows.
 function acts_in(all, text) {
     // The full name of a plugin, even a single letter, finds its panel first.
     const name = text.toLowerCase(), exact = panels.filter(p => p.name.toLowerCase() === name)
     if (exact.length) return exact.slice(0, 3).map(p => ({ url: '', title: `Open ${p.name}`, act: () => open_panel(p) }))
-    return text.length < 2 ? [] : all.filter(c => c?.[2] && name.split(/\s+/).every(w => `${c[0]} ${c[3] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
+    return text.length < 2 ? [] : all.filter(c => c?.[2] && name.split(/\s+/).every(w => `${c[0]} ${c[3] ?? OTHER_NAMES[c[0]] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
         .map(([title, keys, act]) => ({ url: '', title, keys, act }))
 }
 /// At the side the field also finds what is open in this window, and what the browser can do, by its name.
@@ -3420,7 +3425,7 @@ function commands() {
         ['Open something side by side', '', can_stand(t) && row_of(t).length < 4 && (() => ask('beside'))], ['Show this page alone again', '', row_of(t).length > 1 && (() => run('ui.alone', to))],
         ['Move this tab to a new window', '', state.tabs.length > 1 && (() => run('ui.move_out', to))], ['Close this tab', 'Ctrl+W', press('close')], ['Clear the tabs of today', '', $('tidy').onclick],
         ['Dark mode', is_dark() ? 'On' : 'Off', !is_private && (() => set('dark', 'other'))], ['Dark pages', is_dark() && state.night ? 'On' : 'Off', !is_private && darken_pages],
-        ['Clear history and data', 'Ctrl+Shift+Del', open_clear], ['Search engine', '', press('settings search')], ['Tabs on top', '', () => put_side('top')], ['About Hemoglobin', '', press('settings about')],
+        ['Clear history and data', 'Ctrl+Shift+Del', open_clear], ['Search engine', '', press('settings search')], ['Plugins', '', press('settings plugins')], ['Tabs on top', '', () => put_side('top')], ['About Hemoglobin', '', press('settings about')],
         ['Block ads and trackers', state.quiet === 'on' ? 'On' : 'Off', state.quiet && (() => set_quiet(state.quiet !== 'on'))],
         ['Full screen', 'F11', press('full screen')],
         ['New space', '', !is_private && (() => change_space(null))], ['Name and colour of this space', '', !is_private && (() => change_space(space()))], ...spaces.filter(s => s !== space()).map(s => [`Space ${s.name}`, '', () => run('ui.space', { to: s.id })])]
