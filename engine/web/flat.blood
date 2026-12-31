@@ -59,7 +59,7 @@ priv fn flatten(p: page.Page, root: dom.NodeId) -> Flat {
                 f.add(.Text, at, text, mut edge)
                 has_line = true
             }
-        } else if p.dom.is_element(at) && !(has_style(p, at) && p.css.style(at).display == .None) {
+        } else if p.dom.is_element(at) && !(has_style(p, at) && p.css.style(at).display is .None | .TableColumn | .TableColumnGroup) {
             if p.dom.is_tag(at, .Br) {
                 f.end_line()
                 if !ends_block(p, at, root) {
