@@ -355,6 +355,8 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side #ways { flex: 1 0 140px; min-width: 0; display: flex; gap: 2px; }
 .side #ways:has(#home:not([hidden])) { flex-basis: 164px; }
 .side #home { width: 28px; }
+/* Beside the buttons of a Mac the button of a plugin has room by that. */
+.side.lights #ways .tool { width: 28px; }
 .side #more { margin-left: auto; }
 .side #front { position: static; height: 28px; padding: 0 4px 0 0; background: none; }
 /* These stay when the side goes away. */
@@ -4153,16 +4155,16 @@ hemo.on('plugin_added', x => {
     }] : [])
     $('notice').about = x.panel
 })
-/// Leave the address 240 pixels and its margins. A tool with the gap next to it takes 34.
+/// Leave the address 240 pixels and its margins. Each takes as much as the menu beside them, with the gap next to it.
 function fit_panels() {
-    const row = $(side ? 'ways' : 'row')
+    const row = $(side ? 'ways' : 'row'), each = ($('more').offsetWidth || 32) + 2
     let room = row.clientWidth + 2 - (side ? 0 : 14 + 240 + 14)
     for (const e of row.children) {
         if (e.matches('#panel-buttons, #field, #slot') || !e.offsetWidth) continue
         room -= e.offsetWidth + (e.id === 'agent' ? 6 : 2)
     }
     for (const p of panels) if (p.button) {
-        room -= 34
+        room -= each
         if (p.button.hidden !== (room < 0)) p.button.hidden = room < 0
     }
     if (panel) place_panel()
