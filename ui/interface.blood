@@ -831,7 +831,12 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #hint { left: 0; top: 0; max-width: min(560px, 100% - 8px); padding: 4px 8px; border-radius: var(--corner); font: var(--note); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 #hint.says { display: flex; gap: 8px; padding: 8px 12px; font: var(--words); }
 #hint .sign { margin-top: 1px; color: var(--red); }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .loads .sign > * { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation: none !important; transition: none !important; }
+    /* To wait is no movement. */
+    .loads .sign::before { animation: shows 0s var(--calm) backwards !important; }
+    .loads .sign > * { animation: gone 0s var(--calm) both !important; }
+}
 /* A contrast theme brings all the colours. What is chosen, or below the mouse, has the two that it keeps for that. */
 @media (forced-colors: active) {
     :root, .private { forced-color-adjust: none; --strip: Canvas; --bar: Canvas; --field: Canvas; --raised: Canvas; --ink: CanvasText; --soft: CanvasText; --line: CanvasText; --warn: CanvasText;
