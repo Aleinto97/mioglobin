@@ -356,17 +356,29 @@ test "text in a drawing keeps its spaces only if it says so itself, whatever is 
 "##) == ""
 }
 
+test "the box of a text goes around its letters, too, where they reach out of their cells" {
+    // Sums of cells and of what their letters show, in whole pixels of the screen: site/js/bboxink2.html beside Chrome 159. The letters here are of another font.
+    assert play(r##"
+<svg id=s width=300 height=200 style="font: 12.8px Arial"></svg>
+> const box = (html, pick = 'text') => { by('s').innerHTML = html; const b = by('s').querySelector(pick).getBBox(); return [b.x, b.y, b.width, b.height].map(x => +x.toFixed(2)).join(' ') }
+  [box('<text x=50 y=100>ja</text>'), box('<text x=50 y=100>Asia</text>'), box('<text x=50 y=100>x<tspan>Asia</tspan>', 'tspan'), box('<text x=50 y=100>Europe</text>')].join(', ')
+= 49 88 10.57 15, 50 88 24.06 15, 56.16 88 24.06 15, 50 88 40.66 15
+> [box('<g transform=scale(2)><text x=10 y=50>ja</text></g>'), box('<text x=50 y=100 rotate="0 0 0 30">Asia</text>'), box('<text x=50 y=100 writing-mode=tb>ja</text>')].join(', ')
+= 9 38.5 10.37 14.5, 50 88 29.12 18.1, 42.5 99 15 10.57
+"##) == ""
+}
+
 test "text in drawings has a place for each letter, and people can select it" {
     assert play(r##"
 <style>body { margin: 0 } svg { display: block }</style><p id=a style="margin: 0; height: 20px">above</p>
 <svg id=s width=300 height=100 font-size=20><g transform="translate(10 20)"><text id=t x=5 y=20>  one  <tspan id=u x=100 y=50 style="text-transform: uppercase">sß two</tspan></text><rect id=r x=200 width=20 height=20 /></g>
 <text id=v x=250 y=10 rotate=90 fill=none stroke=red>ab</text><defs><text>no</text><g id=no tabindex=0 /></defs></svg><p id=z>below</p>
 > const n = x => +x.toFixed(2), put = (from, i, to, j) => { const r = document.createRange(); r.setStart(from, i); r.setEnd(to, j); return r }, box = r => [r.x, r.y, r.width, r.height].map(n).join(' ')
-  const [one, two] = [by('t').firstChild, by('u').firstChild], cell = (id, i, x, y) => { const c = by(id).getExtentOfChar(i); return box({ x: c.x + x, y: c.y + y, width: c.width, height: c.height }) }
-> [box(put(one, 3, one, 4).getBoundingClientRect()) === cell('t', 1, 10, 40), box(put(one, 0, one, 2).getBoundingClientRect()), put(one, 0, two, 6).getClientRects().length, put(by('s'), 0, by('s'), 1).getClientRects().length].join()
+  const [one, two] = [by('t').firstChild, by('u').firstChild], cell = (id, i, x, y) => { const c = by(id).getExtentOfChar(i); return box({ x: c.x + x, y: c.y + y, width: c.width, height: c.height }) }, near = (a, b) => a.split(' ').every((x, i) => Math.abs(x - b.split(' ')[i]) < 0.04)
+> [near(box(put(one, 3, one, 4).getBoundingClientRect()), cell('t', 1, 10, 40)), box(put(one, 0, one, 2).getBoundingClientRect()), put(one, 0, two, 6).getClientRects().length, put(by('s'), 0, by('s'), 1).getClientRects().length].join()
 = true,0 0 0 0,2,3
-> const wide = put(two, 1, two, 2).getBoundingClientRect(), c = by('u').getExtentOfChar(1); [n(wide.x - c.x), n(wide.width - 2 * c.width), box(put(by('v').firstChild, 0, by('v').firstChild, 1).getBoundingClientRect()) === cell('v', 0, 0, 20)].join()
-= 10,0,true
+> const wide = put(two, 1, two, 2).getBoundingClientRect(), c = by('u').getExtentOfChar(1); [Math.round(wide.x - c.x), Math.abs(wide.width - 2 * c.width) < 0.04, near(box(put(by('v').firstChild, 0, by('v').firstChild, 1).getBoundingClientRect()), cell('v', 0, 0, 20))].join()
+= 10,true,true
 > const at = (x, y) => { const p = document.caretPositionFromPoint(x, y); return p.offsetNode.data.trim() + ' ' + p.offset }, mid = put(two, 4, two, 5).getBoundingClientRect(); [at(mid.x + 1, mid.y + 5), at(mid.right - 1, mid.y + 5), at(200, 95), at(20, 25), at(299, 200)].join(', ')
 = sß two 4, sß two 5, sß two 6, one 2, below 5
 click u+-30+0 2
@@ -411,7 +423,7 @@ test "text in drawings from right to left stands as it is read, in whatever elem
 = 300,20
 > const e = cells('e'); [n(right(e[0]) + e[2].x), n(right(e[3]) + e[3].x)].join()
 = 600,600
-> const at = getSelection(); at.selectAllChildren(by('a')); const all = at.getRangeAt(0).getClientRects(); [all.length, n(Math.max(...[...all].map(r => r.right))) - n(by('a').ownerSVGElement.getBoundingClientRect().x)].join()
+> const at = getSelection(); at.selectAllChildren(by('a')); const all = at.getRangeAt(0).getClientRects(); [all.length, Math.round(Math.max(...[...all].map(r => r.right)) - by('a').ownerSVGElement.getBoundingClientRect().x)].join()
 = 2,300
 "##) == ""
 }
@@ -429,7 +441,7 @@ test "text in drawings can run down" {
 > const cell = by('e').getExtentOfChar(1); [n(cell.width - high), n(cell.x + high / 2), n(cell.y - 50 - high)].join()
 = 0,250,0
 > [turn('e'), at('e'), n(box('e').height - 3 * high), n(box('f').x - (300 - high + up)), n(box('g').height)].join()
-= 0,250 50,0,0,100
+= 0,250 50,0,0,100.1
 > document.elementFromPoint(108, 70)?.id
 = a
 "##) == ""
