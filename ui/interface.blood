@@ -173,7 +173,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .book .names { width: 120px; }
 #shelf #beyond { margin-left: auto; }
 /* What a tab or a line shows: the picture of its site, or one of ours. */
-.sign { width: 16px; height: 16px; flex: none; }
+.sign { position: relative; width: 16px; height: 16px; flex: none; }
 @media (prefers-color-scheme: dark) { .ink { border-radius: var(--corner-s); background: #f4f1ee; } }
 .private .ink { border-radius: var(--corner-s); background: #f4f1ee; }
 .sound { display: none; padding: 2px; margin: -2px; border-radius: var(--corner-s); }
@@ -184,7 +184,10 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .uses:empty { display: none; }
 .sound path:last-child, .silent .sound path:nth-child(2) { display: none; }
 .silent .sound path:last-child { display: inline; }
-.spin { border: 2px solid var(--press); border-top-color: var(--red); border-radius: 50%; animation: turn 0.9s linear infinite; }
+/* It loads. Most pages are there before anybody would see a ring. */
+.loads .sign::before { content: ''; position: absolute; inset: 0; border: 2px solid var(--press); border-top-color: var(--red); border-radius: 50%; animation: turn 0.9s linear infinite, shows 0s var(--calm) backwards; }
+.loads .sign > * { animation: gone 0s var(--calm) both; }
+@keyframes gone { to { visibility: hidden; } }
 @keyframes turn { to { transform: rotate(1turn); } }
 
 /* An agent is in this tab, or waits for a word about that. */
@@ -306,7 +309,7 @@ input::placeholder { color: var(--soft); }
 
 /* A line that grows while something loads. */
 #busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--red); opacity: 0; transform: scaleX(0); transform-origin: 0 0; }
-#busy.on { opacity: 1; transform: scaleX(0.9); transition: transform 16s cubic-bezier(0.1, 0.5, 0.2, 1); }
+#busy.on { opacity: 1; transform: scaleX(0.9); transition: transform 16s cubic-bezier(0.1, 0.5, 0.2, 1), opacity 0s var(--calm); }
 #busy.end { transform: none; transition: transform var(--quick), opacity var(--calm) var(--quick); }
 
 /* The tabs at the side: one below the other on the ground of the window, and the page is a sheet beside them. `arrange` puts the parts of the bar there. */
@@ -828,7 +831,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #hint { left: 0; top: 0; max-width: min(560px, 100% - 8px); padding: 4px 8px; border-radius: var(--corner); font: var(--note); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 #hint.says { display: flex; gap: 8px; padding: 8px 12px; font: var(--words); }
 #hint .sign { margin-top: 1px; color: var(--red); }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .loads .sign > * { visibility: hidden; } }
 /* A contrast theme brings all the colours. What is chosen, or below the mouse, has the two that it keeps for that. */
 @media (forced-colors: active) {
     :root, .private { forced-color-adjust: none; --strip: Canvas; --bar: Canvas; --field: Canvas; --raised: Canvas; --ink: CanvasText; --soft: CanvasText; --line: CanvasText; --warn: CanvasText;
@@ -838,7 +841,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
         --raised: Highlight; --ink: HighlightText; --soft: HighlightText; --warn: HighlightText; --red: HighlightText; background: Highlight !important; color: HighlightText !important; }
     ::selection { color: HighlightText; }
     #field, .tab button:hover { outline: 1px solid var(--ink); }
-    .spin { border-color: currentColor; border-top-color: transparent; }
+    .loads .sign::before { border-color: currentColor; border-top-color: transparent; }
     .bar { background: none; outline: 1px solid var(--ink); }
     button:disabled { --ink: GrayText; --soft: GrayText; color: GrayText !important; opacity: 1 !important; }
     /* The browser draws these in the colours of the theme itself. */
@@ -1184,6 +1187,8 @@ root.classList.toggle('mac', on_mac)
 let state = { tabs: [], active: 0 }
 /// Icons by tab, as `data:` addresses. They come on their own, since they are large and change seldom.
 const icons = new Map()
+/// The last one of each website. A tab has it from the first picture on, until its page says which one it is.
+const of_site = new Map(), site_of = url => /^https?:\/\/[^/?#]+/.exec(url)?.[0]
 const tab = () => state.tabs.find(t => t.id === state.active)
 /// Whether we draw what is in it: an empty tab, or the settings.
 const is_drawn = t => !!t && (t.fresh || t.settings)
@@ -1328,7 +1333,8 @@ function draw_busy(t) {
 const new_row = () => make('div', { className: 'tab', role: 'tab', innerHTML: `<i></i><span></span><b class="sound" role="img"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 6.2v3.6h2.3L8 12.5v-9L4.8 6.2z"/><path d="M10.5 5.7a3.3 3.3 0 0 1 0 4.6M12.4 3.8a6 6 0 0 1 0 8.4"/><path d="M11 6.2l3.6 3.6M14.6 6.2 11 9.8"/></svg></b><b class="uses" role="img"></b><button aria-label="Close tab">${drawing(SMALL_CROSS)}</button>` })
 /// Shows in it how a tab is, or what is known of one that rests. `where`: what screen readers say of its place.
 function dress(e, t, name, where) {
-    const what = is_busy(t) ? 'busy' : t.crashed || t.failed ? 'trouble' : t.fresh ? 'ours' : t.settings ? 'settings' : icons.get(t.id) || t.icon || 'site', is_on = t.id === state.active
+    const what = t.crashed || t.failed ? 'trouble' : t.fresh ? 'ours' : t.settings ? 'settings' : icons.get(t.id) || t.icon || of_site.get(site_of(t.url)) || 'site', is_on = t.id === state.active
+    e.classList.toggle('loads', is_busy(t))
     e.classList.toggle('sounds', !!t.heard || !!t.silent)
     e.classList.toggle('silent', !!t.silent)
     e.classList.toggle('asleep', !!t.asleep)
@@ -1439,9 +1445,9 @@ let in_sight = ''
 /// The picture before a name: one of ours, or the address of one.
 function sign(what) {
     const e = document.createElement('i')
-    e.className = what === 'busy' ? 'sign spin' : 'sign'
+    e.className = 'sign'
     if (SIGNS[what]) e.innerHTML = SIGNS[what]
-    else if (what !== 'busy') {
+    else {
         const image = new Image(16, 16)
         // Whoever takes a tab by it wants the tab.
         image.draggable = false
@@ -4822,6 +4828,7 @@ $('clear').onsubmit = async e => {
     e.preventDefault()
     const seconds = +$('clear').querySelector('[name=since]:checked').value
     close_sheet()
+    of_site.clear()
     await run('ui.clear', { seconds, history: $('places').checked, data: $('sites').checked })
     notify('That is forgotten now.')
     if (tab()?.fresh) look()
@@ -5085,6 +5092,8 @@ function keep(url, icon) {
 
 let quiet = 0
 hemo.on('state', s => {
+    // A page that loads anew has its old name until it says one.
+    for (const t of s.tabs) if (t.loading && !t.title) t.title = state.tabs.find(x => x.id === t.id && x.url === t.url)?.title ?? ''
     state = s
     // Once something came of it, only that counts.
     if (going?.is_known && !s.tabs.some(t => t.id === going.tab && t.loading && t.url === going.from)) going = null
@@ -5094,6 +5103,9 @@ hemo.on('state', s => {
 hemo.on('icon', i => {
     const had = icons.get(i.tab)
     icons.set(i.tab, i.url)
+    const site = site_of(state.tabs.find(t => t.id === i.tab)?.url)
+    if (i.url && site) of_site.delete(site), of_site.set(site, i.url)
+    if (of_site.size > 200) of_site.delete(of_site.keys().next().value)
     draw_tabs()
     draw_agents()
     // What a script makes of it later, such as the number of new messages, isn't for the history.

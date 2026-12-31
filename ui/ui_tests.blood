@@ -1606,6 +1606,20 @@ test "tabs are put to sleep from their menu, but not the one that shows, and who
     }
 }
 
+test "a tab that loads its page anew keeps its name, and one of a website that is here already has its icon from the start" {
+    let one = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "Cedar", session: Map.new(), told: Set.new() }
+    let two = hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/b", title: "Birch", loading: true, session: Map.new(), told: Set.new() }
+    let other = hemo.Tab { id: 3, page: 3, live: 3, url: "https://b.example/", title: "", loading: true, session: Map.new(), told: Set.new() }
+    let news = [
+        "{\"name\":\"state\",\"data\":${describe(0, [one.clone(), two.clone()], [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":1,\"url\":\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\"}}",
+        "{\"name\":\"state\",\"data\":${describe(0, [hemo.Tab { title: "", loading: true, ..one.clone() }, two, other], [], 1, false, false, false, [])}}",
+    ]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: [...$('tabs').children].map(e => e.children[1].textContent + ' ' + e.matches('.loads') + ' ' + !!e.firstChild.querySelector('img')).join(', ') }), 5000)")
+    let (asked, wrong, _) = interface_told(news, [], [], 2000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+    let said = [x.clone() for x in asked if x.contains("\"says\"")]
+    assert "$wrong${std.text.join(said, "")}".contains("\"Cedar true true, Birch true true, b.example true false\"")
+}
+
 test "one of many tabs is found by its title or address, wherever the tabs are" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
     let there = [describe_place(hemo.Suggestion { url: "https://$id.example/", title: "T$id", tab: id }) for id in [3u32, 2]]
