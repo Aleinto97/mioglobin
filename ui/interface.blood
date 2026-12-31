@@ -522,27 +522,29 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .side .fresh #field { top: calc(var(--top) + var(--high) + 92px); height: 48px; background: var(--raised); }
 
 /* The settings, which are in a tab as well: a sheet for each part, one below the other. */
-#settings { position: fixed; inset: var(--top) var(--right) var(--below) var(--left); overflow: auto; outline: 0; background: var(--bar); }
+#settings { position: fixed; inset: var(--top) var(--right) var(--below) var(--left); overflow: auto; scroll-padding-top: 76px; outline: 0; background: var(--bar); }
 .side #settings { border-radius: var(--corner); }
 .side #settings label:has([name=bar]), .private #places-of small { display: none; }
 #settings { container-type: inline-size; }
-#settings > div { max-width: 672px; margin: 0 auto; padding: 28px 16px 40px; }
-#settings header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px 17px; }
+#settings > div { max-width: 672px; margin: 0 auto; padding: 0 16px 40px; }
+/* It stays in sight, but not in a low window. */
+#settings header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 28px 0 16px 17px; background: var(--bar); }
+@media (max-height: 400px) { #settings { scroll-padding: 0; } #settings header { position: static; } }
 /* What there is, where it has room beside that. */
 #parts { display: none; }
-@container (min-width: 900px) {
-    #settings > div { position: relative; max-width: 864px; padding-left: 208px; }
-    #parts { position: absolute; left: 16px; top: 28px; bottom: 40px; width: 168px; display: block; }
+@container (min-width: 760px) {
+    #settings > div { position: relative; max-width: calc(696px + 13em); padding-left: calc(40px + 13em); }
+    #parts { position: absolute; left: 16px; top: 28px; bottom: 40px; width: 13em; display: block; }
     #parts > div { position: sticky; top: 28px; display: grid; gap: 2px; padding-top: 44px; }
-    #parts button { height: 32px; padding: 0 12px; border-radius: var(--corner); text-align: left; color: var(--soft); }
+    #parts button { min-height: 32px; padding: 6px 12px; border-radius: var(--corner); text-align: left; color: var(--soft); }
     #parts button:hover { background: var(--hover); color: var(--ink); }
     #parts [aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 var(--ink); border-radius: 0 var(--corner) var(--corner) 0; }
 }
-#settings h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
+#settings h1 { margin: 0; font-size: 1.7em; line-height: 28px; font-weight: 600; }
 #in-settings { max-width: 220px; }
 #settings-count:not(:empty) { margin: 0 17px 12px; }
 #settings .miss { display: none !important; }
-#settings section { margin-bottom: 16px; padding: 14px var(--pad) 6px; scroll-margin-top: 16px; border: 1px solid var(--line); border-radius: var(--corner-l); outline: 0; background: var(--raised); }
+#settings section { margin-bottom: 16px; padding: 14px var(--pad) 6px; border: 1px solid var(--line); border-radius: var(--corner-l); outline: 0; background: var(--raised); }
 #settings h2 { margin: 0 0 4px; font: 600 var(--lead); }
 /* One kind of row: what it is and what that means at the left, what can be done at the right. */
 #settings section > :is(#own, :not(h2, svg, p, button)):not([hidden], .miss) ~ :is(div, form, .tick) { border-top: 1px solid var(--line); }
@@ -558,7 +560,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 #settings .tick input:focus-visible { border-radius: 10px; }
 #settings p { margin: 6px 0; user-select: text; }
 #settings .choice { height: auto; padding-block: 6px; margin: 8px 4px 8px 0; }
-#settings :is(.pair, #own) .choice { margin: 0; }
+#settings :is(.pair, #own) .choice { flex: none; margin: 0; }
 .pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 4px 0; }
 .pair .choices { flex-wrap: wrap; max-width: 100%; margin: 0; }
 .pair .choices label { flex: auto; padding: 5px 14px; }
@@ -568,6 +570,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 /* With room for the ring around a button. */
 .sites [role=list] { max-height: 264px; margin: 0 -4px 6px -10px; padding-right: 4px; overflow: auto; }
 .sites .file { padding-right: 0; }
+#settings #added-of { margin-top: 14px; }
 #added [role=list] { max-height: none; margin-left: 0; }
 #added .file { flex-wrap: wrap; }
 #added .file:hover { background: none; }
@@ -575,9 +578,11 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 #added summary { width: fit-content; color: var(--soft); font: var(--note); }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
+#more-plugins { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; border-radius: 2px; }
+#more-plugins:focus-visible { outline-offset: 2px; }
 #own-engine, #own-home { display: block; padding: 0 0 12px; color: var(--soft); }
 #bring { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px 0; }
-#bring > :is(label, #plugin-trouble, #more-plugins) { grid-column: 1 / -1; justify-self: start; }
+#bring > :is(label, #plugin-trouble) { grid-column: 1 / -1; justify-self: start; }
 #bring :is(label, span) { color: var(--soft); }
 #bring #plugin-at { margin: 0; }
 #settings #bring .choice { margin: 0; }
@@ -739,7 +744,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 .choices input { position: absolute; opacity: 0; }
 .tick { display: flex; gap: 8px; padding: 6px 0; }
 .tick input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--ink); }
-.tick small, #places-of small { display: block; font: var(--note); color: var(--soft); }
+.tick small, #places-of small { display: block; margin-top: 2px; font: var(--note); color: var(--soft); }
 
 #history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); max-height: calc(100% - var(--top) - var(--edge) - 24px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
 #seek, #sift { display: flex; gap: 8px; padding: var(--pad) var(--pad) 8px; }
@@ -872,13 +877,13 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
     <header><h1>Settings</h1><input id="in-settings" aria-label="Search settings" placeholder="Search" spellcheck="false" autocomplete="off"></header>
     <div id="settings-count" class="soft" role="status"></div>
     <section aria-labelledby="of-look" tabindex="-1"><h2 id="of-look">Look</h2>
-        <div class="pair"><span id="shades-of">Colours</span><div class="choices" role="radiogroup" aria-labelledby="shades-of">
+        <div class="pair" data-names="theme appearance dark mode"><span id="shades-of">Colours</span><div class="choices" role="radiogroup" aria-labelledby="shades-of">
             <label><input type="radio" name="dark" value="desktop">As the system</label>
             <label><input type="radio" name="dark" value="light">Light</label>
             <label><input type="radio" name="dark" value="dark">Dark</label>
         </div></div>
         <label class="tick"><input type="checkbox" name="night"><span>Dark for websites without such a look, too<small>Only when this window is dark. Photos and films stay as they are.</small></span></label>
-        <div class="pair"><span id="places-of">Tabs<small>At the side you can pin tabs and make spaces. Like a profile, a space can have its own accounts.</small></span><div class="choices" role="radiogroup" aria-labelledby="places-of">
+        <div class="pair" data-names="sidebar vertical"><span id="places-of">Tabs<small>At the side you can pin tabs and make spaces. Like a profile, a space can have its own accounts.</small></span><div class="choices" role="radiogroup" aria-labelledby="places-of">
             <label><input type="radio" name="side" value="top">Above the page</label>
             <label><input type="radio" name="side" value="side">At the side</label>
         </div></div>
@@ -925,10 +930,10 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
         <label class="tick"><input type="checkbox" name="small"><span>Open links from other programs in a small window<small>A button in it moves the page to your tabs.</small></span></label>
         <label class="tick"><input type="checkbox" name="newer"><span>Say when there is a newer version<small>Asks GitHub now and then, without cookies.</small></span></label>
     </section>
-    <section id="plugins" aria-labelledby="of-plugins" tabindex="-1" hidden><h2 id="of-plugins">Plugins</h2>
-        <p class="soft">Small extensions that add something to Hemoglobin. You see what one may do before you add it.</p>
+    <section id="plugins" data-names="extensions add-ons" aria-labelledby="of-plugins" tabindex="-1" hidden><h2 id="of-plugins">Plugins</h2>
+        <p class="soft">Small extensions that add something to Hemoglobin. You see what one may do before you add it. <button type="button" id="more-plugins">Look for some on GitHub</button></p>
         <div class="sites" id="added" hidden><p id="added-of">You added these:</p><div role="list" aria-labelledby="added-of"></div></div>
-        <form id="bring"><label for="plugin-at">Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code></label><input id="plugin-at" spellcheck="false" autocomplete="off"><button class="choice">Look at it</button><button class="choice" type="button" id="more-plugins">Look for some on GitHub</button><span id="plugin-trouble" role="status" hidden></span></form>
+        <form id="bring"><label for="plugin-at">Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code></label><input id="plugin-at" spellcheck="false" autocomplete="off"><button class="choice">Look at it</button><span id="plugin-trouble" role="status" hidden></span></form>
     </section>
     <section id="about" aria-labelledby="of-about" tabindex="-1"><h2 id="of-about">About</h2>
         <svg class="brand" role="img" aria-label="Hemoglobin"><use href="#logo"/></svg>
@@ -4860,10 +4865,12 @@ function draw_parts() {
 const is_calm = matchMedia('(prefers-reduced-motion: reduce)')
 function mark_part() {
     const all = [...$('parts').firstChild.children], top = settings.getBoundingClientRect().top + 90, is_end = settings.scrollTop + settings.clientHeight >= settings.scrollHeight - 2
-    const now = is_end && settings.scrollTop ? all.at(-1) : all.findLast(e => e.section.getBoundingClientRect().top < top) ?? all[0]
+    // At the end several stand below one another. There it is the one that somebody went to, if they did.
+    const own = document.activeElement.closest('#settings section'), is_seen = own?.getBoundingClientRect().top > top - 90
+    const now = is_end && settings.scrollTop ? all.find(e => is_seen && e.section === own) ?? all.at(-1) : all.findLast(e => e.section.getBoundingClientRect().top < top) ?? all[0]
     for (const e of all) e === now ? e.setAttribute('aria-current', 'true') : e.removeAttribute('aria-current'), e.tabIndex = e === now ? 0 : -1
 }
-$('settings').addEventListener('scroll', mark_part)
+for (const kind of ['scroll', 'focusin']) $('settings').addEventListener(kind, mark_part)
 $('parts').addEventListener('keydown', e => {
     const all = [...$('parts').firstChild.children], at = all.indexOf(e.target), to = { ArrowDown: all[at + 1], ArrowUp: all[at - 1], Home: all[0], End: all.at(-1) }[e.key]
     if (to) to.focus(), e.preventDefault()
@@ -4874,7 +4881,7 @@ function filter_settings() {
     const text = in_settings.value.trim().toLowerCase(), words = text.split(/\s+/), hide = []
     let count = 0
     const row = (e, heading, said = e.innerText) => {
-        const label = text && `${heading} ${said}`.toLowerCase()
+        const label = text && `${heading} ${said} ${e.dataset.names ?? ''}`.toLowerCase()
         if (!text || words.every(w => label.includes(w))) count++
         else hide.push(e)
     }
