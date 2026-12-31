@@ -1611,7 +1611,7 @@ test "a tab that loads its page anew keeps its name, and one of a website that i
     let two = hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/b", title: "Birch", loading: true, session: Map.new(), told: Set.new() }
     let other = hemo.Tab { id: 3, page: 3, live: 3, url: "https://b.example/", title: "", loading: true, session: Map.new(), told: Set.new() }
     let news = [
-        "{\"name\":\"state\",\"data\":${describe(0, [one.clone(), two.clone()], [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":1,\"url\":\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\"}}",
+        "{\"name\":\"state\",\"data\":${describe(0, [one.clone(), two.clone()], [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":1,\"url\":\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\"}}",
         "{\"name\":\"state\",\"data\":${describe(0, [hemo.Tab { title: "", loading: true, ..one.clone() }, two, other], [], 1, false, false, false, [])}}",
     ]
     let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: [...$('tabs').children].map(e => e.children[1].textContent + ' ' + e.matches('.loads') + ' ' + !!e.firstChild.querySelector('img')).join(', ') }), 5000)")
@@ -1932,7 +1932,7 @@ test "the keyboard starts inside a question but not on an answer, and on the fir
         assert "$wrong${asked.any({ x => x.contains("\"ui.focus\"") && x.contains("interface") })} ${last_cover(asked)?.get("rects")?.len()}" == (if takes { "true 1" } else { "false 2" })
     }
     // It begins where no page can draw: in the bar, or at the side beside the address, so that the tabs stay free. Without room for that it hangs there, too.
-    for (side, wide, at) in [("{SIDE}", 900.0f32, "[120,78,"), ("side 240", 900.0, "[240,42,"), ("side 240", 600.0, "[13,78,")] {
+    for (side, wide, at) in [("{SIDE}", 900.0f32, "[120,42,"), ("side 240", 900.0, "[240,42,"), ("side 240", 600.0, "[120,42,")] {
         let (asked, wrong, _) = interface_told([question.clone()], [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, INTERFACE, wide)
         let rects = last_cover(asked)?.get("rects")?.encode()
         assert "$side $wide $wrong${rects.contains(at)} $rects" == "$side $wide true $rects"

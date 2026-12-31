@@ -3269,8 +3269,8 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
         box.leftwards = parent.leftwards && left >= r.width || right < r.width && left > right
         x = box.leftwards ? p.left - r.width : p.right
         y = b.top - 6
-    } else if (b && x === b.left && x + r.width > innerWidth - 4) x = b.right - r.width
-    else if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
+    } else if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
+    else if (b && x === b.left && x + r.width > innerWidth - 4) x = b.right - r.width
     box.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px'
     box.style.top = (above > 4 ? above : Math.max(4, Math.min(y, low))) + 'px'
 }
