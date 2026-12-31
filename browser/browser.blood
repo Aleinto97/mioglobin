@@ -1827,7 +1827,7 @@ fn Browser.sheet_picture(mut b: Browser, number: u32) -> Option<SheetPicture> ne
         .Some(move x)
     } else { .None }
     b.pages[i].go_round = are_there
-    .Some(SheetPicture { page: number, fd: b.pages[i].sheet.fd, lies, new: move new, stays: b.pages[i].coast.staying(l), came: b.pages[i].coast.came, is_lent, box: move box })
+    .Some(SheetPicture { page: number, fd: b.pages[i].sheet.fd, address: b.pages[i].sheet.address, lies, new: move new, stays: b.pages[i].coast.staying(l), came: b.pages[i].coast.came, is_lent, box: move box })
 }
 
 /// Whether there is a page with this number.

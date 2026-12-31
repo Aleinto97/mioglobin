@@ -1924,24 +1924,36 @@ test "wayland: at every scale each pixel of a page is there, on whole points of 
     }
 }
 
-test "wayland: a page lies below the window only where the compositor has a copy of what it shows" {
+test "wayland: a page lies below the window in strips of ours where the compositor keeps what it shows, and in its own memory where that has a copy" {
     if !std.os.linux() { return }
     provide { hemo.Paper, std.os.Libc, Memory, std.Unsafe } {
-        let d = desk()
-        d.way.copies = false
-        let _ = hear(mut d, wish(d, 1, 9, 16, []))
-        let w = window_of(d)
-        // It keeps each of the two pictures until there is the other one.
-        for k in 0..4u32 {
+        for (has_copy, is_old) in [(true, false), (false, false), (false, true)] {
+            let (d, sheet, at) = (desk(), hemo.Sheet.new(), hemo.ui.Part.of(0, 0, 9, 16))
+            if !is_old { has_too(mut d, 98, "wp_alpha_modifier_v1", 1) }
+            d.way.copies = false
+            let _ = hear(mut d, wish(d, 1, 9, 16, []))
+            let w = window_of(d)
             d.begin(w, 0, 0, 9, 16)
             for y in 0..16u32 { d.put([y; 9]) }
             show(mut d)
+            // Until the first picture is on the screen nobody knows.
+            assert !d.shows_page(w, at)
+            if has_copy { gives_back(mut d, d.way.tops[0].front) }
             drawn(mut d)
-            if k > 0 { gives_back(mut d, 1 - d.way.tops[0].front) }
-            assert !d.shows_page(w, hemo.ui.Part.of(0, 0, 9, 9))
+            if !has_copy && !is_old { gives_back(mut d, d.way.tops[0].front) }
+            // Plasma before version 6.2 would tear the parts of the window beside it.
+            if is_old {
+                assert !d.shows_page(w, at)
+                sheet.close()
+                continue
+            }
+            assert (d.shows_page(w, at), d.way.copies, d.way.keeps) == (true, has_copy, !has_copy) && sheet.grow(9 * 16)
+            let _ = d.show_page(w, hemo.SheetPicture { page: 5, fd: sheet.fd, address: sheet.address, lies: hemo.Lies { across: 9, high: 16 }, new: [] }, at)
+            show(mut d)
+            // The page can go on right away where we have a copy.
+            assert (d.reads_page(w), d.way.tops[0].through.page.strips.all.len()) == (if has_copy { (true, 0u64) } else { (false, 1) })
+            sheet.close()
+            d.close_window(w)
         }
-        gives_back(mut d, d.way.tops[0].front)
-        assert d.shows_page(w, hemo.ui.Part.of(0, 0, 9, 9))
-        d.close_window(w)
     }
 }
