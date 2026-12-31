@@ -420,6 +420,7 @@ priv fn obey(l: Line) needs { Kit, Pointer, std.Unsafe } {
             keep(view, p)
         }
         .Fill { on, .. } => if about(.Some(w), .Some(view)).full != on { set(w, c"toggleFullScreen:", .None) }
+        .Bar { high, .. } => keep(view, Pane { has_lights: high > 0.0, ..pane(view) })
         .Zoom(_) => set(w, c"zoom:", .None)
         .Press(_) => {
             let wish = words(get_one(sure(get(class(c"NSUserDefaults"), c"standardUserDefaults")), c"stringForKey:", .Some(text("AppleActionOnDoubleClick"))))
@@ -590,8 +591,8 @@ priv const LONG_ENOUGH: f64 = 0.12
 priv fn on_note(me: Obj, name: Sel, _note: Option<Obj>) {
     provide { std.Unsafe } { provide { Kit, Pointer } {
         let w = get(me, c"window") ?? return
-        // On a whole screen the toolbar would lie over our tabs.
-        if get(w, c"toolbar") is .Some(bar) && (name == Kit.sel(WILL_FILL) || name == Kit.sel(DID_LEAVE)) { set_flag(bar, c"setVisible:", name == Kit.sel(DID_LEAVE)) }
+        // On the way to the whole screen the toolbar would lie over our tabs.
+        for (then, shows) in [(WILL_FILL, false), (DID_FILL, true), (NOT_FILLED, true)] { if name == Kit.sel(then) && get(w, c"toolbar") is .Some(bar) { set_flag(bar, c"setVisible:", shows) } }
         if name == Kit.sel(DID_FILL) { watch_bar(w, me) }
         if name == Kit.sel(WILL_FILL) || name == Kit.sel(WILL_LEAVE) { keep(me, Pane { turns: pane(me).turns + 1, ..pane(me) }) }
         // That it can be seen again macOS says some 20 ms after that.

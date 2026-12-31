@@ -1260,7 +1260,8 @@ priv fn Shell.tell_frame(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) need
         else if std.os.windows() { "{\"buttons\":\":minimize,maximize,close\",\"corner\":true,\"large\":$is_large}" }
         else if is_needed { "{\"buttons\":${quote(s.buttons(d))},\"large\":$is_large}" } else { "null" }
     if std.mem.replace(mut s.framed, now.clone()) != now { s.tell(mut b, "frame", now) }
-    let (high, wide) = if s.lacks_place() || s.page_full { (0.0f32, 0.0f32) } else { (s.top.min(STRIP), 46.0f32) }
+    // On a whole screen of a Mac tabs above the page would move aside for them under the mouse.
+    let (high, wide) = if s.lacks_place() || s.page_full || std.os.macos() && s.start_at == 0.0 { (0.0f32, 0.0f32) } else { (s.top.min(STRIP), 46.0f32) }
     d.display.tell_buttons(s.w, high, wide)
 }
 
