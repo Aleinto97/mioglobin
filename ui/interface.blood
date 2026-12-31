@@ -49,6 +49,8 @@ pub const INTERFACE: str = r##"<!DOCTYPE html>
     --beat: 0.6s;
     --comes: cubic-bezier(0.2, 0.8, 0.2, 1);
     --goes: ease-in;
+    /* The one among many that is in front, or that Enter takes: its ground alone is too close to that of the others. */
+    --this: linear-gradient(var(--ink), var(--ink)) 2px 50% / 2px 16px no-repeat;
     /* Where the page is: it begins at `--left` and `--top`, and `--end` is free at the right of it and `--edge` below. The developer tools have a part of its view,
        so what is seen of it ends `--right` and `--below` before the edges of the window. If others stand beside it, all of them begin at `--first`, and `--edge` is
        free at the right of the last. */
@@ -125,6 +127,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #tabs { display: flex; gap: 2px; min-width: 0; padding: 5px 0 0 6px; clip-path: inset(0 -100vw); scrollbar-width: none; }
 /* So many have no room any more. While all of them have, what goes to another place isn't cut off on its way. */
 #strip:has(#find-tab:not([hidden])) #tabs { overflow-x: auto; clip-path: none; }
+#strip:has(#find-tab:not([hidden])) .tab[aria-selected=true] { background: var(--this) var(--bar); }
 /* `--most`: while somebody closes one after the other, the next cross comes to where the mouse is. */
 .tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; width: var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
     border-radius: var(--corner) var(--corner) 0 0; color: var(--soft); container-type: inline-size; }
@@ -367,7 +370,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* Room for two rows, once there are two. */
 .side #lists:has(.tab:not(:first-child, .part:not(.first))) { min-height: 66px; }
 .side .tab:not(.part)::before { display: none; }
-.side .tab[aria-selected=true] { background: var(--raised); }
+.side .tab[aria-selected=true] { background: var(--this) var(--raised); }
 .side .tab:not(:hover) button { display: none; }
 .side #new { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 auto; padding: 0 8px; color: var(--soft); }
 .side #new::after { content: 'New tab'; }
@@ -600,7 +603,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .row.typed .soft { max-width: none; }
 .row .sign { color: var(--soft); }
 [role=menu] .row[aria-expanded=true] { background: var(--hover); }
-.row.on, [role=menu] .row:focus, #logins .row:focus, .zoom button:focus { background: var(--pick); outline: 0; }
+.row.on, [role=menu] .row:focus, #logins .row:focus, .zoom button:focus { background: var(--this) var(--pick); outline: 0; }
 .aims, #menu .row.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .row .end { order: 1; margin-left: auto; padding-left: 24px; color: var(--soft); flex: none; }
 /* Easy to hit: as high as the row, up to its end. */
@@ -768,7 +771,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #path { width: 100%; }
 #files { height: min(300px, calc(100vh - 230px)); margin-top: 12px; overflow: auto; }
 #files .row:hover { background: var(--hover); }
-#files .row[aria-selected=true] { background: var(--pick); }
+#files .row[aria-selected=true] { background: var(--this) var(--pick); }
 
 /* What a field of the page takes: a day, a time or a colour. */
 #choose { max-width: calc(100% - 8px); padding: 12px; outline: 0; }
