@@ -528,9 +528,9 @@ test "where the user often goes, and the pictures of those sites" {
         assert [x.url.clone() for x in usual] == ["https://a.example/1", "https://b.example/"] && usual[0].icon == icon && usual[1].icon == ""
         assert p.suggest("example", 9).len() == 3 && p.suggest("example", 2).len() == 2
         // Letters are found without their accents, but whoever types one means it.
-        for (address, title) in [("https://c.example/", "Ålesund i dag"), ("https://d.example/", "Tromsø"), ("https://e.example/", "Olof")] { p.visited(address, title) }
-        for (typed, count) in [("alesund", 1u64), ("ÅLESUND", 1), ("tromso", 1), ("tromsø", 1), ("ø", 1), ("o", 2)] { assert "$typed ${p.visits(typed, 0, 9).len()} ${p.suggest(typed, 9).len()}" == "$typed $count $count" }
-        for address in ["https://c.example/", "https://d.example/", "https://e.example/"] { let _ = p.forget(address) }
+        for (address, title) in [("https://c.example/", "Ålesund i dag"), ("https://d.example/", "Tromsø"), ("https://e.example/", "Olof"), ("https://f.example/", "Crème brûlée, Việt Nam")] { p.visited(address, title) }
+        for (typed, count) in [("alesund", 1u64), ("ÅLESUND", 1), ("tromso", 1), ("tromsø", 1), ("ø", 1), ("o", 2), ("creme brulee viet", 1)] { assert "$typed ${p.visits(typed, 0, 9).len()} ${p.suggest(typed, 9).len()}" == "$typed $count $count" }
+        for address in ["https://c.example/", "https://d.example/", "https://e.example/", "https://f.example/"] { let _ = p.forget(address) }
         assert p.forget("https://a.example/1").is_none()
         let usual = p.suggest("", 9)
         assert usual.len() == 2 && usual[1].url == "https://a.example/2" && usual[1].icon == icon
