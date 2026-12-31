@@ -356,6 +356,19 @@ test "text in a drawing keeps its spaces only if it says so itself, whatever is 
 "##) == ""
 }
 
+test "shapes after the HTML in a drawing are in front of it for the mouse and for scripts" {
+    // As in Chrome 159: site/js/foreignover.html. Charts of ApexCharts begin with a `<foreignObject>` as large as they are.
+    assert play(r##"
+<style>body { margin: 0 } svg { display: block }</style><svg id=s width=100 height=100><rect id=below width=50 height=50 /><foreignObject id=f width=60 height=60><div id=div style="height: 10px">x</div></foreignObject><rect id=bar width=20 height=40 /></svg>
+<svg id=t width=100 height=100><foreignObject id=f1 width=60 height=60 style="pointer-events: none"><div id=d1 style="height: 30px; pointer-events: auto"><svg id=u width=40 height=20 style="display: inline-block; vertical-align: top"><rect id=r1 width=30 height=20 /></svg></div></foreignObject><g id=g pointer-events=bounding-box><rect id=r2 width=10 height=10 /><foreignObject id=f2 width=50 height=50><p id=p2 style="margin: 0; height: 30px">two</p></foreignObject><circle id=c2 cx=45 cy=20 r=5 /></g></svg>
+> const name = e => e.id || e.localName, say = all => all.map(([x, y]) => name(document.elementFromPoint(x, y)) + ': ' + document.elementsFromPoint(x, y).map(name).join(' ')).join(', ')
+  say([[5, 20], [5, 5], [30, 5], [55, 55]])
+= bar: bar f below s body html, bar: bar div f below s body html, div: div f below s body html, f: f s body html
+> say([[5, 105], [25, 105], [45, 120], [45, 145], [55, 105]])
+= p2: p2 f2 r2 g r1 u d1 t body html, p2: p2 f2 g r1 u d1 t body html, c2: c2 p2 f2 g d1 t body html, f2: f2 g t body html, d1: d1 t body html
+"##) == ""
+}
+
 test "the style of a drawing takes lengths without a unit and colours without a sign, whatever the document is" {
     // As in Chrome 159: site/js/svgquirks.html. Charts say `style('font-size', 12)`.
     assert play(r##"
