@@ -279,13 +279,13 @@ test "between two free edges the window has a round corner, in whatever pieces i
     }
 }
 
-/// A window of 12 by 10 pixels with a hint and a line around it, over a page in this part of it that is scrolled so far: each place on that has a colour
+/// A window of 12 by 10 pixels with a hint and a line around it and corners that are so round, over a page in this part of it that is scrolled so far: each place on that has a colour
 /// of its own.
-priv fn window_at(x: i32, y: i32, sheet: Part) -> Vec<u32> {
+priv fn window_at(x: i32, y: i32, sheet: Part, round: u32) -> Vec<u32> {
     let out: Vec<u32> = []
     for row in 0..10u32 {
         let line: Vec<u32> = [if Part.of(i, row, 1, 1).of_both(sheet).is_none() { 0xFFAA_AAAA } else if row >= 8 && i < 5 { 0xFFFF_FFFF } else { 0xFF00_0000 + ((row.to_i32() + y) * 1000 + i.to_i32() + x).to_u32() } for i in 0..12u32]
-        draw_edge(mut line, 0, row, 12, 10, 15, [0, 0])
+        draw_edge(mut line, 0, row, 12, 10, 15, [round, round])
         out.append_move(line)
     }
     out
@@ -308,8 +308,8 @@ test "what goes along with the mouse lies over the window, also where a part of 
 
 test "a page slides, but not what lies over it, nor the line around the window" {
     // Below the bar, and beside the tabs with a margin around it.
-    for sheet in [Part { x0: 0, y0: 2, x1: 12, y1: 10 }, Part { x0: 3, y0: 1, x1: 11, y1: 9 }] { for (right, down) in [(0i32, -3i32), (0, 2), (4, 0), (-1, 1), (0, -20)] {
-        let (last, next) = (window_at(50, 50, sheet), window_at(50 - right, 50 - down, sheet))
+    for (sheet, round) in [(Part { x0: 0, y0: 2, x1: 12, y1: 10 }, 0u32), (Part { x0: 3, y0: 1, x1: 11, y1: 9 }, 0), (Part { x0: 0, y0: 3, x1: 12, y1: 10 }, 3)] { for (right, down) in [(0i32, -3i32), (0, 2), (4, 0), (-1, 1), (0, -20)] {
+        let (last, next) = (window_at(50, 50, sheet, round), window_at(50 - right, 50 - down, sheet, round))
         let shown = last.clone()
         for y in sheet.y0.to_i32()..sheet.y1.to_i32() { for x in sheet.x0.to_i32()..sheet.x1.to_i32() {
             let (from, row) = (x - right, y - down)
@@ -318,7 +318,7 @@ test "a page slides, but not what lies over it, nor the line around the window" 
             shown[(y * 12 + x).to_u64()] = if is_there { last[(row * 12 + from).to_u64()] } else { next[(y * 12 + x).to_u64()] }
         } }
         let stays: Vec<Part> = if Part.of(0, 8, 5, 2).of_both(sheet) is .Some(p) { [p] } else { [] }
-        stays.append_move(edges(right, down, sheet, 12, 10))
+        stays.append_move(edges(right, down, sheet, 12, 10, round))
         for p in left_behind(stays, right, down, sheet) {
             let p = p.inside(12, 10) ?? continue
             for y in p.y0..p.y1 { for x in p.x0..p.x1 { shown[(y * 12 + x).to_u64()] = next[(y * 12 + x).to_u64()] } }
