@@ -661,6 +661,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #secrets code { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 #visits h2 { margin: 0; padding: 8px 12px; font: 600 var(--words); overflow-wrap: anywhere; background: var(--raised); }
 #visits section:has(time) h2 { position: sticky; top: 0; }
+#visits .names { margin-block: -3px; }
 #visits p { margin: 0; padding: 8px 12px; }
 #visits time { flex: none; min-width: 58px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
