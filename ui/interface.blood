@@ -747,6 +747,8 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 .tick small, #places-of small { display: block; margin-top: 2px; font: var(--note); color: var(--soft); }
 
 #history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); max-height: calc(100% - var(--top) - var(--edge) - 24px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
+/* A notice has its own place below the list, so that it hides no row. */
+body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: calc(100% - var(--top) - var(--edge) - 80px); }
 #seek, #sift { display: flex; gap: 8px; padding: var(--pad) var(--pad) 8px; }
 #past, #which, #in-settings { flex: 1; min-width: 0; }
 #visits, #secrets { flex: 0 1 auto; padding: 0 var(--rim) var(--rim); overflow: auto; }
@@ -755,6 +757,7 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #secrets .file { gap: 4px; }
 #secrets code { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 #visits h2 { margin: 0; padding: 8px 12px; font: 600 var(--words); overflow-wrap: anywhere; background: var(--raised); }
+#visits h2 .soft { margin-left: 8px; font: var(--note); }
 #visits section:has(time) h2 { position: sticky; top: 0; }
 #visits .names { margin-block: -3px; }
 #visits p { margin: 0; padding: 8px 12px; }
@@ -765,9 +768,9 @@ body:has(#dialog.wish:not([hidden])) #safety { background: var(--ink); color: va
 #bookmark { width: 320px; padding: var(--pad); }
 #star-name, #star-folder { display: block; width: 100%; margin-top: 4px; }
 #star-name { margin-bottom: 12px; }
-#star-folder { height: 82px; padding: 4px; }
-#star-folder option { padding: 4px 8px; border-radius: var(--corner-s); }
-#star-folder option:checked { background: var(--ink); color: var(--raised); }
+#star-folder { height: auto; padding: 4px; }
+#star-folder option { padding: 4px 8px; border-radius: var(--corner-s); color: var(--soft); }
+#star-folder option:checked { background: var(--raised); color: var(--ink); font-weight: 600; }
 #unstar { margin-right: auto; }
 #star-said { position: fixed; clip-path: inset(50%); }
 #downloads, #behind { width: 360px; padding: var(--rim); }
@@ -1960,6 +1963,7 @@ hemo.on('bookmark', ({ star, folders, added, listed }) => {
         e.style.paddingLeft = 14 * way.length - 10 + 'px'
         return e
     }))
+    list.size = Math.max(4, Math.min(10, folders.length))
     list.value = folder
     $('unstar').onclick = async () => {
         close_sheet(true)
@@ -2915,7 +2919,7 @@ async function look() {
         const all = await run('ui.others')
         if (typed.trim() || shown + asking !== at) return
         offers = all.map(from => ({ from, url: '', title: `Bring your ${from === 'Arc' ? 'spaces and pinned tabs' : 'bookmarks'} from ${from}`, names: '' }))
-        if (all.length) offers.push({ url: '', title: 'Import passwords from a CSV file', act: open_passwords })
+        offers.push(all.length ? { url: '', title: 'Import passwords from a CSV file', act: open_passwords } : { url: '', title: 'Bring your bookmarks', names: 'in a file from another browser', act: () => run('ui.import_stars') })
     }
     if (side) add_own(text)
     else offers.splice(offers.filter(o => o.is_typed || o.is_whole).length, 0, ...acts_in(plugin_acts(), text)), offers = offers.filter(o => !text || o.tab !== state.active).slice(0, 10)
@@ -4674,9 +4678,10 @@ async function seek(more) {
     }
     for (const v of found) {
         const day = of_stars ? v.folder || 'Bookmarks' : day_of(v.last)
-        if (list.lastElementChild?.firstChild.textContent !== day) {
+        if (list.lastElementChild?.firstChild.day !== day) {
             list.insertAdjacentHTML('beforeend', '<section><h2></h2></section>')
-            Object.assign(list.lastElementChild.firstChild, { textContent: day, key: folder_of(v), k: { folder: folder_of(v) } })
+            const way = day.split(' / '), h = Object.assign(list.lastElementChild.firstChild, { day, key: folder_of(v), k: { folder: folder_of(v) } })
+            h.append(make('span', { textContent: way.pop() }), ...way.length ? [make('span', { className: 'soft', textContent: way.join(' / ') })] : [])
         }
         list.lastElementChild.append(visit(v))
     }

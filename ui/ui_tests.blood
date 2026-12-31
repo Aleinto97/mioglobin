@@ -970,6 +970,9 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     let answers = [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[\"Chrome\"]"), ("ui.logins", "{\"is_open\":true,\"about\":\"\",\"keys\":[],\"all\":[]}")]
     let (asked_new, wrong_new, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], answers, [], 1000.0, "↓↓\n")
     assert wrong_new == "" && asked_new.any({ x => x.contains("ui.others") }) && asked_new.any({ x => x.contains("ui.logins") }) && !asked_new.any({ x => x.contains("ui.import") })
+    // Without another browser here there is one line, for a file.
+    let (asked_file, wrong_file, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "↓\n")
+    assert wrong_file == "" && asked_file.any({ x => x.contains("ui.import_stars") })
     // But not if a new tab has to be bare. What it can bring back says no names then.
     let bare = "{\"found\":[],\"last\":[\"\",\"\"],\"bare\":true}"
     let (asked_bare, wrong_bare, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.clone()), ("ui.others", "[\"Chrome\"]")], [], 1000.0, "↓\n")
