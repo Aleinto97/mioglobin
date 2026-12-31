@@ -3006,7 +3006,8 @@ const whose_tab = o => {
 }
 
 function draw_offers() {
-    const box = $('suggest'), field = $('field').getBoundingClientRect()
+    // Screen readers read the line that the arrow keys went to. What is typed they have read already.
+    const box = $('suggest'), field = $('field').getBoundingClientRect(), read = chosen < 0 || offers[chosen].is_typed || offers[chosen].is_whole ? -1 : chosen
     if (asking === 'tab' && !offers.length) start_list(box, 'Nothing matches.')
     else box.replaceChildren(...offers.map((o, i) => {
         let e = o.is_whole ? line(letters(o.title), o.names, o.tab ? 'Open tab' : '') : o.is_typed ? line(letters(typed.trim()), o.search ? `Search on ${new URL(o.url).host.replace(/^www\./, '')}` : '', '')
@@ -3024,7 +3025,7 @@ function draw_offers() {
         if (row) row.replaceChildren(...e.children), e = row
         e.prepend(picture)
         e.setAttribute('role', 'option')
-        e.setAttribute('aria-selected', i === chosen)
+        e.setAttribute('aria-selected', i === read)
         e.id = `offer${i}`
         e.classList.toggle('on', i === chosen)
         e.classList.toggle('typed', !!o.is_typed)
@@ -3043,8 +3044,7 @@ function draw_offers() {
     show('suggest', box.childElementCount)
     box.children[chosen]?.scrollIntoView({ block: 'nearest' })
     $('address').setAttribute('aria-expanded', !!offers.length)
-    // Screen readers read the line that the arrow keys went to. What is typed they have read already.
-    $('address').setAttribute('aria-activedescendant', chosen < 0 || offers[chosen].is_typed || offers[chosen].is_whole ? '' : `offer${chosen}`)
+    $('address').setAttribute('aria-activedescendant', read < 0 ? '' : `offer${read}`)
     cover()
 }
 

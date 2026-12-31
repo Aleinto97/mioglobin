@@ -1898,6 +1898,14 @@ test "finding a tab gives a reader just the changes of the first match" {
     assert "$wrong$said" == "T3, T2, Nothing matches., "
 }
 
+test "a reader hears of a line below the address once the arrows go there, and not of what is typed" {
+    let answers = [("\"text\":\"\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.suggest\"", "{\"go\":{\"url\":\"https://s.example/\",\"search\":true},\"found\":[${describe_place(hemo.Suggestion { url: "https://b.example/", title: "Tea", tab: 0 })}],\"last\":[]}")]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('keyup', () => setTimeout(() => { const all = [...$('suggest').children]; run('ui.says', { lit: all.findIndex(e => e.matches('.on')), read: all.findIndex(e => e.ariaSelected === 'true') }) }, 500))")
+    let (asked, wrong, _) = interface_told([state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":false}"], answers, [], 1000.0, "te↓↑", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+    let said = [std.json.Value.parse(x)?.get("params")? for x in asked if x.contains("\"ui.says\"")]
+    assert wrong == "" && std.text.join(["${v.get("lit")?.as_i64() ?? -9} ${v.get("read")?.as_i64() ?? -9}" for v in said], ", ") == "0 -1, 0 -1, 1 1, 0 -1"
+}
+
 test "with the tabs at the side Ctrl+L after Ctrl+T leaves the question for a new tab, as many are used to press both" {
     for (first, then, is_new) in [(true, false, true), (false, true, true), (false, false, false)] {
         let news: Vec<str> = [state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":$first}", "{\"name\":\"address\",\"data\":$then}"]
