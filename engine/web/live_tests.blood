@@ -324,6 +324,12 @@ test "lists by class, name and form follow each change that matters to them" {
     assert d.run("told.join()") == "21021,21021,11021,11121,12121,12131,12121,12120,12110,12111,11100"
 }
 
+test "deleting a property of a style or a field of a form does nothing, and is no error" {
+    let d = Desk.new()
+    assert d.run(r##"(() => { 'use strict'; document.body.innerHTML = '<form><input name=a style="color: red">'; const [form] = document.forms, { style } = form.a
+        const told = [delete style.color, delete style.opacity, delete getComputedStyle(form.a).color, delete form.a, style.color, form.a.name]; try { delete style[0] } catch (e) { told.push(e.name) } return told.join() })()"##) == "true,true,true,true,red,a,TypeError"
+}
+
 test "lists of elements stay as they are while only text comes and goes" {
     let d = Desk.new()
     let _ = d.run("document.body.innerHTML = '<table><tr><td>a<td>b</table>'; const [row] = document.querySelector('table').rows; row.cells.length")
