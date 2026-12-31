@@ -69,6 +69,11 @@ test "what a use shows keeps the lines that it asks for itself" {
     ] { assert "$markup ${covered("$defs$markup")}" == "$markup $want" }
 }
 
+test "a line without a height has the colour that stands behind its pattern" {
+    let tiles = "<pattern id='p' width='.5' height='.5'><rect width='9' height='9'/></pattern>"
+    assert covered("$tiles<path d='M5 20h30' stroke='url(#p) red' stroke-width='4'/>") == "5 18 35 22" && covered("$tiles<path d='M5 20h30' stroke='url(#p)' stroke-width='4'/>") == "99 99 0 0"
+}
+
 test "a drawing can fade as a whole, and what has no shape of its own is scaled by nothing but the density" {
     let fonts = font.Fonts.new()
     let .Some(x) = Drawing.parse("<svg xmlns='http://www.w3.org/2000/svg' opacity='0.5'><rect width='10' height='10' fill='#f00'/></svg>", mut fonts) else { assert false; return }
