@@ -26,6 +26,29 @@ pub const INTERFACE: str = r##"<!DOCTYPE html>
     --warn: #864f00;
     --shade: rgba(60, 40, 30, 0.16);
     --face: system-ui, sans-serif;
+    /* One measure for all of it. The type: a remark, the text itself, what a sheet is about, and its title. */
+    --note: 12px/16px var(--face);
+    --words: 13px/18px var(--face);
+    --lead: 14px/20px var(--face);
+    --title: 16px/22px var(--face);
+    /* Corners: what lies in a control, a control or a row, and a sheet. A sheet has `--rim` around rows and `--pad` around words, so that both begin at the same
+       place. Other distances are 2 or a multiple of 4. */
+    --corner-s: 5px;
+    --corner: 8px;
+    --corner-l: 12px;
+    --rim: 4px;
+    --pad: 16px;
+    /* What lies over the page is one level above it. */
+    --lift: 0 8px 24px var(--shade);
+    /* What is not in front, and what can't be used. */
+    --pale: 0.6;
+    --faint: 0.4;
+    /* Movement: something comes, slows down and is there, or goes. `--calm` is for longer ways, and `--beat` for what goes on. */
+    --quick: 0.14s;
+    --calm: 0.2s;
+    --beat: 0.6s;
+    --comes: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --goes: ease-in;
     /* Where the page is: it begins at `--left` and `--top`, and `--end` is free at the right of it and `--edge` below. The developer tools have a part of its view,
        so what is seen of it ends `--right` and `--below` before the edges of the window. If others stand beside it, all of them begin at `--first`, and `--edge` is
        free at the right of the last. */
@@ -85,9 +108,9 @@ html:not(.private) :is(#private, #promise) { display: none; }
 [hidden] { display: none !important; }
 .soft { color: var(--soft); }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-body { font: 13px/18px var(--face); color: var(--ink); cursor: default; user-select: none; }
+body { font: var(--words); color: var(--ink); cursor: default; user-select: none; }
 button, input, select { font: inherit; color: inherit; margin: 0; }
-button { appearance: none; border: 0; background: transparent; padding: 0; border-radius: 7px; }
+button { appearance: none; border: 0; background: transparent; padding: 0; border-radius: var(--corner); }
 input { caret-color: var(--red); }
 ::selection { background: var(--mark); }
 button:focus-visible, .row:focus-visible, #list:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -100,13 +123,13 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #tabs { display: flex; padding: 5px 6px 0; gap: 2px; background: var(--strip); overflow-x: auto; scrollbar-width: none; }
 /* `--most`: while somebody closes one after the other, the next cross comes to where the mouse is. */
 .tab { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 var(--most, 224px); min-width: 38px; height: 31px; padding: 0 6px 0 10px;
-    border-radius: 8px 8px 0 0; color: var(--soft); container-type: inline-size; }
+    border-radius: var(--corner) var(--corner) 0 0; color: var(--soft); container-type: inline-size; }
 .tab:not([aria-selected=true]) + .tab:not([aria-selected=true])::before { content: ''; position: absolute; left: -2px; top: 8px; width: 1px; height: 15px;
     background: var(--press); }
 .tab:hover { background: var(--hover); }
 .tab[aria-selected=true] { background: var(--bar); color: var(--ink); }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tab button { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 5px; color: var(--soft); visibility: hidden; }
+.tab button { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: var(--corner-s); color: var(--soft); visibility: hidden; }
 .tab:hover button, .tab[aria-selected=true] button { visibility: visible; }
 .tab button:hover { background: var(--press); color: var(--ink); }
 /* There is room for one thing: the picture, or below the mouse the cross. */
@@ -119,18 +142,18 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 }
 /* Bookmarks below the address, for whoever has the tabs above the page. */
 #shelf { display: flex; gap: 2px; height: 31px; padding: 0 6px 4px; overflow: hidden; }
-#shelf > * { flex: none; margin: 0; padding: 0 8px; border-radius: 7px; line-height: 27px; }
-.book { display: flex; align-items: center; gap: 7px; max-width: 176px; }
+#shelf > * { flex: none; margin: 0; padding: 0 8px; border-radius: var(--corner); line-height: 27px; }
+.book { display: flex; align-items: center; gap: 8px; max-width: 176px; }
 .book:hover, .book:focus-visible, .book.aims, #beyond:hover { background: var(--hover); outline: 0; }
-.book.leaves, .row.leaves { opacity: 0.55; }
+.book.leaves, .row.leaves { opacity: var(--pale); }
 .book span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .book .names { width: 120px; }
 #shelf #beyond { margin-left: auto; }
 /* What a tab or a line shows: the picture of its site, or one of ours. */
 .sign { width: 16px; height: 16px; flex: none; }
-@media (prefers-color-scheme: dark) { .ink { border-radius: 4px; background: #f4f1ee; } }
-.private .ink { border-radius: 4px; background: #f4f1ee; }
-.sound { display: none; padding: 2px; margin: -2px; border-radius: 5px; }
+@media (prefers-color-scheme: dark) { .ink { border-radius: var(--corner-s); background: #f4f1ee; } }
+.private .ink { border-radius: var(--corner-s); background: #f4f1ee; }
+.sound { display: none; padding: 2px; margin: -2px; border-radius: var(--corner-s); }
 .sound:hover { background: var(--press); color: var(--ink); }
 .sounds .sound { display: block; }
 /* Its page hears or sees the user. */
@@ -143,17 +166,17 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 
 /* An agent is in this tab, or waits for a word about that. */
 .agent, .asks { box-shadow: inset 0 2px var(--red); }
-.asks:not([aria-selected=true]) { animation: wait 1.2s ease-in-out infinite alternate; }
+.asks:not([aria-selected=true]) { animation: wait calc(2 * var(--beat)) ease-in-out infinite alternate; }
 @keyframes wait { to { box-shadow: inset 0 2px transparent; } }
 
 /* What a frame would have: the buttons of the window, at the ends where the desktop has them. */
 .ends-of { position: absolute; top: 0; height: 36px; display: flex; align-items: center; gap: 2px; padding: 0 5px; background: var(--strip); }
 .ends-of:empty { display: none; }
 /* Another window has the keyboard. */
-.behind :is(.tab, .ends-of), :is(.tab, .helper).leaves { opacity: 0.55; }
+.behind :is(.tab, .ends-of), :is(.tab, .helper).leaves { opacity: var(--pale); }
 #bar.takes { outline: 2px solid var(--ink); outline-offset: -2px; }
 /* Two fingers on the touchpad lead back or forward. */
-#swipe { position: fixed; top: calc(50% - 22px); width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); color: var(--soft); box-shadow: 0 4px 16px var(--shade); pointer-events: none; }
+#swipe { position: fixed; top: calc(50% - 22px); width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); color: var(--soft); box-shadow: var(--lift); pointer-events: none; }
 #swipe.enough { background: var(--ink); color: var(--raised); }
 #gap { position: fixed; width: 2px; height: 25px; border-radius: 1px; background: var(--ink); pointer-events: none; }
 #front { left: 0; }
@@ -176,7 +199,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 .tool { width: 32px; height: 32px; flex: none; display: grid; place-items: center; }
 .tool:hover { background: var(--hover); }
 .tool:active, .tool[aria-expanded=true] { background: var(--press); }
-.tool:disabled { opacity: 0.35; background: transparent; }
+.tool:disabled { opacity: var(--faint); background: transparent; }
 /* A small window for a link from another program. */
 html:not(.visit) #settle, .visit #new { display: none; }
 #settle { flex: none; height: 28px; margin: 0 4px; padding: 0 12px; white-space: nowrap; }
@@ -185,12 +208,12 @@ html:not(.visit) #settle, .visit #new { display: none; }
 #private { padding: 0 8px; font-weight: 600; }
 
 #field { flex: 1; min-width: 0; display: flex; align-items: center; height: 32px; margin: 0 6px; background: var(--field);
-    border: 1px solid transparent; border-radius: 9px; }
+    border: 1px solid transparent; border-radius: var(--corner); }
 #field:has(input:focus) { background: var(--raised); outline: 2px solid var(--ink); outline-offset: -1px; }
-#safety { flex: none; height: 24px; margin-left: 4px; padding: 0 5px; border-radius: 6px; color: var(--soft); }
+#safety { flex: none; height: 24px; margin-left: 4px; padding: 0 5px; border-radius: var(--corner-s); color: var(--soft); }
 #safety.plain { padding: 0 8px; color: var(--warn); }
 #safety:hover, #safety[aria-expanded=true], #star:hover { background: var(--press); }
-#star { flex: none; height: 24px; margin-right: 4px; padding: 0 5px; border-radius: 6px; color: var(--soft); }
+#star { flex: none; height: 24px; margin-right: 4px; padding: 0 5px; border-radius: var(--corner-s); color: var(--soft); }
 #star[aria-pressed=true] svg, .star { color: var(--red); fill: var(--red); }
 #place { position: relative; flex: 1; min-width: 0; display: flex; align-self: stretch; }
 #address { width: 100%; padding: 0 12px; border: 0; outline: 0; background: transparent; user-select: text; cursor: text; }
@@ -208,12 +231,12 @@ input::placeholder { color: var(--soft); }
 #safety:not([hidden]) + #place #shown * { padding: 0; }
 
 /* An agent in the tab: what it does right now, and the end of that. */
-#agent { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 300px; height: 32px; margin-right: 4px; padding: 0 4px 0 11px; border-radius: 9px; background: var(--mark); }
+#agent { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 300px; height: 32px; margin-right: 4px; padding: 0 4px 0 11px; border-radius: var(--corner); background: var(--mark); }
 #agent i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
-#agent.busy i { animation: pulse 0.5s ease-in-out infinite alternate; }
+#agent.busy i { animation: pulse var(--beat) ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.25; } }
 #agent span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#agent button { flex: none; height: 24px; padding: 0 9px; border-radius: 6px; font-weight: 600; }
+#agent button { flex: none; height: 24px; padding: 0 9px; border-radius: var(--corner-s); font-weight: 600; }
 #agent button:hover { background: var(--shade); }
 #agent:has(#lower:not([hidden])) { max-width: 380px; }
 /* It waits for the user to be through with the tab, and says what for. */
@@ -242,13 +265,13 @@ input::placeholder { color: var(--soft); }
     .side[data-colour=plum] { --strip: #160f19; }
     .side[data-colour=honey] { --strip: #18130a; }
 }
-.you { flex: none; padding: 0 7px; border-radius: 6px; background: var(--badge); color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; }
+.you { flex: none; padding: 1px 8px; border-radius: var(--corner-s); background: var(--badge); color: #fff; font: 600 var(--note); }
 /* There are tabs of agents behind the window. The dot is there while one of them does something. */
-#others { position: relative; width: auto; min-width: 32px; padding: 0 8px; display: flex; align-items: center; gap: 7px; }
+#others { position: relative; width: auto; min-width: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; }
 #others i { position: absolute; left: 22px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
 #others:not(.busy) i { display: none; }
 /* Where it clicks or types. */
-#ring { position: fixed; border: 2px solid var(--red); border-radius: 9px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 25%, transparent); pointer-events: none; animation: ring 1.1s ease-out both; }
+#ring { position: fixed; border: 2px solid var(--red); border-radius: var(--corner); box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 25%, transparent); pointer-events: none; animation: ring 1.1s ease-out both; }
 @keyframes ring { 0% { opacity: 0; transform: scale(1.12); } 20%, 65% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* The line below the arrow fills while files are on their way. */
@@ -258,27 +281,27 @@ input::placeholder { color: var(--soft); }
 /* A line that grows while something loads. */
 #busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--red); opacity: 0; transform: scaleX(0); transform-origin: 0 0; }
 #busy.on { opacity: 1; transform: scaleX(0.9); transition: transform 16s cubic-bezier(0.1, 0.5, 0.2, 1); }
-#busy.end { transform: none; transition: transform 0.15s, opacity 0.2s 0.15s; }
+#busy.end { transform: none; transition: transform var(--quick), opacity var(--calm) var(--quick); }
 
 /* The tabs at the side: one below the other on the ground of the window, and the page is a sheet beside them. `arrange` puts the parts of the bar there. */
-#sheet { position: fixed; inset: var(--top) var(--edge) var(--edge) var(--first); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 0 0 100vmax var(--strip); pointer-events: none; }
+#sheet { position: fixed; inset: var(--top) var(--edge) var(--edge) var(--first); border-radius: var(--corner); box-shadow: 0 0 0 1px var(--line), 0 0 0 100vmax var(--strip); pointer-events: none; }
 .away #sheet { border-radius: 0; }
 /* Pages beside each other are a sheet each. That with the keyboard has a frame, and the line between two can be pulled. */
 .beside #sheet { box-shadow: 0 0 0 100vmax var(--strip); }
 /* What is around each ends in the middle between two, or it would lie on the frame of the other one. */
-.pane { position: fixed; top: var(--top); bottom: var(--edge); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 0 0 8px var(--strip); clip-path: inset(-8px -4px); pointer-events: none; }
+.pane { position: fixed; top: var(--top); bottom: var(--edge); border-radius: var(--corner); box-shadow: 0 0 0 1px var(--line), 0 0 0 8px var(--strip); clip-path: inset(-8px -4px); pointer-events: none; }
 .pane.at { box-shadow: 0 0 0 2px var(--dot), 0 0 0 8px var(--strip); }
 .flush .pane { border-radius: 0; }
 .flush .pane.at { box-shadow: inset 0 0 0 2px var(--dot), 0 0 0 8px var(--strip); }
 /* Where a page would stand that somebody holds there. */
-#zone { position: fixed; top: var(--top); bottom: var(--edge); border: 2px solid var(--dot); border-radius: 8px; background: color-mix(in srgb, var(--raised) 70%, transparent); pointer-events: none; }
+#zone { position: fixed; top: var(--top); bottom: var(--edge); border: 2px solid var(--dot); border-radius: var(--corner); background: color-mix(in srgb, var(--raised) 70%, transparent); pointer-events: none; }
 /* Above the page it keeps the place of the address, while that is in the middle of the window. */
 #slot { height: 32px; background: var(--field); }
-#row #slot { flex: 1; min-width: 0; margin: 0 6px; display: flex; border-radius: 9px; }
+#row #slot { flex: 1; min-width: 0; margin: 0 6px; display: flex; border-radius: var(--corner); }
 html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
 .side #bar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--wide); display: flex; flex-direction: column; padding: 8px; background: none; border: 0;
     --hover: color-mix(in srgb, var(--raised) 45%, transparent); --press: color-mix(in srgb, var(--raised) 80%, transparent); --field: color-mix(in srgb, var(--raised) 60%, transparent); }
-.side :is(#bar button, .tab, #slot, #field) { border-radius: 8px; }
+.side :is(.tab, #slot) { border-radius: var(--corner); }
 /* In a line with the buttons of the window, wherever the desktop has them. Those of a Mac are in the middle of a higher bar. */
 .side.framed #bar { padding-top: 1px; }
 .side.lights #bar { padding-top: 4px; }
@@ -313,7 +336,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side .part:not(.first)::before { display: block; content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 16px; background: var(--soft); opacity: 0.3; }
 .side .tab.shows { background: var(--raised); }
 .side .tab.shows:not([aria-selected=true]) { color: var(--soft); }
-.many.shows:not([aria-selected=true], :hover) .sign { opacity: 0.5; }
+.many.shows:not([aria-selected=true], :hover) .sign { opacity: var(--pale); }
 .side .part:not(.shows):hover { background: var(--press); }
 .side .many { justify-content: center; gap: 4px; }
 .side .many > :is(span, em) { display: none; }
@@ -338,11 +361,11 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #faves .uses:not(:empty) { position: absolute; display: flex; flex-direction: column; justify-content: center; left: 2px; top: 0; bottom: 0; margin: 0; pointer-events: none; }
 #faves :is(.sound, .uses) svg { width: 10px; height: 10px; stroke-width: 2; }
 .rests { color: var(--soft) !important; }
-:is(.rests, .asleep) .sign { opacity: 0.6; }
+:is(.rests, .asleep) .sign { opacity: var(--pale); }
 .rests:hover .sign { opacity: 1; }
 .side .tab:is(.rests, .folder) button, .tab:not(.gone) .home { display: none; }
 .tab em { font-style: normal; color: var(--soft); }
-.names { flex: 1; min-width: 0; height: 24px; margin: 0 -7px; padding: 0 6px; border: 1px solid var(--ink); border-radius: 6px; background: var(--raised); outline: 0; user-select: text; }
+.names { flex: 1; min-width: 0; height: 24px; margin: 0 -7px; padding: 0 6px; border: 1px solid var(--ink); border-radius: var(--corner-s); background: var(--raised); outline: 0; user-select: text; }
 /* Between what stays and the tabs of today. */
 #line { position: relative; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; }
 #line::before { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--soft) 30%, transparent); }
@@ -350,7 +373,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 #bar:hover #tidy, #tidy:focus-visible { position: static; opacity: 1; }
 #tidy:hover { color: var(--ink); background: var(--hover); }
 /* While somebody holds a tab there is a place for the first one where nothing is yet. It covers the field, or the name of the space, so that nothing moves. */
-.invites :is(#faves, #pins):empty { position: absolute; left: 8px; right: 8px; height: 32px; display: grid; place-items: center; grid-template-columns: 1fr; border: 1px dashed var(--soft); border-radius: 8px; background: var(--strip); box-shadow: 0 0 0 4px var(--strip); color: var(--soft); }
+.invites :is(#faves, #pins):empty { position: absolute; left: 8px; right: 8px; height: 32px; display: grid; place-items: center; grid-template-columns: 1fr; border: 1px dashed var(--soft); border-radius: var(--corner); background: var(--strip); box-shadow: 0 0 0 4px var(--strip); color: var(--soft); }
 .invites #here:not([hidden]) + #lists #pins:empty { height: 28px; }
 .invites #faves:empty:has(+ #here[hidden] + #lists #pins:empty) { right: calc(50% + 2px); }
 .invites #faves:empty + #here[hidden] + #lists #pins:empty { left: calc(50% + 2px); }
@@ -366,20 +389,20 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* They are in the middle by themselves, without the sign for more. */
 #dots:has([role=tab]) { padding-left: 24px; }
 #dots button { width: 24px; height: 28px; display: grid; place-items: center; }
-#dots .dot { opacity: 0.6; }
+#dots .dot { opacity: var(--pale); }
 #dots [aria-selected=true] .dot { opacity: 1; box-shadow: 0 0 0 2px var(--strip), 0 0 0 3px var(--dot); }
 #more-spaces { color: var(--soft); opacity: 0; }
 #bar:hover #more-spaces, #more-spaces:focus-visible { opacity: 1; }
 /* The other tabs come from where that space is. */
-.from-right #lists { animation: from-right 0.14s ease-out; }
-.from-left #lists { animation: from-left 0.14s ease-out; }
+.from-right #lists { animation: from-right var(--quick) var(--comes); }
+.from-left #lists { animation: from-left var(--quick) var(--comes); }
 @keyframes from-right { from { transform: translateX(28px); opacity: 0; } }
 @keyframes from-left { from { transform: translateX(-28px); opacity: 0; } }
-#space { left: 8px; bottom: 44px; width: 300px; padding: 16px; }
+#space { left: 8px; bottom: 44px; width: 300px; padding: var(--pad); }
 #space #called { width: 100%; }
 #space p { margin: 0; }
-#colours { display: flex; gap: 4px; margin: 10px 0 4px; }
-#colours label { flex: 1; height: 32px; display: grid; place-items: center; border-radius: 7px; }
+#colours { display: flex; gap: 4px; margin: 12px 0 4px; }
+#colours label { flex: 1; height: 32px; display: grid; place-items: center; border-radius: var(--corner); }
 #colours label:has(:checked) { background: var(--pick); box-shadow: inset 0 0 0 1px var(--ink); }
 #colours label:has(:focus-visible) { outline: 2px solid var(--ink); }
 #colours input { position: absolute; opacity: 0; }
@@ -390,12 +413,12 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side :is(.agent, .asks) .sign, .helper .sign { position: relative; }
 .side :is(.agent, .asks) .sign::after, :is(.busy, .wants) > .to .sign::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; border: 2px solid var(--strip); border-radius: 50%; background: var(--red); box-sizing: content-box; }
 .side .tab[aria-selected=true] .sign::after, :is(.here, .wants) > .to .sign::after { border-color: var(--raised); }
-.side .asks .sign::after, .helper.busy .sign::after { animation: pulse 0.6s ease-in-out infinite alternate; }
+.side .asks .sign::after, .helper.busy .sign::after { animation: pulse var(--beat) ease-in-out infinite alternate; }
 /* All tabs in which an agent is, whether the window shows them or not, each with what it does there. */
 #agents { flex: none; max-height: 45%; display: flex; flex-direction: column; }
-#agents h2 { flex: none; margin: 0; padding: 7px 8px; font: 13px/18px var(--face); color: var(--soft); }
+#agents h2 { flex: none; margin: 0; padding: 7px 8px; font: var(--words); color: var(--soft); }
 #helpers { display: grid; gap: 2px; overflow: hidden auto; scrollbar-width: none; }
-.helper { display: flex; flex-wrap: wrap; align-items: center; padding-right: 6px; border-radius: 8px; }
+.helper { display: flex; flex-wrap: wrap; align-items: center; padding-right: 6px; border-radius: var(--corner); }
 .helper:hover { background: var(--hover); }
 .helper:is(.here, .wants) { background: var(--raised); }
 /* It waits for the user, so it comes before the others. */
@@ -424,14 +447,14 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 /* The mouse is at the left edge, and the side comes over the page. */
 #verge { position: fixed; left: 0; top: 0; bottom: 0; width: 4px; }
 html:not(.away) #verge, .away #pull { display: none; }
-.away #bar { left: calc(-16px - var(--wide)); visibility: hidden; border-radius: 0 11px 11px 0; background: var(--strip); transition: left 0.14s ease-in, visibility 0s 0.14s; }
-.away.out #bar { left: 0; visibility: visible; box-shadow: 0 0 0 1px var(--line), 0 8px 26px var(--shade); transition: left 0.14s ease-out; }
+.away #bar { left: calc(-16px - var(--wide)); visibility: hidden; border-radius: 0 var(--corner-l) var(--corner-l) 0; background: var(--strip); transition: left var(--quick) var(--goes), visibility 0s var(--quick); }
+.away.out #bar { left: 0; visibility: visible; box-shadow: 0 0 0 1px var(--line), var(--lift); transition: left var(--quick) var(--comes); }
 /* That of an empty tab is in the middle of the page, wherever the side is. */
 .away .fresh #field { visibility: visible; }
 
 /* An empty tab: the logo, the address bar in the middle of it, and where the user often goes. */
 #start { position: fixed; inset: 0 var(--right) var(--below) 0; overflow: hidden; background: var(--bar); }
-.side #start { inset: var(--top) var(--right) var(--below) var(--left); border-radius: 8px; }
+.side #start { inset: var(--top) var(--right) var(--below) var(--left); border-radius: var(--corner); }
 .away :is(#start, #settings) { border-radius: 0; }
 /* Two of the hatched cells of the brand's pictures, where there is room. */
 @media (min-width: 1000px) and (min-height: 600px) {
@@ -442,20 +465,20 @@ html:not(.away) #verge, .away #pull { display: none; }
 }
 .fresh { --high: max(84px, 22vh); }
 #start svg { position: absolute; left: calc(50% - 142px); top: var(--high); width: 284px; height: 50px; }
-#promise { position: absolute; left: 20px; right: 20px; top: calc(var(--high) + 166px); max-width: 460px; margin: 0 auto; text-align: center; font-size: 14px; line-height: 21px; color: var(--soft); }
+#promise { position: absolute; left: 20px; right: 20px; top: calc(var(--high) + 166px); max-width: 460px; margin: 0 auto; text-align: center; font: var(--lead); color: var(--soft); }
 #promise b { color: var(--ink); }
 #news-of { position: absolute; left: 20px; right: 20px; bottom: 24px; display: grid; gap: 8px; text-align: center; color: var(--soft); }
 #news-of p { margin: 0; }
-#news-of button { margin-left: 6px; padding: 3px 9px; border-radius: 6px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+#news-of button { margin-left: 6px; padding: 3px 9px; border-radius: var(--corner-s); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 #news-of button:hover { background: var(--hover); }
 /* What the address bar offers is in the same place. */
 body:has(#suggest:not([hidden])) #promise { display: none; }
 .fresh #bar { border-color: transparent; }
 .fresh #row:has(#home[hidden]) #reload, .fresh #home { margin-right: auto; }
 .fresh #field { position: fixed; --side: max(20px, (100% - var(--left) - var(--right)) / 2 - 300px); left: calc(var(--left) + var(--side)); right: calc(var(--right) + var(--side)); top: calc(var(--high) + 92px); height: 48px; margin: 0;
-    border-radius: 13px; font-size: 16px; background: var(--raised); border-color: var(--line); }
+    border-radius: var(--corner-l); font: var(--title); background: var(--raised); border-color: var(--line); }
 .fresh #field:has(input:focus) { border-color: var(--ink); outline: 0; }
-.fresh #address, .fresh #shown { padding: 0 17px; }
+.fresh #address, .fresh #shown { padding: 0 16px; }
 .fresh #slot { background: none; }
 /* That is what the empty tab is. */
 .side .fresh #new { visibility: hidden; }
@@ -463,32 +486,32 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 
 /* The settings, which are in a tab as well: a sheet for each part, one below the other. */
 #settings { position: fixed; inset: var(--top) var(--right) var(--below) var(--left); overflow: auto; outline: 0; background: var(--bar); }
-.side #settings { border-radius: 8px; }
+.side #settings { border-radius: var(--corner); }
 .side #settings label:has([name=bar]), .private #places-of small { display: none; }
 #settings > div { max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
-#settings header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px 18px; }
+#settings header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px 17px; }
 #settings h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
 #in-settings { max-width: 220px; }
-#settings-count:not(:empty) { margin: 0 18px 12px; }
+#settings-count:not(:empty) { margin: 0 17px 12px; }
 #settings .miss { display: none !important; }
-#settings section { margin-bottom: 12px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 11px; outline: 0; background: var(--raised); }
-#settings h2 { margin: 0 0 6px; font-size: 14px; line-height: 20px; font-weight: 600; }
+#settings section { margin-bottom: 12px; padding: var(--pad); border: 1px solid var(--line); border-radius: var(--corner-l); outline: 0; background: var(--raised); }
+#settings h2 { margin: 0 0 6px; font: 600 var(--lead); }
 #settings p { margin: 6px 0; user-select: text; }
 #settings .choice { height: auto; padding-block: 6px; margin: 6px 4px 6px 0; }
 .pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 4px 0; }
 .pair .choices { flex-wrap: wrap; max-width: 100%; margin: 0; }
 .pair .choices label { flex: auto; padding: 5px 16px; }
 #default-zoom { accent-color: var(--ink); width: min(200px, 40vw); vertical-align: middle; }
-:is(#default-zoom, #keeps, .tick [type=checkbox], .tick [type=radio]):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+:is(#default-zoom, #keeps, .tick [type=checkbox], .tick [type=radio]):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--corner-s); }
 #zoom-value { display: inline-block; min-width: 46px; text-align: right; }
 /* Below the words of its switch. */
-#allowed { margin-left: 26px; }
+#allowed { margin-left: 24px; }
 /* With room for the ring around a button. */
 .sites [role=list] { max-height: 264px; margin: 0 -4px 6px -10px; padding-right: 4px; overflow: auto; }
 .sites .file { padding-right: 0; }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
-#own-engine, #own-home { display: block; padding: 2px 0 8px 26px; color: var(--soft); }
+#own-engine, #own-home { display: block; padding: 2px 0 8px 24px; color: var(--soft); }
 #bring :is(label, span) { display: block; color: var(--soft); }
 :is(#where, #home-address, #plugin-at) { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
 #about svg { width: min(226px, 100%); height: 40px; margin: 8px 0 12px; }
@@ -496,20 +519,20 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 /* With the tabs at the side the address is typed in the middle of the window, with all that fits to it in the same sheet. */
 #ask { left: calc(var(--first) + 16px); right: calc(var(--edge) + 16px); top: calc(var(--top) + max(24px, 14vh)); max-width: 620px; margin: 0 auto; overflow: hidden; }
 /* An empty tab that goes somewhere has its own field in the middle until then. */
-#ask #field { position: static; flex: none; height: 52px; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: 16px; }
-#ask #place #address { padding: 0 18px; }
+#ask #field { position: static; flex: none; height: 52px; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; font: var(--title); }
+#ask #place #address { padding: 0 16px; }
 #ask :is(#safety, #star, #shown) { display: none; }
 #ask #suggest { position: static; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
-#ask .row { min-height: 36px; padding: 0 13px; }
+#ask .row { min-height: 36px; }
 #slot:not(:has(#field))::before { content: attr(data-at); padding: 0 12px; line-height: 32px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); }
 
 /* What lies over the page. `--top` is where that begins. */
-.sheet { position: fixed; background: var(--raised); border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 8px 26px var(--shade); }
-#suggest { padding: 5px; overflow: auto; }
+.sheet { position: fixed; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-l); box-shadow: var(--lift); }
+#suggest { padding: var(--rim); overflow: auto; }
 #suggest p { margin: 8px; }
 .fresh #suggest { background: transparent; border-color: transparent; box-shadow: none; }
-.row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px; border-radius: 7px; text-align: left; }
-.fresh #suggest .row { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 12px; border-radius: var(--corner); text-align: left; }
+.fresh #suggest .row { min-height: 36px; font: var(--lead); }
 .row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The address stays readable: pages choose their titles. */
 .row .soft { flex: none; max-width: 45%; }
@@ -520,7 +543,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .aims, #menu .row.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .row .end { order: 1; margin-left: auto; padding-left: 24px; color: var(--soft); flex: none; }
 /* Easy to hit: as high as the row, up to its end. */
-.row .forget { align-self: stretch; display: grid; place-items: center; margin-right: -10px; padding: 0 10px; visibility: hidden; }
+.row .forget { align-self: stretch; display: grid; place-items: center; margin-right: -12px; padding: 0 12px; visibility: hidden; }
 .row:hover .forget, .row.on .forget, .row:focus .forget { visibility: visible; }
 .row .forget:hover { color: var(--ink); }
 .row .star { flex: none; }
@@ -528,25 +551,25 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 /* A low window is no reason to lose the last entries. */
 /* What somebody opened is in front of what came by itself, such as a notice. */
 #menu, #actions { z-index: 1; }
-[role=menu], #logins { box-sizing: border-box; padding: 5px; min-width: 210px; max-width: 420px; max-height: calc(100% - 8px); overflow: auto; outline: 0; }
+[role=menu], #logins { box-sizing: border-box; padding: var(--rim); min-width: 210px; max-width: 420px; max-height: calc(100% - 8px); overflow: auto; outline: 0; }
 #logins { max-height: 200px; overflow: auto; }
-#logins p { margin: 0; padding: 5px 10px; }
+#logins p { margin: 0; padding: 4px 12px; }
 /* Whoever picks one sees all that the page gets. */
-.row.card { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 6px 10px; }
+.row.card { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 12px; }
 .row.card .soft { grid-row: 2; max-width: none; white-space: normal; }
 .row.card .end { grid-row: 1 / 3; }
-[role=menu] .row:disabled { opacity: 0.4; background: transparent; }
-#menu .zoom { gap: 2px; padding-right: 3px; }
+[role=menu] .row:disabled { opacity: var(--faint); background: transparent; }
+#menu .zoom { gap: 2px; padding-right: 4px; }
 .zoom span { flex: 1; }
-.zoom button { min-width: 32px; height: 26px; padding: 0 7px; border-radius: 6px; text-align: center; }
+.zoom button { min-width: 32px; height: 26px; padding: 0 7px; border-radius: var(--corner-s); text-align: center; }
 #percent { min-width: 52px; color: var(--soft); }
-[role=menu] hr { border: 0; border-top: 1px solid var(--line); margin: 5px 10px; }
+[role=menu] hr { border: 0; border-top: 1px solid var(--line); margin: 4px 12px; }
 /* As high as menus are there. */
-.mac [role=menu] .row { min-height: 24px; border-radius: 5px; }
-.mac .zoom button { height: 22px; border-radius: 5px; }
+.mac [role=menu] .row { min-height: 24px; border-radius: var(--corner-s); }
+.mac .zoom button { height: 22px; }
 
 /* It begins in the toolbar, where no page can draw. */
-#visitor, #offer, #plea, #passkey, #plugin, #told { left: var(--left); right: var(--right); top: calc(var(--top) - 5px); margin: 0 auto; width: 440px; max-width: min(100% - 32px, 100% - var(--left) - var(--right)); padding: 18px; border-top: 2px solid var(--red); }
+#visitor, #offer, #plea, #passkey, #plugin, #told { left: var(--left); right: var(--right); top: calc(var(--top) - 5px); margin: 0 auto; width: 440px; max-width: min(100% - 32px, 100% - var(--left) - var(--right)); padding: var(--pad); border-top: 2px solid var(--red); }
 /* Leave the middle of a site's header free for its search. */
 #offer { margin-inline-end: 8px; max-width: calc(100% - var(--left) - var(--right) - 16px); }
 #offer small { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -558,9 +581,9 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #plugin ul { padding-left: 18px; }
 /* What it didn't want before. */
 #plugin .more { color: var(--red); font-weight: 600; }
-:is(#plugin textarea, #told pre) { max-height: 40vh; margin: 8px 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+:is(#plugin textarea, #told pre) { max-height: 40vh; margin: 8px 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--corner); background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* A field, since a screen reader goes from line to line there. */
-#plugin textarea { display: block; box-sizing: border-box; width: 100%; field-sizing: content; resize: none; color: inherit; outline: 0; font: 12px/17px monospace; }
+#plugin textarea { display: block; box-sizing: border-box; width: 100%; field-sizing: content; resize: none; color: inherit; outline: 0; font: 12px/16px monospace; }
 #told pre { font: inherit; line-height: 20px; }
 #passkey { display: grid; gap: 8px; outline: 0; }
 #passkey b { margin: -2px 0; }
@@ -570,22 +593,22 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 /* What else would do comes after what is here. */
 #passkey.own #key-say { order: 1; }
 #passkey.own .ends { order: 2; }
-#visitor b, #offer b, #plea b, #passkey b, #plugin b, #told b { display: block; margin: 6px 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+#visitor b, #offer b, #plea b, #passkey b, #plugin b, #told b { display: block; margin: 6px 0; font: 600 var(--title); overflow-wrap: anywhere; }
 
 #dialog, #crash, #pick, #clear, #caret, #restart, #many { left: var(--left); right: var(--right); top: calc(var(--top) + 12px); margin: 0 auto; max-width: min(100% - 32px, 100% - var(--left) - var(--right));
     /* A low window has less room than some of them need. */
     max-height: calc(100% - var(--top) - 76px); overflow: auto; }
-#find { right: calc(var(--right) + 14px); display: flex; align-items: center; gap: 2px; padding: 5px; border-top: 0; border-radius: 0 0 11px 11px; }
+#find { right: calc(var(--right) + 14px); display: flex; align-items: center; gap: 2px; padding: var(--rim); border-top: 0; border-radius: 0 0 var(--corner-l) var(--corner-l); }
 /* A row of its own, or the first sheet would have its top behind it. */
 #print { top: var(--top); left: var(--left); right: var(--edge); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 14px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
-.side:not(.away) #print { border-radius: 8px 8px 0 0; }
-#print .tick { align-items: center; padding: 0; gap: 7px; }
+.side:not(.away) #print { border-radius: var(--corner) var(--corner) 0 0; }
+#print .tick { align-items: center; padding: 0; gap: 8px; }
 #print .tick input { margin: 0; }
 #print .choice { margin-left: -4px; }
 #sheets { width: 92px; }
 #copies { width: 58px; }
 #count { min-width: 80px; padding: 0 8px; color: var(--soft); text-align: right; }
-#words, #answer, #password, #path, #past, #which, #in-settings, #where, #home-address, #plugin-at, #sheets, #copies, #key-pin, #key-again, #called, #star-name, #star-folder { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: var(--field); outline: 0; }
+#words, #answer, #password, #path, #past, #which, #in-settings, #where, #home-address, #plugin-at, #sheets, #copies, #key-pin, #key-again, #called, #star-name, #star-folder { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--corner); background: var(--field); outline: 0; }
 #words:focus, #answer:focus, #plugin-files:focus, #password:focus, #sheets:focus, #copies:focus, #path:focus, #past:focus, #which:focus, #in-settings:focus, #where:focus, #home-address:focus, #plugin-at:focus, #key-pin:focus, #key-again:focus, #called:focus, #star-name:focus, #star-folder:focus { border-color: var(--ink); }
 /* It is only there to be read. */
 #message:focus { outline: 0; }
@@ -593,11 +616,11 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not([hidden])) :is(#visitor, #offer, #plea) { display: none; }
 #words { width: min(220px, 40vw); }
 
-#dialog, #crash { width: 420px; padding: 18px; outline: 0; }
+#dialog, #crash { width: 420px; padding: var(--pad); outline: 0; }
 #dialog p, #crash p { margin: 0; user-select: text; }
-#dialog #message, #crash b { display: block; margin-top: 6px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
-#crash b { margin: 0 0 4px; }
-#crash #reason:not(:empty) { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+#dialog #message, #crash b { display: block; margin-top: 6px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--lead); }
+#crash b { margin: 0 0 4px; font-weight: 600; }
+#crash #reason:not(:empty) { margin-top: 8px; font: var(--note); overflow-wrap: anywhere; }
 #asker, #why { overflow-wrap: anywhere; }
 #answer, #password { width: 100%; margin-top: 12px; }
 .ends { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
@@ -605,79 +628,79 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 .choice:hover { background: var(--hover); }
 .choice.main { background: var(--ink); border-color: var(--ink); color: var(--raised); }
 .choice:focus-visible { outline-offset: 2px; }
-.choice:disabled { opacity: 0.4; }
+.choice:disabled { opacity: var(--faint); }
 
-#clear, #caret, #restart, #many { width: 400px; padding: 18px; }
-#clear b, #caret b, #restart b, #many b { font-size: 14px; }
+#clear, #caret, #restart, #many { width: 400px; padding: var(--pad); }
+#clear b, #caret b, #restart b, #many b { font: 600 var(--lead); }
 #restart .ends { flex-wrap: wrap; }
 #clear:not(:has([value="0"]:checked)) #all-sites { display: none; }
-.choices { display: flex; margin: 14px 0 10px; padding: 3px; border-radius: 9px; background: var(--field); }
-.choices label { flex: 1; padding: 5px 0; border-radius: 7px; text-align: center; color: var(--soft); }
+.choices { display: flex; margin: 12px 0; padding: 3px; border-radius: var(--corner); background: var(--field); }
+.choices label { flex: 1; padding: 5px 0; border-radius: var(--corner-s); text-align: center; color: var(--soft); }
 .choices label:has(:checked) { background: var(--raised); color: var(--ink); box-shadow: 0 1px 3px var(--shade); }
 .choices label:has(:focus-visible) { outline: 2px solid var(--ink); }
 /* A shade of the ground isn't enough there to say which one it is. */
 @media (prefers-contrast: more) { .choices label:has(:checked) { box-shadow: inset 0 0 0 1px var(--ink); } }
 .choices input { position: absolute; opacity: 0; }
-.tick { display: flex; gap: 10px; padding: 6px 0; }
+.tick { display: flex; gap: 8px; padding: 6px 0; }
 .tick input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--ink); }
-.tick small, #places-of small { display: block; font-size: 12px; color: var(--soft); }
+.tick small, #places-of small { display: block; font: var(--note); color: var(--soft); }
 
 #history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); bottom: calc(var(--edge) + 12px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
-#seek, #sift { display: flex; gap: 8px; padding: 14px 14px 8px; }
+#seek, #sift { display: flex; gap: 8px; padding: var(--pad) var(--pad) 8px; }
 #past, #which, #in-settings { flex: 1; min-width: 0; }
-#visits, #secrets { flex: 1; padding: 0 4px 5px; overflow: auto; }
-#secrets p, #about-key { margin: 0; padding: 8px 10px; }
-#about-key { padding: 8px 14px 14px; }
+#visits, #secrets { flex: 1; padding: 0 var(--rim) var(--rim); overflow: auto; }
+#secrets p, #about-key { margin: 0; padding: 8px 12px; }
+#about-key { padding: 8px var(--pad) var(--pad); }
 #secrets .file { gap: 4px; }
 #secrets code { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; user-select: text; }
-#visits h2 { margin: 0; padding: 8px 10px; font: 600 13px/18px var(--face); overflow-wrap: anywhere; background: var(--raised); }
+#visits h2 { margin: 0; padding: 8px 12px; font: 600 var(--words); overflow-wrap: anywhere; background: var(--raised); }
 #visits section:has(time) h2 { position: sticky; top: 0; }
-#visits p { margin: 0; padding: 8px 10px; }
+#visits p { margin: 0; padding: 8px 12px; }
 #visits time { flex: none; min-width: 58px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* What a button in the toolbar opens. */
 #downloads, #behind, #site, #bookmark { top: calc(var(--top) - 3px); max-width: calc(100% - 16px); outline: 0; }
-#bookmark { right: 8px; width: 320px; max-height: calc(100% - var(--top) - 12px); padding: 16px; overflow: auto; }
+#bookmark { right: 8px; width: 320px; max-height: calc(100% - var(--top) - 12px); padding: var(--pad); overflow: auto; }
 #star-name, #star-folder { display: block; width: 100%; margin-top: 4px; }
 #star-name { margin-bottom: 12px; }
 #star-folder { height: 82px; padding: 4px; }
 #unstar { margin-right: auto; }
 #star-said { position: fixed; clip-path: inset(50%); }
-#downloads, #behind { right: 8px; width: 360px; max-height: calc(100% - var(--top) - 12px); padding: 5px; overflow: auto; }
+#downloads, #behind { right: 8px; width: 360px; max-height: calc(100% - var(--top) - 12px); padding: var(--rim); overflow: auto; }
 #behind { width: 440px; }
-#behind p, #no_files { margin: 0; padding: 6px 10px; }
-#behind .choice, #secrets .choice { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+#behind p, #no_files { margin: 0; padding: 6px 12px; }
+#behind .choice, #secrets .choice { flex: none; height: 28px; padding: 0 10px; font: var(--note); }
 #behind .file { gap: 4px; }
-.file { display: flex; align-items: center; padding-right: 5px; border-radius: 7px; }
+.file { display: flex; align-items: center; padding-right: 5px; border-radius: var(--corner); }
 .file:hover { background: var(--pick); }
-.what { flex: 1; min-width: 0; padding: 7px 10px; text-align: left; }
+.what { flex: 1; min-width: 0; padding: 8px 12px; text-align: left; }
 .what * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.what .soft { font-size: 12px; line-height: 16px; }
+.what .soft { font: var(--note); }
 .failed .soft { white-space: normal; }
 .bar { height: 3px; margin: 4px 0 3px; border-radius: 2px; background: var(--press); }
 .bar i { height: 3px; background: var(--red); }
 .file:not(.running) .bar { display: none; }
 #unlist { color: var(--soft); }
 #unlist:hover { background: var(--pick); }
-#site { left: min(115px, 100% - 336px); width: 320px; max-height: calc(100% - var(--top) - 36px); padding: 15px 16px 14px; overflow: auto; }
+#site { left: min(115px, 100% - 336px); width: 320px; max-height: calc(100% - var(--top) - 36px); padding: var(--pad); overflow: auto; }
 #site p { margin: 6px 0 0; }
 #site b, #site p { overflow-wrap: anywhere; user-select: text; }
 :is(#unblock, #darken, #plugins-here .choice, #unkeep, #unmay) { display: block; margin: 10px 0 0 auto; }
 #site .choice:not([hidden]) + p:not(:empty) { margin-top: 14px; }
 
-#pick { width: 520px; padding: 14px; }
+#pick { width: 520px; padding: var(--pad); }
 #path { width: 100%; }
-#files { height: min(300px, calc(100vh - 230px)); margin-top: 10px; overflow: auto; }
+#files { height: min(300px, calc(100vh - 230px)); margin-top: 12px; overflow: auto; }
 #files .row:hover { background: var(--hover); }
 #files .row[aria-selected=true] { background: var(--pick); }
 
 /* What a field of the page takes: a day, a time or a colour. */
-#choose { max-width: calc(100% - 8px); padding: 10px; outline: 0; }
+#choose { max-width: calc(100% - 8px); padding: 12px; outline: 0; }
 #choose button { height: 30px; padding: 0 8px; }
 #choose button:hover { background: var(--hover); }
 #choose button[aria-selected=true] { background: var(--ink); color: var(--raised); }
-#choose button:disabled { opacity: 0.3; background: transparent; }
-#choose input { height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: var(--field); outline: 0; user-select: text; }
+#choose button:disabled { opacity: var(--faint); background: transparent; }
+#choose input { height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--corner); background: var(--field); outline: 0; user-select: text; }
 #choose input:focus { border-color: var(--ink); }
 .head, .foot { display: flex; align-items: center; gap: 4px; }
 .head b { flex: 1; padding-left: 6px; }
@@ -693,24 +716,24 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 .offers { display: grid; align-content: start; max-height: 236px; overflow: auto; }
 .offers button { text-align: left; }
 /* Saturation from left to right, brightness from the bottom up, in the hue of the slider below. */
-#shades { position: relative; touch-action: none; width: 236px; height: 150px; border-radius: 7px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue); }
+#shades { position: relative; touch-action: none; width: 236px; height: 150px; border-radius: var(--corner); background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue); }
 #shades i { position: absolute; width: 14px; height: 14px; margin: -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; pointer-events: none; }
 #choose #hue { appearance: none; display: block; width: 236px; height: 14px; margin: 12px 0; padding: 0; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
 #hue::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; }
-.swatches { display: flex; flex-wrap: wrap; gap: 6px; max-width: 236px; margin-top: 10px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; max-width: 236px; margin-top: 12px; }
 #choose .swatches button { width: 24px; height: 24px; border: 1px solid var(--line); }
 
 #link { left: var(--left); bottom: var(--below); max-width: 60%; padding: 3px 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft);
-    border-width: 1px 1px 0 0; border-radius: 0 8px 0 0; box-shadow: none; }
-.side:not(.away) #link { border-bottom-left-radius: 8px; }
-#notice { display: flex; align-items: center; left: var(--first); right: var(--edge); bottom: calc(var(--below) + 20px); width: fit-content; max-width: min(560px, 100% - 32px); margin: 0 auto; padding: 9px 16px; overflow-wrap: anywhere; }
+    border-width: 1px 1px 0 0; border-radius: 0 var(--corner) 0 0; box-shadow: none; }
+.side:not(.away) #link { border-bottom-left-radius: var(--corner); }
+#notice { display: flex; align-items: center; left: var(--first); right: var(--edge); bottom: calc(var(--below) + 20px); width: fit-content; max-width: min(560px, 100% - 32px); margin: 0 auto; padding: 8px var(--pad); overflow-wrap: anywhere; }
 /* Films have their buttons below. */
 #notice.high { top: 20px; bottom: auto; }
 #notice button { flex: none; margin: -4px -8px -4px 12px; padding: 4px 8px; text-decoration: underline; }
 #notice button:hover { background: var(--hover); }
 /* What `title` says where the mouse rests. */
-#hint { left: 0; top: 0; max-width: min(560px, 100% - 8px); padding: 4px 9px; border-radius: 7px; font-size: 12px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
-#hint.says { display: flex; gap: 8px; padding: 8px 12px 8px 10px; font-size: 13px; line-height: 18px; }
+#hint { left: 0; top: 0; max-width: min(560px, 100% - 8px); padding: 4px 8px; border-radius: var(--corner); font: var(--note); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+#hint.says { display: flex; gap: 8px; padding: 8px 12px; font: var(--words); }
 #hint .sign { margin-top: 1px; color: var(--red); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 /* A contrast theme brings all the colours. What is chosen, or below the mouse, has the two that it keeps for that. */
