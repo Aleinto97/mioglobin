@@ -1256,9 +1256,10 @@ priv fn Shell.tell_frame(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) need
     let (is_needed, is_large) = d.display.frame(s.w)
     // macOS has its buttons in our bar, so that needs room for them.
     let accent = d.display.colours().1
-    let now = if std.os.target() is .MacOs { "{\"room\":${d.display.buttons(s.w).0},\"large\":$is_large,\"accent\":[${accent >> 16},${accent >> 8 & 0xFF},${accent & 0xFF}]}" }
-        else if std.os.windows() { "{\"buttons\":\":minimize,maximize,close\",\"corner\":true,\"large\":$is_large}" }
-        else if is_needed { "{\"buttons\":${quote(s.buttons(d))},\"large\":$is_large}" } else { "null" }
+    let can = std.text.join([name.clone() for name in ["minimize", "maximize", "menu"] if d.display.can(s.w, name)], ",")
+    let now = if std.os.target() is .MacOs { "{\"room\":${d.display.buttons(s.w).0},\"large\":$is_large,\"can\":\"$can\",\"accent\":[${accent >> 16},${accent >> 8 & 0xFF},${accent & 0xFF}]}" }
+        else if std.os.windows() { "{\"buttons\":\":minimize,maximize,close\",\"corner\":true,\"large\":$is_large,\"can\":\"$can\"}" }
+        else if is_needed { "{\"buttons\":${quote(s.buttons(d))},\"large\":$is_large,\"can\":\"$can\"}" } else { "null" }
     if std.mem.replace(mut s.framed, now.clone()) != now { s.tell(mut b, "frame", now) }
     let (high, wide) = if s.lacks_place() || s.page_full { (0.0f32, 0.0f32) } else { (s.top.min(STRIP), 46.0f32) }
     d.display.tell_buttons(s.w, high, wide)

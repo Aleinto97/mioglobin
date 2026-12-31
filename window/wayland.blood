@@ -192,6 +192,7 @@ const WIDE: u32 = 3 << 5
 /// Nobody sees it.
 const SUSPENDED: u32 = 1 << 9
 /// Bits of `Top.can`.
+const HAS_MENU: u32 = 1 << 1
 const CAN_LARGE: u32 = 1 << 2
 const CAN_PUT_AWAY: u32 = 1 << 4
 /// Who draws the frame, by the numbers of `zxdg_toplevel_decoration_v1.mode`.

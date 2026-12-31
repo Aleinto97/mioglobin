@@ -350,8 +350,11 @@ pub fn Display.free_edges(d: Display, w: Window) -> u32 {
     if find(d, w.id) is .Some(i) && has_shade(d, d.windows[i]) { free_in(d.windows[i].state) } else { 0 }
 }
 
-/// Whether the desktop can put the window away, or make it large.
-pub fn Display.can(d: Display, w: Window, what: str) -> bool { !(d.way.find(w.id) is .Some(t)) || d.way.tops[t].can & (if what == "minimize" { CAN_PUT_AWAY } else { CAN_LARGE }) != 0 }
+/// Whether the desktop can put the window away, or make it large, or has a menu for it: `open_menu`.
+pub fn Display.can(d: Display, w: Window, what: str) -> bool {
+    if d.way.find(w.id) is .Some(t) { return d.way.tops[t].can & (match what { "minimize" => CAN_PUT_AWAY, "maximize" => CAN_LARGE, _ => HAS_MENU }) != 0 }
+    what != "menu" || d.desk.on_windows || d.manager.has_menu
+}
 
 /// The window follows the mouse, whose button the user just pressed, until they let go.
 pub fn Display.drag_window(mut d: Display, w: Window) {

@@ -838,10 +838,10 @@ test "wayland: we draw the frame, but not where the desktop lays the windows out
     let two = d.new_window("Two", 300, 200)
     assert said(mut d).contains((d.way.tops[1].frame, 1, [WE_DO])) && d.frame(two) == (true, false)
     let events = tell_can(mut d, 0, [1, 2, 3, 4])
-    assert events.len() == 1 && events[0].kind is .Framed && said(mut d).is_empty() && d.can(w, "minimize") && d.can(w, "maximize")
+    assert events.len() == 1 && events[0].kind is .Framed && said(mut d).is_empty() && d.can(w, "minimize") && d.can(w, "maximize") && d.can(w, "menu")
     // In sway a window can only fill the screen. What it says about the frame counts, and the next one hears of it at once.
     let _ = tell_can(mut d, 0, [3])
-    assert said(mut d) == [(frame, 1, [DESKTOP_DOES])] && !d.can(w, "minimize") && !d.can(w, "maximize") && d.frame(Window { id: 0 }) == (false, false)
+    assert said(mut d) == [(frame, 1, [DESKTOP_DOES])] && !d.can(w, "minimize") && !d.can(w, "maximize") && !d.can(w, "menu") && d.frame(Window { id: 0 }) == (false, false)
     let _ = hear(mut d, [event(frame, 0, [DESKTOP_DOES])])
     assert d.frame(w) == (false, false) && d.free_edges(w) == 0
     let three = d.new_window("Three", 300, 200)
