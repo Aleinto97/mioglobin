@@ -1884,6 +1884,7 @@ hemo.on('bookmark', ({ star, folders, added, listed }) => {
         back()
     }
     list.onkeydown = e => { if (e.key === 'Enter') $('bookmark').onsubmit(e) }
+    $('bookmark').onkeydown = e => { if (listed && e.key === 'Escape') e.stopPropagation(), close_sheet(true), back() }
     open_sheet('bookmark', $('star'), name)
     name.select()
 })
@@ -3132,7 +3133,9 @@ function shut_actions() {
     const from = actions_for
     actions_for = null
     show('actions', false)
-    from.setAttribute('aria-expanded', false)
+    // A row that has a menu only for the right button would be collapsed for screen readers from then on.
+    if (from.ariaHasPopup) from.setAttribute('aria-expanded', false)
+    else from.removeAttribute('aria-expanded')
     return from
 }
 function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' : 'Context', beside = false) {
