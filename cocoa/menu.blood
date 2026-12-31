@@ -28,7 +28,7 @@ priv const ENTRIES: [(str, str, str, u32); 82] = [
     ("Close Window", "close window", "w", COMMAND | SHIFT),
     ("Close Tab", "close", "w", COMMAND),
     ("Save", "save", "s", COMMAND),
-    ("Save Picture of Page", "picture", "s", COMMAND | OPTION),
+    ("Save Page as Picture", "picture", "s", COMMAND | OPTION),
     ("Share…", "share", "", 0),
     ("", "", "", 0),
     ("Print…", "print", "p", COMMAND),
