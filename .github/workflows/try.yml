@@ -12,6 +12,8 @@ concurrency:
   group: try-${{ github.ref }}
   cancel-in-progress: true
 env:
+  # For this processor alone.
+  BLOOD_CPU: apple-m1
   GH_TOKEN: ${{ github.token }}
 jobs:
   build:
