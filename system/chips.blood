@@ -226,7 +226,7 @@ fn serve_films(mut sheet: Sheet, can: Vec<u32>, card: Option<vulkan.Card>) -> u8
             }
             .End(round) => if films.find_index({ f => f.0 == round }) is .Some(k) && move films.try_remove(k) is .Some(f) {
                 let kept = move f.1
-                kept.judge.begin_anew()
+                kept.begin_anew()
                 if move std.mem.replace(mut spare, .Some(move kept)) is .Some(old) { old.close() }
             }
             .Packet { round, time, shows, is_key, data, .. } => {
@@ -296,6 +296,12 @@ fn FilmChip.unpack(mut c: FilmChip, data: [u8], time: f64, is_key: bool) -> bool
     if std.os.target() is .MacOs { return c.mac[0].unpack(data) }
     c.want = c.judge.hears(data, time, is_key) ?? return false
     c.card[0].unpack(data)
+}
+
+/// The film jumped.
+priv fn FilmChip.begin_anew(mut c: FilmChip) {
+    c.judge.begin_anew()
+    if !(std.os.target() is .MacOs) { c.card[0].begin_anew() }
 }
 
 priv fn FilmChip.size(c: FilmChip) -> (u32, u32) needs { FilmWay } { if std.os.target() is .MacOs { c.mac[0].size() } else { c.card[0].size() } }
