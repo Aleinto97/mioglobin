@@ -8,7 +8,7 @@ You are on a page, and something about it is wrong. Tell Claude Code or Codex to
 
 Without a window the same program works for agents and scripts alone. It tests web apps, runs Playwright and Puppeteer suites, and reads websites. Pages come as short text, and each click or edit says what it changed.
 
-Nothing in it comes from another browser. The HTML and CSS engines, layout, fonts, painting, JavaScript, WebAssembly, the software video decoders, the network code and the window are our own, in one program. On Linux for x86-64 it takes 41 MB and links only to glibc.
+Nothing in it comes from another browser. The HTML and CSS engines, layout, fonts, painting, JavaScript, WebAssembly, the software video decoders, the network code and the window are our own, in one program. On Linux for x86-64 it takes 42 MB and links only to glibc.
 
 **It is young.** Many sites work, some don't, and nobody has audited its security. Don't do your banking in it yet.
 
@@ -68,14 +68,14 @@ Say "Fill in that form behind my window, and show it to me when I have to sign."
 
 | | Hemoglobin | Chrome 158 |
 |---|---:|---:|
-| The program on the disk | 41 MB | 481 MB |
-| Start, read a page, end | 81 ms | 334 ms |
-| Memory with one page open | 44 MiB | 347 MiB |
-| Read a website of 597 pages in 4 tabs | 8.7 s | 25.5 s |
-| Most memory for that | 580 MiB | 1,849 MiB |
-| Speedometer 3.1, more is better | 21.1 | 28.3 |
+| The program on the disk | 42 MB | 481 MB |
+| Start, read a page, end | 72 ms | 313 ms |
+| Memory with one page open | 43 MiB | 348 MiB |
+| Read a website of 597 pages in 4 tabs | 8.3 s | 22.5 s |
+| Most memory for that | 566 MiB | 1,690 MiB |
+| Speedometer 3.1, more is better | 22.6 | 30.9 |
 
-On 31 December 2026 Hemoglobin 0.8.0 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each number is the middle of three runs. Those machines differ, so compare the columns and not one version with another. `bench/browsers.mjs` does the same on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
+On 31 December 2026 Hemoglobin 0.8.1 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each number is the middle of three runs. Those machines differ, so compare the columns and not one version with another. `bench/browsers.mjs` does the same on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
 
 | For agents | `hemo mcp` | Playwright MCP |
 |---|---:|---:|
