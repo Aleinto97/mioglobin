@@ -117,7 +117,7 @@ priv fn extent_of(d: dom.Dom, s: css.Css, mut fonts: font.Fonts, mut walk: Walk,
         "text" | "tspan" | "textPath" => {
             let out: Option<Rect> = .None
             let t = lines_around(d, s, mut fonts, n, l)
-            for r in t.runs { if d.is_inside(r.node, n) { out = joined(out, t.area(r, s, mut fonts, k, true)) } }
+            for r in t.runs { if d.is_inside(r.node, n) && t.area(r, s, mut fonts, k, true) is .Some(area) { out = joined(out, area) } }
             out
         }
         "use" => {
@@ -223,8 +223,9 @@ priv fn ink_of(mut fonts: font.Fonts, g: font.Glyph, size: f32, k: f32) -> Optio
     .Some(Rect { x: x / k, y: y / k, w: (near(b.x + b.w).ceil() - x) / k, h: (near(b.y + b.h).ceil() - y) / k })
 }
 
-/// The rectangle around the cells of its letters and, with `ink`, around that of each: so Chrome measures them, site/js/bboxink2.html.
-pub fn Lines.area(t: Lines, r: Written, s: css.Css, mut fonts: font.Fonts, k: f32, ink: bool) -> Rect {
+/// The rectangle around the cells of its letters and, with `ink`, around that of each: so Chrome measures them, site/js/bboxink2.html. None if it has no letters that are on
+/// their path.
+pub fn Lines.area(t: Lines, r: Written, s: css.Css, mut fonts: font.Fonts, k: f32, ink: bool) -> Option<Rect> {
     let (up, down) = r.height(s, mut fonts, k)
     let is_line = r.path == 0 && r.turn == 0.0
     let out: Option<Rect> = if is_line { .Some(Rect { x: 0.0, y: -up, w: (r.width() * k * 64.0 - 0.01).ceil() / 64.0 / k, h: up + down }) } else { .None }
@@ -239,10 +240,10 @@ pub fn Lines.area(t: Lines, r: Written, s: css.Css, mut fonts: font.Fonts, k: f3
         }
         x += g.advance
     }
-    let .Some(a) = out else { return Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
-    if !is_line { return a }
+    let a = out?
+    if !is_line { return .Some(a) }
     let on_line = Rect { x: a.x + r.x, y: a.y + r.y, ..a }
-    if r.down { DOWN.bounds(on_line) } else { on_line }
+    .Some(if r.down { DOWN.bounds(on_line) } else { on_line })
 }
 
 /// How far from the start of a run the glyphs are that start at each byte of its text, and how wide.
@@ -479,7 +480,7 @@ priv fn hit_element(d: dom.Dom, s: css.Css, mut fonts: font.Fonts, mut walk: Wal
             for i in 0..t.runs.len() {
                 let r = t.runs[t.runs.len() - 1 - i]
                 let (fill, stroke) = r.look.takes(s.style(r.node).pointer_events)
-                if (fill || stroke) && meets_box(walk, t.area(r, s, mut fonts, k, false), px, py) && note_hit(mut walk, r.node) { return true }
+                if (fill || stroke) && t.area(r, s, mut fonts, k, false) is .Some(area) && meets_box(walk, area, px, py) && note_hit(mut walk, r.node) { return true }
             }
             false
         }

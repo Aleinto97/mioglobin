@@ -1412,7 +1412,7 @@ priv fn draw_text(mut c: Canvas, d: dom.Dom, s: css.Css, mut fonts: font.Fonts, 
     let t = lines_of(d, s, mut fonts, n, Look { grain: c.now.matrix.scale(), ..l })
     if t.runs.any({ r => r.look.fill is .Url(_) || r.look.stroke is .Url(_) }) {
         let box: Option<Rect> = .None
-        for r in t.runs { box = joined(box, t.area(r, s, mut fonts, c.now.matrix.scale(), true)) }
+        for r in t.runs { if t.area(r, s, mut fonts, c.now.matrix.scale(), true) is .Some(area) { box = joined(box, area) } }
         for r in mut t.runs { r.look.box = box }
     }
     draw_lines(mut c, d, s, mut fonts, mut walk, t)
