@@ -10,6 +10,8 @@ struct GuestAsk { run: u32, who: u32, page: u32, name: str, params: str }
 const GUEST_TURN: u64 = SECOND
 /// As a browser with all the tabs that it can have (`MAX_TABS`) starts, each plugin has something to ask in each.
 const MOST_GUESTS_WAIT: u64 = 2000
+/// Whoever has so many waiting all the time asks without a pause.
+const MANY_WAIT: u64 = 10
 
 /// Hands on what plugins ask. A page that somebody sees hears it at once, and all others one after the other: a plugin that asks a hundred tabs without a pause has all of them at work at the same time otherwise,
 /// and the window waits for a processor as they do.
@@ -29,6 +31,10 @@ fn Browser.let_guests(mut b: Browser, now: u64) {
         }
         b.guest_calls.push((run, who, n))
         if b.page(n) is .Some(i) { b.pages[i].send(.Do { id: run, command: .Guest { who, name, params } }) }
+    }
+    for i in 0..b.plugins.len() {
+        let who = b.plugins[i].page
+        if who == 0 || b.guest_line.count({ a => a.who == who }) < MANY_WAIT { b.plugins[i].presses = 0 } else if b.plugins[i].presses == 0 { b.plugins[i].presses = now }
     }
 }
 

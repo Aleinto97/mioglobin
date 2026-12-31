@@ -405,6 +405,12 @@ test "what a plugin asks of pages that nobody sees goes one after the other, and
             for n in [one, two, two] { assert b.says_as(who, "page.read", "{\"page\":$n,\"selector\":\"h\"}") == "" }
             b.drop_page(two)
             assert b.sent(who).count({ m => m is .Told { id: 7, text } && text.contains(PAGE_GONE) }) == 3 && b.guest_line.len() == 1
+            // One that never stops asking is called by its name after a while, and no longer once it does.
+            for _ in 0..20 { assert b.says_as(who, "page.read", "{\"page\":$one,\"selector\":\"h\"}") == "" }
+            assert !b.plugins[0].slows(now + 9 * SECOND) && b.plugins[0].slows(now + 20 * SECOND)
+            b.drop_page(one)
+            b.let_guests(now)
+            assert b.guest_line.is_empty() && !b.plugins[0].slows(now + 20 * SECOND)
         }
     } }
 }
