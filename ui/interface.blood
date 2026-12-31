@@ -1220,6 +1220,7 @@ const SIGNS = {
     star: '<svg class="star" width="16" height="16" role="img" aria-label="Bookmark"><path d="M8 2.6l1.7 3.4 3.7.5-2.7 2.6.7 3.7L8 11l-3.4 1.8.7-3.7L2.6 6.5l3.7-.5z"/></svg>',
     about: drawing('M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0zM8 7.4v3.7M8 5v.1'),
     act: drawing('M3 4.5 6.5 8 3 11.5M8.5 11.5H13'),
+    key: drawing('M8.8 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM8.8 8h5.6v3.1M11.8 8v2.4'),
     again: drawing(AGAIN),
     settings: drawing('M6.6 3.8 6.7 1.7h2.6l.1 2.1 1.5.9 1.9-1L14.1 6l-1.8 1.2v1.6l1.8 1.2-1.3 2.3-1.9-1-1.5.9-.1 2.1H6.7l-.1-2.1-1.5-.9-1.9 1L1.9 10l1.8-1.2V7.2L1.9 6l1.3-2.3 1.9 1zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'),
 }
@@ -2971,7 +2972,7 @@ async function look() {
         const all = await run('ui.others')
         if (typed.trim() || shown + asking !== at) return
         offers = all.map(from => ({ from, url: '', title: `Bring your ${from === 'Arc' ? 'spaces and pinned tabs' : 'bookmarks'} from ${from}`, names: '' }))
-        offers.push(all.length ? { url: '', title: 'Import passwords from a CSV file', act: open_passwords } : { url: '', title: 'Bring your bookmarks', names: 'in a file from another browser', act: () => run('ui.import_stars') })
+        offers.push(all.length ? { url: '', title: 'Import passwords from a CSV file', act: open_passwords, sign: 'key' } : { url: '', title: 'Bring your bookmarks', names: 'in a file from another browser', act: () => run('ui.import_stars'), sign: 'star' })
     }
     if (side) add_own(text)
     else offers.splice(offers.filter(o => o.is_typed || o.is_whole).length, 0, ...acts_in(plugin_acts(), text)), offers = offers.filter(o => !text || o.tab !== state.active).slice(0, 10)
@@ -3016,7 +3017,7 @@ function draw_offers() {
         let picture = signs.get(key)
         if (o.is_last) picture = sign('again')
         else if (o.from) picture = sign('star')
-        else if (o.act) picture = sign('act')
+        else if (o.act) picture = sign(o.sign ?? 'act')
         else if (o.is_typed || o.is_guess) picture = sign(o.search || o.is_guess ? 'search' : 'site')
         else if (!picture) signs.set(key, picture = sign(icons.get(o.tab) || o.icon || 'site'))
         // A new button for the same tab makes a screen reader say it again for every letter.
