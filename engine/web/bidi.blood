@@ -19,6 +19,8 @@ pub enum BidiHelper {
     ScriptIn
     /// The global object of a new realm for this page.
     NewSandbox
+    /// `(name)`: what parts and interfaces have for `window` under this name, whatever the page put there.
+    BuiltIn
     /// `(node)`: what `refs` offers on the page that the node is on, which may be another one of this process.
     RefsOf
     /// `(on)`: a script of the suite runs, for which policies of the page don't count.
@@ -103,6 +105,12 @@ priv fn bidi_help(mut p: page.Page, f: BidiHelper, a: js.Args) -> js.Value fails
             p.web.api.boxes.push(p.vm.realm)
             js.turn(mut p, home)
             global
+        }
+        .BuiltIn => {
+            let name = text_arg(mut p, a, 0)?
+            if PARTS.find_index({ x => has_word(x.globals, name) }) is .Some(i) { return part_value(mut p, PARTS[i].name, name) }
+            for i in 0..Interface.count() { if Interface.at(i).text() == name { return constructor_of(mut p, p.web.protos[i]).value() } }
+            js.UNDEFINED
         }
         .RefsOf => {
             let home = go_to(mut p, x.obj_or_none())
@@ -257,6 +265,12 @@ priv fn follow_pick(mut p: page.Page, n: dom.NodeId) {
     let f = part_value(mut p, "bidi", "picks")
     let el = wrap(mut p, n)
     let _ = js.run(mut p, f, js.UNDEFINED, [el])
+}
+
+/// Tells them what a policy of the page refused. The standard has no kind for that; Playwright knows it among the errors by its first word.
+pub fn follow_refusal(mut p: page.Page, text: str) {
+    let v = text_value(mut p, "Content-Security-Policy: $text")
+    follow_error(mut p, v)
 }
 
 /// Tells them of an error that nobody caught.
