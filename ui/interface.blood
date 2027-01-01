@@ -3407,7 +3407,8 @@ for (const id of ['menu', 'actions']) $(id).addEventListener('scroll', e => { re
 for (const id of ['menu', 'actions', 'logins']) {
     // Nobody loses the field that they type a name into.
     const light = (row, across) => {
-        if (actions_for && id !== 'actions' || document.activeElement?.matches('.names')) return
+        // Whoever drags a row sees where that goes, and nothing else is lit.
+        if (held?.goes || actions_for && id !== 'actions' || document.activeElement?.matches('.names')) return
         if (id !== 'logins' && !held) rest_on(row, across)
         // A drop or a key can move the menu out from under a still mouse.
         if (!row && (document.activeElement?.k || document.activeElement?.submenu)) return

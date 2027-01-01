@@ -1470,9 +1470,10 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
         assert wrong == "" && asked.count({ x => x.contains(wanted) }) == 1 && !asked.any({ x => x.contains("\"ui.open\"") })
     }
     // The line has to be in front of the menu. Make it take the mouse for this question only.
-    let look = html.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => { const g = $('gap'), r = g.getBoundingClientRect(); g.style.pointerEvents = 'auto'; run('ui.says', { line: r.height === 2 && document.elementFromPoint(r.x + 10, r.y + 1) === g }) })")
-    let (asked, wrong, _) = interface_told(news, [], [last, (40.0, 120.0)], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
-    assert wrong == "" && asked.any({ x => x.contains("\"line\":true") })
+    let look = html.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => { const g = $('gap'), r = g.getBoundingClientRect(); g.style.pointerEvents = 'auto'; run('ui.says', { line: r.height === 2 && document.elementFromPoint(r.x + 10, r.y + 1) === g, lit: document.activeElement.textContent }) })")
+    let (asked, wrong, _) = interface_told(news, [], [last, (40.0, 120.0), (40.0, 121.0)], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    // And nothing is lit but the row that the mouse holds.
+    assert wrong == "" && asked.any({ x => x.contains("\"line\":true") }) && asked.all({ x => !x.contains("\"line\":true") || x.contains("\"lit\":\"b.example") })
     for keys in ["↓↓↵", "↓↓☰↓\n"] {
         let (asked, wrong, _) = interface_told(news, [], [], 1000.0, keys, 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.count({ x => x.contains("\"ui.open\"") }) == 1 && asked.any({ x => x.contains("\"url\":\"https://c.example/\",\"new_tab\":true,\"behind\":true") })
