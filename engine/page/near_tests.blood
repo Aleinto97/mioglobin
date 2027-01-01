@@ -141,6 +141,27 @@ test "a frame whose document is written anew while its load event is under way d
     ]) == ""
 }
 
+test "what a script writes into a new frame says load, whatever waits in the page around it" {
+    // The answers are those of Chrome: .work/exp/tools/px-page/js/px-writeload.js.
+    let page = """
+        <script>
+        var said = []; const say = (t) => said.push(t), write = (f, text = 'new') => { const d = f.contentDocument; d.open(); d.write(text); d.close() }
+        const put = (then, first) => { said = []; const f = document.createElement('iframe'); if (first) f.onload = () => { say('load'); first(f) }; document.body.append(f); f.onload ??= () => say('load'); then(f); say('end') }
+        const job = (run) => Promise.resolve().then(() => { say('job'); run?.() }), once = (run) => { let n = 0; return (f) => { if (!n++) run(f) } }</script>
+        """
+    let l = lab_of([("https://a.example/", page)], Opening.blank())
+    l.is_near = true
+    l.run(1000.0)
+    assert l.checks([
+        ("put(write); 'plain'", "plain"), ("said.join(' ')", "load end"), ("job(); put(write); 'a promise waits'", "a promise waits"), ("said.join(' ')", "load end job"),
+        ("job(); put((f) => { write(f); write(f) }); 'twice'", "twice"), ("said.join(' ')", "load load end job"),
+        ("put(() => {}, once((f) => job(() => write(f)))); 'in a job of its first'", "in a job of its first"), ("said.join(' ')", "load end job load"),
+        ("put(() => {}, once((f) => write(f))); 'in its first'", "in its first"), ("said.join(' ')", "load end"),
+        ("put((f) => write(f, '<script>addEventListener(`pageshow`, () => Promise.resolve().then(() => { document.open(); document.write(`again`); document.close() }))</' + 'script>')); 'by itself'", "by itself"), ("said.join(' ')", "load end load"),
+        ("new MutationObserver(() => {}).observe(document, { childList: true, subtree: true }); put(write); 'it watches itself'", "it watches itself"), ("said.join(' ')", "load end"),
+    ]) == ""
+}
+
 test "all pages of a process make their frames together, step by step, from the outside in" {
     // The input gets the focus in the first frame, and what that does to another page still belongs to it.
     let first = lab("<script>var heard = [], go = () => { f.contentWindow.onresize = () => heard.push('resize'); requestAnimationFrame(() => { heard.push('frame'); requestAnimationFrame(() => heard.push('next')) }); f.style.width = '600px'; f.contentDocument.body.offsetWidth; heard.push('focus') }</script><iframe id=f></iframe><input autofocus onfocus='go()'>")
