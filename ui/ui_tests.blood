@@ -1642,6 +1642,31 @@ test "whoever holds a tab sees where the first one goes that stays, and nothing 
     assert wrong == "" && asked.any({ x => x.contains("\"clear\":true") })
 }
 
+test "the tab that shows is in view once the spaces came, its held row loads no longer than its page, and all pictures come at once" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=40u32]
+    let state_of: fn(Vec<hemo.Tab>) -> str = { of => "{\"name\":\"state\",\"data\":${describe(0, of, [], 40, false, false, false, [])}}" }
+    let pins = [hemo.Pin { folder: "Pinned", is_folder: false, url: "https://p.example/", title: "", icon: "", is_shut: false }]
+    let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", state_of(tabs), "{\"name\":\"kept\",\"data\":${describe_kept(pins, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"]
+    let look = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = document.querySelector('.tab[aria-selected=true]'); if (e) run('ui.says', { cut: e.getBoundingClientRect().bottom > $('lists').getBoundingClientRect().bottom }) }, 400)")
+    let (asked, wrong, _) = interface_told(news, [], [], 1500.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    let said = [x.clone() for x in asked if x.contains("\"cut\"")]
+    assert wrong == "" && !said.is_empty() && said[said.len() - 1].contains("false")
+    // The page of the one that is held is there after a while.
+    tabs[39].loading = true
+    let busy = state_of(tabs)
+    tabs[39].loading = false
+    let held = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => setTimeout(() => { const e = document.querySelector('.ghost'); if (e) run('ui.says', { turns: e.matches('.loads') }) }))")
+    let (asked, wrong, _) = interface_told([news[0].clone(), busy], [("\"turns\":true", state_of(tabs))], [(60.0f32, 500.0f32), (60.0, 480.0), (60.0, 470.0), (60.0, 460.0), (60.0, 450.0)], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, held)
+    let said = [x.clone() for x in asked if x.contains("\"turns\"")]
+    assert wrong == "" && said.len() > 1 && said[0].contains("true") && said[said.len() - 1].contains("false")
+    // The history has those of tabs that are asleep already.
+    tabs[1].is_asleep = true
+    let icon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'/%3E"
+    let drawn = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => run('ui.says', { icons: document.querySelectorAll('.tab img').length }), 3000)")
+    let (asked, wrong, _) = interface_told([news[0].clone(), state_of(tabs), "{\"name\":\"icons\",\"data\":[{\"tab\":1,\"url\":\"$icon\"},{\"tab\":2,\"url\":\"$icon\"}]}"], [], [], 2000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, drawn)
+    assert wrong == "" && asked.any({ x => x.contains("\"icons\":2") }) && asked.count({ x => x.contains("\"ui.keep\"") }) == 1 && asked.any({ x => x.contains("\"ui.keep\",\"params\":{\"url\":\"https://1.example/") })
+}
+
 test "no row moves under the mouse while somebody holds a tab, also when the one that was in front goes back into its folder" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
     tabs[1].home = "https://b.example/b"
