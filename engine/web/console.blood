@@ -35,6 +35,10 @@ priv fn init_console(mut p: page.Page) {
 }
 
 priv fn console_call(mut p: page.Page, f: ConsoleDo, a: js.Args) -> js.Value fails { js.Throw } {
+    if f is .Debug && a.len == 1 && text_arg(mut p, a, 0)? == "@map" {
+        let map = jit.map_text(mut p)
+        return text_value(mut p, map)
+    }
     // What it says of the things in another window can give that a turn.
     let said = p.out.len() + p.near.sent.len()
     obey_console(mut p, f, a)?

@@ -296,6 +296,7 @@ pub struct Machine {
     held: js.Bits = js.Bits { words: [] }
     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
     doors: Map<u32, u32> = Map.new()
+    marks: Vec<(u32, u32, u32)> = []
     /// How often such code was wrong about what comes to an instruction.
     strikes: Map<u32, u8> = Map.new()
     pub keen_made: u64 = 0
@@ -363,6 +364,7 @@ pub fn Machine.forget(mut m: Machine, mut codes: Vec<js.Code>) {
     m.doors = Map.new()
     for (from, to) in m.ranges { for i in from..to { m.places[i].store(0, .Relaxed) } }
     m.ranges.clear()
+    m.marks.clear()
     m.used = m.first
     for c in mut codes { if c.is_native {
         c.is_native = false
@@ -519,6 +521,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         maker.a.link(x.machine.used, x.machine.stubs)
         x.machine.put_words(x.machine.used, maker.a.words)
         x.machine.reach(to.to_u64())
+        for (place, op, pc) in maker.marks { x.machine.marks.push((x.machine.used + place, op, pc)) }
         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
         x.machine.ranges.push((from, to))
@@ -931,4 +934,36 @@ priv fn look_flat(d: Door, mut lay: Layout) -> bool {
     if lay.room == 0 { return false }
     let sites: Vec<js.Site> = [js.Site { key: js.Key { bits: 1 }, last: js.Cache { shape: 2, slot: 3, holder: js.Object { id: 4 }, epoch: 5 }, before: js.Cache { shape: 6, slot: 7, holder: js.Object { id: 8 }, epoch: 9 }, misses: 10 }]
     counts(frame, 7) && frame[29] == 9 && counts(bytes_of(d, codes, d.codes, 64), 14) && counts(bytes_of(d, sites, d.sites, 40), 10)
+}
+
+/// Where the machine code of each instruction and of what all share begins: how far behind the one before, and the instruction, or 256 and more for the shared ones; then the function, and how far behind its
+/// beginning the source has it. At the end what the functions are called.
+pub fn map_text(mut p: page.Page) -> str {
+    let all: Vec<(u32, u32, u32)> = p.vm.exec.machine.marks.clone()
+    for i in 0..p.vm.exec.machine.stubs.len() { all.push((p.vm.exec.machine.stubs[i], 256 + i.to_u32(), 0xFFFF_FFFF)) }
+    all.sort()
+    let codes = [(p.vm.exec.codes[i].start, i.to_u32()) for i in 0..p.vm.exec.codes.len()]
+    codes.sort()
+    let (out, was, told) = ("", 0u32, Set<u32>.new())
+    for (at, op, pc) in all {
+        out.push("${at - was}.$op")
+        was = at
+        if pc != 0xFFFF_FFFF {
+            let n = codes.view_of().partition_point({ c => c.0 <= pc })
+            if n > 0 {
+                let code = codes[n - 1].1
+                let _ = told.insert(code)
+                out.push(":$code:${p.vm.exec.told_place(code, pc)}")
+            }
+        }
+        out.push("_")
+    }
+    for code in told.items_view() {
+        let (name, place) = (p.vm.key_text(p.vm.exec.codes[code].name), p.vm.exec.told_source(code))
+        let text = "$name~$place"
+        out.push("=$code~")
+        for c in text.chars() { out.push(if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '~' { "$c" } else { "-" }) }
+        out.push("_")
+    }
+    out
 }

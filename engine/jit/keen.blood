@@ -473,6 +473,7 @@ priv fn Maker.walk(mut m: Maker, vm: js.Vm, strikes: Map<u32, u8>) {
         if !is_inner && m.look.now.is_bare() { m.starts.push((pc, m.a.len())) }
         let l = m.plain_label(pc)
         m.a.place(l)
+        m.marks.push((m.a.len(), 512 + (w.op & 0xFF).to_u32() + if is_inner { 256u32 } else { 0 }, pc))
         m.keen_one(vm, w, if m.size == 2 { vm.exec.code[pc + 1] } else { js.Word.of(0) }, strikes)
         if m.look.plainly { m.know_nothing() }
         pc += m.size
@@ -1616,6 +1617,7 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
     m.put_words(at, maker.a.words)
     m.used += n
     m.keen_made += 1
+    for (place, op, pc) in maker.marks { m.marks.push((at + place, op, pc)) }
     m.inner_made += maker.look.count.to_u64()
     m.rounds_made += maker.look.rounds.len()
     let k = Keen {

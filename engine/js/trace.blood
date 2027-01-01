@@ -418,3 +418,13 @@ priv fn unset_error(mut p: page.Page) -> Throw {
 priv fn unset_this(mut p: page.Page) -> Throw {
     reference_error(mut p, "Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
 }
+
+/// For profiles: how far behind the beginning of its function the source has an instruction.
+pub fn Exec.told_place(x: Exec, code: u32, pc: u32) -> u32 { x.mark_of(code, pc + 1).at.saturating_sub(x.codes[code].from) }
+
+/// For profiles: file, line and column of a function.
+pub fn Exec.told_source(mut x: Exec, code: u32) -> str {
+    let place = x.place_text(code, x.codes[code].from)
+    let parts = [x.clone() for x in place.split("/")]
+    parts.pop() ?? ""
+}

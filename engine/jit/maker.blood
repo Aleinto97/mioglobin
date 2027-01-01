@@ -17,6 +17,7 @@ pub struct Maker {
     /// Where loops begin, and a place in the code of each for a jump to somewhere else.
     heads: Vec<u32> = []
     doors: Vec<(u32, u32)> = []
+    marks: Vec<(u32, u32, u32)> = []
     lay: Layout = Layout {}
     /// The instruction at hand, the label with which it leaves, once it needs one, and who does it then.
     pc: u32 = 0
@@ -50,6 +51,7 @@ fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.asides.clear()
     m.labels.clear()
     m.heads.clear()
+    m.marks.clear()
     m.doors.clear()
     for _ in from..to { m.labels.push(.None) }
     m.from = from
@@ -78,6 +80,7 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
             m.a.nothing()
         }
         let w = x.code[pc]
+        m.marks.push((m.a.len(), (w.op & 0xFF).to_u32(), pc))
         m.size = if w.has_second() { 2u32 } else { 1 }
         if pc + m.size > to { break }
         m.one(x, w, if m.size == 2 { x.code[pc + 1] } else { js.Word.of(0) })
@@ -90,6 +93,7 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
 
 /// Makes what stands behind the others.
 fn Maker.finish_pieces(mut m: Maker, of: Machine) {
+    m.marks.push((m.a.len(), if m.keen { 1001 } else { 1000 }, m.from))
     for s in m.asides {
         m.a.place(s.at)
         for w in [s.with, s.also] { if w is .Some((to, r)) { m.a.load(to, REGS, r.to_u32() * 8) } }
