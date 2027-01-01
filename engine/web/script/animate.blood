@@ -428,10 +428,16 @@ const crowd = target => {
   if (!ticks && crowded.length === 1) requestAnimationFrame(makeWay)
 }
 
+// While `tick` looks what is over, time stands still. Otherwise one could end here a moment after the engine has looked, and it would have its promise now and its event with the next frame, or never, if a
+// script took away meanwhile what moved it.
+let still = null
+const clock = () => still ?? $.clock()
+
 // Once time ends one, all that are over by now hear of it, and then those make way that others cover, before scripts do anything. Without
 // `one` a frame looks what is over.
 const tick = one => {
   ticks = true
+  still = $.clock()
   // Its style may have had it stand still since.
   if ([...styled.values()].includes(one)) styledMoves()
   const over = new List, all = [...lasting, ...styled.values()]
@@ -445,6 +451,7 @@ const tick = one => {
   }
   over.sort(([s, a], [t, b]) => s - t || rankOf(a) - rankOf(b))
   for (const [, a] of over) renew(a, true)
+  still = null
   ticks = false
   makeWay()
 }
@@ -767,7 +774,7 @@ class Animation extends EventTarget {
     const at = lineAt(this.#timeline, this.#range[0], this.#range[1])
     return at.length > 1 ? at : null
   }
-  #now() { return this.#isLine() ? this.#line()?.[1] ?? null : this.#timeline ? $.clock() - originOf(this.#timeline) : null }
+  #now() { return this.#isLine() ? this.#line()?.[1] ?? null : this.#timeline ? clock() - originOf(this.#timeline) : null }
   #from() {
     if (this.#start === this.#start) return this.#start
     const line = this.#line()
