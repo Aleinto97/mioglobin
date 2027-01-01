@@ -43,7 +43,7 @@ priv fn console_call(mut p: page.Page, f: ConsoleDo, a: js.Args) -> js.Value fai
         text.push(":")
         for i in 0..std.num.min(names.len(), 25) { text.push("${p.vm.key_text(js.Key { bits: names[i].1 })}=${names[i].0},") }
         p.vm.exec.slow_names = Map.new()
-        let things = [(n, k) for (k, n) in p.vm.exec.slow_things.entries()]
+        let things = [(n, k.clone()) for (k, n) in p.vm.exec.slow_things.entries()]
         things.sort_by { a, b => b.0.cmp(a.0) }
         text.push(":")
         for i in 0..std.num.min(things.len(), 30) { text.push("${things[i].1}=${things[i].0},") }
