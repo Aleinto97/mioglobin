@@ -290,7 +290,24 @@ priv fn help_set(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u6
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, v) = (p.vm.exec.stack[base + w.a.to_u64()], if w.op & (OF_SPECIAL | OF_INT) == 0 { p.vm.exec.stack[base + w.b.to_u64()] } else { constant_of(w) })
     p.vm.exec.pc = at.to_u32() + 2
-    if x.is_obj() && w.c == HAS_SITE && p.vm.put_known(x.as_obj(), v) { at + 2 } else { help(mut p, commons, at) }
+    if x.is_obj() && w.c == HAS_SITE && p.vm.put_known(x.as_obj(), v) { return at + 2 }
+    if x.is_obj() && w.kind() == .SetProp && !is_late(p.vm) {
+        // `context.fillStyle = colour`: the browser itself wants to know.
+        let set = p.vm.seen_setter(x, p.vm.exec.name_here())
+        if set.is_obj() && p.vm.objs[set.index()].quick == .None && p.vm.objs[set.index()].kind is .Native(g) {
+            let top = p.vm.exec.top
+            p.vm.exec.stack[top] = set
+            p.vm.exec.stack[top + 1] = x
+            p.vm.exec.stack[top + 2] = v
+            // Nobody wants what it answers: that goes where the next call would begin.
+            let r: Result<bool, Throw> = try {
+                call_builtin(mut p, set, g.call, g.data, top, 1, top - p.vm.exec.base)?
+                false
+            }
+            return went(mut p, r)
+        }
+    }
+    help(mut p, commons, at)
 }
 
 @inline(never)

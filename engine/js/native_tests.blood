@@ -815,6 +815,33 @@ test "what an object gets that it only inherited is its own, unless something ab
     }
 }
 
+test "setters of the browser do the same in machine code, whoever has them and whatever they get" {
+    let script = """
+        (() => {
+            const out = [], make = (name, strict) => eval((strict ? "'use strict'; " : '') + '((o, v) => { const before = 5; o.' + name + ' = v; return before + String(o.' + name + ') })')
+            const ask = (f, ...a) => { try { out.push(f(...a)) } catch (e) { out.push('!' + e.name + '/' + (e.message ?? '').slice(0, 20)) } }
+            const names = ['id', 'className', 'title', 'textContent', 'innerHTML', 'hidden', 'tabIndex', 'value', 'checked', 'nodeValue', 'nodeType', 'firstChild', 'href', 'style', 'dir', 'own', 'onclick', 'selectedIndex', 'data', 'outerHTML', 'scrollTop', 'contentEditable']
+            const root = document.createElement('div'), things = () => ['div', 'input', 'a', 'select', 'textarea', 'svg'].map(n => root.appendChild(document.createElement(n))).concat([document.createTextNode('text'), document.createComment('c'), {}, [], Object.create(root), Node.prototype, null, 5, 'text', new Proxy(document.createElement('p'), {}), Object.freeze({ id: 1 })])
+            const values = ['x', '', 7, 0, null, undefined, true, {}, { toString() { out.push('asked'); return 'made' } }, { toString() { throw new RangeError('no') } }, Symbol('s'), () => 1]
+            for (const name of names) for (const strict of [false, true]) { const f = make(name, strict); for (let round = 0; round < 2; round++) for (const o of things()) for (const v of values) ask(f, o, v) }
+            // Another setter in its place, or none.
+            const old = Object.getOwnPropertyDescriptor(Element.prototype, 'id'), f = make('id', true), e = document.createElement('b')
+            for (let i = 0; i < 9; i++) ask(f, e, i)
+            Object.defineProperty(Element.prototype, 'id', { set(v) { out.push('mine' + v) }, configurable: true }); for (let i = 0; i < 9; i++) ask(f, e, i)
+            Object.defineProperty(Element.prototype, 'id', { get() { return 'read' }, configurable: true }); for (let i = 0; i < 9; i++) ask(f, e, i)
+            Object.defineProperty(Element.prototype, 'id', old); Object.defineProperty(e, 'id', { value: 'own', writable: true }); for (let i = 0; i < 9; i++) ask(f, e, i)
+            return out.join('|').replaceAll('\\n', ' ')
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 2
+    quick.vm.exec.machine.warm = 20
+    let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+    assert want.len() == got.len() && want.len() > 15000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "a large function gets machine code, too, and one that uses variables far behind the others" {
     let steps = std.text.join(["if (x % ${i + 3} === 1) x = y[$i & 7] + x * 2 % 1000; else if (typeof x !== 'number') return x;" for i in 0..700], "\n")
     let names = std.text.join(["v$i = $i" for i in 0..5000], ", ")
