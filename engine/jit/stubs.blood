@@ -34,7 +34,9 @@ const MAKE: u32 = 26
 const GROW: u32 = 27
 const PUT: u32 = 28
 const SEEN: u32 = 29
-const STUBS: u64 = 30
+/// Whether two values are numbers or `undefined`.
+const ODD: u32 = 30
+const STUBS: u64 = 31
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -362,6 +364,20 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     let unseen = a.label()
     seen(mut a, lay, unseen)
     a.place(unseen)
+    a.knows_not()
+    // In: 9 and 10, of which one isn't a number that is equal to itself. Out: a NaN as the script has it in 0 of the fractions, and 0 in 8, if both are numbers or `undefined`.
+    a.place(labels[ODD])
+    let strange = a.label()
+    a.sub_n(8, YES, 3)
+    a.cmp(9, 8)
+    a.b_if(.Higher, strange)
+    a.cmp(10, 8)
+    a.b_if(.Higher, strange)
+    a.set(8, js.NAN.bits)
+    a.f_from_bits(0, 8)
+    a.mov(8, ZERO)
+    a.knows()
+    a.place(strange)
     a.knows_not()
     a.place(labels[SET])
     set_prop(mut a, lay)

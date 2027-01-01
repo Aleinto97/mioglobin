@@ -1044,9 +1044,11 @@ priv fn Maker.keen_number(mut m: Maker, r: u32, f: u32, sure: bool, from: [u32])
     m.give_f(r, f)
 }
 
-/// Jumps if a comparison of two numbers says so. `yes` and `no`: what it says then, and what it says otherwise, where a NaN is neither less nor more than anything.
-priv fn Maker.keen_ordered(mut m: Maker, vm: js.Vm, w: js.Word, two: Two, yes: When, no: When, from: [u32]) {
+/// Jumps if a comparison of two numbers says so. After a strike `undefined` may come as well. `y`: as for `go_ordered`.
+priv fn Maker.keen_ordered(mut m: Maker, vm: js.Vm, w: js.Word, two: Two, from: [u32], y: Result<u16, f64>, strikes: u8) {
+    let (yes, no) = orders(w.kind())
     m.a.cmp_f(two.x, two.y)
+    if !two.sure && strikes != 0 { return m.go_ordered(vm.exec, w, yes, no, y) }
     if !two.sure {
         let out = m.out()
         m.a.b_if(.Unordered, out)
@@ -1378,6 +1380,20 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
             match w.kind() { .Add => m.a.add_f(f, t.x, t.y), .Sub => m.a.sub_f(f, t.x, t.y), .Mul => m.a.mul_f(f, t.x, t.y), _ => m.a.div_f(f, t.x, t.y) }
             m.keen_number(ra, f, t.sure, [rb, rc])
         }
+        .Sub | .Mul | .Div if strikes == 1 => {
+            let t = m.two(rb, rc)
+            let f = m.room_f(ra)
+            match w.kind() { .Sub => m.a.sub_f(f, t.x, t.y), .Mul => m.a.mul_f(f, t.x, t.y), _ => m.a.div_f(f, t.x, t.y) }
+            if !t.sure {
+                // `undefined` gives a NaN as well.
+                let (at, back, out) = (m.a.label(), m.a.label(), m.out())
+                m.a.cmp_f(f, f)
+                m.a.b_if(.Unordered, at)
+                m.asides.push(Aside { fraction: f, ..m.odd(at, w.b, .Ok(w.c), back, out) })
+                m.a.place(back)
+            }
+            m.give_f(ra, f)
+        }
         .AddInt | .SubInt | .MulInt | .Inc | .Dec if strikes == 0 => {
             let t = m.with_number(rb, if w.kind() is .Inc | .Dec { 1.0 } else { signed(w.c) })
             let f = m.room_f(ra)
@@ -1425,15 +1441,13 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
             }
             m.one(vm.exec, w, more)
         }
-        .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq if strikes == 0 => {
+        .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq if strikes < 2 => {
             let t = m.two(ra, rb)
-            let (yes, no): (When, When) = match w.kind() { .JumpLess => (.Minus, .Plus), .JumpLessEq => (.LowerOrSame, .Higher), .JumpGreater => (.Greater, .LessOrSame), _ => (.NotLess, .Less) }
-            m.keen_ordered(vm, w, t, yes, no, [ra, rb])
+            m.keen_ordered(vm, w, t, [ra, rb], .Ok(w.b), strikes)
         }
-        .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt if strikes == 0 => {
+        .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt if strikes < 2 => {
             let t = m.with_number(ra, signed(w.b))
-            let (yes, no): (When, When) = match w.kind() { .JumpLessInt => (.Minus, .Plus), .JumpLessEqInt => (.LowerOrSame, .Higher), .JumpGreaterInt => (.Greater, .LessOrSame), .JumpGreaterEqInt => (.NotLess, .Less), _ => (.Equal, .NotEqual) }
-            m.keen_ordered(vm, w, t, yes, no, [ra])
+            m.keen_ordered(vm, w, t, [ra], .Err(signed(w.b)), strikes)
         }
 
         // --- Properties

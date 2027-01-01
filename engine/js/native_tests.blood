@@ -404,6 +404,41 @@ test "loops keep their numbers from round to round in machine code, until someth
     assert quick.vm.exec.machine.rounds_made > 20
 }
 
+test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v + Object.is(v, -0) + String(v)
+            const all = [1, 0, -0, 2.5, -7, 1e300, NaN, Infinity, -Infinity, undefined, null, true, false, 'text', '2', '', 5n, { valueOf: () => 3 }, { valueOf() { throw new Error('no') } }, [], [4], Symbol.iterator, new Date(5), x => x]
+            const ops = ['+', '-', '*', '/', '%', '<', '<=', '>', '>=', '==', '&', '|', '<<', '>>>']
+            const some = [3, -0, 2.5, NaN, undefined]
+            for (const op of ops) {
+                const texts = ['return a ' + op + ' b', 'return a ' + op + ' 2', 'return 2 ' + op + ' a', 'if (a ' + op + ' b) return 1; return 2', 'if (!(a ' + op + ' b)) return 1; return 2', 'if (a ' + op + ' 1) return 1; return 2', 'let n = 0; do { n++; a = n < 3 ? a : b } while (n < 5 && !(a ' + op + ' 1)); return n',
+                    'let n = 0; while (!(a ' + op + ' b)) { if (++n > 3) break } return n', 'let s = 0; for (let i = 0; i < 4; i++) { s = s ' + op + ' a; if (s ' + op + ' b) s = i } return s']
+                for (const text of texts) {
+                    const f = new Function('a', 'b', text), ask = (x, y) => { try { out.push(show(f(x, y))) } catch (e) { out.push('!' + e.name) } }
+                    for (let i = 0; i < 40; i++) ask(i % 7, 3)
+                    for (const x of some) for (const y of some) for (let i = 0; i < 8; i++) ask(x, y)
+                    for (let i = 0; i < 40; i++) ask(i & 1 ? undefined : i, 3)
+                    for (const x of all) for (const y of all) ask(x, y)
+                    for (let i = 0; i < 40; i++) ask(i, i & 3)
+                }
+            }
+            for (const text of ['a++; return a', 'return a++', 'return --a', 'return -a', 'return +a', 'return ~a']) {
+                const f = new Function('a', text), ask = x => { try { out.push(show(f(x))) } catch (e) { out.push('!' + e.name) } }
+                for (const x of [1, undefined, 2, ...all, 3]) for (let i = 0; i < 30; i++) ask(x)
+            }
+            return out.join()
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 5
+    quick.vm.exec.machine.warm = 20
+    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+    assert want.len() == got.len() && want.len() > 100_000 && quick.vm.exec.machine.made > 100
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "flags of any size are told apart in machine code" {
     let (quick, slow) = (page.Page.new(), page.Page.new())
     jit.open_mimic(mut quick)
@@ -576,6 +611,42 @@ test "getters of nodes answer the same in machine code, whatever has them and wh
     jit.open_mimic(mut quick)
     let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
     assert want.len() == got.len() && want.len() > 4000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
+test "getters of elements and events answer the same in machine code, also once something else is there" {
+    let script = """
+        (() => {
+            const out = [], names = ['parentElement', 'nextElementSibling', 'previousElementSibling', 'firstElementChild', 'tagName', 'nodeName', 'localName', 'className', 'id', 'type', 'title', 'checked', 'style', 'dataset', 'classList', 'children', 'childNodes', 'data', 'nodeValue', 'target', 'currentTarget', 'detail', 'bubbles', 'defaultPrevented', 'clientX', 'isTrusted', 'timeStamp']
+            const known = new Map, id = n => { if (!known.has(n)) known.set(n, known.size); return n.constructor.name + known.get(n) }
+            const show = v => v && typeof v === 'object' ? id(v) : typeof v + v
+            const box = document.createElement('div'); (document.documentElement ?? document).append(box)
+            box.innerHTML = '<input type=CheckBox class="a b" id=one title=first><input type=radio checked name=r><my-own data-x=1>text</my-own><svg class=s id=two><g/></svg><button>go</button>'
+            const [one, two, own, drawing, button] = box.children
+            const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 7 }), told = new CustomEvent('told', { detail: { a: 1 } }), plain = new Event('plain')
+            const all = [box, one, two, own, own.firstChild, drawing, button, document, click, told, plain, document.createTextNode('loose'), Object.create(one), Object.create(click), HTMLInputElement.prototype, Event.prototype, {}, window, 5, 'text', null, undefined]
+            const read = {}
+            for (const n of names) read[n] = [0, 1].map(i => eval('(o => { const before = ' + i + ', v = o.' + n + '; return before === ' + i + ' ? v : "lost" })'))
+            const ask = (f, o) => { try { out.push(read.timeStamp.includes(f) ? typeof f(o) : show(f(o))) } catch (e) { out.push('!' + e.name) } }
+            const round = () => { for (const n of names) { for (let i = 0; i < 5; i++) ask(read[n][0], n in click ? click : n in told ? told : one); for (const o of all) for (let i = 0; i < 3; i++) ask(read[n][1], o) } }
+            round()
+            one.checked = true; one.className = 'c'; one.type = 'text'; two.type = 'nonsense'; own.id = 'x,y'.slice(0, 1); own.remove(); button.before(own, 'between'); round()
+            const heard = []
+            box.addEventListener('click', e => { heard.push(e); if (heard.length === 1) { e.preventDefault(); round() } })
+            button.dispatchEvent(click); told.initCustomEvent('again', true, true, 'other'); round()
+            const old = Object.getOwnPropertyDescriptor(Element.prototype, 'className')
+            Object.defineProperty(Element.prototype, 'className', { get() { return 'mine' }, configurable: true }); Object.defineProperty(told, 'detail', { value: 'its own' }); round()
+            Object.defineProperty(Element.prototype, 'className', old); one.style.color = 'red'; one.dataset.a = 'b'; one.classList.add('d'); round()
+            // The getter of one class for something else.
+            for (const [c, n] of [[HTMLInputElement, 'checked'], [HTMLElement, 'style'], [CustomEvent, 'detail'], [Event, 'target']]) Object.defineProperty(Object.prototype, n, Object.getOwnPropertyDescriptor(c.prototype, n))
+            round()
+            return out.join()
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+    assert want.len() == got.len() && want.len() > 8000 && quick.vm.exec.machine.made > 10
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 

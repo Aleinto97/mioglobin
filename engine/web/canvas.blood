@@ -1003,14 +1003,17 @@ priv struct Bow { from: f32 = 0.0, to: f32 = 0.0, back: bool = false, x: f32 = 1
 
 priv fn Bow.be(mut t: Bow, from: f32, to: f32, back: bool) {
     if (t.from, t.to, t.back) == (from, to, back) { return }
-    (t.from, t.to, t.back) = (from, to, back)
+    t.from = from
+    t.to = to
+    t.back = back
     t.curves.clear()
     let sweep = if back { from - to } else { to - from }
     // The other way round, a whole turn stays one: many pages draw circles from 0 to 2 pi, whatever the direction.
     if sweep >= TURN { sweep = TURN } else if sweep < 0.0 { sweep = TURN - (-sweep).rem_euclid(TURN) }
     if back { sweep = -sweep }
     let from = from.rem_euclid(TURN)
-    (t.x, t.y) = (from.cos(), from.sin())
+    t.x = from.cos()
+    t.y = from.sin()
     if sweep == 0.0 { return }
     let steps = (sweep.abs() / (TURN / 4.0)).ceil().max(1.0)
     let step = sweep / steps
@@ -1462,7 +1465,7 @@ priv fn clear_rect(mut p: page.Page, id: u32, r: paint.Rect) {
 }
 
 priv fn Board.clear(mut b: Board, r: paint.Rect) {
-    b.canvas.fill_path(rect_path([r.x, r.y, r.w, r.h], b.pen.matrix), .NonZero, if b.opaque { .Color(css.BLACK) } else { .Nothing })
+    b.canvas.fill_path(rect_path([r.x, r.y, r.w, r.h, 0.0, 0.0, 0.0, 0.0], b.pen.matrix), .NonZero, if b.opaque { .Color(css.BLACK) } else { .Nothing })
     let part = b.canvas.take_drawn()
     b.note(part)
 }
