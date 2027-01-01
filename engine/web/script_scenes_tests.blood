@@ -930,6 +930,8 @@ test "commands say what they did by the names that Chrome has for it" {
 = [formatBold]null,[formatIndent]null,[insertLink]https://a.example/,[]null,[insertText]x
 > [did('foreColor', 'red'), did('fontName', 'x'), did('fontSize', 5), did('formatBlock', 'h1'), did('insertHTML', 'x'), did('insertImage', 'data:,'), did('insertHorizontalRule')].join('|')
 = []null|[]null|[]null|[]null|[]null|[]null|[]null
+> document.body.append(document.createElement('br')); document.body.lastChild.contentEditable = true; getSelection().collapse(document.body.lastChild, 0); document.execCommand('createLink', false, 'x'); 'goes on'
+= goes on
 "##) == ""
 }
 
