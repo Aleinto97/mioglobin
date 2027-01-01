@@ -1684,12 +1684,15 @@ test "whoever holds a tab sees where the first one goes that stays, and nothing 
 test "the tab that shows is in view once the spaces came, its held row loads no longer than its page, and all pictures come at once" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=40u32]
     let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 40, false, false, false, [])}}"
-    let pins: Vec<hemo.Pin> = [hemo.Pin { folder: "Pinned", is_folder: false, url: "https://p.example/", title: "", icon: "", is_shut: false }]
     let side = "{\"name\":\"side\",\"data\":null}"
     let look = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = document.querySelector('.tab[aria-selected=true]'); if (e) run('ui.says', { cut: e.getBoundingClientRect().bottom > $('lists').getBoundingClientRect().bottom }) }, 400)")
-    let (asked, wrong, _) = interface_told([state.clone(), "{\"name\":\"kept\",\"data\":${describe_kept(pins, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"], [], [], 1500.0, "", 0, .None, 0, "side 240", 600.0, 1.0, false, look)
-    let said = [x.clone() for x in asked if x.contains("\"cut\"")]
-    assert wrong == "" && !said.is_empty() && said[said.len() - 1].contains("false")
+    // Ten pinned tabs and the name of the space, or a favourite, come after the tabs.
+    for (folder, many) in [("Pinned", 10u32), ("Favourites", 1)] {
+        let kept: Vec<hemo.Pin> = [hemo.Pin { folder: folder.clone(), is_folder: false, url: "https://p$n.example/", title: "", icon: "", is_shut: false } for n in 0..many]
+        let (asked, wrong, _) = interface_told([state.clone(), "{\"name\":\"kept\",\"data\":${describe_kept(kept, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"], [], [], 1500.0, "", 0, .None, 0, "side 240", 600.0, 1.0, false, look)
+        let said = [x.clone() for x in asked if x.contains("\"cut\"")]
+        assert wrong == "" && !said.is_empty() && said[said.len() - 1].contains("false")
+    }
     // The page of the one that is held is there after a while.
     tabs[39].loading = true
     let busy = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 40, false, false, false, [])}}"
