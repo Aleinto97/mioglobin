@@ -836,7 +836,7 @@ priv fn Maker.keen_set_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, 
         while c.slot >= 2u32 << class { class += 1 }
         m.a.cell(11, x)
         m.a.load8(9, 11, m.lay.flags)
-        m.a.set(8, (js.EXTENSIBLE | js.USED_AS_PROTO | js.LAZY).to_u64())
+        m.a.set(8, (js.EXTENSIBLE | js.USED_AS_PROTO | if js.is_lazy_name(vm.exec.name_in(w, more)) { js.LAZY } else { 0 }).to_u64())
         m.a.and32(9, 9, 8)
         m.a.cmp32_n(9, js.EXTENSIBLE.to_u32())
         m.a.b_if(.NotEqual, out)

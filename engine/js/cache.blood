@@ -52,6 +52,9 @@ fn Exec.site_here(x: Exec) -> Option<u32> {
 /// The name that it is about.
 fn Exec.name_here(x: Exec) -> Key { if x.site_here() is .Some(i) { x.sites[i].key } else { Key { bits: x.code[x.pc - 1].low() } } }
 
+/// The same for an instruction and its second word.
+fn Exec.name_in(x: Exec, w: Word, more: Word) -> Key { if w.c == HAS_SITE && more.low().to_u64() < x.sites.len() { x.sites[more.low()].key } else { Key { bits: more.low() } } }
+
 /// What it remembers of a shape, if that is more than a slot.
 fn Exec.recall(x: Exec, shape: u32) -> Cache {
     let i = x.site_here() ?? return NO_CACHE

@@ -282,6 +282,75 @@ test "elements of arrays are read and written in the middle of machine code as w
     }
 }
 
+test "functions that scripts give names keep their own ones, and numbers are names of objects, the same in machine code" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v === 'function' ? 'f ' + v.name : Object.is(v, -0) ? '-0' : v && typeof v === 'object' ? '{' + Reflect.ownKeys(v).map(k => String(k) + '=' + typeof v[k]).join('/') + '}' : String(v)
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const makers = [
+                () => function foo(a, b) { return a }, () => () => 1, () => (a, b, c) => 1, () => class A { m() {} }, () => class B { static x = 5; static name = 'own' }, () => async function later() {}, () => function* some() {},
+                () => (function foo(a) {}).bind(1, 2), () => { let f; new Promise(r => { f = r }); return f }, () => ({ method(a) {} }).method, () => Object.getOwnPropertyDescriptor({ get g() { return 1 } }, 'g').get,
+                () => Object.create(Function.prototype), () => ({}), () => (function () { return arguments })(1, 2), () => (function (a) { a = 3; return arguments })(1, 2), () => (function () { 'use strict'; return arguments })(1),
+                () => Object.freeze(function cold() {}), () => Object.preventExtensions(function shut() {}), () => Math.max, () => new Proxy(function seen() {}, {}), () => [1, 2], () => Object.assign(function full() {}, { x: 9 }),
+            ]
+            const names = ['x', 'y', 'name', 'length', 'prototype', 'callee', 'caller', 'z', '3', Symbol.iterator, 'toString', 'call', 'watched']
+            Object.defineProperty(Function.prototype, 'watched', { set(v) { out.push('watched ' + typeof this + v) }, get() { return 'seen' }, configurable: true })
+            const make = () => [
+                f => { f.x = 1; f.y = 2; f.z = 3; return f }, f => { f.x = 1; return [f.x, f.y, f.name, f.length] }, f => { f.x = 1; f.name = 'other'; f.y = 2; return f }, f => { f.length = 7; f.x = 1; return [f.length, f.x] },
+                f => { f.prototype = null; f.x = 1; return f }, f => { f.x = 1; delete f.name; f.y = 2; return f }, f => { f.x = 1; delete f.x; f.y = 2; return f }, f => { f.x = f; f.y = f.x.x; return f.y === f },
+                (f, k) => { f[k] = 1; return f }, (f, k) => { f.x = 1; f[k] = 2; f.y = 3; return f }, (f, k) => { f[k] = 1; return [f[k], f.name, k in f, f.hasOwnProperty(k)] },
+                f => { f.x = 1; f.y = 2; let s = ''; for (const k in f) s += k + f[k]; return s + Object.keys(f) + JSON.stringify(Object.entries(Object.getOwnPropertyDescriptors(f)).map(e => e[0] + e[1].enumerable)) },
+                f => { 'use strict'; f.x = 1; f.watched = 2; f.y = 3; return f }, f => { f.x = 1; Object.defineProperty(f, 'x', { get: () => 'got' }); return [f.x, f.name] }, f => { f.x = 1; Object.freeze(f); f.x = 2; f.y = 3; return f },
+                f => { f.x = 1; const g = Object.create(f); g.x = 2; g.name = 'g'; return [g.x, f.x, g.name, Object.keys(g)] }, f => { f.a = 1; f.b = 2; f.c = 3; f.d = 4; f.e = 5; f.f = 6; f.g = 7; f.h = 8; f.i = 9; return f },
+                f => { f.x = 1; return [...arguments_of(f)].join() + f.length }, f => { f.x = 1; f.prototype && (f.prototype.y = 2); return f.prototype ? [f.prototype.constructor === f, f.prototype.y] : 'none' },
+            ]
+            const arguments_of = f => Object.prototype.toString.call(f) === '[object Arguments]' ? f : []
+            for (const f of make()) {
+                for (let i = 0; i < 40; i++) ask(f, makers[0](), names[i % 2])
+                for (const m of makers) for (const k of names) ask(f, m(), k)
+                for (let i = 0; i < 40; i++) ask(f, makers[i % makers.length](), names[i % names.length])
+            }
+            const lists = [
+                () => ({ 1: 'one', 2: 'two', 4: 'four', main: 1 }), () => ({}), () => Object.create({ 2: 'above' }), () => ({ get 2() { return 'got' }, 1: 1 }), () => Object.freeze({ 2: 'cold' }), () => Object.create(null), () => ({ 4294967295: 'far', 2147483648: 'farther' }),
+                () => ({ 2: undefined }), () => [1, 2, 3], () => 'text', () => makers[0](), () => (function () { return arguments })(5, 6, 7), () => new Uint8Array(3), () => new Map, () => Object.defineProperty({}, 2, { value: 'hidden' }), () => new Proxy({ 2: 'p' }, {}), () => 5,
+            ]
+            const places = [2, 1, 0, 4, 3, -1, -0, 1.5, 2147483647, 2147483648, 4294967295, 4294967296, NaN, Infinity]
+            const reads = () => [(o, i) => o[i], o => o[2], (o, i) => { let n = 0; for (let k = 0; k < 6; k++) if (o[k]) n += k; return n }, (o, i) => { o[i] = 'new'; return o[i] }, (o, i) => { const a = o[i]; o[2] = 'late'; return [a, o[2], o[i]] }, (o, i) => typeof o[i] + (i in Object(o))]
+            for (const f of reads()) {
+                for (let i = 0; i < 60; i++) ask(f, lists[0](), places[i % 3])
+                for (const l of lists) for (const i of places) ask(f, l(), i)
+                for (let i = 0; i < 60; i++) ask(f, lists[i % lists.length](), places[i % places.length])
+            }
+            Object.prototype[3] = 'everywhere'
+            for (const f of reads()) for (const l of lists) for (const i of places) ask(f, l(), i)
+            delete Object.prototype[3]; delete Function.prototype.watched
+            return out.join()
+        })()
+        """
+    for warm in [3u16, 30] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.hot_loop = 20
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 8000 && quick.vm.exec.machine.keen_made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
+test "names that a function gets come behind its own ones" {
+    let p = page.Page.new()
+    let names = "const own = f => Reflect.ownKeys(f).map(String).join();"
+    assert eval_text(mut p, "$names { const f = function foo(a, b) {}; f.x = 1; f.y = 2; own(f) + f.name + f.length + f.x + f.y + (f.prototype.constructor === f) }") == "length,name,prototype,x,yfoo212true"
+    assert eval_text(mut p, "{ const f = (a) => a; f.x = 1; Object.keys(f) + '|' + Object.getOwnPropertyNames(f) + f.name }") == "x|length,name,xf"
+    assert eval_text(mut p, "{ const f = function () { arguments.x = 1; return own(arguments) + [...arguments] + arguments.length }; f(7, 8) }") == "0,1,length,callee,x,Symbol(Symbol.iterator)7,82"
+    assert eval_text(mut p, "{ const f = (function foo(a, b) {}).bind(0, 1); f.x = 1; own(f) + f.name + f.length }") == "length,name,xbound foo1"
+    assert eval_text(mut p, "{ const f = function foo() {}; f.x = 1; f.name = 'no'; delete f.name; f.y = 2; own(f) }") == "length,prototype,x,y"
+    assert eval_text(mut p, "{ const f = Object.preventExtensions(function foo() {}); f.x = 1; own(f) }") == "length,name,prototype"
+    assert eval_text(mut p, "{ class A {}; A.x = 1; class B extends A {}; B.y = 2; B.x + own(B) }") == "1length,name,prototype,y"
+}
+
 test "what arrays do with each of their elements is the same in machine code, whatever the function does meanwhile" {
     let script = """
         (() => {

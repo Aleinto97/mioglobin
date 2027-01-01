@@ -942,13 +942,13 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
         .GetIndex => {
             m.who = ITEMS
-            let (out, text, done) = (m.out(), m.a.label(), m.a.label())
+            let (out, text, viewed, done) = (m.out(), m.a.label(), m.a.label(), m.a.label())
             m.get(9, w.b)
             m.a.cmp(9, TAG)
             m.a.b_if(.Lower, text)
             m.a.cell(11, 9)
-            m.elements(out)
             m.a.set(10, w.c.to_u64())
+            m.elements(viewed)
             m.a.cmp(10, 13)
             m.a.b_if(.NotLower, out)
             m.a.load_at(9, 12, 10)
@@ -956,6 +956,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.place(done)
             m.put(9, w.a)
             m.asides.push(Aside { at: text, asks: LETTER, number: .Some((10, w.c.to_f64())), back: done, out })
+            m.asides.push(Aside { at: viewed, asks: VIEW, back: done, out })
         }
         .SetItem | .SetItemStrict => {
             // Only what is there already.

@@ -732,9 +732,12 @@ priv fn element_of_view(mut a: Asm, lay: Layout, no: Label) {
     a.add(8, 8, 12)
 }
 
-/// `js.peek_view`. In: a cell in 11, and an index in 10. Out: 9, if it knows. Uses 0 of the fractions.
+/// `js.peek_view`, and the same for an object without elements: there a number is a name like any other. In: a cell in 11, and an index in 10. Out: 9, if it knows. Uses 0 of the fractions.
 priv fn view(mut a: Asm, lay: Layout) {
-    let (no, number, other, signed, unsigned) = (a.label(), a.label(), a.label(), a.label(), a.label())
+    let (no, number, other, signed, unsigned, named) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+    a.load8(8, 11, lay.kind)
+    a.cmp32_n(8, lay.plain)
+    a.b_if(.Equal, named)
     let kinds = [a.label() for _ in 0..VIEW_KINDS.len]
     element_of_view(mut a, lay, no)
     for k in [AS_F32, AS_F64, AS_U8, AS_CLAMPED, AS_U16, AS_I32, AS_U32, AS_I16, AS_I8] {
@@ -786,6 +789,12 @@ priv fn view(mut a: Asm, lay: Layout) {
     a.f_from_whole32(0, 9)
     a.bits_from_f(9, 0)
     a.knows()
+    a.place(named)
+    a.tbnz(10, 31, no)
+    a.set(14, js.Key.from_index(0).bits.to_u64())
+    a.or(14, 14, 10)
+    a.load32_two(12, 13, 11, lay.shape)
+    seen(mut a, lay, no)
     a.place(no)
     a.knows_not()
 }
@@ -970,7 +979,7 @@ priv fn make_one(mut a: Asm, lay: Layout, again: Label, waits: bool) {
 /// `x[k] = v` for a name `k`, if `Vm.added` knows what that comes to for objects like this one. In: the object in 9, its cell in 11, `k` in 10 and `v` in 15. Says whether it did that. Leaves 0 to 7
 /// alone, but slots may lie somewhere else afterwards.
 priv fn put_named(mut a: Asm, lay: Layout) {
-    let (no, again, add, grow, x) = (a.label(), a.label(), a.label(), a.label(), lay.of_vm)
+    let (no, again, add, grow, fresh, fine, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.place(again)
     a.right(8, 10, 48)
     a.set(16, js.STRING >> 48)
@@ -1011,7 +1020,8 @@ priv fn put_named(mut a: Asm, lay: Layout) {
     a.set(17, (js.EXTENSIBLE | js.EXOTIC | js.USED_AS_PROTO | js.LAZY).to_u64())
     a.and32(8, 8, 17)
     a.cmp32_n(8, js.EXTENSIBLE.to_u32())
-    a.b_if(.NotEqual, no)
+    a.b_if(.NotEqual, fresh)
+    a.place(fine)
     a.load8(8, 11, lay.class)
     a.cbz32(8, grow)
     a.set(17, 2)
@@ -1023,6 +1033,17 @@ priv fn put_named(mut a: Asm, lay: Layout) {
     a.store_at(15, SLOTS, 13)
     a.note(lay)
     a.knows()
+    // A function that nobody has asked for its own names yet, or `arguments`.
+    a.place(fresh)
+    a.cmp32_n(8, (js.EXTENSIBLE | js.EXOTIC | js.LAZY).to_u32())
+    a.b_if(.NotEqual, no)
+    a.text(17, 10, lay)
+    a.load32(17, 17, lay.text_key)
+    for k in js.LAZY_NAMES {
+        a.cmp32_to(17, k.bits, 8)
+        a.b_if(.Equal, no)
+    }
+    a.b(fine)
     // Room for one more.
     a.place(grow)
     a.mov(12, 9)
