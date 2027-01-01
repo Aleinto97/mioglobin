@@ -262,7 +262,16 @@ pub fn json_parse(mut p: page.Page, s: Str, noted: bool) -> Value fails { Throw 
     p.vm.flatten(s)
     let r = JsonReader { at: 0, values: [], names: [], top: JsonOpen { kind: .Array, base: 0, shape: 0, names: 0, again: NO_SLOT }, open: [], noted, notes: [] }
     let bytes: Vec<u8> = if p.vm.strs[s.id].chars is .Ascii(text) { std.bytes.of_str(text) } else { [] }
-    let done = if bytes.len() == p.vm.str_len(s) {
+    let has_room = if p.vm.strs[s.id].chars is .Wide(units) { units.cap() > units.len() } else { false }
+    let done = if has_room {
+        // The text itself is read, and not a copy. Nothing in it can be the same text as all of it, so nobody misses that meanwhile.
+        let units: Vec<u16> = if move std.mem.replace(mut p.vm.strs[s.id].chars, Chars.Ascii("")) is .Wide(u) { u } else { [] }
+        units.push(0)
+        let done = try json_read(mut r, mut p.vm, units)
+        let _ = units.try_pop()
+        p.vm.strs[s.id].chars = .Wide(move units)
+        done
+    } else if bytes.len() == p.vm.str_len(s) {
         bytes.push(0)
         try json_read(mut r, mut p.vm, bytes)
     } else {
@@ -728,40 +737,69 @@ pub fn json_stringify(mut p: page.Page, value: Value, replacer: Value, space: Va
     p.vm.finish_text(move w.out).value()
 }
 
-/// Prints what comes next in the innermost array or object up to one that is an array or an object itself, or needs a closer look, and a megabyte
-/// at the most. No script runs meanwhile, so nothing changes.
+/// Prints what comes next in the innermost array or object, and in all that is in it, up to something that needs a closer look, and a megabyte at the most. No script runs
+/// meanwhile, so nothing changes.
 priv fn json_run(mut vm: Vm, mut w: JsonWriter) {
-    let i = w.open.len() - 1
-    let x = w.open[i]
-    if if x.is_array { !(vm.objs[x.holder.id].kind is .Array) } else { x.shape == NO_SLOT || vm.objs[x.holder.id].shape != x.shape } { return }
-    let (next, empty, base, most) = (x.next, x.empty, vm.objs[x.holder.id].base.to_u64(), w.out.len() + (1 << 20))
-    while next < x.end && w.out.len() < most {
-        let v = if x.is_array { vm.element(x.holder, next) } else { vm.slots[base + next] }
-        if v.is_obj() || v.is_bigint() || v == EMPTY { break }
-        let is_void = v.is_undefined() || v.is_symbol()
-        if x.is_array {
-            if !empty { w.out.push_byte(',') }
-        } else {
-            let k = vm.props_of(x.shape)[next].key
-            if is_void || !vm.atoms[k.bits].plain {
-                if !is_void { break }
-                next += 1
-                continue
+    let (most, seen) = (w.out.len() + (1 << 20), (NO_SLOT, NO_SLOT))
+    loop {
+        let i = w.open.len() - 1
+        let x = w.open[i]
+        if if x.is_array { !(vm.objs[x.holder.id].kind is .Array) } else { x.shape == NO_SLOT || vm.objs[x.holder.id].shape != x.shape } { return }
+        let (next, empty, base, inner): (u64, bool, u64, Option<JsonScope>) = (x.next, x.empty, vm.objs[x.holder.id].base.to_u64(), .None)
+        while next < x.end && w.out.len() < most {
+            let v = if x.is_array { vm.element(x.holder, next) } else { vm.slots[base + next] }
+            if v.is_obj() {
+                inner = vm.json_scope(w, v.as_obj(), mut seen)
+                if inner.is_none() { break }
             }
-            let name = vm.atoms[k.bits].text
-            if vm.strs[name.id].chars is .Ascii(text) { w.out.push_label(text, empty) }
+            if v.is_bigint() || v == EMPTY { break }
+            let is_void = v.is_undefined() || v.is_symbol()
+            if x.is_array {
+                if !empty { w.out.push_byte(',') }
+            } else {
+                let k = vm.props_of(x.shape)[next].key
+                if is_void || !vm.atoms[k.bits].plain {
+                    if !is_void { inner = .None; break }
+                    next += 1
+                    continue
+                }
+                let name = vm.atoms[k.bits].text
+                if vm.strs[name.id].chars is .Ascii(text) { w.out.push_label(text, empty) }
+            }
+            empty = false
+            next += 1
+            if inner.is_some() { break }
+            if v.is_str() {
+                json_quote(mut w.out, mut vm, v.as_str())
+            } else if v.is_num() {
+                let n = v.as_num()
+                if n.abs() < 1.0e15 && n.trunc() == n { w.out.push_whole(n.to_i64()) } else { w.out.push_ascii(if n.is_finite() { number_text(n) } else { "null" }) }
+            } else { w.out.push_ascii(if v == TRUE { "true" } else if v == FALSE { "false" } else { "null" }) }
         }
-        empty = false
-        next += 1
-        if v.is_str() {
-            json_quote(mut w.out, mut vm, v.as_str())
-        } else if v.is_num() {
-            let n = v.as_num()
-            if n.abs() < 1.0e15 && n.trunc() == n { w.out.push_whole(n.to_i64()) } else { w.out.push_ascii(if n.is_finite() { number_text(n) } else { "null" }) }
-        } else { w.out.push_ascii(if v == TRUE { "true" } else if v == FALSE { "false" } else { "null" }) }
+        w.open[i].next = next
+        w.open[i].empty = empty
+        if inner is .Some(s) {
+            w.out.push_byte(if s.is_array { '[' } else { '{' })
+            w.open.push(s)
+        } else if next == x.end && i > 0 && w.gap == vm.empty {
+            w.open.truncate(i)
+            w.out.push_byte(if x.is_array { ']' } else { '}' })
+        } else { return }
     }
-    w.open[i].next = next
-    w.open[i].empty = empty
+}
+
+/// How an array or object in another prints, if that is as it is: no script has a say in it. `seen`: the last array and the last object without a `toJSON`, by how they look.
+@inline(always)
+priv fn Vm.json_scope(mut vm: Vm, w: JsonWriter, o: Object, mut seen: (u32, u32)) -> Option<JsonScope> {
+    let (shape, is_array) = (vm.objs[o.id].shape, vm.objs[o.id].kind is .Array)
+    if !is_array && (!(vm.objs[o.id].kind is .Plain) || vm.is_exotic(o) || w.only.is_some() || vm.shapes[shape].owned || !vm.is_ordinary(shape)) { return .None }
+    if shape != if is_array { seen.0 } else { seen.1 } {
+        if vm.look(o, Name.ToJSON.key(), false) != UNDEFINED { return .None }
+        if is_array { seen.0 = shape } else { seen.1 = shape }
+    }
+    // Something that is in itself can't be printed, and the other way says so.
+    if w.open.len() >= MAX_JSON_DEPTH || w.open.any({ x => x.holder == o }) { return .None }
+    .Some(JsonScope { holder: o, is_array, empty: true, next: 0, end: if is_array { vm.array_length(o) } else { vm.props_of(shape).len() }, shape: if is_array { NO_SLOT } else { shape }, names: w.names.len() })
 }
 
 /// The names in a list given as replacer.
@@ -880,10 +918,13 @@ priv fn json_circle(mut p: page.Page, w: JsonWriter, start: u64) -> str {
 
 /// Adds `s` as JSON spells a string.
 pub fn json_quote(mut out: TextBuilder, mut vm: Vm, s: Str) {
-    out.push_byte('"')
     vm.flatten(s)
     let n = vm.str_len(s)
-    let done: u64 = 0
+    let done = vm.json_plain_end(s, 0)
+    // Most have nothing to spell in another way.
+    if done == n { return out.push_quoted(vm.strs[s.id].chars, n) }
+    done = 0
+    out.push_byte('"')
     loop {
         let at = vm.json_plain_end(s, done)
         out.push_range(mut vm, s, done, at)
