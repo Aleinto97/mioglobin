@@ -419,12 +419,17 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.load32(14, 16, lay.text_key)
     a.cbz32(14, new)
     a.load32(12, 17, lay.shape)
-    lookup(mut a, lay, new)
+    let (again, unknown) = (a.label(), a.label())
+    a.place(again)
+    lookup(mut a, lay, unknown)
     a.load32(8, 16, 8)
     a.add32_n(8, 8, 1)
     a.cmp32_n(8, 0)
     a.is(8, .NotEqual)
     a.knows()
+    a.place(unknown)
+    a.with_all_kept(x, LOOKS, { mut a => a.or(2, 12, 14, 32) })
+    a.b(again)
     a.place(strange)
     a.set(8, 1)
     a.knows_not()
@@ -615,10 +620,10 @@ priv fn item(mut a: Asm, lay: Layout) {
 /// `js.seen_prop`. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Gives 9, if it knows, and goes to `no` if it doesn't. Uses 10, too, for how many more
 /// prototypes it looks at. `getter`: it looks for one of those, and gives that in 9.
 priv fn seen(mut a: Asm, lay: Layout, no: Label, getter: bool = false) {
-    let (round, plain, up, nothing, exotic, fresh, known) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+    let (round, plain, up, nothing, exotic, fresh, known, new) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
     a.set(10, 8)
     a.place(round)
-    lookup(mut a, lay, no)
+    lookup(mut a, lay, if getter { no } else { new })
     a.load8(8, 11, lay.flags)
     a.tbnz(8, 2, exotic)
     a.place(plain)
@@ -670,6 +675,14 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label, getter: bool = false) {
         a.b_if(.Equal, no)
     }
     a.b(plain)
+    // Nobody asked for this name of such objects lately.
+    if !getter {
+        a.place(new)
+        a.store_two(11, 13, SP, BACK)
+        a.with_all_kept(lay.of_vm, LOOKS, { mut a => a.or(2, 12, 14, 32) })
+        a.load_two(11, 13, SP, BACK)
+        a.b(round)
+    }
     a.place(known)
 }
 

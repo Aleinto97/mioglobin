@@ -119,6 +119,7 @@ const OFTEN: u32 = 19
 /// number is in the lower half has room for so many properties.
 const STOCKS: u32 = 20
 const GROWS: u32 = 21
+const LOOKS: u32 = 23
 /// A property that no slot has: what the document says of itself comes from getters of the browser.
 const HOSTS: u32 = 22
 
@@ -536,7 +537,7 @@ fn Machine.put_words(mut m: Machine, at: u32, words: [u32]) { if m.mimics { m.wr
 
 /// Runs machine code from the instruction at `Exec.pc` on, which has some. Afterwards that is the one where it stopped. Answers why.
 @inline(always)
-pub fn run(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper; 23]) -> u64 {
+pub fn run(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper; 24]) -> u64 {
     p.vm.exec.machine.globals = p.vm.exec.lexical.len()
     // Machine code looks for the place of an instruction without asking whether there is one.
     let n = p.vm.exec.code.len()
