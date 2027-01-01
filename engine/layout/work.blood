@@ -821,7 +821,7 @@ fn Work.only_moves(mut w: Work, b: BoxId, now: Space) -> bool {
 }
 
 /// Makes the frame of `b` what it has to be after somebody worked it out for another width.
-priv fn Work.reframe(mut w: Work, b: BoxId, basis: f32) {
+fn Work.reframe(mut w: Work, b: BoxId, basis: f32) {
     if w.is_relative(b) { w.frame(b, w.style(b), basis) }
     if w.info[b.i].legend_top > 0.0 { w.t.boxes[b.i].border.top = w.info[b.i].legend_top }
 }

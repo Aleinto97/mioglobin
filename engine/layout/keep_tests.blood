@@ -1662,6 +1662,15 @@ test "a box that only gets higher with what is beside it comes out as if it was 
     }
 }
 
+test "a box whose lines cross those around it is as wide as its content says, whatever the room was before" {
+    for around in ["display: flex", "display: inline-flex", "display: flex; position: absolute", "display: grid; grid-template-columns: auto 1fr", "display: inline-grid"] {
+        for s in ["padding: 5%", "margin: 5%", "padding: 5%; border: 1px solid", "padding: 5%; width: 50%"] {
+            let found = after_styles("<div k=1><div style='$around'><p style='writing-mode: vertical-rl; $s'>a</p><div k=2>a</div></div></div>", [("2", "font-size: 30px"), ("1", "width: 300px"), ("2", ""), ("1", "width: 150px"), ("1", "")])
+            assert "$around | $s $found" == "$around | $s "
+        }
+    }
+}
+
 test "a box that gets its first line leaves those around it their own, in whatever order they stand" {
     // Floats stand before the text around them, and a line that runs to the left begins with what comes last.
     let (box, float) = ("<b style='display: inline-block; width: 40px; height: 40px'", "<i style='float: left; width: 40px; height: 40px'")
