@@ -320,8 +320,8 @@ priv fn host_range(p: page.Page, n: dom.NodeId, f: Flat) -> (u64, u64) {
     let s = selected(p) ?? return (0, 0)
     if !p.dom.is_inside(s.from.node, n) || !p.dom.is_inside(s.to.node, n) { return (0, 0) }
     let (from, to) = (offset_in(f, p.dom, s.from), offset_in(f, p.dom, s.to))
-    // Nor is that line feed something when it is selected alone.
-    if to > 0 && (to == from || to == from + 1) && is_past_feed(p, s.to) { return (to - 1, to - 1) }
+    // Nor is that line feed something when it is selected alone, where it shows at all.
+    if to > 0 && f.text.byte(to - 1) == '\n' && (to == from || to == from + 1) && is_past_feed(p, s.to) { return (to - 1, to - 1) }
     (from, std.num.max(from, to))
 }
 
