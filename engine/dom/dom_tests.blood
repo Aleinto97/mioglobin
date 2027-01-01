@@ -494,6 +494,14 @@ test "XML entities stay inside the value that names them" {
     assert result is .Err(e) && e.at == "<svg x='é".len() && e.message == "an entity doesn't end"
 }
 
+test "XML with an empty processing instruction or an unclosed entity quote is an error, not a trap" {
+    for bad in ["<?>", "<a><?></a>", "<!DOCTYPE a [<!ENTITY b \"x", "<!DOCTYPE a [<!ENTITY b \""] {
+        let d = Dom.new()
+        let r = try d.parse_xml(DOCUMENT, bad)
+        assert r.is_err()
+    }
+}
+
 test "an element has no more room for attributes than it needs" {
     let d = Dom.new()
     let n = d.new_element("p")
