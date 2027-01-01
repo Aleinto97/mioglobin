@@ -233,6 +233,20 @@ test "elements with a class are found in order, wherever they went and however m
         wrong.slice(0, 5).join(' ')"##) == ""
 }
 
+test "elements with a class are found in order, also hundreds of them that came one after the other, and once they are somewhere else" {
+    let d = Desk.new()
+    assert d.run(r##"
+        document.body.innerHTML = '<ul id=l></ul><ol id=o></ol>'
+        const wrong = [], check = what => { for (const root of [document, l, o]) { const want = [...root.querySelectorAll('*')].filter(e => e.classList.contains('t')), got = [...root.querySelectorAll('.t')]
+          if (want.length !== got.length || want.some((e, i) => e !== got[i]) || root.querySelector('.t') !== (want[0] ?? null) || [...root.querySelectorAll('li.t')].join() !== want.join()) wrong.push(what) } }
+        const add = (n, to = l) => { for (let i = 0; i < n; i++) { const e = document.createElement('li'); e.innerHTML = '<b class=t></b><i>x</i>'; e.className = i % 3 ? 't u' : 'u'; to.append(e) } }
+        add(20); check('few'); add(100); check('more'); l.prepend(l.lastChild); check('one in front')
+        for (let i = 0; i < 30; i++) l.children[i].remove(); check('some gone'); add(60); check('new ones with the numbers of others'); add(150, o); check('many')
+        for (const e of [...o.children]) e.className = ''; check('without it'); o.innerHTML = ''; l.innerHTML = l.innerHTML; check('all new'); l.textContent = ''; add(40); add(10, o); l.append(...o.children); check('again')
+        for (let i = 0; i < 40; i++) { o.innerHTML = '<p class=t></p>'.repeat(20) } check('the same again and again')
+        wrong.join()"##) == ""
+}
+
 test "class lists" {
     let d = Desk.new()
     let div = d.add(d.body, "div")?
