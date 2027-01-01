@@ -681,6 +681,22 @@ test "what one reads stays where it is when something above it changes" {
         let l = played("<!doctype html><style>body { margin: 0 } p { margin: 0; height: 100px }</style><div style='overflow: $kind'><div id=late style='height: 88px'></div>${"<p></p>".repeat(many)}</div>${"<p></p>".repeat(40)}")
         assert "$kind $many ${l.eval("scrollTo(0, 1000); late.offsetTop; late.style.position = 'fixed'; scrollY")}" == "$kind $many $want"
     }
+    // A header that gets fixed and another kind of box at once, and back again, as at Clas Ohlson. Chrome's answers.
+    for (was, now, want) in [
+        ("block", "block", "1000 1000"), ("block", "inline-block", "1000 1000"), ("block", "flex", "912 1000"), ("block", "flow-root", "912 1000"), ("flex", "flex", "1000 1000"),
+        ("flex", "inline-flex", "1000 1000"), ("flex", "grid", "912 1000"), ("grid", "block", "912 1000"), ("table", "flow-root", "912 1000"), ("list-item", "block", "912 1000"),
+    ] {
+        let l = played("<!doctype html><style>body { margin: 0 } p { margin: 0; height: 100px } #late { height: 88px; display: $was } .up { position: fixed; display: $now !important }</style><div id=late></div>${"<p></p>".repeat(40)}")
+        assert "$was $now ${l.eval("scrollTo(0, 1000); late.offsetTop; late.className = 'up'; const up = scrollY; late.className = ''; up + ' ' + scrollY")}" == "$was $now \"$want\""
+    }
+    // What leaves its place in such a header. `display: contents` has no box at all.
+    for (id, was, now, want) in [
+        ("late", "block", "block", "1000 1000"), ("late", "block", "flex", "912 1000"), ("mid", "block", "flow-root", "912 1000"), ("late", "block", "flex; position: fixed", "912 1000"),
+        ("mid", "block", "block; position: absolute", "1000 1000"), ("late", "contents", "block", "912 1000"), ("late", "flex", "grid", "912 1000"),
+    ] {
+        let l = played("<!doctype html><style>body { margin: 0 } p { margin: 0; height: 100px } #in { height: 88px } #$id { display: $was } .up #$id { display: $now } .up #in { position: absolute }</style><div id=late><div id=mid><div id=in></div></div></div>${"<p></p>".repeat(40)}")
+        assert "$id $was $now ${l.eval("scrollTo(0, 1000); late.offsetTop; document.body.className = 'up'; const up = scrollY; document.body.className = ''; up + ' ' + scrollY")}" == "$id $was $now \"$want\""
+    }
     // Much hangs out of what is lower, and text can stand in the page itself, or in a box that scrolls.
     let (late, rows) = ("<div id=late></div>", "<p></p>".repeat(40))
     for page in [
