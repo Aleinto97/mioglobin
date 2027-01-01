@@ -82,6 +82,13 @@ test "a dot that is all border has no hole in its middle in any size" {
     }
 }
 
+test "a box that goes on in the next column has an outline around each part, and not around what stands before it" {
+    for outline in ["4px solid red", "4px solid red; border-radius: 1px"] {
+        let page = "<div style='columns: 2; column-gap: 20px'><p style='margin: 0; height: 20px'></p><div style='height: 60px; outline: $outline'></div></div>"
+        assert looks(page, [(50, 8), (50, 28), (92, 40), (108, 40), (150, 8)], "body { margin: 10px }") == "-rrrr"
+    }
+}
+
 test "an outline far inside of its box still has room for its lines" {
     for (offset, want) in [("-10px", "-rrr-"), ("-50px", "--r--"), ("-500px", "--r--")] {
         assert looks("<div style='width: 100px; height: 100px; outline: 10px solid red; outline-offset: $offset'></div>", [(5, 50), (12, 50), (50, 50), (88, 50), (95, 50)], "body { margin: 0 }") == (if offset == "-10px" { "r---r" } else { want })
