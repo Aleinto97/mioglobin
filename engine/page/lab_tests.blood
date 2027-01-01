@@ -1799,6 +1799,39 @@ test "a lazy picture waits until somebody is near, but not one that is here alre
     assert all == ["2", "b", "data"]
 }
 
+test "pictures with `loading=lazy` come 625 pixels from the side and 1250 from above and below before they show, in all that scrolls" {
+    // Left, top, and whether it came, each 2 pixels wide and high in a row of 200 by 40. Chrome 159 says the same; at the sides its edge is between 624 and 628, whatever is how wide.
+    let all: Vec<(str, Vec<(i32, i32, bool)>)> = [
+        ("overflow: auto", [(824, 0, true), (828, 0, false), (0, 1288, true), (0, 1292, false)]), ("overflow: hidden", [(824, 0, true), (828, 0, false), (0, 1288, true), (0, 1292, false)]),
+        ("overflow: hidden; height: 0", [(824, 0, true), (828, 0, false), (0, 1248, true), (0, 1252, false)]), ("overflow: clip; height: 0", [(0, 0, false)]),
+        ("overflow: clip", [(198, 0, true), (200, 0, false), (0, 38, true), (0, 40, false)]), ("overflow: clip; overflow-clip-margin: 30px", [(228, 0, true), (230, 0, false)]),
+        ("contain: paint", [(198, 0, true), (200, 0, false)]), ("height: 0", [(1000, 0, true)]), ("overflow: auto; direction: rtl", [(2174, 0, true), (2170, 0, false)]),
+        ("overflow: auto; border: 0 solid; border-left-width: 9px", [(824, 0, true), (828, 0, false)]),
+    ]
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10'/>"
+    let (rows, files): (str, Vec<(str, str)>) = ("", [("https://a.example/", ""), ("https://a.example/x.svg?0", svg.clone())])
+    for (style, places) in all {
+        rows += "<div class=r style='$style'><div class=s>"
+        for (left, top, comes) in places {
+            rows += "<img loading=lazy alt='$comes' title='$style, $left $top' src='x.svg?${files.len()}' style='left: ${left}px; top: ${top}px'>"
+            files.push(("https://a.example/x.svg?${files.len()}", svg.clone()))
+        }
+        rows += "</div></div>"
+    }
+    files[0].1 = """
+        <!doctype html><style>body { margin: 0; height: 9000px } .r { position: relative; width: 200px; height: 40px; scrollbar-width: none } .s { position: relative; width: 3000px; height: 3000px }
+        img { position: absolute; width: 2px; height: 2px } .none { overflow: clip } .none img { position: static; width: auto; height: auto; display: block }</style>
+        <div class=none><img loading=lazy alt=true title='without a size' src=x.svg?0></div>$rows
+        """
+    let l = lab_with(files)
+    l.run(500.0)
+    assert l.eval("[...document.images].filter(x => String(x.naturalWidth > 0) !== x.alt).map(x => x.title).join('; ') + document.images.length") == "\"27\""
+    // Whoever scrolls to the side gets the next ones.
+    let _ = l.eval("document.querySelector('.r').scrollLeft = 4")
+    l.run(500.0)
+    assert l.eval("[...document.querySelector('.r').querySelectorAll('img')].map(x => x.naturalWidth).join()") == "\"20,20,20,0\""
+}
+
 test "a picture of an element has the lazy ones in it, wherever that is, and no others come" {
     let l = lab_with([
         ("https://a.example/", "<!doctype html><body style='margin: 0'><div style='height: 9000px'></div><p id=p style='margin: 0; width: 20px'><img loading=lazy src=x.svg style='display: block'></p><img id=b loading=lazy src=x.svg?b>"),
@@ -7610,6 +7643,18 @@ test "`scrollMargin` is around the root of an observer as well, if that scrolls,
         for (const n of [40, 60]) watch(n, auto.firstChild, { root: auto, rootMargin: n + 'px', scrollMargin: n + 'px' })
     </script>"##)
     assert l.eval("told.join()") == "\"auto true 0,hidden true 0,clip false 0,visible false 0,window true 0,document true 0,40 false 80,60 true 120\""
+}
+
+test "what shows in an `overflow-clip-margin` is in sight for an observer" {
+    // As Chrome 159 has it: where the margin begins, how wide it is, and which share of an element 20 pixels wide that leaves.
+    let l = played("<body>")
+    for (style, left, share) in [
+        ("overflow: clip; overflow-clip-margin: 30px", 120, "0.5"), ("overflow: clip; overflow-clip-margin: 30px", 131, "-1"), ("overflow: clip; overflow-clip-margin: content-box 30px; padding: 10px", 125, "0.75"),
+        ("overflow: clip; overflow-clip-margin: border-box 5px; border: 20px solid", 120, "0.25"), ("overflow: hidden; overflow-clip-margin: 30px", 120, "-1"), ("contain: paint; overflow-clip-margin: 30px", 120, "0.5"),
+    ] {
+        let _ = l.eval("document.body.innerHTML = '<div style=\"position: relative; width: 100px; height: 20px; $style\"><i style=\"position: absolute; left: ${left}px; width: 20px; height: 10px\"></i></div>'")
+        assert l.eval("await new Promise(done => new IntersectionObserver(([x], me) => { me.disconnect(); done(x.isIntersecting ? x.intersectionRatio : -1) }).observe(document.querySelector('i')))") == share
+    }
 }
 
 test "the window hears that the page scrolls, and when that is over" {
