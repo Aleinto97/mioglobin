@@ -52,6 +52,18 @@ test "glass in what has a clip-path or a filter sees no farther than that, also 
     }
 }
 
+test "only what is in a glass box throws its shadow and mixes with what is below, not what shines through" {
+    for (how, want) in [
+        ("", "b?"), ("filter: drop-shadow(0 20px 0 red)", "b?"), ("filter: drop-shadow(0 20px 0 red); background: green", "gr"), ("filter: opacity(0)", "??"),
+        ("mix-blend-mode: multiply", "b?"), ("mix-blend-mode: multiply; background: white", "b?"), ("mix-blend-mode: multiply; background: white; clip-path: inset(0)", "b?"),
+    ] {
+        for around in ["", "overflow: hidden; border-radius: 1px", "overflow: hidden; transform: translateX(1px)"] {
+            let glass = "<div style='width: 100px; height: 40px; backdrop-filter: invert(1); $how'></div>"
+            assert looks("<div style='width: 100px; height: 100px; background: yellow; $around'>$glass</div>", [(50, 20), (50, 50)], "body { margin: 0 }") == want
+        }
+    }
+}
+
 test "an outline far inside of its box still has room for its lines" {
     for (offset, want) in [("-10px", "-rrr-"), ("-50px", "--r--"), ("-500px", "--r--")] {
         assert looks("<div style='width: 100px; height: 100px; outline: 10px solid red; outline-offset: $offset'></div>", [(5, 50), (12, 50), (50, 50), (88, 50), (95, 50)], "body { margin: 0 }") == (if offset == "-10px" { "r---r" } else { want })
