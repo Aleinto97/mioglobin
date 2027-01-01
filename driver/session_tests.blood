@@ -59,6 +59,18 @@ test "the window is as large as with its bar, and what a suite doesn't say of it
     } }
 }
 
+test "whose cookies a window has is said with its website, as Firefox does" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            for (address, want) in [("https://a.example:8/b", ",\"sourceOrigin\":\"https://a.example:8\""), ("about:blank", "")] {
+                let (tab, _) = b.pretend_tab(address, 0, 1)
+                let r = try partition_of(b, said("{\"type\":\"context\",\"context\":\"w$tab\"}") ?? std.json.Value.Null)
+                assert r is .Ok((_, text)) && text == "{\"userContext\":\"default\"$want}"
+            }
+        }
+    } }
+}
+
 test "a frame goes along with its window where only windows count" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
