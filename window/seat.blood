@@ -69,9 +69,10 @@ struct Seat {
     /// Our own offers, for the clipboard and for what is selected.
     priv source: u32 = 0
     priv primary_source: u32 = 0
-    /// What the user drags out of a window: that itself, our offer, and what its picture is made of.
+    /// What the user drags out of a window: that itself, our offer, and what its picture is made of. And the press that it began with.
     priv given: desk.Load = desk.Load {}
     priv carried: Vec<u32> = []
+    priv given_by: u32 = 0
     pipes: Vec<Pipe> = []
     /// What came so far of what the user wants to paste, and which files.
     got: page.Clip = page.Clip { text: "" }

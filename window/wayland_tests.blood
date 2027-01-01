@@ -1256,7 +1256,7 @@ test "wayland: a tab goes from window to window, and nowhere" {
         let d = desk()
         let (one, two) = (window_of(d), d.new_window("Other", 300, 200))
         let (seat, offer) = (d.way.seat.data, FIRST_OFFER)
-        d.way.seat.serial = 7
+        d.way.seat.press = 7
         d.way.seat.pressed = (12.0, 4.0)
         let _ = said(mut d)
         // The last time the desktop itself takes it, and wants to know what it is.
@@ -1322,6 +1322,14 @@ test "wayland: what somebody drags out of a page goes to other programs, and com
         // A link is no file.
         let link = desk.Load { url: "https://a.example/", name: "Å", text: "https://a.example/" }
         assert kinds_of(link) == ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "text/x-moz-url"] && given_as(link, "text/x-moz-url").len() == 40 && given_as(link, "text/x-moz-url")[36..] == [10u8, 0, 0xC5, 0]
+        // GNOME heard of this one only after the button was up again, and says nothing. The next press drags all the same, also with a key after it.
+        assert d.give(one, link.clone(), none, 0, [])
+        let old = d.way.seat.carried[0]
+        let _ = hear(mut d, [mouse(d, 0, [10, one.id, 9 << 8, 9 << 8]), mouse(d, 3, [11, 50, 0x110, 1]), event(d.way.seat.keyboard, 3, [12, 60, 29, 1])])
+        let _ = said(mut d)
+        assert d.give(one, link, none, 0, [])
+        let all = said(mut d)
+        assert all[0] == (old, 1, []) && all[all.len() - 1] == (seat, 0, [d.way.seat.carried[0], one.id, 0, 11])
     }
 }
 
