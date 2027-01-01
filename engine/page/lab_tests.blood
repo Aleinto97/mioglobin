@@ -3443,6 +3443,16 @@ test "tasks run by how urgent they are" {
     assert l.log() == "background to user-blocking, true\n[true, 'user-blocking', true, 0]\nAbortError\nTypeError\nchanged\nblocking\nblocking done\nvisible\none\ntwo\nthree\nbackground\nlate"
 }
 
+test "urgent tasks and what goes on after `yield` pass messages, and those that may wait let them pass" {
+    let l = played(r##"<script>
+        const order = [], c = new MessageChannel; c.port1.onmessage = e => order.push(e.data)
+        scheduler.postTask(() => order.push('whenever'), { priority: 'background' })
+        for (const x of ['a', 'b']) c.port2.postMessage(x)
+        scheduler.postTask(() => order.push('urgent'), { priority: 'user-blocking' }); scheduler.yield().then(() => order.push('on')); scheduler.postTask(() => order.push('task'))
+    </script>"##)
+    assert l.eval("order.join()") == "\"urgent,on,a,b,task,whenever\""
+}
+
 test "thousands of tasks that wait hold up nobody" {
     let l = played(r##"<script>
         const c = new TaskController({ priority: 'background' }), gone = new AbortController, order = []; let n = 0
@@ -3466,7 +3476,7 @@ test "a task waits for none that came later" {
         scheduler.postTask(async () => { order.push('a'); await scheduler.yield(); order.push('b') })
     </script>"##)
     l.run(1000.0)
-    assert l.eval("order.join('')") == "\"0123mambmmmmmmm\""
+    assert l.eval("order.join('')") == "\"0123mabmmmmmmmm\""
 }
 
 test "a timer without any time stands in line with messages, as in Chrome, and one that is due doesn't wait for those that come later" {
