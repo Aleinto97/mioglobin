@@ -9,7 +9,7 @@ namespace web
 /// - `log(method, text, args)` and `failed(error)`: what the console hears.
 pub const SOURCE_BIDI: str = r##"
 const window = globalThis
-const { List, Map, Object, isObject, resolved, then, define, described } = $.use('base')
+const { List, Map, Object, isObject, resolved, then, define } = $.use('base')
 const { fire } = $.use('events')
 const { refuse, setHere, where, nameOf } = $.use('refs')
 const { Array: RealArray, Date: RealDate, Map: RealMap, Set: RealSet, RegExp: RealRegExp, BigInt } = window
@@ -25,15 +25,12 @@ const newName = letter => `${letter}${where()[1]}.${++last}`
 let speaker
 const boxes = new Map
 const isClass = name => name[0] >= 'A' && name[0] <= 'Z'
-// What was in `window` before the page's scripts, which may put a clock of their own there.
-// shortcut: a class that the page replaces is replaced for sandboxes, too, worth more once a suite minds
-const platform = Object.getOwnPropertyNames(window), getters = new Map, methods = new Map
-for (const key of platform) {
-  if (isClass(key)) continue
-  const { get, value } = described(window, key) ?? {}
-  if (get) getters.set(key, get)
-  else if (typeof value === 'function') methods.set(key, value)
-}
+// What was in `window` before the page's scripts, and the clock in it, which these may replace with one of their own.
+// shortcut: whatever else the page replaces is replaced for sandboxes, too, worth more once a suite minds
+const platform = Object.getOwnPropertyNames(window), clock = new Map
+for (const key of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame']) clock.set(key, window[key])
+// These are made by scripts of ours, which run once somebody asks for them: to look at all of `window` cost each page 11 ms and 6 MB.
+const parts = { requestIdleCallback: 'idle', cancelIdleCallback: 'idle', performance: 'performance' }
 
 const sandbox = name => {
   if (!name) return undefined
@@ -53,7 +50,7 @@ const sandbox = name => {
     if (Object.hasOwn(global, key)) continue
     define(global, key, {
       get() {
-        const get = getters.get(key), value = get ? $.call(get, window) : methods.get(key) ?? window[key]
+        const value = clock.get(key) ?? (Object.hasOwn(parts, key) ? $.use(parts[key])[key] : window[key])
         return value === window ? global : typeof value === 'function' && !isClass(key) ? free(value) : value
       },
       set: value => own(key, value), enumerable: true, configurable: true,
