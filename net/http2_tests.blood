@@ -174,6 +174,19 @@ test "long bodies go both ways on a shared connection" {
     }
 }
 
+test "the length on a stream must match what comes before its end" {
+    for size in [0u64, 2, 4] {
+        for text in ["", "ok"] {
+            let b = Body.of(answered(200, [("content-length", "$size")]), "GET", true)?
+            let (rx, out) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
+            rx.push_str(text)
+            assert (try b.take(mut rx, mut out)).is_ok() == (text.len() <= size)
+            assert !b.done
+            if text.len() <= size { assert (try b.end()).is_ok() == (text.len() == size) }
+        }
+    }
+}
+
 test "what a server refused goes out again, and what it may have done does not" {
     provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, std.tasks.PoolTasks } {
         assert online { net, mut l, site, seen =>
@@ -182,14 +195,18 @@ test "what a server refused goes out again, and what it may have done does not" 
             let post = page.Request { method: "POST", body: std.bytes.of_str("buy"), ..request(2, "$site/say?refuse=once&body=bought") }
             assert ask(net, mut l, post.clone()).body == "bought"
             assert count(seen) == (3, 1)
+            // All the bytes promised, but a reset instead of END_STREAM.
+            let cut = ask(net, mut l, page.Request { url: "$site/say?noend=1", ..post.clone() })
+            assert cut.failed == "The server broke off (code 8)" && count(seen) == (4, 1)
             let lost = ask(net, mut l, page.Request { url: "$site/say?deaf=1", ..post })
-            assert lost.failed == "The server closed the connection" && count(seen) == (4, 1)
+            assert lost.failed == "The server closed the connection" && count(seen) == (5, 1)
             // The next one gets a connection of its own.
             assert ask(net, mut l, request(3, "$site/say?body=again")).body == "again"
             assert count(seen).1 == 2 && last(seen).contains(" HTTP/1.1")
             // GOAWAY: only a stream above the last one handled can be sent again.
             assert heard(net, say_frames([(7, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0])]), 1, 1).starts_with("||Refused")
             assert heard(net, say_frames([(7, 0, 0, [0, 0, 0, 1, 0, 0, 0, 0])]), 1, 1) == "||Open"
+            assert heard(net, say_frames([(7, 0, 0, [0x7F, 255, 255, 255, 0, 0, 0, 0]), (7, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0])]), 1, 1).starts_with("||Refused")
         }
     }
 }

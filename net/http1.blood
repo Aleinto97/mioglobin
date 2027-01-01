@@ -101,10 +101,10 @@ struct Body {
 }
 
 @derive(Copy, Eq, Show)
-enum Ends { Nowhere, AfterLength, AfterChunks, WithConnection }
+enum Ends { Nowhere, AfterLength, AfterChunks, WithConnection, StreamLength }
 
 /// How the body of `a` is sent, when it answers a request with `method`.
-fn Body.of(a: Answer, method: str) -> Body fails { Error } {
+fn Body.of(a: Answer, method: str, stream: bool = false) -> Body fails { Error } {
     if method == "HEAD" || a.status < 200 || a.status == 204 || a.status == 304 { return Body { ends: .Nowhere, done: true } }
     if header(a.headers, "transfer-encoding") is .Some(coding) && std.text.lower(coding) != "identity" {
         // aa.com.tr says so twice, and sends it once, as other browsers read it.
@@ -117,6 +117,8 @@ fn Body.of(a: Answer, method: str) -> Body fails { Error } {
     for p in parts { if p.trim() != parts[0].trim() { fail .Failed("The server gave two lengths for its answer") } }
     // Some boxes say -1 when they don't know, and nonsense counts as that in Chrome, too: `site/js/odds`. Such a connection serves nobody else.
     let left = std.num.parse_u64(parts[0].trim()) ?? return Body { ends: .WithConnection }
+    // On HTTP/2 the length is a check, not the end. Otherwise we send CANCEL while trailers are still coming.
+    if stream { return Body { ends: .StreamLength, left } }
     Body { ends: .AfterLength, left, done: left == 0 }
 }
 
@@ -125,12 +127,13 @@ fn Body.take(mut b: Body, mut rx: std.bytes.Bytes, mut out: std.bytes.Bytes) fai
     if b.done { return }
     match b.ends {
         .Nowhere => {}
-        .AfterLength => {
+        .AfterLength | .StreamLength => {
             let n = std.num.min(b.left, rx.len())
+            if b.ends == .StreamLength && n < rx.len() { fail .Failed("The server sent a longer answer than it said") }
             out.push_bytes(rx.view_range(0, n))
             rx.consume(n)
             b.left -= n
-            b.done = b.left == 0
+            b.done = b.ends == .AfterLength && b.left == 0
         }
         .AfterChunks => {
             let used = b.chunks.feed(rx.view_of(), mut out) catch {
@@ -146,10 +149,10 @@ fn Body.take(mut b: Body, mut rx: std.bytes.Bytes, mut out: std.bytes.Bytes) fai
     }
 }
 
-/// The server closed the connection.
+/// The server closed the connection or ended the stream.
 fn Body.end(mut b: Body) fails { Error } {
-    if !b.done && !(b.ends is .WithConnection) { fail .Failed("The connection broke off in the middle of the answer") }
-    b.done = true
+    if b.ends == .WithConnection || b.ends == .StreamLength && b.left == 0 { b.done = true }
+    if !b.done { fail .Failed("The connection broke off in the middle of the answer") }
 }
 
 /// What a request asks a server for.
