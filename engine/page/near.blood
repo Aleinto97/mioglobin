@@ -1264,7 +1264,7 @@ fn Page.weigh(mut p: Page) {
         total += n
         text.push(if n > 200_000 { "$name ${n / 100_000}  " } else if n < 100_000 { "" } else { "$name 1  " })
     }
-    p.near.says = "WEIGHS ${total / 1_000_000} MB, in tenths: $text"
+    p.near.says = "WEIGHS ${total / 1_000_000} MB, in tenths: $text ${p.fonts.tells()}"
 }
 
 priv fn Page.weigh_one(p: Page, mut all: Vec<(str, u64)>) {

@@ -488,3 +488,14 @@ pub fn Fonts.weigh(f: Fonts, of: str) -> Vec<(str, u64)> {
     }
     [("$of files", files), ("$of letters", letters), ("$of classes", plans), ("$of words", f.words.text.cap() + f.words.glyphs.cap() * std.mem.size_of<Glyph>() + f.words.index.len() * 48), ("$of masks", f.masks.bytes), ("$of stamps", f.stamps.pixels * 4), ("$of count", f.fonts.len())]
 }
+
+/// What system fonts were asked for, how many bytes each is, and how many glyphs of the words kept come from each font.
+pub fn Fonts.tells(f: Fonts) -> str {
+    let out = ""
+    let counts: Vec<u64> = [0 for _ in f.fonts]
+    for g in f.words.glyphs { if g.face < f.faces.len().to_u32() { counts[f.faces[g.face].look.font] += 1 } }
+    for s in f.sources {
+        if s.state is .Here(n) { out.push(" [${if s.declared { s.spelled.clone() } else if s.family == NO_NAME { "char ${s.ranges[0].0} lang ${s.language}" } else { f.names.keys_view()[s.family].clone() }} ${s.weights.0} font $n: ${f.fonts[n].data.len()} b, ${counts[n]} glyphs]") }
+    }
+    out
+}
