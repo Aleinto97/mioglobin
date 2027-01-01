@@ -12,6 +12,8 @@ pub struct Children {
     whole: bool = false
     /// The browser knows these: `Out.Frames`.
     told: Vec<(u32, str)> = []
+    /// What the `sandbox` of a frame said, if it has one, when its document was asked for: `Page.sandbox_of`.
+    boxes: Map<u32, Option<str>> = Map.new()
 }
 
 struct Running {
@@ -27,6 +29,8 @@ struct Running {
     empty: bool = false
     /// Its address has the origin of this page.
     is_own: bool = false
+    /// `In.ChildAway`
+    is_away: bool = false
     /// When an attribute asked for what is on its way, or 0: `Page.note_frame`.
     asked: f64 = 0.0
     /// Whether anything of it is in the view, and what the window shows: `In.InView`.
@@ -52,6 +56,9 @@ fn Children.new() -> Children { Children { all: [] } }
 /// Whether the page of a child is still on its way, and may live in this process. Or none is, and scripts find an empty one.
 fn Children.may_come_near(c: Children, id: u32) -> bool { c.all.any { x => x.id == id && (x.is_own && !x.loaded || x.empty) } }
 
+/// Whether a frame still has the empty document that it begins with, wherever its page comes from.
+fn Children.begins(c: Children, id: u32) -> bool { c.all.any { x => x.id == id && x.node.is_some() && !x.loaded && !x.is_away } }
+
 /// Where the frame of an element is in the list, and where the child with a number is. They stand apart for the same reason as
 /// `Profile.keep_below`.
 priv fn Children.place_of(c: Children, n: dom.NodeId) -> Option<u64> { c.all.find_index { x => x.node == n } }
@@ -68,12 +75,27 @@ pub fn Page.frame_in(p: Page, n: dom.NodeId) -> Option<u32> {
 pub fn Page.frame_for(mut p: Page, n: dom.NodeId) -> Option<u32> {
     if p.near.seats[p.realm].held && p.frame_in(n).is_none() && p.near_frame(n).is_none() {
         // Its sandbox keeps it out of this process.
-        let sandbox: Option<str> = if p.dom.attr(n, "sandbox") is .Some(words) { .Some(words.to_owned()) } else { .None }
+        let sandbox = p.sandbox_of(n)
         let _ = p.start_child(Child {
             id: 0, kind: .Frame, url: "about:blank", source: .Some(Made.html("")), module: false, sandbox, name: p.dom.attr_or_empty(n, "name"), view: p.view_in(n), may_fill: p.lets_fill(n), allow: p.dom.attr_or_empty(n, "allow"),
         }, n, "")
     }
     p.frame_in(n)
+}
+
+/// What the `sandbox` of a frame allows the document in it. As by the standard, what a script writes there later is for the next one: some
+/// put an empty frame into the page, shut it, and still take what they need from its window.
+fn Page.sandbox_of(p: Page, n: dom.NodeId) -> Option<str> {
+    p.children.boxes.get_cloned(n.i) ?? p.sandbox_now(n)
+}
+
+fn Page.sandbox_now(p: Page, n: dom.NodeId) -> Option<str> { if p.dom.attr(n, "sandbox") is .Some(words) { .Some(words.to_owned()) } else { .None } }
+
+/// Tells the browser of those that changed, before anything can go anywhere. A frame without a page waits until it has one.
+fn Page.tell_boxes(mut p: Page) {
+    for n in std.mem.take(mut p.dom.reboxed) {
+        if p.frame_in(n) is .Some(id) { p.out.push(.Sandbox { id, sandbox: p.sandbox_now(n) }) } else if p.dom.is_connected(n) { p.dom.reboxed.push(n) }
+    }
 }
 
 /// The `<iframe>` of a child.
@@ -84,7 +106,8 @@ pub fn Page.node_of_child(p: Page, id: u32) -> Option<dom.NodeId> {
 
 pub fn Page.has_child(p: Page, id: u32) -> bool { p.children.all.any { c => c.id == id } }
 
-fn Children.is_loading(c: Children) -> bool { c.all.any { x => !x.loaded } }
+/// Whether the window waits for one of them with its `load` event. It doesn't for those that may come late: https://html.spec.whatwg.org/multipage/iframe-embed-object.html#current-navigation-was-lazy-loaded
+fn Page.awaits_child(p: Page) -> bool { p.children.all.any { x => !x.loaded && !p.dom.attr_or_empty(x.node, "loading").eq_ignore_ascii_case("lazy") } }
 
 /// Tells the browser which frames are in the document now, for the other pages of the tab.
 fn Page.tell_frames(mut p: Page) {
@@ -99,6 +122,11 @@ fn Page.tell_frames(mut p: Page) {
 fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
     p.dom.frames_changed = true
     p.leave_out(n, false)
+    let _ = p.children.boxes.remove(n.i)
+    if on {
+        let said = p.sandbox_of(n)
+        p.children.boxes.insert(n.i, said)
+    }
     let had = p.children.place_of(n)
     let wanted: Option<(str, Option<Made>)> = if on { p.frame_source(n) } else { .None }
     // Scripts may run from here on.
@@ -150,7 +178,7 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
     }
     let base = if source.is_some() { web.base_address(p) } else { "" }
     let key = address.clone()
-    let sandbox: Option<str> = if p.dom.attr(n, "sandbox") is .Some(words) { .Some(words.to_owned()) } else { .None }
+    let sandbox = p.sandbox_of(n)
     p.loader.drop_lazy(n)
     // What is there stays until somebody is near.
     if p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy") && !p.is_near(n) {
@@ -173,6 +201,15 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
                 return
             }
         }
+        let replace = false
+        if p.near_child(id) is .Some(realm) {
+            let home = p.realm
+            js.turn(mut p, realm)
+            replace = web.leads_on(p)
+            js.turn(mut p, home)
+        }
+        // Everybody saw this page go there, so links to it look visited to all, as in Chrome. The first document of a frame doesn't count: Acid3, and the test beside.
+        if source.is_none() && !replace { p.note_seen(address) }
         p.children.all[i].key = key
         p.children.all[i].loaded = false
         p.children.all[i].asked = p.now
@@ -185,6 +222,7 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
         }
         return p.out.push(.Child(Child {
             id, kind: .Frame, url: address, source, module: false, sandbox, name: p.dom.attr_or_empty(n, "name"), view, may_fill: p.lets_fill(n), allow: p.dom.attr_or_empty(n, "allow"), rules, base, policy: REFERRER_POLICIES[p.manner_of(n).policy].clone(),
+            replace,
         }))
     }
     let empty = if had is .Some(i) && p.children.all[i].key == "" { p.near_child(p.children.all[i].id) } else { Option<u8>.None }
@@ -273,7 +311,7 @@ fn Page.view_in(p: Page, n: dom.NodeId) -> View {
     let gone = size.is_none() && !p.tree.boxes.is_empty() && p.is_laid_out()
     // What is in there finds in `prefers-color-scheme` how the element is drawn, if that or the page says so.
     let on_dark = !p.tree.boxes.is_empty() && p.css.style(n).scheme.dark
-    let dark = if p.tree.boxes.is_empty() || p.css.style(n).scheme.said == 0 && !p.css.cascade.has_schemes() { p.view.dark } else { on_dark }
+    let dark = if p.tree.boxes.is_empty() || p.css.style(n).scheme.said == 0 && !p.css.cascade[0].has_schemes() { p.view.dark } else { on_dark }
     // Those that are embedded go by all of it, as with drawings.
     let (follows_width, follows_height) = if p.is_embedded(n) { (true, true) } else if p.tree.boxes.is_empty() { (false, false) } else { p.css.style(n).goes_by_page() }
     let (width, height, scale) = ((width / z).round(), (height / z).round(), p.view.scale * z)

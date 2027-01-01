@@ -217,6 +217,21 @@ test "a copy for painters is known to be old once a letter came that it lacks" {
     assert copy.outline(face, 1, 1000.0).points.is_empty() && !f.outline(face, 1, 1000.0).points.is_empty()
 }
 
+test "a copy for painters takes over the files of the last one, but none that only looks like it" {
+    let file = large_font()
+    let (f, other) = (fonts_with(file.clone(), .None), file.clone())
+    let end = other.len() - 1
+    other[end] ^= 1
+    let g = fonts_with(move other, .None)
+    let first = f.for_painters(Fonts.nothing())
+    let before = std.perf.heap_bytes()
+    let second = f.for_painters(first.only_files())
+    // Once it had to be copied, and now it only changes hands.
+    assert std.perf.heap_bytes() - before < f.fonts[1].data.len() && second.fonts[1].data == f.fonts[1].data && second.stage() == f.stage()
+    let third = g.for_painters(second.only_files())
+    assert third.fonts[1].data == g.fonts[1].data && third.fonts[1].data != f.fonts[1].data
+}
+
 test "a letter that can't be had stays away, and one that never came is asked for again" {
     let file = large_font()
     let f = fonts_with(lean(file, 0) ?? [], .Some(7))

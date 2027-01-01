@@ -1,7 +1,9 @@
-# Tests, started by hand for some folders: `gh workflow run tests.yml -f folders="browser agent"`. The engine has its tests behind it where it comes from; here they show that nothing broke
-# with the new name.
+# Checks and tests what a pull request wants to bring in, and what is on main. For some folders alone: `gh workflow run tests.yml -f folders="browser agent"`.
 name: tests
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       folders:
@@ -9,14 +11,27 @@ on:
         default: browser profile adblock agent driver ui window desk
 permissions:
   contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # All at once they take more memory than these machines have.
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["chosen"]' || '["check", "page", "web and layout", "scripts", "styles and fonts", "net", "processes", "browser", "other parts of the engine", "window and the rest"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     env:
       # So many files at a time. With more the compiler alone can take all of the memory.
-      BLOOD_JOBS: 1
+      BLOOD_JOBS: 2
       FOLDERS: ${{ inputs.folders }}
+      PART: ${{ matrix.part }}
+    defaults:
+      run:
+        shell: bash .github/room.sh {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,4 +40,18 @@ jobs:
       - run: (sudo fallocate -l 16G /mnt/room || sudo fallocate -l 10G /mnt/room) && sudo chmod 600 /mnt/room && sudo mkswap -q /mnt/room && sudo swapon /mnt/room && free -m
       - run: sh .github/blood.sh
       - run: blood pkg fetch
-      - run: blood test $FOLDERS --timeout 300
+      - run: |
+          others() { git grep -l '^test "' -- "$1" | grep -vE "$2"; }
+          case $PART in
+              check) blood check ;;
+              page) blood test engine/page --timeout 300 ;;
+              'web and layout') blood test engine/web engine/layout --timeout 300 ;;
+              scripts) blood test engine/js --timeout 300 ;;
+              'styles and fonts') blood test engine/css engine/font --timeout 300 ;;
+              net) blood test net fido --timeout 300 ;;
+              processes) blood test processes system sound --timeout 300 ;;
+              browser) blood test browser profile adblock agent driver --timeout 300 ;;
+              'other parts of the engine') blood test $(others engine '^engine/(page|web|layout|css|font|js)/') --timeout 300 ;;
+              'window and the rest') blood test $(others '*.blood' '^(engine|net|fido|processes|system|sound|browser|profile|adblock|agent|driver)/') --timeout 300 ;;
+              chosen) blood test $FOLDERS --timeout 300 ;;
+          esac

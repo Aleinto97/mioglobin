@@ -30,6 +30,10 @@ pub struct Near {
     /// One, once there was a second page here or a drawing: each page begins with it. And one that drawings begin with.
     blank: Vec<layout.Blank> = []
     ground: Vec<layout.Blank> = []
+    /// Drawings that addresses hold whole, for the next page that shows them: to read one again takes a quarter of a millisecond. Only once two pages here wanted it, which `wanted_drawings` knows by hash,
+    /// and only what looks the same in all of them: without text, and standing still.
+    drawings: Map<str, layout.Drawing> = Map.new()
+    wanted_drawings: Set<u64> = Set.new()
     /// What the pages said until the one at work got its turn, in that order. `Out.From` says whose it is.
     pub sent: Vec<Out> = []
     /// Since when the thing goes on that is being done, and how many milliseconds went into work since `tidy`, which comes at `tidies` at the soonest.
@@ -50,6 +54,8 @@ pub struct Near {
     /// The page that was at work last stays when there is nothing more to do, as the next thing is most likely for that. Whoever runs all of them does so and asks for the first one where it
     /// means that.
     pub stays: bool = false
+    /// Somebody waits for what comes now: the process behind this one says so. Linux only.
+    pub hastens: bool = false
     /// Whether another thread unpacks films, what goes there, and how many rounds that has seen: `aside.blood`.
     pub has_hands: bool = false
     /// How many threads can paint at once: `bands.blood`. And how many processors there are, 16 at the most.
@@ -73,13 +79,20 @@ pub struct Near {
     has_hevc: bool = false
     /// What a chip of this computer can unpack, by `letters_of`. `None`: nobody asked yet.
     pub chips: Option<Vec<u32>> = .None
+    /// For so many milliseconds it has owed a film the picture that is due, when the page looked last, whether it was asked since if it is still there, and how often films went on without it:
+    /// `Page.mind_chip`.
+    chip_owes: f64 = 0.0
+    chip_looked: f64 = 0.0
+    chip_asked: bool = false
+    chip_lost: u32 = 0
     /// Where the page asks for a picture in a tray, or 0: `new_reader`. There has to be one as soon as there is something in `chips`.
     pub reader: u64 = 0
     /// So many rows more than the view has fit into the memory of the picture, and so many pixels for `Under`. What was painted for either of them, or for a belt, is in `strips`, in the order of `Out`.
     pub spare: u32 = 0
     pub under: u64 = 0
-    /// And so many it wants, from the next `Out.Shift` on that goes nowhere.
+    /// And so many it wants, and room for as many pixels as so many rows have, from the next `Out.Shift` on that goes nowhere.
     pub wants_spare: u32 = 0
+    pub wants_under: u32 = 0
     pub strips: Vec<paint.Bitmap> = []
     /// What pages want painted by somebody else in this frame, whether the last of that isn't back yet, and the last number that one of them got: `orders.blood`.
     orders: Vec<Order> = []
@@ -102,13 +115,15 @@ pub struct Near {
     pub aside: bool = false
     /// The desktop shows the picture from where it lies, and has a copy of that: `In.LiesBelow`.
     lies_below: bool = false
-    /// The browser may move the last picture by itself, and doesn't until the next one: `Out.WantsSheet`.
+    /// The browser may move the last picture by itself, or read it at any time, and doesn't until the next one: `Out.WantsSheet`.
     pub coasts: bool = false
     pub has_sheet: bool = false
     /// The files of the fonts of all of them, without those that the page at work has: `font.Fonts.put_down`.
     files: Vec<Vec<u8>> = []
     /// The fonts of a page that is gone, for the next one that comes: `take_fonts`.
     left: Option<font.Fonts> = .None
+    /// The files that all who painted for that page had of them: `Page.lent_fonts`.
+    handed: Vec<font.Fonts> = []
     /// What pages want of their connections with other browsers, if another thread keeps those. Otherwise they are here.
     pub deeds: Vec<(u32, Deed)> = []
     pub calls: Calls
@@ -238,7 +253,8 @@ priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.loader, mut q.loader)
     std.mem.swap(mut p.children, mut q.children)
     std.mem.swap(mut p.films, mut q.films)
-    std.mem.swap(mut p.sheets, mut q.sheets)
+    // Few pages are made of sheets.
+    if p.sheets.is_some() || q.sheets.is_some() { std.mem.swap(mut p.sheets, mut q.sheets) }
     std.mem.swap(mut p.locked, mut q.locked)
     std.mem.swap(mut p.loader_parses, mut q.loader_parses)
     std.mem.swap(mut p.screen, mut q.screen)
@@ -418,6 +434,7 @@ fn Page.take_fonts(mut p: Page) {
         p.fonts.now = p.now
     } else if most > 0 { p.fonts = p.near.away[from].fonts.for_others(p.now) } else { return }
     p.fonts.take_up(mut p.near.files)
+    if p.screen.lent.is_empty() { for f in move std.mem.take(mut p.near.handed) { p.screen.lent.push((move f, [std.u64.MAX; 10], p.now)) } }
 }
 
 // --- Frames -------------------------------------------------------------------------------------
@@ -499,16 +516,15 @@ fn Page.is_known(p: Page, realm: u8) -> bool {
 }
 
 /// The realm of the page in a frame, if that lives here. A frame that has nothing to show yet gets an empty page, unless nobody shows
-/// the page around it any more: `frame.contentDocument.body.append(frame)`.
-pub fn Page.near_frame(mut p: Page, n: dom.NodeId) -> Option<u8> {
+/// the page around it any more: `frame.contentDocument.body.append(frame)`. One whose page comes from another website has an empty one until then, too, but that is only made for a script that `looks`.
+pub fn Page.near_frame(mut p: Page, n: dom.NodeId, looks: bool = false) -> Option<u8> {
     if !p.near.seats[p.realm].held { return .None }
     let child = p.frame_in(n)
     if child is .Some(id) {
         let known = p.near_child(id)
-        if known.is_some() || !p.children.may_come_near(id) { return known }
+        if known.is_some() || !p.children.may_come_near(id) && !(looks && p.children.begins(id)) { return known }
     }
-    let own: Option<str> = if p.dom.attr(n, "sandbox") is .Some(words) { .Some(words.to_owned()) } else { .None }
-    let sandbox = both_allow(own, p.opening.sandbox)
+    let sandbox = both_allow(p.sandbox_of(n), p.opening.sandbox)
     let id = child ?? p.take_id()
     let (realm, _) = p.make_empty(id, false, p.view_in(n), p.dom.attr_or_empty(n, "name"), sandbox)?
     if child.is_none() { p.show_empty(n, id, realm) }
@@ -589,7 +605,8 @@ priv fn Page.make_empty(mut p: Page, id: u32, is_tab: bool, view: View, name: st
         ..p.opening.clone()
     }
     let (seed, picture) = (web.random_bytes(mut p, 32), p.screen.picture)
-    let realm = js.new_realm(mut p, js.NO_OBJECT)?
+    let window = if is_tab { js.NO_OBJECT } else { web.window_for(mut p, id) }
+    let realm = js.new_realm(mut p, window)?
     p.near.made += 1
     p.settle(number, .Some((home, id)), is_tab)
     p.near.seats[realm].waits = true
@@ -615,6 +632,21 @@ pub fn Page.near_tab(p: Page, home: u8, id: u32) -> Option<u8> {
     .None
 }
 
+/// The page that the browser calls `number` has this one as its opener from now on, in the place of the one before it in its tab.
+pub fn Page.adopt_tab(mut p: Page, number: u32, id: u32) {
+    let realm = (p.near.seat_of(number) ?? return).to_u8()
+    if p.of_realm(realm).opener is .Some((old, _)) { p.tell_leaves(realm, old) }
+    if p.near.page_away(realm) is .Some(i) { p.near.away[i].opener = .Some((p.realm, id)) }
+}
+
+/// The page of realm `old` opened the tab of that of `realm`, and leaves.
+priv fn Page.tell_leaves(mut p: Page, realm: u8, old: u8) {
+    let home = p.realm
+    js.turn(mut p, realm)
+    web.opener_leaves(mut p, old)
+    js.turn(mut p, home)
+}
+
 /// Gives the tab that this page opens as `id` an empty page, which scripts can use at once. When it `waits` for another
 /// document, it becomes that one if that is of the same origin, and the browser doesn't hear of it. Otherwise this
 /// answers the number that the browser needs, or 0 if there is no room.
@@ -638,7 +670,7 @@ fn Page.stop_waiting_for_tab(mut p: Page, id: u32) {
 /// The frame of an empty page wants to show something else now, as child `id`. The page waits for that.
 fn Page.keep_waiting(mut p: Page, realm: u8, id: u32) {
     let i = p.near.page_away(realm) ?? return
-    if !p.children.may_come_near(id) { return web.frame_leaves(mut p, id, realm) }
+    if !p.children.begins(id) { return web.frame_leaves(mut p, id, realm) }
     // The fonts that it asked for would come under its old number.
     if !p.near.seats[realm].waits { p.near.away[i].fonts.ask_again() }
     p.near.seats[realm] = Seat { number: OWN_NUMBERS + p.near.made, held: true, waits: true, ..p.near.seats[realm] }
@@ -678,6 +710,7 @@ fn Page.say_goodbye(mut p: Page, realm: u8) {
 
 /// Nobody sees the page of a realm any more, nor what is in its frames.
 fn Page.let_go(mut p: Page, realm: u8) {
+    for i in 0..p.near.seats.len() { if p.near.seats[i].held && p.of_realm(i.to_u8()).opener is .Some((r, _)) && r == realm { p.tell_leaves(i.to_u8(), realm) } }
     p.near.seats[realm].held = false
     p.near.leaving.push(realm)
     p.vm.forget_waits(realm)
@@ -728,6 +761,8 @@ pub fn Page.hear(mut p: Page, move m: In, now: f64) {
     }
     if m is .LiesBelow(on) {
         p.near.lies_below = on
+        // A window begins to read the picture that is there.
+        if on { p.near.coasts = true }
         return
     }
     let number = p.near.hearing
@@ -915,8 +950,17 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
         if p.vm.exec.is_idle() { let _ = p.vm.exec.park() }
         p.drop_view()
         for q in mut p.near.away { if q.around.is_some() || q.hidden { q.drop_view() } }
-    } else if collects { js.collect_new(mut p) }
+    } else {
+        if collects { js.collect_new(mut p) }
+        if !p.paused && p.css.is_full(true) && p.css.is_waste(p.dom, true) {
+            p.forget_styles()
+            p.update_layout()
+        }
+    }
     p.near.left = .None
+    p.near.handed.clear()
+    p.near.drawings.clear()
+    p.near.wanted_drawings.clear()
     p.near.sort_files()
     // Only where all cells of a page of memory are free can that go: `Vm.holes`.
     while p.vm.give_back_some() {}
@@ -931,14 +975,23 @@ priv fn Page.drop_views(mut p: Page) {
     for realm in std.mem.take(mut p.near.leaving) {
         if p.near.seats[realm].held { continue }
         if p.realm == realm {
+            p.near.take_files(std.mem.take(mut p.screen.lent))
             p.drop_view()
             continue
         }
         let i = p.near.page_away(realm) ?? continue
         let most = if p.near.left is .Some(f) { f.use_for_others() } else { 0 }
         if p.near.away[i].fonts.use_for_others() > most { p.near.left = .Some(std.mem.replace(mut p.near.away[i].fonts, font.Fonts.new())) }
+        let lent = std.mem.take(mut p.near.away[i].screen.lent)
+        p.near.take_files(move lent)
         p.near.away[i].drop_view()
     }
+}
+
+/// Keeps the files of these copies for whoever paints the next page. Each can have some MB, and a page has as many of them as it has others paint at the same time.
+priv fn Near.take_files(mut n: Near, move lent: Vec<(font.Fonts, [u64; 10], f64)>) {
+    if lent.is_empty() { return }
+    n.handed = [f.only_files() for (f, _, _) in move lent]
 }
 
 /// Lets go of what layout, shaping and pictures made; the next look at a page makes them again.
@@ -956,7 +1009,7 @@ priv fn Page.drop_view(mut p: Page) {
     p.fonts.let_go()
     p.images.rest(std.f64.INFINITY, Set.new())
     // What the styles were worked out to stays in the sheets; a page that shows works it out again.
-    if !p.css.cascade.sheets.is_empty() { p.css.start_over() }
+    if !p.css.cascade[0].sheets.is_empty() { p.css.start_over() }
 }
 
 /// A page that goes out of sight tidies once more after it has settled, even when it has nothing left to do.
@@ -995,8 +1048,14 @@ priv fn Screen.put_away(mut s: Screen, now: f64, mut trimmed: bool) -> f64 {
         s.painted = std.f64.INFINITY
         goes = true
     }
+    let rests = s.still.rests_at()
+    if now >= rests {
+        s.still = Still {}
+        rests = std.f64.INFINITY
+        goes = true
+    }
     if goes && std.mem.trim_heap() { trimmed = true }
-    next.min(s.painted + SETTLES).min(s.banded_at + SETTLES).min(s.drafted_at + SETTLES)
+    next.min(rests).min(s.painted + SETTLES).min(s.banded_at + SETTLES).min(s.drafted_at + SETTLES)
 }
 
 // Apart for the same reason as `Profile.keep_below`.

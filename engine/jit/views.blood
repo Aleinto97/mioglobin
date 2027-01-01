@@ -1,0 +1,118 @@
+/// Elements of typed arrays in the second code. What a register has while that is made tells of which kind they are, and then nothing but that kind is looked for: the shared piece has to tell ten of them
+/// apart each time.
+namespace jit
+
+/// What `x` most likely has in an element, if it is an array: what its first one has.
+fn element_guess(vm: js.Vm, x: js.Value) -> u64 {
+    if !x.is_obj() || x.index() >= vm.objs.len() { return 0 }
+    let o: view js.ObjCell = vm.objs[x.index()]
+    if o.kind is .Array && !o.items.is_empty() { o.items[0].bits } else { 0 }
+}
+
+/// The kind of the typed array that `x` most likely is, if its elements are numbers that take a few steps to read.
+fn view_guess(vm: js.Vm, x: js.Value) -> Option<js.ViewKind> {
+    if !x.is_obj() || x.index() >= vm.objs.len() { return .None }
+    let .View(v) = vm.objs[x.index()].kind else { return .None }
+    if v.kind is .Data | .F16 | .I64 | .U64 { .None } else { .Some(v.kind) }
+}
+
+/// The address of an element in 8, for the typed array in the register `x` and the index `i`, which is in `n` if it stands in the instruction. Leaves if it is another kind of thing, if it has no such element, or if
+/// it isn't all in its buffer. Uses 9 to 14, and 1 of the fractions.
+priv fn Maker.keen_element(mut m: Maker, x: u32, i: Option<u32>, n: u32, kind: js.ViewKind) {
+    let (out, cell) = (m.out(), m.value(x))
+    if i is .Some(i) {
+        let f = m.value_f(i)
+        m.a.whole32_unsigned(10, f)
+        m.a.f_from_whole32_unsigned(1, 10)
+        m.a.cmp_f(f, 1)
+        m.a.b_if(.NotEqual, out)
+    } else { m.a.set(10, n.to_u64()) }
+    if m.sort_of(x) != .Object {
+        m.a.cmp(cell, TAG)
+        m.a.b_if(.Lower, out)
+        m.sort_is(x, .Object)
+    }
+    m.a.cell(11, cell)
+    m.a.load8(8, 11, m.lay.kind)
+    m.a.cmp32_n(8, m.lay.view)
+    m.a.b_if(.NotEqual, out)
+    m.a.load8(8, 11, m.lay.view_kind)
+    m.a.cmp32_n(8, (VIEW_KINDS[..].find_index({ k => k == kind }) ?? 0).to_u32())
+    m.a.b_if(.NotEqual, out)
+    m.a.load32(14, 11, m.lay.view_len)
+    m.a.cmp32(10, 14)
+    m.a.b_if(.NotLower, out)
+    // The buffer can be shorter by now.
+    m.a.load32(12, 11, m.lay.view_data)
+    m.a.load32(13, 11, m.lay.view_offset)
+    m.a.set(9, m.lay.buffer.to_u64())
+    m.a.mul32(12, 12, 9)
+    m.a.load(8, VM, m.lay.of_vm.buffers)
+    m.a.add_half(8, 8, 12, 0)
+    m.a.load_two(8, 9, 8, m.lay.bytes)
+    m.a.add(14, 13, 14, kind.shift().to_u32())
+    m.a.cmp(14, 9)
+    m.a.b_if(.Higher, out)
+    m.a.add(8, 8, 13)
+    m.a.add_half(8, 8, 10, kind.shift().to_u32())
+}
+
+/// a = x[i]
+fn Maker.keen_view(mut m: Maker, to: u32, x: u32, i: Option<u32>, n: u32, kind: js.ViewKind) {
+    m.keen_element(x, i, n, kind)
+    let f = m.room_f(to)
+    match kind {
+        .F32 => {
+            m.a.load_short_f(f, 8)
+            m.a.f_from_short(f, f)
+        }
+        .F64 => m.a.load_f(f, 8)
+        .I8 => {
+            m.a.load8(9, 8)
+            m.a.left32(9, 9, 24)
+            m.a.right32_signed(9, 9, 24)
+        }
+        .U8 | .U8Clamped => m.a.load8(9, 8)
+        .I16 => {
+            m.a.load16(9, 8)
+            m.a.left32(9, 9, 16)
+            m.a.right32_signed(9, 9, 16)
+        }
+        .U16 => m.a.load16(9, 8)
+        _ => m.a.load32(9, 8)
+    }
+    if kind is .F32 | .F64 {
+        // Every NaN has to be that of the engine: others would be other values.
+        let out = m.out()
+        m.a.cmp_f(f, f)
+        m.a.b_if(.Unordered, out)
+    } else if kind is .I8 | .I16 | .I32 { m.a.f_from_whole32(f, 9) } else { m.a.f_from_whole32_unsigned(f, 9) }
+    m.give_f(to, f)
+}
+
+/// x[i] = v, for a number. Whole numbers only where they fit as they are.
+fn Maker.keen_view_put(mut m: Maker, x: u32, i: u32, v: u32, kind: js.ViewKind) {
+    let f = m.value_f(v)
+    if m.sort_of(v) != .Number {
+        let out = m.out()
+        m.a.cmp_f(f, f)
+        m.a.b_if(.Unordered, out)
+        m.sort_is(v, .Number)
+    }
+    m.keen_element(x, .Some(i), 0, kind)
+    match kind {
+        .F32 => {
+            m.a.short_from_f(0, f)
+            m.a.store_short_f(0, 8)
+        }
+        .F64 => m.a.store_f(f, 8)
+        _ => {
+            let out = m.out()
+            m.a.whole32(9, f)
+            m.a.f_from_whole32(1, 9)
+            m.a.cmp_f(f, 1)
+            m.a.b_if(.NotEqual, out)
+            match kind { .I8 | .U8 => m.a.store8(9, 8), .I16 | .U16 => m.a.store16(9, 8), _ => m.a.store32(9, 8) }
+        }
+    }
+}

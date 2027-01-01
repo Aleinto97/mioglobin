@@ -271,7 +271,11 @@ pub fn dashed(name: str) -> str {
 }
 
 /// The name in CSS: `margin-top`.
-pub fn Prop.css_name(p: Prop) -> str { if p.is_old() { "-webkit-${keyword_text(p)}" } else { keyword_text(p) } }
+pub fn Prop.css_name(p: Prop) -> str { CSS_NAMES[Prop.index(p)].clone() }
+
+/// Styles that scripts write are put together from these all the time.
+priv const CSS_NAMES: Vec<str> = [css_name_of(Prop.at(i)) for i in 0..Prop.count()]
+priv fn css_name_of(p: Prop) -> str { if p.is_old() { "-webkit-${keyword_text(p)}" } else { keyword_text(p) } }
 
 /// The name in scripts: `marginTop`.
 pub fn Prop.script_name(p: Prop) -> str {

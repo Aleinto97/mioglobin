@@ -11,7 +11,7 @@ const GLOW: f32 = 64.0
 pub fn Tree.watch_motion(mut t: Tree, d: dom.Dom, mut c: css.Css, mut fonts: font.Fonts) -> bool {
     let (all, drawn) = (c.moving(), c.drawn_in_motion())
     if all.is_empty() && drawn.is_empty() || t.boxes.len() <= PAGE.i { return false }
-    let (g, news) = (t.take_stage(d, c), false)
+    let (g, news, places, unsure): (Stage, bool, Vec<(BoxId, bool)>, Vec<u64>) = (t.take_stage(d, c), false, [], [])
     for (i, n, pseudo) in all {
         let b = t.of_node.get_cloned(n.i.to_u64()) ?? NO_BOX
         if pseudo != .None {
@@ -20,7 +20,15 @@ pub fn Tree.watch_motion(mut t: Tree, d: dom.Dom, mut c: css.Css, mut fonts: fon
             while at.is_some() && (t.boxes[at.i].node != n || t.boxes[at.i].pseudo != pseudo) { at = t.boxes[at.i].next }
             b = if at.is_some() { at } else { t.box_of_pseudo(n, pseudo) }
         }
-        let is_seen = if b.is_some() { t.is_seen(g, d, mut c, mut fonts, i, n, pseudo, b) } else if d.nodes[n.i].space == .Svg { t.is_drawing_seen(g, d, c, n) } else { true }
+        let shows = b.is_some() && t.shows_now(g, d, c, n, pseudo, b)
+        if b.is_some() && !shows { unsure.push(i) }
+        places.push((b, shows))
+    }
+    // Where the others get to takes all that styles know, and one after the other each would have to get hold of that.
+    c.find_ways(d, mut fonts, unsure)
+    for k in 0..all.len() {
+        let ((i, n, pseudo), (b, shows)) = (all[k], places[k])
+        let is_seen = if b.is_some() { shows || t.is_seen(g, d, mut c, mut fonts, i, n, pseudo, b) } else if d.nodes[n.i].space == .Svg { t.is_drawing_seen(g, d, c, n) } else { true }
         news = c.overlook(i, !is_seen) || news
     }
     let unseen: Set<u32> = Set.new()
@@ -31,11 +39,17 @@ pub fn Tree.watch_motion(mut t: Tree, d: dom.Dom, mut c: css.Css, mut fonts: fon
     news
 }
 
+/// Whether somebody sees it where it is.
+priv fn Tree.shows_now(t: Tree, g: Stage, d: dom.Dom, c: css.Css, n: dom.NodeId, pseudo: css.Pseudo, b: BoxId) -> bool {
+    let s: view css.Style = c.styles[t.boxes[b.i].style]
+    // An inline element can have several boxes, and the first of them be empty or out of the view.
+    s.opacity > 0.0 && s.visibility == .Visible && !is_dark(d, c, if pseudo == .None { css.flat_parent(d, n) } else { n }) && t.pieces(b).any({ x => g.is_in_view(t, c, x) })
+}
+
+/// Whether somebody may see one that doesn't show now.
 priv fn Tree.is_seen(t: Tree, g: Stage, d: dom.Dom, mut c: css.Css, mut fonts: font.Fonts, i: u64, n: dom.NodeId, pseudo: css.Pseudo, b: BoxId) -> bool {
     let (s, dark) = (c.styles[t.boxes[b.i].style], is_dark(d, c, if pseudo == .None { css.flat_parent(d, n) } else { n }))
-    // An inline element can have several, and the first of them be empty or out of the view.
     let pieces = t.pieces(b)
-    if !dark && s.opacity > 0.0 && s.visibility == .Visible && pieces.any({ x => g.is_in_view(t, c, x) }) { return true }
     let (ends, far) = c.ways_of(d, mut fonts, i)
     let first = only_moved(c.styles[ends[0]])
     let stays = ends.all({ e => css.looks_only(first, only_moved(c.styles[e])) })

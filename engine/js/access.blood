@@ -20,8 +20,12 @@ priv fn Vm.shows_getters(vm: Vm, o: Object) -> bool { !vm.is_exotic(o) || vm.obj
 
 /// The getter that the instruction at hand remembers for objects like `o`, or `EMPTY`.
 fn Vm.known_getter(vm: Vm, o: Object) -> Value {
-    let c = vm.exec.recall(vm.objs[o.id].shape | GETTER_SHAPE)
-    if c.shape != NO_SHAPE && c.epoch == vm.epoch && vm.shows_getters(o) { vm.accessor_desc(vm.slots[c.slot], ACCESSOR).get } else { EMPTY }
+    let i = vm.exec.site_here() ?? return EMPTY
+    let (site, shape): (view Site, u32) = (vm.exec.sites[i], vm.objs[o.id].shape | GETTER_SHAPE)
+    let is_last = site.last.shape == shape
+    if !is_last && site.before.shape != shape { return EMPTY }
+    let (slot, epoch) = if is_last { (site.last.slot, site.last.epoch) } else { (site.before.slot, site.before.epoch) }
+    if epoch == vm.epoch && vm.shows_getters(o) && vm.objs[vm.slots[slot].index()].kind is .Accessor { get, .. } { get } else { EMPTY }
 }
 
 /// Whether a prototype may lack a named property without its shape telling.
@@ -107,9 +111,10 @@ priv fn read_prop(mut p: page.Page, x: Value, to: u32) fails { Throw } {
 }
 
 const STRING_INDEX: u32 = 1
+const NUMBER_INDEX: u32 = 2
 
 priv fn primitive_index(x: Value) -> u32 {
-    if x.is_str() { STRING_INDEX } else if x.is_num() { 2 } else if x.is_bool() { 3 } else if x.is_symbol() { 4 } else if x.is_bigint() { 5 } else { 0 }
+    if x.is_str() { STRING_INDEX } else if x.is_num() { NUMBER_INDEX } else if x.is_bool() { 3 } else if x.is_symbol() { 4 } else if x.is_bigint() { 5 } else { 0 }
 }
 
 /// The instruction at hand has found the getter `get`. If that is a function of a script, the loop calls the next one itself.
@@ -274,7 +279,13 @@ fn Vm.write_direct(mut vm: Vm, o: Object, key: Key, v: Value, learns: bool) -> b
     let up = vm.shapes[shape].proto
     while up.is_some() {
         if vm.hides_names(up) || vm.objs[up.id].flags & LAZY != 0 { return false }
-        if vm.find_slot(vm.objs[up.id].shape, key) != NO_SLOT { return false }
+        // One that can be written there is only hidden by the new one.
+        let above = vm.objs[up.id].shape
+        let slot = vm.find_slot(above, key)
+        if slot != NO_SLOT {
+            if vm.props_of(above)[slot].flags & (WRITABLE | ACCESSOR) != WRITABLE { return false }
+            break
+        }
         up = vm.proto_of(up)
     }
     if learns {

@@ -114,11 +114,14 @@ priv fn init_storage(mut p: page.Page) {
 @inline(always)
 priv fn store_at(p: page.Page, i: u32) -> view Shelf from { p } { p.near.shelves[p.web.api.storages.at[i]] }
 
+/// Whether a page has nowhere to keep anything: it has no origin, and doesn't belong to a file either, which has a storage by its path.
+pub fn keeps_nothing(p: page.Page) -> bool { page_origin(p) == "null" && p.opening.local_shelf == "" }
+
 /// `localStorage` or `sessionStorage`
 priv fn storage_object(mut p: page.Page, i: u32) -> js.Value fails { js.Throw } {
     let known = p.web.api.storages.objects[i]
     if known.is_some() { return known.value() }
-    if page_origin(p) == "null" && !(p.opening.url.starts_with("file:") && p.opening.local_shelf != "") {
+    if keeps_nothing(p) {
         let name = if i == 0 { "localStorage" } else { "sessionStorage" }
         fail dom_error(mut p, "SecurityError", "Failed to read the '$name' property from 'Window': Access is denied for this document.")
     }
@@ -202,16 +205,13 @@ priv fn storage_prop(mut p: page.Page, o: js.Object, i: u32, k: js.Key) -> Optio
     if p.vm.is_symbol_key(k) { return .None }
     let name = p.vm.whole_text(p.vm.key_str(k))
     let value = store_at(p, i).items.get_cloned(name) ?? return .None
-    let at = p.vm.proto_of(o)
-    while at.is_some() {
-        if p.vm.own_slot(at, k).is_some() { return .None }
-        at = p.vm.proto_of(at)
-    }
+    if inherits(mut p, o, k) { return .None }
     .Some(js.Desc.data(whole_value(mut p, move value), js.OPEN))
 }
 
-priv fn storage_set(mut p: page.Page, i: u32, k: js.Key, v: js.Value) -> Option<bool> fails { js.Throw } {
-    if p.vm.is_symbol_key(k) { return .None }
+/// Many websites put a function of their own at `localStorage.setItem`, to hear of what the same page changes. As in Chrome that is no item.
+priv fn storage_set(mut p: page.Page, o: js.Object, i: u32, k: js.Key, v: js.Value) -> Option<bool> fails { js.Throw } {
+    if p.vm.is_symbol_key(k) || inherits(mut p, o, k) { return .None }
     let name = p.vm.whole_text(p.vm.key_str(k))
     let value = js.to_str(mut p, v)?
     store_set(mut p, i, name, p.vm.whole_text(value))?
@@ -266,7 +266,7 @@ pub fn set_cookie(mut p: page.Page, text: str) {
 
 /// The same for the copy that one page has.
 priv fn note_cookie(mut p: page.Page, text: str) {
-    if p.opening.origin == "null" { return }
+    if page_origin(p) == "null" { return }
     let bytes: [u8] = text
     if bytes.any({ b => b < ' ' && b != '\t' || b == 127 }) { return }
     let parts = text.split(";")
@@ -308,7 +308,8 @@ priv fn note_cookie(mut p: page.Page, text: str) {
     // One that this page can't see again, as far as the page can tell.
     if path.starts_with("/") && address is .Some(u) && !is_below(u.path, path) { return }
     let host = if address is .Some(u) { u.host.clone() ?? "" } else { "" }
-    if domain != "" && host != domain && (!host.ends_with(".$domain") || url.is_suffix(domain)) { return }
+    // Nothing is above an address made of numbers.
+    if domain != "" && host != domain && (!host.ends_with(".$domain") || url.is_suffix(domain) || url.registered(host) == host) { return }
     let marked = std.text.lower(name)
     // Among pages of others only what says that it is for that.
     if p.opening.is_foreign && !everywhere { return }

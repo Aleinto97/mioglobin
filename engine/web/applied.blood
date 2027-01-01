@@ -45,8 +45,10 @@ pub struct Boxed {
     pub pieces: u64
 }
 
-/// Everything that says how `n` looks. Layout must be up to date.
+/// Everything that says how `n` looks.
 pub fn looks_of(mut p: page.Page, n: dom.NodeId) -> Looks {
+    // Rules that count can be those of a sheet that has just gone.
+    p.update_layout()
     let by = css.Decided.new()
     let out = Looks { own: ruled(mut p, n, .None, false, mut by), parts: [], from: [], unset: [] }
     for x in p.css.dressed_parts(n) {
@@ -95,7 +97,7 @@ priv fn ruled(mut p: page.Page, n: dom.NodeId, part: css.Pseudo, inside: bool, m
 priv fn with_rule(p: page.Page, n: dom.NodeId, x: css.Applied) -> Ruled {
     let out = Ruled { by: x.by, claims: x.claims.clone(), key: if x.by == .Style { key_of("style", p.dom.attr_or_empty(n, "style")) } else { "" } }
     if x.rule == css.NO_RULE { return out }
-    let s: view css.Sheet = p.css.cascade.sheets[x.sheet]
+    let s: view css.Sheet = p.css.cascade[0].sheets[x.sheet]
     // Declarations behind a rule in the same block have none of their own.
     let r = x.rule
     while s.rules[r].kind == .Nested || !(s.rules[r].kind is .Style | .Scope) && s.rules[r].parent != css.NO_RULE {
@@ -140,7 +142,7 @@ priv fn rule_around(words: dom.Words, s: css.Sheet, r: u32) -> str {
 
 /// Where a stylesheet is from, and what counts for all of it.
 priv fn place_sheet(p: page.Page, n: dom.NodeId, sheet: u32, mut out: Ruled) {
-    let k: view css.Cascade = p.css.cascade
+    let k: view css.Cascade = p.css.cascade[0]
     let at = sheet
     // From the file that has it up to the one that the page asked for.
     while k.imports.find_index({ x => x.sheet == at }) is .Some(i) {
@@ -183,7 +185,7 @@ priv fn box_now(mut p: page.Page, n: dom.NodeId) -> Option<Boxed> {
     // A part of a drawing.
     if b.is_none() { return .Some(Boxed { area, width: r.w, height: r.h, padding: none, border: none, margin: none, pieces: 1 }) }
     let (s, one, by) = (p.css.style(n).to_owned(), p.tree.boxes[b.i], 1.0 / zoom_of(p, n))
-    let (padding, border, margin, size) = (used_paddings(one, s), if one.kind == .Inline { s.border } else { one.border }, used_margins(p, n, b, s), border_size(p, n))
+    let (padding, border, margin, size) = (used_paddings(p.css, one, s), if one.kind == .Inline { s.border } else { one.border }, used_margins(p, n, b, s), border_size(p, n))
     let pieces = [x for x in all if x.w > 0.0 || x.h > 0.0].len()
     .Some(Boxed {
         area, width: (size.0 - padding.left - padding.right - border.left - border.right).max(0.0) * by, height: (size.1 - padding.top - padding.bottom - border.top - border.bottom).max(0.0) * by,

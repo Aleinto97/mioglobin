@@ -487,7 +487,8 @@ priv fn assign_from(mut p: page.Page, to: Object, from: Value) fails { Throw } {
         // As long as nothing but slots of `to` change, `o` stays as it is.
         while done < count {
             let key = p.vm.props_of(shape)[done].key
-            if !p.vm.write_direct(to, key, p.vm.slots[base + done], false) { break }
+            let v = p.vm.slots[base + done]
+            if !(p.vm.add_again(to, key, v) || p.vm.write_direct(to, key, v, false)) { break }
             done += 1
         }
         if done == count { return }
@@ -537,17 +538,20 @@ pub fn copy_data(mut p: page.Page, to: Object, from: Value, skip: [Key]) fails {
     }
 }
 
-/// Whether nothing that `o` inherits has one of the names of a shape: then to set them is to add them.
+/// Whether nothing that `o` inherits stands in the way of the names of a shape: then to set them is to add them.
 priv fn Vm.inherits_none(mut vm: Vm, o: Object, shape: u32) -> bool {
-    let at = vm.proto_of(o)
-    while at.is_some() {
-        if vm.is_exotic(at) { return false }
-        let above = vm.objs[at.id].shape
-        for i in 0..vm.props_of(shape).len() {
-            let key = vm.props_of(shape)[i].key
-            if vm.find_slot(above, key) != NO_SLOT { return false }
+    for i in 0..vm.props_of(shape).len() {
+        let (key, at) = (vm.props_of(shape)[i].key, vm.proto_of(o))
+        while at.is_some() {
+            if vm.is_exotic(at) { return false }
+            let above = vm.objs[at.id].shape
+            let slot = vm.find_slot(above, key)
+            if slot != NO_SLOT {
+                if vm.props_of(above)[slot].flags & (WRITABLE | ACCESSOR) != WRITABLE { return false }
+                break
+            }
+            at = vm.shapes[above].proto
         }
-        at = vm.shapes[above].proto
     }
     true
 }

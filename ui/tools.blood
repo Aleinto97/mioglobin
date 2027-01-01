@@ -651,7 +651,7 @@ function make_tools(place) {
         const bar = make('i', {}), [from, span] = times_of
         bar.style.marginLeft = (x.begun - from) / span * 100 + '%'
         bar.style.width = `max(2px, ${(x.time ?? now_in(x)) / span * 100}%)`
-        e.append(name, make('span', { textContent: status_text(x) }), make('span', { className: 'soft', textContent: kind_of(x) }), make('span', { textContent: x.cached ? 'cached' : x.socket ? x.count || '' : x.status ? size_text(x.size) : '' }), make('span', { textContent: x.time === null || x.served ? '' : time_text(x.time) }), make('span', {}, bar))
+        e.append(name, make('span', { textContent: status_text(x) }), make('span', { className: 'soft', textContent: kind_of(x) }), make('span', { textContent: x.cached ? 'cached' : x.socket ? x.count || '' : x.status ? size_text(x.wire || x.size) : '' }), make('span', { textContent: x.time === null || x.served ? '' : time_text(x.time) }), make('span', {}, bar))
         e.setAttribute('role', 'option')
         e.setAttribute('aria-selected', x.key === here().one)
         e.setAttribute('aria-posinset', i + 1)
@@ -671,8 +671,9 @@ function make_tools(place) {
         const from = Math.min(...all.map(x => x.begun)), to = Math.max(...all.map(x => x.begun + (x.time ?? 0)))
         times_of = all.length ? [from, Math.max(1, (to - from) * 1.02)] : [0, 1]
         sent.draw(requests.length)
-        const bytes = requests.reduce((n, x) => n + (x.cached ? 0 : x.size), 0), bad = requests.filter(has_failed).length
-        $('sent-sum').textContent = `${requests.length} ${requests.length === 1 ? 'request' : 'requests'}, ${size_text(bytes)}${bad ? `, ${bad} failed` : ''}`
+        const sum = of => requests.reduce((n, x) => n + (x.cached || x.served ? 0 : of(x)), 0), wire = sum(x => x.wire || x.size), size = sum(x => x.size), bad = requests.filter(has_failed).length
+        $('sent-sum').textContent = `${requests.length} ${requests.length === 1 ? 'request' : 'requests'}, ${size_text(wire)}${bad ? `, ${bad} failed` : ''}`
+        $('sent-sum').title = size > wire ? `${size_text(size)} unpacked` : ''
         $('sent').setAttribute('aria-activedescendant', here().one ? `sent-${here().one}` : '')
     }
     function choose_request(key) {
@@ -838,7 +839,7 @@ function make_tools(place) {
         for (const frame of t.docs.keys()) if (!there.has(frame)) t.docs.delete(frame)
         if (t === here()) draw_tree(), read_looks()
         // Until somebody picks one, or is about to.
-        const body = t.picked || t.wants ? null : t.docs.get('')?.rows.values().find(x => x.name === 'body')
+        const body = t.picked || t.wants || t !== here() ? null : t.docs.get('')?.rows.values().find(x => x.name === 'body')
         if (body) pick_node('', body.node)
         rest_after(t, 'reads', from, read_tree)
         if (spans_of(t)[0].some(x => !x.doc)) read_tree(id)
@@ -1117,9 +1118,11 @@ function make_tools(place) {
     }
     /// What is at a point of the page, through its frames.
     async function thing_at(x, y) {
-        const id = state.active
+        const t = here()
         for (let frame = '', i = 0; i < 20; i++) {
-            const r = await ask_tree(id, frame, { do: 'at', x, y }).catch(() => ({}))
+            const r = await ask_tree(t.id, frame, { do: 'at', x, y }).catch(() => ({}))
+            // It is of no use in another tab.
+            if (t !== here()) return null
             if (r.frame === undefined) return r.node ? { frame, node: r.node } : null
             frame = inner_of(frame, r.frame), x = r.x, y = r.y
         }
@@ -1163,6 +1166,7 @@ function make_tools(place) {
         const t = here(), text = $('seek-node').value, frame = t.picked?.frame ?? ''
         if (!text.trim()) return $('sought').textContent = ''
         const r = await ask_tree(t.id, frame, { do: 'find', text, back }).catch(() => ({ count: 0 }))
+        if (t !== here()) return
         $('sought').textContent = r.count ? `${r.at} of ${r.count}` : 'Not found'
         if (r.node) pick_node(frame, r.node, true)
     }

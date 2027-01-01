@@ -452,6 +452,10 @@ test "what is selected reads as it shows: lines end once, and hidden labels end 
 = "ab\n\nc"
 > text('<p>a</p><p><br></p><p>b<br></p><div><svg width=5 height=5></svg></div>c')
 = "a\n\n\n\nb\n\nc"
+> [text('x<table><tr><td><img width=5 height=5><td>b<tr><td><img width=5 height=5><td>c</table>y'), text('<table><tr><td>a<td><br><td>c<tr><td>d<td><td></table>e')].join()
+= "x\n\tb\n\tc\ny","a\t\nc\nd\t\t\ne"
+> by('h').innerHTML = '<table><tr><td></td><td>a<td>b<tr><td>c<td>d<td>e</table>'; const cells = by('h').querySelectorAll('td'); getSelection().setBaseAndExtent(cells[0], 0, cells[5].firstChild, 1); JSON.stringify(getSelection() + '')
+= "\ta\tb\nc\td\te"
 > const from = (html, i) => { by('h').innerHTML = html; getSelection().setBaseAndExtent(by('h').querySelector('b').nextSibling, i, by('h'), by('h').childNodes.length); return JSON.stringify(getSelection() + '') }; [from('a <b>b</b> c', 0), from('<b>b</b> c d', 2), from('<b hidden>b</b> c', 0)].join()
 = " c"," d","c"
 > [text('<button><div>Save</div></button> text'), text('<img width=5 height=5><div>x</div>'), text('<p><br></p><p>x</p>')].join()
@@ -627,6 +631,13 @@ test "scripts move the caret by letters, words, lines and paragraphs" {
 > s.collapse(by('e').firstChild, 0); go('extend forward word', 'extend forward word', 'extend forward documentboundary', 'extend backward documentboundary') + ' ' + s.toString().length
 = six 3, seven 5, seven 5, six 0 0
 "##) == ""
+    // Out of a table with nothing beside it, as the keys do: editors ask whether that works.
+    assert play(r##"
+<div id=e contenteditable><p>one</p><table><tr><td>a<td>b</table></div>
+> const s = getSelection(), at = () => (s.focusNode.data ?? s.focusNode.id) + ' ' + s.focusOffset, go = (how, ...all) => { s.collapse(document.querySelector('td + td').firstChild, 1); return all.map(x => { s.modify(how, ...x.split(' ')); return at() }).join(', ') }
+  by('e').focus(); [go('move', 'forward line', 'forward line', 'backward line'), go('move', 'forward character', 'backward character'), go('extend', 'forward line', 'backward character')].join('; ')
+= e 2, e 2, one 3; e 2, b 1; e 2, b 1
+"##) == ""
 }
 
 test "the arrow keys keep their column in lines that are out of sight, and a screen further goes to the end of the text" {
@@ -642,7 +653,7 @@ key ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown ArrowU
 > by('t').setSelectionRange(2, 2)
 key PageDown PageDown PageDown PageDown PageDown PageDown PageDown PageUp PageUp PageUp PageUp PageUp PageUp PageUp
 > at.splice(0).join()
-= 87,173,263,353,443,530,530,425,335,245,155,70,0,0
+= 87,173,263,353,443,530,530,440,350,260,170,84,0,0
 > by('e').focus(); s.collapse(by('e').firstChild.firstChild, 5)
 key ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown ArrowDown
 > at.splice(0).join()
@@ -705,6 +716,8 @@ compose ni 2
 = compositionstart i, compositionupdate i, beforeinput i, input i
 compose nih 3
 = compositionupdate i, beforeinput i, input i
+compose nih 3
+=
 > now()
 = anih,4,4
 commit 你好
@@ -919,6 +932,10 @@ out
 = hithere  _LOW
 out
 = copy hi:)there \ntyped\n \ny\n low ; <p>hi<img alt=":)">there <input value="typed"> <select><option>x</option><option selected="">y</option></select>&nbsp;<span class="up" style="text-transform: uppercase;">low</span></p>
+> copy('<p>a <video controls src="data:,"><source src="b.mp4">no films</video>b<!-- a note --><picture><source media="(min-width: 90000px)" srcset="/b.png 2x, c.png"><img alt=x srcset="data:,1 9x"></picture></p>')
+= a b
+out
+= copy a bx ; <p>a <video controls="" src="data:,"></video>b<picture><source media="(min-width: 90000px)" srcset="https://shop.example/b.png 2x, https://shop.example/c.png"><img alt="x" srcset="data:,1 9x"></picture></p>
 > customElements.define('x-m', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<div popover><slot></slot></div><button><slot name=b></slot></button>' } })
   by('h').innerHTML = '<x-m><i>closed</i><b slot=b>menu</b></x-m>text'; const now = () => by('h').innerText + ',' + (getSelection().selectAllChildren(by('h')), String(getSelection())); const was = now(); by('h').firstChild.shadowRoot.firstChild.showPopover(); was + ' ' + now()
 = menutext,menutext closedmenutext,closedmenutext
@@ -957,6 +974,19 @@ key Control+v
 paste one two
 > by('g').innerHTML
 = <p>one <b>two</b></p><p>one <b>two</b></p>
+"##) == ""
+}
+
+test "an empty line, or a table without a word, leaves on the clipboard what is there, and a line across doesn't" {
+    assert play(r##"
+<p id=a>words</p><p id=b><br></p><div id=c><table><tr><td></table></div><div id=d><hr></div>
+> const copy = id => { getSelection().selectAllChildren(by(id)); document.execCommand('copy') }
+  copy('b'); copy('a'); copy('b'); copy('c')
+out
+= copy words ; words
+> copy('d')
+out
+= copy  ; <hr>
 "##) == ""
 }
 
@@ -1305,7 +1335,7 @@ key Escape
 = true
 > by('s').value = 'x'; by('s').readOnly = true
 key Escape
-= cancel d
+= cancel d, change s
 > by('d').open
 = false
 "##) == ""
@@ -1339,6 +1369,16 @@ test "a style sheet names the namespaces of elements and attributes" {
 = |3
 > it.prepend(document.createElementNS('urn:it', 'div')); [hits('*|div:first-of-type'), hits(':is(.c #a)', html), hits(':is(*|*.c #a)', html), hits('*|*:is(*|*.c #a)', html)].join()
 = 034,,,2
+"##) == ""
+}
+
+test "attributes finds a name however it is written where getNamedItem does, and lists it in small letters" {
+    assert play(r##"
+<div id=x removeSelector=y></div>
+> const m = by('x').attributes; [m.removeSelector.value, m.REMOVESELECTOR.value, m.nope, Object.getOwnPropertyNames(m)].join()
+= y,y,,0,1,id,removeselector
+> by('x').setAttributeNS('urn:x', 'Big', 1); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', 2); [m.Big, s.attributes.viewBox.value, s.attributes.viewbox].join()
+= ,2,
 "##) == ""
 }
 
@@ -1417,6 +1457,29 @@ test "innerText has the spaces that show at the ends of an element, and nothing 
 = ["1 "," 2"," ","3","4",""]light
 > const r = document.querySelector('br'); [r.offsetTop, r.offsetLeft, r.offsetHeight, r.offsetParent.nodeName, r.getBoundingClientRect().height > 0].join()
 = 0,0,0,BODY,true
+"##) == ""
+}
+
+test "innerText has what slots were given as it shows there, and not what stands in them meanwhile" {
+    assert play(r##"
+<x-h id=h>given  <b slot=a>bold</b></x-h>
+> const s = by('h').attachShadow({ mode: 'open' }); s.innerHTML = '<p style="text-transform: uppercase; white-space: pre">x <slot>meanwhile</slot></p><p><slot name=a><i>later</i></slot><slot name=b>none</slot></p>'
+> [by('h').innerText, ...[...s.querySelectorAll('p, i')].map(e => e.innerText)].join('|')
+= GIVEN  bold|X |none|later
+"##) == ""
+}
+
+test "Ctrl+A takes along what a page puts beside its body, too" {
+    assert play(r##"
+<p>first</p><p id=e contenteditable>last</p>
+> const d = document.createElement('div'); d.textContent = 'beside'; document.documentElement.append(d)
+key Control+a
+> String(getSelection()).split(/\n+/).join(' ')
+= first last beside
+> by('e').focus()
+key Control+a
+> String(getSelection())
+= last
 "##) == ""
 }
 

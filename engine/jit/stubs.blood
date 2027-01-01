@@ -33,10 +33,11 @@ const APPEND: u32 = 25
 const MAKE: u32 = 26
 const GROW: u32 = 27
 const PUT: u32 = 28
-const STUBS: u64 = 29
+const SEEN: u32 = 29
+const STUBS: u64 = 30
 
 /// The stack, where an instruction reads that.
-priv const SP: u32 = 31
+const SP: u32 = 31
 
 /// Where the parts of these lie, in bytes: `@repr(C)` says so.
 priv const SITE: u32 = 40
@@ -65,13 +66,15 @@ fn Asm.note_of(mut a: Asm, lay: Layout, x: u32) {
     a.store(12, 8)
 }
 
-/// Goes on with the machine code for the instruction whose number is in `pc`, or leaves if there is none. `back`: that is behind a call, whose `bl` told the processor so. Uses 8 and 14.
-priv fn Asm.go_on(mut a: Asm, x: InVm, pc: u32, back: bool, room: Label, leave: Label) {
+/// Goes on with the machine code for the instruction whose number is in `pc`, or leaves if there is none. `back`: that is behind a call, whose `bl` told the processor so. `known`: the number is one that
+/// this code had itself, and so there is a place for it: `run` makes sure that all instructions have one, and whoever comes back from Blood leaves if there are more by then. Uses 8 and 14.
+priv fn Asm.go_on(mut a: Asm, x: InVm, pc: u32, back: bool, known: bool, room: Label, leave: Label) {
     let cold = a.label()
-    // There may be more code by now than places.
-    a.load32(14, VM, x.places + 8)
-    a.cmp32(pc, 14)
-    a.b_if(.NotLower, cold)
+    if !known {
+        a.load32(14, VM, x.places + 8)
+        a.cmp32(pc, 14)
+        a.b_if(.NotLower, cold)
+    }
     a.load32_at(14, PLACES, pc)
     a.cbz32(14, cold)
     a.address(8, room)
@@ -87,8 +90,17 @@ priv fn Asm.go_on(mut a: Asm, x: InVm, pc: u32, back: bool, room: Label, leave: 
 priv fn Asm.knows(mut a: Asm) { a.cmp(VM, VM); a.ret() }
 priv fn Asm.knows_not(mut a: Asm) { a.cmp_n(VM, 0); a.ret() }
 
+/// Writes down how many calls there are. Uses 8.
+priv fn Asm.save_depth(mut a: Asm, x: InVm) {
+    a.load(8, VM, x.frames)
+    a.sub(8, FRAME, 8)
+    a.right(8, 8, 5)
+    a.store(8, VM, x.depth)
+}
+
 /// Writes down where the script is, at the instruction with the number in 9. Uses 8.
 priv fn Asm.save(mut a: Asm, x: InVm) {
+    a.save_depth(x)
     a.store32(9, VM, x.pc)
     a.load(8, VM, x.stack)
     a.sub(8, REGS, 8)
@@ -108,6 +120,9 @@ priv fn Asm.reload(mut a: Asm, x: InVm) {
     a.load(SITES, VM, x.sites)
     a.load(PLACES, VM, x.places)
     a.load(FUEL, VM, x.fuel)
+    a.load(8, VM, x.frames)
+    a.load(FRAME, VM, x.depth)
+    a.add(FRAME, 8, FRAME, 5)
 }
 
 /// The realm at work.
@@ -125,7 +140,12 @@ priv const PAGE: u32 = 112
 priv const BACK: u32 = 120
 /// Registers whose values somebody still wants, while Blood does something that changes nothing about them: `with_all_kept`.
 priv const KEPT: u32 = 160
-priv const ROOM: u32 = 432
+/// Where the frames end, and `FRAME` while Blood does something that calls nobody.
+const LAST_FRAME: u32 = 432
+priv const THIS_FRAME: u32 = 440
+/// A bound function, while whom it stands for is called. That place is free as long as Blood does nothing.
+priv const WAS_BOUND: u32 = BACK + 16
+priv const ROOM: u32 = 448
 
 pub fn door_code() -> DoorCode {
     let a = Asm {}
@@ -213,8 +233,13 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.set(TAG, js.OBJECT)
     a.set(YES, js.TRUE.bits)
     a.reload(x)
+    // The list of frames stays where it is as long as a script runs.
+    a.load(8, VM, x.frames)
+    a.set(9, js.MAX_FRAMES * 32)
+    a.add(9, 8, 9)
+    a.store(9, SP, LAST_FRAME)
     a.load32(9, VM, x.pc)
-    a.go_on(x, 9, false, room, leave)
+    a.go_on(x, 9, false, false, room, leave)
 
     // For `open`.
     a.place(labels[TRY])
@@ -257,6 +282,11 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.mov32(9, 0)
     a.right(0, 0, 32)
     a.cbnz(0, leave)
+    // Blood may have read more code.
+    a.load32(8, VM, x.code_len)
+    a.load32(10, VM, x.places + 8)
+    a.cmp32(8, 10)
+    a.b_if(.Higher, late)
     a.load(8, VM, x.debt)
     a.load(10, VM, x.limit)
     a.cmp(8, 10)
@@ -267,9 +297,9 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.ret()
     a.place(elsewhere)
     a.tbnz(11, 32, returns)
-    a.go_on(x, 9, false, room, leave)
+    a.go_on(x, 9, false, true, room, leave)
     a.place(returns)
-    a.go_on(x, 9, true, room, leave)
+    a.go_on(x, 9, true, true, room, leave)
     a.place(late)
     a.set(0, LOOK)
     a.b(leave)
@@ -306,7 +336,7 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.b(labels[EXIT])
     // The first instruction of a function that was called, with its number in 13.
     a.place(labels[ENTERED])
-    a.go_on(x, 13, false, room, leave)
+    a.go_on(x, 13, false, true, room, leave)
 
     a.place(labels[PROP])
     prop(mut a, lay)
@@ -327,6 +357,12 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.ret()
     a.place(labels[PUT])
     put_named(mut a, lay)
+    // `js.seen_prop`, for an instruction of which it is known that it saw many kinds of objects. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Out: 9, if it knows.
+    a.place(labels[SEEN])
+    let unseen = a.label()
+    seen(mut a, lay, unseen)
+    a.place(unseen)
+    a.knows_not()
     a.place(labels[SET])
     set_prop(mut a, lay)
     a.place(labels[GLOBAL])
@@ -366,11 +402,8 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
 /// What `call` writes down of a call, for one that is under way.
 priv fn unfold(mut a: Asm, lay: Layout) {
     let x = lay.of_vm
-    a.load(0, VM, x.depth)
-    a.load(1, VM, x.frames)
-    a.add(1, 1, 0, 5)
-    a.add_n(0, 0, 1)
-    a.store(0, VM, x.depth)
+    a.mov(1, FRAME)
+    a.add_n(FRAME, FRAME, 32)
     a.right(4, 12, 32)
     a.store32_two(12, 4, 1, 8)
     a.load(2, VM, x.stack)
@@ -453,6 +486,11 @@ priv fn prop(mut a: Asm, lay: Layout) {
     a.b(found)
     a.place(text)
     a.right(8, 9, 48)
+    a.set(11, js.SPECIAL >> 48)
+    a.cmp32(8, 11)
+    a.set(12, (js.PRIMITIVE_SHAPES + js.NUMBER_INDEX).to_u64())
+    a.mov(11, ZERO)
+    a.b_if(.Lower, have)
     a.set(11, js.STRING >> 48)
     a.cmp32(8, 11)
     a.b_if(.NotEqual, no)
@@ -699,13 +737,16 @@ priv fn Asm.with_all_kept(mut a: Asm, x: InVm, how: u32, asks: fn(mut Asm)) {
     a.store_two(10, 12, SP, KEPT + 64)
     a.store_two(14, 16, SP, KEPT + 80)
     a.store_two(LINK, 15, SP, KEPT + 96)
-    for i in 0..20u32 { a.store_f(fractions[i], SP, KEPT + 112 + 8 * i) }
+    for i in 0..10u32 { a.store_f_two(fractions[2 * i], fractions[2 * i + 1], SP, KEPT + 112 + 16 * i) }
     asks(mut a)
+    a.save_depth(x)
+    a.store(FRAME, SP, THIS_FRAME)
     a.load(8, SP, HELPERS)
     a.load_two(16, 3, 8, how * 16)
     a.load(0, SP, PAGE)
     a.load(1, SP, COMMONS)
     a.call(16)
+    a.load(FRAME, SP, THIS_FRAME)
     a.load(OBJS, VM, x.objs)
     a.mov(17, SLOTS)
     a.load(SLOTS, VM, x.slots)
@@ -713,7 +754,7 @@ priv fn Asm.with_all_kept(mut a: Asm, x: InVm, how: u32, asks: fn(mut Asm)) {
     a.load_two(10, 12, SP, KEPT + 64)
     a.load_two(14, 16, SP, KEPT + 80)
     a.load_two(LINK, 15, SP, KEPT + 96)
-    for i in 0..20u32 { a.load_f(fractions[i], SP, KEPT + 112 + 8 * i) }
+    for i in 0..10u32 { a.load_f_two(fractions[2 * i], fractions[2 * i + 1], SP, KEPT + 112 + 16 * i) }
     a.cmp(17, SLOTS)
 }
 
@@ -832,13 +873,13 @@ priv fn put_named(mut a: Asm, lay: Layout) {
     a.load32(14, 16, lay.text_key)
     a.cbz32(14, no)
     a.load32_two(12, 13, 11, lay.shape)
-    // A quarter of the places that `lookup` has.
+    // The place in `Vm.added`.
     a.set(8, 0x9E37_79B1)
     a.mul32(8, 12, 8)
     a.set(16, 0x85EB_CA77)
     a.mul32(16, 14, 16)
     a.xor32(8, 8, 16)
-    a.right32(8, 8, 22)
+    a.right32(8, 8, 32 - js.ADDED_BITS)
     a.load(16, VM, x.added)
     a.add(8, 8, 8, 2)
     a.add(16, 16, 8, 2)
@@ -1185,80 +1226,16 @@ priv fn type_of(mut a: Asm, lay: Layout) {
 /// Calls a function of a script, for whoever goes on behind the `bl`. In: that function in 9, the address of its first register in 10, how many arguments it gets in 11, the instruction that the
 /// caller goes on with in 12, the register for the result in 13, and in 14 the call itself, with what `ASK` gets in 10 if this can't be done above it. Uses 7, too.
 priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, late: Label) {
-    let (again, no, fill, more, entered, other) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
-    let (x, t, stack) = (lay.of_vm, 17u32, 7u32)
+    let (again, no, other, bound, undo) = (a.label(), a.label(), a.label(), a.label(), a.label())
+    let t = 17u32
     a.place(again)
     a.cmp(9, TAG)
     a.b_if(.Lower, no)
-    a.cell(t, 9)
-    a.load8(8, t, lay.kind)
-    a.cmp32_n(8, lay.function)
-    a.b_if(.NotEqual, other)
-    a.load8(8, t, lay.realm)
-    a.realm(15, x)
-    a.cmp32(8, 15)
-    a.b_if(.NotEqual, no)
-    a.cmp_n(FUEL, 1)
-    a.b_if(.LowerOrSame, no)
-    a.load32(15, t, lay.code)
-    a.load32(16, t, lay.scope)
-    a.load(t, VM, x.depth)
-    a.set(8, js.MAX_FRAMES)
-    a.cmp(t, 8)
-    a.b_if(.NotLower, no)
-    // Nobody looks at the frame before `Exec.depth` counts it. It lies as `js.Frame` says.
-    a.load(8, VM, x.frames)
-    a.add(8, 8, t, 5)
-    a.store32_two(15, 9, 8, 0)
-    a.store32_two(12, 13, 8, 8)
-    a.load(stack, VM, x.stack)
-    a.sub(12, REGS, stack)
-    a.right(12, 12, 3)
-    a.load32(13, VM, x.top)
-    a.store32_two(12, 13, 8, 16)
-    a.store32(11, 8, 24)
-    a.realm(12, x)
-    a.left32(12, 12, 8)
-    a.add32_n(12, 12, lay.near)
-    a.store16(12, 8, 28)
-    // As `js.Code` says: where it starts, how many registers it has, how many are for arguments, and up to where they begin as `undefined`.
-    a.load(12, VM, x.codes)
-    a.half_left(13, 15, 6)
-    a.add(12, 12, 13)
-    a.load32_two(13, 15, 12, 0)
-    a.sub(8, 10, stack)
-    a.right(8, 8, 3)
-    a.add32(15, 8, 15)
-    a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
-    a.cmp32(15, 8)
-    a.b_if(.Higher, no)
-    a.load32(8, 12, 16)
-    for flag in [js.CODE_CLASS, js.CODE_UNUSED, js.CODE_READER, js.CODE_TABLE] { a.tbnz(8, flag.trailing_zeros(), no) }
-    a.add_n(t, t, 1)
-    a.store(t, VM, x.depth)
-    a.sub_n(FUEL, FUEL, 1)
-    a.store32(15, VM, x.top)
-    a.mov(REGS, 10)
-    a.or(9, TAG, 16)
-    a.store(9, REGS)
-    a.load32_two(9, 10, 12, 8)
-    a.cmp32(11, 9)
-    a.choose(11, .Lower, 11, 9)
-    a.b_if(.Lower, fill)
-    a.tbnz(8, js.CODE_FILLED.trailing_zeros(), fill)
-    a.place(entered)
-    a.go_on(x, 13, false, room, leave)
-    a.place(fill)
-    a.sub_n(16, YES, 3)
-    a.add32_n(11, 11, js.FIRST_PARAMETER)
-    a.place(more)
-    a.cmp32(11, 10)
-    a.b_if(.NotLower, entered)
-    a.store_at(16, REGS, 11)
-    a.add32_n(11, 11, 1)
-    a.b(more)
+    call_script(mut a, lay, room, leave, no, other)
     let itself = a.label()
     a.place(other)
+    a.cmp32_n(8, lay.bound)
+    a.b_if(.Equal, bound)
     a.cmp32_n(8, lay.native)
     a.b_if(.NotEqual, no)
     a.load8(16, t, lay.quick)
@@ -1272,10 +1249,91 @@ priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, la
     a.add_n(10, 10, 8)
     a.sub32_n(11, 11, 1)
     a.b(again)
+    // A bound function that has no arguments of its own: whom it stands for and its `this` take the two places in front of the arguments. If that one can't be called from here, all is as it was.
+    a.place(bound)
+    a.load(8, t, lay.items + 8)
+    a.cbnz(8, no)
+    a.store(9, SP, WAS_BOUND)
+    a.load(16, t, lay.bound_this)
+    a.load32(9, t, lay.bound_target)
+    a.or(9, TAG, 9)
+    a.store_two(9, 16, 10)
+    call_script(mut a, lay, room, leave, undo, undo)
+    a.place(undo)
+    a.load(9, SP, WAS_BOUND)
+    a.store(9, 10)
     a.place(no)
     a.mov32(9, 14)
     a.right(10, 14, 32)
     a.b(help)
+}
+
+/// The same for what is an object. Goes to `other`, with its cell in 17 and its kind in 8, if that is no function of a script, and to `no` if it can't be called here. Nothing has happened then.
+priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Label, other: Label) {
+    let (fill, more, entered) = (a.label(), a.label(), a.label())
+    let (x, t, stack) = (lay.of_vm, 17u32, 7u32)
+    a.cell(t, 9)
+    a.load8(8, t, lay.kind)
+    a.cmp32_n(8, lay.function)
+    a.b_if(.NotEqual, other)
+    a.load8(8, t, lay.realm)
+    a.realm(15, x)
+    a.cmp32(8, 15)
+    a.b_if(.NotEqual, no)
+    a.cmp_n(FUEL, 1)
+    a.b_if(.LowerOrSame, no)
+    a.load32(8, t, lay.code)
+    a.load32(16, t, lay.scope)
+    a.load(t, SP, LAST_FRAME)
+    a.cmp(FRAME, t)
+    a.b_if(.NotLower, no)
+    // Nobody looks at the frame before it counts. It lies as `js.Frame` says.
+    a.store32_two(8, 9, FRAME, 0)
+    a.store32_two(12, 13, FRAME, 8)
+    a.left32(15, 15, 8)
+    a.add32_n(15, 15, lay.near)
+    a.store16(15, FRAME, 28)
+    a.load(stack, VM, x.stack)
+    a.sub(12, REGS, stack)
+    a.right(12, 12, 3)
+    a.load32(13, VM, x.top)
+    a.store32_two(12, 13, FRAME, 16)
+    a.store32(11, FRAME, 24)
+    // As `js.Code` says: where it starts, how many registers it has, how many are for arguments, and up to where they begin as `undefined`.
+    a.load(12, VM, x.codes)
+    a.half_left(13, 8, 6)
+    a.add(12, 12, 13)
+    a.load32_two(13, 15, 12, 0)
+    a.sub(8, 10, stack)
+    a.right(8, 8, 3)
+    a.add32(15, 8, 15)
+    a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
+    a.cmp32(15, 8)
+    a.b_if(.Higher, no)
+    a.load32(8, 12, 16)
+    for flag in [js.CODE_CLASS, js.CODE_UNUSED, js.CODE_READER, js.CODE_TABLE] { a.tbnz(8, flag.trailing_zeros(), no) }
+    a.add_n(FRAME, FRAME, 32)
+    a.sub_n(FUEL, FUEL, 1)
+    a.store32(15, VM, x.top)
+    a.mov(REGS, 10)
+    a.or(9, TAG, 16)
+    a.store(9, REGS)
+    a.load32_two(9, 10, 12, 8)
+    a.cmp32(11, 9)
+    a.choose(11, .Lower, 11, 9)
+    a.b_if(.Lower, fill)
+    a.tbnz(8, js.CODE_FILLED.trailing_zeros(), fill)
+    a.place(entered)
+    a.go_on(x, 13, false, true, room, leave)
+    a.place(fill)
+    a.sub_n(16, YES, 3)
+    a.add32_n(11, 11, js.FIRST_PARAMETER)
+    a.place(more)
+    a.cmp32(11, 10)
+    a.b_if(.NotLower, entered)
+    a.store_at(16, REGS, 11)
+    a.add32_n(11, 11, 1)
+    a.b(more)
 }
 
 /// Calls the getter of a script, as `js.Vm.call_getter` does. In: the object in 9, the second word of the instruction in 10 and its `c` in 11, and the others as for `call`.
@@ -1332,7 +1390,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
 priv const CALL_ITSELF: u32 = 2
 priv const CHAR_AT: u32 = 4
 priv const HAS_OWN: u32 = 26
-priv const TRIM: u32 = 51
+priv const LAST_QUICK: u32 = 53
 
 /// Which one of the rows of `builtin` that is.
 priv fn nth(q: js.Quick) -> u64 { (QUICKS[..].find_index({ k => k == q }) ?? 0) - CHAR_AT.to_u64() }
@@ -1604,7 +1662,7 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
 
     // The others are for Blood, which gets no more than it needs: nothing here moves, only lists may.
     a.place(quickly)
-    a.cmp32_n(16, TRIM - CHAR_AT)
+    a.cmp32_n(16, LAST_QUICK - CHAR_AT)
     a.b_if(.Higher, no)
     for q in [js.Quick.FromCharCode, .Imul, .ToText, .ToObject, .Random, .Pop] { a.place(doing[nth(q)]) }
     a.store_two(LINK, 13, SP, BACK)
@@ -1613,11 +1671,14 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.sub(8, 10, 8)
     a.right(8, 8, 3)
     a.or(2, 8, 11, 32)
+    a.save_depth(x)
+    a.store(FRAME, SP, THIS_FRAME)
     a.load(8, SP, HELPERS)
     a.load_two(16, 3, 8, QUICKLY * 16)
     a.load(0, SP, PAGE)
     a.load(1, SP, COMMONS)
     a.call(16)
+    a.load(FRAME, SP, THIS_FRAME)
     a.load(OBJS, VM, x.objs)
     a.load(SLOTS, VM, x.slots)
     a.load_two(LINK, 13, SP, BACK)
@@ -1657,7 +1718,7 @@ priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
     a.set(16, 0x85EB_CA77)
     a.mul32(16, 14, 16)
     a.xor32(8, 8, 16)
-    a.right32(8, 8, 20)
+    a.right32(8, 8, 32 - js.LOOKUP_BITS)
     a.load(16, VM, lay.of_vm.lookups)
     a.add(8, 8, 8, 1)
     a.add(16, 16, 8, 2)
@@ -1672,22 +1733,19 @@ priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
 /// Ends a call. In: what it gives in 9, and the instruction in 14, which Blood does if this can't be done.
 priv fn give(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, truth: Label, late: Label) {
     let (no, other, new, ends, x) = (a.label(), a.label(), a.label(), a.label(), lay.of_vm)
-    a.load(10, VM, x.depth)
-    a.sub_n(10, 10, 1)
-    a.load(8, VM, x.frames)
-    a.add(8, 8, 10, 5)
+    a.sub_n(8, FRAME, 32)
     a.load8(11, 8, 28)
     a.cmp32_n(11, lay.near)
     a.b_if(.NotEqual, other)
     a.place(ends)
-    a.store(10, VM, x.depth)
+    a.mov(FRAME, 8)
     a.load32_two(11, 12, 8, 16)
     a.store32(12, VM, x.top)
     a.load(13, VM, x.stack)
     a.add(REGS, 13, 11, 3)
     a.load32_two(12, 13, 8, 8)
     a.store_at(9, REGS, 13)
-    a.go_on(x, 12, true, room, leave)
+    a.go_on(x, 12, true, true, room, leave)
     a.place(other)
     a.cmp32_n(11, lay.construct)
     a.b_if(.Equal, new)
@@ -1869,5 +1927,5 @@ priv fn each(mut a: Asm, lay: Layout, room: Label, leave: Label, truth: Label, l
     a.load(10, VM, x.limit)
     a.cmp(8, 10)
     a.b_if(.NotLower, late)
-    a.go_on(x, 9, false, room, leave)
+    a.go_on(x, 9, false, false, room, leave)
 }

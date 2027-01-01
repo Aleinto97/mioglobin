@@ -98,6 +98,14 @@ test "custom elements hear what happens to them" {
     assert d.run("let e; try { new (class extends HTMLElement {}) } catch (x) { e = x } String(e)") == "TypeError: Illegal constructor"
 }
 
+test "functions of an interface take no other nodes, though those have such functions as well" {
+    let d = Desk.new()
+    // As in Chrome. DOMPurify takes nodes out with `Element.prototype.remove`, and keeps comments because that fails.
+    assert d.run(r##"
+        const by = (i, x, name, ...a) => { const d = Object.getOwnPropertyDescriptor(i.prototype, name); try { (d.value ?? d.get).apply(x, a); return 'fine' } catch (e) { return e.message } }, note = document.createComment('a'), part = document.createDocumentFragment(), el = document.createElement('p'), root = el.attachShadow({ mode: 'open' })
+        ;[by(Element, note, 'remove'), by(Element, document, 'append'), by(Element, note, 'id'), by(Element, root, 'querySelector', 'a'), by(CharacterData, el, 'remove'), by(CharacterData, document.createProcessingInstruction('a', 'b'), 'data'), by(DocumentType, note, 'remove'), by(Document, el, 'querySelector', 'a'), by(Document, el, 'body'), by(DocumentFragment, el, 'append'), by(DocumentFragment, root, 'append'), by(ShadowRoot, part, 'host'), by(ShadowRoot, root, 'host'), by(Element, el, 'remove'), by(Node, note, 'cloneNode')].map(x => x === 'fine' ? 1 : x === 'Illegal invocation' ? 0 : x).join('')"##) == "000001000010111"
+}
+
 test "a tree can have custom elements of its own" {
     let d = Desk.new()
     assert d.run(r##"
@@ -451,6 +459,7 @@ test "rules are lists of what is in them, and gone with the rule around them" {
         ("[(k.appendRule('50% { top: 2px }'), k[2].keyText), (k.deleteRule('from'), k[0].keyText), k[2], k.length]", "50%,100%,,2"),
         ("[(k[0].style.setProperty('animation-name', 'x'), k[0].style.animationTimingFunction = 'linear', k[0].cssText)]", "100% { top: 1px; animation-timing-function: linear; }"),
         ("['src' in f.style, f.style.fontFamily, f.style instanceof CSSFontFaceDescriptors, (f.style.src = 'local(y)', f.style.src.replace(/\"/g, ''))]", "true,x,true,local(y)"),
+        ("[(f.style.cssText = 'color: red; SRC: url(q); font-display: swap; unicode-range: nope', f.cssText.replace(/\"/g, ''))]", "@font-face { src: url(q); font-display: swap; }"),
         ("[v.styleset.size, v.styleset.get('b'), v.annotation.size, v.fontFamily]", "2,2,3,0,F"),
         ("[v.styleset.set('a', [4, 5]).get('a').length, v.styleset.delete('b'), v.annotation.set('c', 6).has('c'), v.cssText]", "2,true,true,@font-feature-values F { @annotation { c: 6; } @styleset { a: 4 5; } }"),
         ("[(v.styleset.clear(), v.cssText)]", "@font-feature-values F { @annotation { c: 6; } }"),
@@ -464,6 +473,7 @@ test "rules are lists of what is in them, and gone with the rule around them" {
         == r#"p { background: url("a.png") red; }|@font-face { font-family: "a b"; src: url("b.woff2") format("woff2") tech(palettes, variations), local("c d"); font-stretch: condensed; font-display: swap; }"#
     assert d.run("sheet.replaceSync('.a\\\\'); sheet.insertRule('b { }', 0); sheet.cssRules[0].selectorText = 'f\\0oo, \\0'; [sheet.cssRules[0].selectorText, document.querySelector('#foo\\\\')].join()") == "f\u{FFFD}oo, \u{FFFD},"
     assert d.run("['foo', '\"foo', 'url(foo'].map(x => (sheet.replaceSync('p { --a: ' + x + '\\\\'), sheet.cssRules[0].style.getPropertyValue('--a'))).join()") == "foo\u{FFFD},\"foo\",url(foo\u{FFFD})"
+    assert d.run("[['transition', '\"all 1s\"'], ['transition-property', '\"top\"'], ['animation-name', '\"a\"'], ['unicode-bidi', '-webkit-isolate'], ['unicode-bidi', '-webkit-nope'], ['-webkit-mask-composite', 'destination-out'], ['outline', '2px solid -webkit-focus-ring-color'], ['box-shadow', '0 0 0 3px -webkit-focus-ring-color'], ['color', '-webkit-focus-ring-color']].map(x => CSS.supports(...x) ? 1 : 0).join('')") == "001101100"
     assert d.run("[CSS.supports(' color', 'red'), CSS.supports('color', ' red '), CSS.supports('color', 'red !important'), CSS.supports('--x', ''), CSS.supports('color', 'red; top: 0'), CSS.supports('COLOR', 'RED'), CSS.supports('color:red', '')].join()") == "false,true,false,true,false,true,false"
     let _ = d.run("const { style } = document.body")
     assert d.run("style.cssText = 'color: blue; @media screen { color: red; } top: 1px; b { left: 0 } right: 0; bottom: 0'; style.cssText") == "color: blue; top: 1px; bottom: 0px;"
@@ -520,6 +530,8 @@ test "patterns, forms and what else needs the interpreter" {
     assert d.run("[a.validity.patternMismatch, form.checkValidity(), (a.value = 'abc', form.checkValidity()), r.value, r.length].join()") == "true,false,true,2,2"
     assert d.run(r##"const found = document.evaluate('//input[@type="radio"]/@value', document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE); [found.snapshotLength, found.snapshotItem(1).value].join()"##) == "2,2"
     assert d.run("const m = new DOMMatrix('translate(10px, 5px) scale(2)'); const { x, y } = m.transformPoint({ x: 1, y: 1 }); [x, y, m.a, String(m)].join('|')") == "12|7|2|matrix(2, 0, 0, 2, 10, 5)"
+    // Quarter turns are exact, whatever way they come about.
+    assert d.run("[new DOMMatrix('rotate(90deg)'), new DOMMatrix().rotate(-450), new DOMMatrix().rotateFromVector(-1, 0), new DOMMatrix().rotate(30).a.toFixed(3), new DOMMatrix().rotate(100, 260, 0).rotate(0, 0, 720).is2D, new DOMMatrix().rotate(360).isIdentity].map(String).join()") == "matrix(0, 1, -1, 0, 0, 0),matrix(0, -1, 1, 0, 0, 0),matrix(-1, 0, 0, -1, 0, 0),0.866,false,true"
     assert d.run("const range = document.createRange(); range.selectNodeContents(form); const s = getSelection(); s.addRange(range); [s.rangeCount, s.anchorNode === form, s.isCollapsed].join()") == "1,true,false"
     assert d.run("const doc = new DOMParser().parseFromString('<Feed/>', 'text/xml'); doc.documentElement.append(doc.createElement('Item')); new XMLSerializer().serializeToString(doc)") == "<Feed><Item/></Feed>"
     // What is selected in a shadow tree shows as its host to those who don't know the tree.

@@ -36,12 +36,12 @@ priv const AT_END: u64 = 18
 
 /// How things lie here. Blood says something else about most of them.
 priv const MIMICKED: Layout = Layout {
-    items: 0, kind: 24, code: 28, scope: 32, home: 36, parent: 28, scope_names: 32, shape: 48, class: 57, flags: 58, realm: 59, array: 2, function: 5, accessor: 35, native: 34, bound: 6, proxy: 7, scopes: 24,
+    items: 0, kind: 24, code: 28, scope: 32, home: 36, parent: 28, scope_names: 32, shape: 48, class: 57, flags: 58, realm: 59, array: 2, function: 5, accessor: 35, native: 34, bound: 6, bound_target: 28, bound_this: 32, arguments: 8, proxy: 7, scopes: 24,
     view: 36, view_data: 36, view_offset: 40, view_len: 44, view_kind: 33, buffer: 72, bytes: 8, plain: 40, quick: 60, get: 32,
-    text: 48, text_len: 32, text_key: 36, letters: 8, ascii: 1, wide: 2, part: 4, form: 56, proto: 24, names: 28, near: 1, each: 2, construct: 3, heat: 58, room: 56,
+    text: 48, text_len: 32, text_key: 36, letters: 8, ascii: 1, wide: 2, part: 4, form: 56, proto: 24, names: 28, near: 1, each: 2, construct: 3, heat: 58, room: 56, converts: true,
     of_vm: InVm {
         objs: 0, slots: 8, strs: 16, shapes: 24, lookups: 32, kept: 40, stack: 48, frames: 56, words: 64, codes: 72, sites: 80, pc: 96, base: 100, top: 104, epoch: 108, depth: 112, fuel: 120,
-        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 304, itself: 0x5008,
+        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 304, code_len: 312, itself: 0x5008,
     },
 }
 
@@ -268,6 +268,16 @@ priv fn Chip.step(mut c: Chip, mut p: page.Page, w: u32, at: u64) {
         if w >> 13 & 7 != 2 && w >> 13 & 7 != 3 { wrong("unknown instruction", w.to_u64()) }
         let i = if w >> 13 & 7 == 2 { c.get(m) & 0xFFFF_FFFF } else { c.get(m) }
         c.memory(mut p, w, to, c.get_sp(n) + if w >> 12 & 1 != 0 { i * size } else { i }, size)
+    } else if w & 0xFF80_0000 == 0x6D00_0000 {
+        // Two fractions.
+        let (other, from) = (w >> 10 & 31, c.get_sp(n) + (((w << 10).to_i32() >> 25).to_i64() * 8).to_u64())
+        if w >> 22 & 1 != 0 {
+            c.f[to] = std.f64.from_bits(c.load(p, from, 8))
+            c.f[other] = std.f64.from_bits(c.load(p, from + 8, 8))
+        } else {
+            c.store(mut p, from, 8, c.f[to].to_bits())
+            c.store(mut p, from + 8, 8, c.f[other].to_bits())
+        }
     } else if w & 0x3F80_0000 == 0x2900_0000 {
         let (size, other) = (if w >> 31 != 0 { 8u64 } else { 4 }, w >> 10 & 31)
         let from = c.get_sp(n) + (((w << 10).to_i32() >> 25).to_i64() * size.to_i64()).to_u64()
@@ -359,6 +369,7 @@ priv fn Chip.fraction(mut c: Chip, w: u32, to: u32, n: u32, m: u32) {
         0x1E78_0000 => c.set(to, c.f[n].to_i32().to_i64().to_u64(), false)
         0x9E78_0000 => c.set(to, c.f[n].to_i64().to_u64(), true)
         0x1E79_0000 => c.set(to, c.f[n].to_u32().to_u64(), false)
+        0x1E7E_0000 => c.set(to, js.wrap_int32(c.f[n]).to_u32().to_u64(), false)
         0x1E62_0000 => { c.f[to] = c.get(n).to_u32().to_i32().to_f64() }
         0x1E63_0000 => { c.f[to] = c.get(n).to_u32().to_f64() }
         _ => wrong("unknown instruction", w.to_u64())
@@ -392,7 +403,7 @@ priv fn place_in_bytes(at: u64, size: u64, bytes: u64) -> u64 {
 }
 
 /// The number of the kind in `MIMICKED`.
-priv fn kind_number(k: js.Kind) -> u64 { match k { .Plain => 40, .Array => 2, .Function(_) => 5, .Accessor { .. } => 35, .Native(_) => 34, .Bound { .. } => 6, .Proxy { .. } => 7, .Scope { .. } => 24, .View(_) => 36, _ => 99 } }
+priv fn kind_number(k: js.Kind) -> u64 { match k { .Plain => 40, .Array => 2, .Function(_) => 5, .Accessor { .. } => 35, .Native(_) => 34, .Bound { .. } => 6, .Arguments { .. } => 8, .Proxy { .. } => 7, .Scope { .. } => 24, .View(_) => 36, _ => 99 } }
 
 priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
     let x: view js.Exec = p.vm.exec
@@ -412,7 +423,7 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (8, 8) => o.items.len()
                 (8, 4) => o.items.len() & 0xFFFF_FFFF
                 (24, 1) => kind_number(o.kind)
-                (28, 4) => match o.kind { .Function(g) => g.code.to_u64(), .Scope { parent, .. } => parent.id.to_u64(), _ => 0xBAD_BAD }
+                (28, 4) => match o.kind { .Function(g) => g.code.to_u64(), .Scope { parent, .. } => parent.id.to_u64(), .Bound { target, .. } => target.id.to_u64(), _ => 0xBAD_BAD }
                 (32, 4) => match o.kind { .Function(g) => g.scope.id.to_u64(), _ => 0xBAD_BAD }
                 (33, 1) => match o.kind { .View(v) => (VIEW_KINDS[..].find_index({ k => k == v.kind }) ?? 99), _ => 99 }
                 (36, 4) => match o.kind { .View(v) => v.data.to_u64(), .Function(g) => g.home.id.to_u64(), _ => 0xBAD_BAD }
@@ -424,7 +435,7 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (58, 1) => o.flags.to_u64()
                 (59, 1) => o.realm.to_u64()
                 (60, 1) => QUICKS[..].find_index({ q => q == o.quick }) ?? 99
-                (32, 8) => match o.kind { .Accessor { get, .. } => get.bits, _ => 0xBAD_BAD }
+                (32, 8) => match o.kind { .Accessor { get, .. } => get.bits, .Bound { this, .. } => this.bits, _ => 0xBAD_BAD }
                 (16, 8) => o.items.cap()
                 _ => nothing_there(at)
             }
@@ -498,8 +509,6 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
         IN_FRAMES => {
             let i = place_in(at, size, x.frames.len() * 32)
             let f = x.frames[i / 32]
-            // What isn't in use is left over from before.
-            if i / 32 > x.depth { return nothing_there(at) }
             match (i % 32, size) {
                 (0, 4) => f.code.to_u64()
                 (4, 4) => f.f.id.to_u64()
@@ -569,6 +578,7 @@ priv fn load_vm(vm: js.Vm, at: u64, size: u64) -> u64 {
     match (i, size) {
         (160, 8) => IN_PLACES << 48
         (168, 4) => vm.exec.machine.places.len()
+        (312, 4) => vm.exec.code.len()
         (176, 8) => IN_BUFFERS << 48
         (184, 4) => vm.bare_proto.id.to_u64()
         (188, 4) => vm.bare_epoch.to_u64()
@@ -678,6 +688,12 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
                 (16, 4) => { f.base = n }
                 (20, 4) => { f.top = n }
                 (24, 4) => { f.count = n }
+                (24, 8) => {
+                    if !(v >> 32 & 0xFF is 1 | 3) || v >> 48 != 0 { wrong("a call of another kind:", v) }
+                    f.count = n
+                    f.kind = if v >> 32 & 0xFF == 1 { .Near } else { .Construct }
+                    f.realm = (v >> 40).to_u8()
+                }
                 (28, 2) => {
                     if !(v & 0xFF is 1 | 3) { wrong("a call of another kind:", v) }
                     f.kind = if v & 0xFF == 1 { .Near } else { .Construct }

@@ -8,7 +8,7 @@ namespace jit
 
 /// What a value is for sure.
 @derive(Copy, Eq)
-priv enum Sort { Any, Number, Truth, Object, Scope }
+enum Sort { Any, Number, Truth, Object, Scope }
 
 /// In place of a register of the processor, or one of the script.
 priv const NO: u8 = 0xFF
@@ -20,7 +20,7 @@ priv const GLOBE: u32 = 0x2_0000
 
 /// What is known of a register of the script.
 @derive(Copy, Eq)
-priv struct Known {
+struct Known {
     r: u32 = NOBODY
     /// Which registers of the processor have it, as bits and as a fraction.
     x: u8 = NO
@@ -32,11 +32,11 @@ priv struct Known {
     shape: u32 = js.NO_SHAPE
 }
 
-priv const ROWS: u64 = 12
+priv const ROWS: u64 = 16
 
 @derive(Copy)
-priv struct Facts {
-    rows: [Known; 12] = [Known {}; 12]
+struct Facts {
+    rows: [Known; 16] = [Known {}; 16]
     /// Which of them makes room next.
     next: u64 = 0
     /// `Vm.epoch` is what it was when this code was made, and so is `Machine.globals`.
@@ -46,9 +46,10 @@ priv struct Facts {
     realm: bool = false
 }
 
-/// How an instruction is reached: only from the one before, by jumps, all of which know that much, or from anywhere, so that nothing is known there.
+/// How an instruction is reached: only from the one before, by jumps, all of which know that much, or from anywhere, so that nothing is known there. The last is the first one of a loop that keeps
+/// numbers from round to round: `homes.blood`.
 @derive(Copy)
-priv enum Road { Straight, Knows(u32), Bare }
+enum Road { Straight, Knows(u32), Bare, Round(u32) }
 
 /// What `Maker` needs for this.
 struct Look {
@@ -82,15 +83,25 @@ struct Look {
     parts: Vec<(u32, u32, u32)> = []
     /// Where an object gets more room for its properties.
     grows: Vec<Grow> = []
+    /// Functions that this code knows by their numbers, and where it looks at others that have the same instructions.
+    holds: Vec<(u32, u32)> = []
+    others: Vec<Other> = []
+    /// The loops that keep numbers from round to round, and the registers of the script with a home, the first of which is `HOMES`.
+    rounds: Vec<Round> = []
+    homes: Vec<u32> = []
 }
 
 /// The object in `x` gets room for so many properties, and then `slots` has where they are. This stands behind the others.
 @derive(Copy)
 struct Grow { at: Label, back: Label, out: Label, x: u32, slots: u32, count: u32 }
 
+/// What a call does if the function in `f` isn't the one from the last time: it may have the same instructions and only another scope. Its scope goes into 15. This stands behind the others.
+@derive(Copy)
+struct Other { at: Label, back: Label, out: Label, f: u32, code: u32, realm: u32 }
+
 /// A function that has such code, which ends in `Exec.code` before `to`, and so do all that it counts on before `reach`. Where the first code is of the instructions that lead here now, and
-/// which of them have a door there: loops of the first code go round by themselves otherwise.
-struct Keen { code: u32, to: u32, reach: u32, places: Vec<(u32, u32)>, heads: Vec<u32>, unseen: Vec<u32>, parts: Vec<(u32, u32, u32)>, times: u32 }
+/// which of them have a door there: loops of the first code go round by themselves otherwise. Once one of the functions in `holds` is gone, another may get its number: then that word goes to this place.
+struct Keen { code: u32, to: u32, reach: u32, places: Vec<(u32, u32)>, heads: Vec<u32>, unseen: Vec<u32>, parts: Vec<(u32, u32, u32)>, times: u32, holds: Vec<(u32, u32, u32)> }
 
 /// A small function whose instructions stand in the middle of the one that calls it: its number in `Exec.codes`, where its registers begin and how many it has, how many arguments it got, and where
 /// the caller goes on, with what it gives in which register. Nobody writes down that it runs. Only where it goes on in the first code, that comes to be as if it had been called: `UNFOLD`.
@@ -99,9 +110,9 @@ struct Keen { code: u32, to: u32, reach: u32, places: Vec<(u32, u32)>, heads: Ve
 @derive(Copy)
 struct Inner { code: u32, first: u32, registers: u32, count: u32, after: u32, to: u32 }
 
-/// Registers that the shared pieces leave alone, unless they ask Blood or call something: 0 to 7, and of the fractions 4 to 7 and 16 to 31.
+/// Registers that the shared pieces leave alone, unless they ask Blood or call something: 0 to 7, and of the fractions 4 to 7 and 16 to 31, of which `HOMES` and those behind it have an owner.
 priv const FREE: u32 = 0xFF
-priv const FREE_F: u32 = 0xFFFF_00F0
+priv const FREE_F: u32 = 0x000F_00F0
 
 // --- What is known ------------------------------------------------------------------------------
 
@@ -118,10 +129,16 @@ priv fn Facts.is_bare(f: Facts) -> bool {
 
 /// The row for a register, which may be a new one.
 @overflow(wrap)
-priv fn Facts.row(mut f: Facts, r: u32) -> u64 {
+fn Facts.row(mut f: Facts, r: u32) -> u64 {
     if f.find(r) is .Some(i) { return i }
     let i = f.find(NOBODY) ?? ROWS
     if i == ROWS {
+        // What has its home would only be read again.
+        for _ in 0..ROWS {
+            let k = f.rows[f.next % ROWS]
+            if k.f == NO || k.f.to_u32() < HOMES { break }
+            f.next += 1
+        }
         i = f.next % ROWS
         f.next += 1
     }
@@ -236,7 +253,9 @@ fn Maker.value_f(mut m: Maker, r: u32) -> u32 {
         m.look.pins_f |= 1u32 << k.f.to_u32()
         return k.f.to_u32()
     }
-    let f = m.take_f()
+    // Its home may still have what another register of the script got from it, which this very instruction wants, too.
+    let f = if m.home(r) is .Some(h) && m.look.pins_f >> h & 1 != 0 { m.take_f() } else { m.room_f(r) }
+    m.look.pins_f |= 1u32 << f
     if k.x != NO { m.a.f_from_bits(f, k.x.to_u32()) } else { m.a.load_f(f, REGS, r * 8) }
     let i = m.look.now.row(r)
     m.look.now.rows[i].f = f.to_u8()
@@ -250,20 +269,30 @@ fn Maker.give(mut m: Maker, r: u32, x: u32, sort: Sort = .Any) {
     let i = m.look.now.row(r)
     m.look.now.rows[i] = Known { r, x: x.to_u8(), sort }
     m.guess_is(r, 0)
+    if sort == .Number && m.home(r) is .Some(h) {
+        m.claim(h, r)
+        m.a.f_from_bits(h, x)
+        m.look.now.rows[i].f = h.to_u8()
+    }
 }
 
 /// The same for a number.
 fn Maker.give_f(mut m: Maker, r: u32, f: u32) {
     m.a.store_f(f, REGS, r * 8)
+    let home = m.home(r) ?? f
+    if home != f {
+        m.claim(home, r)
+        m.a.mov_f(home, f)
+    }
     m.look.now.forget(r)
     let i = m.look.now.row(r)
-    m.look.now.rows[i] = Known { r, f: f.to_u8(), sort: .Number }
+    m.look.now.rows[i] = Known { r, f: home.to_u8(), sort: .Number }
     m.guess_is(r, 0)
 }
 
-priv fn Maker.sort_of(m: Maker, r: u32) -> Sort { if m.look.now.find(r) is .Some(i) { m.look.now.rows[i].sort } else { .Any } }
+fn Maker.sort_of(m: Maker, r: u32) -> Sort { if m.look.now.find(r) is .Some(i) { m.look.now.rows[i].sort } else { .Any } }
 
-priv fn Maker.sort_is(mut m: Maker, r: u32, sort: Sort) {
+fn Maker.sort_is(mut m: Maker, r: u32, sort: Sort) {
     let i = m.look.now.row(r)
     m.look.now.rows[i].sort = sort
 }
@@ -278,6 +307,10 @@ fn Maker.reg(m: Maker, r: u16) -> u32 { r.to_u32() + m.look.shift }
 /// A register gets what another one has, with all that is known of it.
 priv fn Maker.pass_on(mut m: Maker, to: u32, from: u32) {
     let (was, guess) = (if m.look.now.find(from) is .Some(i) { m.look.now.rows[i] } else { Known {} }, m.guess(from))
+    if was.sort == .Number && to != from && m.home(to).is_some() {
+        let f = m.value_f(from)
+        return m.give_f(to, f)
+    }
     if was.x == NO && was.f != NO { m.a.store_f(was.f.to_u32(), REGS, to * 8) } else {
         was.x = m.value(from).to_u8()
         m.a.store(was.x.to_u32(), REGS, to * 8)
@@ -298,7 +331,8 @@ fn Maker.road(mut m: Maker, to: u32) -> Label {
     if to >= m.from && to < m.to {
         let i = (to - m.from).to_u64()
         match m.look.roads[i] {
-            .Bare => {}
+            // Whoever goes there has seen to it that the loop can begin.
+            .Bare | .Round(_) => {}
             _ if to <= m.pc => { m.fails = true }
             .Straight => {
                 m.look.roads[i] = .Knows(m.look.facts.len().to_u32())
@@ -351,6 +385,7 @@ fn Maker.make_keen(mut m: Maker, vm: js.Vm, code: u32, from: u32, to: u32, first
     m.look.parts.push((code, from, to))
     m.find_heads(vm.exec)
     for pc in m.heads { m.look.roads[(pc - from).to_u64()] = .Bare }
+    m.find_rounds(vm, code, strikes)
     let pc = from
     while pc < to {
         let w = vm.exec.code[pc]
@@ -377,6 +412,23 @@ fn Maker.make_keen(mut m: Maker, vm: js.Vm, code: u32, from: u32, to: u32, first
         m.a.add_half(g.slots, SLOTS, 13, 3)
         m.a.b(g.back)
     }
+    for o in m.look.others {
+        m.a.place(o.at)
+        m.a.cmp(o.f, TAG)
+        m.a.b_if(.Lower, o.out)
+        m.a.cell(17, o.f)
+        m.a.load8(8, 17, m.lay.kind)
+        m.a.cmp32_n(8, m.lay.function)
+        m.a.b_if(.NotEqual, o.out)
+        m.a.load32(9, 17, m.lay.code)
+        m.a.cmp32_to(9, o.code, 8)
+        m.a.b_if(.NotEqual, o.out)
+        m.a.load8(9, 17, m.lay.realm)
+        m.a.cmp32_n(9, o.realm)
+        m.a.b_if(.NotEqual, o.out)
+        m.scope_of_17()
+        m.a.b(o.back)
+    }
     m.finish_pieces(vm.exec.machine)
     m.keen = false
 }
@@ -389,6 +441,11 @@ priv fn Maker.walk(mut m: Maker, vm: js.Vm, strikes: Map<u32, u8>) {
         m.pc = pc
         m.size = if w.has_second() { 2u32 } else { 1 }
         if pc + m.size > to { break }
+        m.look.pins = 0
+        m.look.pins_f = 0
+        m.look.plainly = false
+        m.out = .None
+        m.who = ANY
         match m.look.roads[(pc - from).to_u64()] {
             .Straight if m.look.is_over => {
                 pc += m.size
@@ -400,13 +457,19 @@ priv fn Maker.walk(mut m: Maker, vm: js.Vm, strikes: Map<u32, u8>) {
                 let known = m.look.facts[k]
                 if m.look.is_over { m.look.now = known } else { m.look.now.meet(known) }
             }
+            .Round(k) => {
+                if !m.look.is_over {
+                    m.settle(k)
+                    let l = m.plain_label(pc)
+                    m.a.b(l)
+                }
+                // Who comes from elsewhere brings nothing but the stack.
+                m.know_nothing()
+                m.starts.push((pc, m.a.len()))
+                m.settle(k)
+            }
         }
         m.look.is_over = false
-        m.look.pins = 0
-        m.look.pins_f = 0
-        m.look.plainly = false
-        m.out = .None
-        m.who = ANY
         if !is_inner && m.look.now.is_bare() { m.starts.push((pc, m.a.len())) }
         let l = m.plain_label(pc)
         m.a.place(l)
@@ -511,8 +574,9 @@ priv fn seen_by(x: js.Exec, w: js.Word, more: js.Word) -> Seen {
     Seen { first: s.last, second: s.before, many: s.misses >= js.MANY }
 }
 
-/// Whether that is still so, and about an object with a property that is a value.
-priv fn holds(vm: js.Vm, c: js.Cache) -> bool { c.shape & js.GETTER_SHAPE == 0 && c.slot < 4096 && (c.holder.is_none() || c.epoch == vm.epoch) }
+/// Whether that is still so, and about an object with a property that is a value. What another one has for it can be anywhere among the slots, and its own only as far behind the first as an instruction
+/// reaches.
+priv fn holds(vm: js.Vm, c: js.Cache) -> bool { c.shape & js.GETTER_SHAPE == 0 && (if c.holder.is_none() { c.slot < 4096 } else { c.epoch == vm.epoch }) }
 
 /// Leaves unless a number of 32 bits is that. Uses 8.
 priv fn Maker.must_be(mut m: Maker, x: u32, n: u32) {
@@ -579,7 +643,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
     let (is_one, is_other) = (holds(vm, s.first), holds(vm, s.second))
     let guess = js.Value { bits: 0 }
     let x: u32 = 0
-    if strikes == 0 && !s.many && s.first.shape == js.PRIMITIVE_SHAPES + js.STRING_INDEX && s.second.shape == js.NO_SHAPE && s.first.slot < 4096 && s.first.epoch == vm.epoch {
+    if strikes == 0 && !s.many && s.first.shape == js.PRIMITIVE_SHAPES + js.STRING_INDEX && s.second.shape == js.NO_SHAPE && s.first.epoch == vm.epoch {
         // Of texts.
         let (out, o) = (m.out(), m.value(of))
         m.a.right(8, o, 48)
@@ -588,7 +652,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
         m.a.b_if(.NotEqual, out)
         m.same_epoch(vm)
         x = m.take()
-        m.a.load(x, SLOTS, s.first.slot * 8)
+        m.found(x, s.first)
         guess = vm.slots[s.first.slot]
     } else if known != js.NO_SHAPE && (is_one && s.first.shape == known || is_other && s.second.shape == known) || strikes == 0 && !s.many && is_one && s.second.shape == js.NO_SHAPE && known == js.NO_SHAPE {
         // It is an object of one shape.
@@ -608,7 +672,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
             } else { let _ = m.value(of) }
             m.same_epoch(vm)
             x = m.take()
-            if c.slot < 4096 { m.a.load(x, SLOTS, c.slot * 8) }
+            m.found(x, c)
             guess = vm.slots[c.slot]
         }
     } else if strikes == 0 && !s.many && is_one && is_other && known == js.NO_SHAPE {
@@ -628,12 +692,19 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
         // Many inherit the same.
         if s.first.holder.is_some() && s.second.holder.is_some() && vm.slots[s.first.slot] == vm.slots[s.second.slot] { guess = vm.slots[s.first.slot] }
     } else {
-        // The shared piece knows more.
-        let (out, o) = (m.out(), m.value(of))
-        m.a.mov(9, o)
-        m.a.set(10, more.bits())
-        m.a.set(14, w.c.to_u64())
-        m.a.ask(PROP)
+        // Of so many that only the table knows all of them, or the shared piece that looks everywhere.
+        let out = m.out()
+        if s.many && strikes == 0 {
+            let _ = m.shape_of(of)
+            m.a.set(14, vm.exec.sites[more.low()].key.bits.to_u64())
+            m.a.ask(SEEN)
+        } else {
+            let o = m.value(of)
+            m.a.mov(9, o)
+            m.a.set(10, more.bits())
+            m.a.set(14, w.c.to_u64())
+            m.a.ask(PROP)
+        }
         m.a.b_if(.NotEqual, out)
         x = m.take()
         m.a.mov(x, 9)
@@ -675,7 +746,8 @@ priv fn Maker.keen_set_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, 
         m.a.set(x, signed(w.b).to_bits())
         x
     } else { m.value(m.reg(w.b)) }
-    let (is_one, is_other) = (holds(vm, s.first), holds(vm, s.second))
+    // For a new property the holder is the next shape, and the slot its own.
+    let (is_one, is_other) = (holds(vm, s.first) && s.first.slot < 4096, holds(vm, s.second) && s.second.slot < 4096)
     if known != js.NO_SHAPE && (is_one && s.first.shape == known || is_other && s.second.shape == known) || strikes == 0 && !s.many && is_one && s.second.shape == js.NO_SHAPE && known == js.NO_SHAPE {
         let c = if is_other && s.second.shape == known { s.second } else { s.first }
         if c.holder.is_none() {
@@ -1007,8 +1079,30 @@ priv fn Maker.has_code(mut m: Maker, first: u32, code: u32) -> u32 {
 
 /// Calls a function whose code is known: `call` in `stubs.blood` with all that is the same each time worked out already.
 priv fn Maker.keen_call(mut m: Maker, vm: js.Vm, w: js.Word, code: u32) {
-    let f = m.has_code(w.b.to_u32(), code)
+    let (first, guess) = (w.b.to_u32(), m.guess(w.b.to_u32()))
+    if vm.objs[guess.index()].realm != vm.realm || !(vm.objs[guess.index()].kind is .Function(_)) {
+        let f = m.has_code(first, code)
+        m.scope_of_17()
+        return m.enter_known(vm, w, code, f, m.lay.near)
+    }
+    // Most likely it is the very same function. Then nothing has to be read of it: what is called one after the other would wait for that each time, as each one finds the next in its scope.
+    let .Function(g) = vm.objs[guess.index()].kind else { return }
+    m.same_realm(vm)
+    let (out, f, at, back) = (m.out(), m.value(first), m.a.label(), m.a.label())
+    m.a.set(8, guess.bits)
+    m.a.cmp(f, 8)
+    m.look.holds.push((guess.index(), m.a.len()))
+    m.a.b_if(.NotEqual, at)
+    m.a.set(15, g.scope.value().bits)
+    m.a.place(back)
+    m.look.others.push(Other { at, back, out, f, code, realm: vm.realm.to_u32() })
     m.enter_known(vm, w, code, f, m.lay.near)
+}
+
+/// The scope around the function whose cell is in 17 goes into 15.
+priv fn Maker.scope_of_17(mut m: Maker) {
+    m.a.load32(15, 17, m.lay.scope)
+    m.a.or(15, TAG, 15)
 }
 
 /// `new F(..)`, where `F` is a function or a class of a script whose code is known, and so is what its objects inherit from. Answers whether that can be done here.
@@ -1048,21 +1142,22 @@ priv fn Maker.keen_construct(mut m: Maker, vm: js.Vm, w: js.Word) -> bool {
         m.a.store8(8, 11, m.lay.kind)
         m.a.store(9, REGS, first * 8 + 8)
         m.a.cell(17, f)
-        m.a.realm(14, m.lay.of_vm)
     }
+    m.scope_of_17()
     m.enter_known(vm, w, g.code, f, m.lay.construct)
     true
 }
 
-/// Goes to the first instruction of a function that is in `f`, with its cell in 17 and the realm in 14.
+/// Goes to the first instruction of a function of the realm at work that is in `f`, with the scope around it in 15.
 priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32, kind: u32) {
     let (c, count, first, x, out) = (vm.exec.codes[code], w.c.to_u32(), w.b.to_u32(), m.lay.of_vm, m.out())
     m.look.reach = std.num.max(m.look.reach, end_of(vm.exec, code))
+    m.same_realm(vm)
+    let late = m.out_quietly()
     m.a.cmp_n(FUEL, 1)
-    m.a.b_if(.LowerOrSame, out)
-    m.a.load(16, VM, x.depth)
-    m.a.set(8, js.MAX_FRAMES)
-    m.a.cmp(16, 8)
+    m.a.b_if(.LowerOrSame, late)
+    m.a.load(8, SP, LAST_FRAME)
+    m.a.cmp(FRAME, 8)
     m.a.b_if(.NotLower, out)
     m.a.load(8, VM, x.stack)
     m.a.sub(12, REGS, 8)
@@ -1073,28 +1168,21 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
     m.a.b_if(.Higher, out)
     // From here on it is under way.
     if kind == m.lay.construct { m.a.store(f, VM, x.new_target) }
-    m.a.load(8, VM, x.frames)
-    m.a.add(8, 8, 16, 5)
     m.a.set(9, code.to_u64())
-    m.a.store32_two(9, f, 8, 0)
+    m.a.store32_two(9, f, FRAME, 0)
     m.a.set(9, (m.pc + m.size).to_u64())
     m.a.set(10, w.a.to_u64())
-    m.a.store32_two(9, 10, 8, 8)
+    m.a.store32_two(9, 10, FRAME, 8)
     m.a.load32(9, VM, x.top)
-    m.a.store32_two(12, 9, 8, 16)
-    m.a.set(9, count.to_u64())
-    m.a.store32(9, 8, 24)
-    m.a.left32(9, 14, 8)
-    m.a.add32_n(9, 9, kind)
-    m.a.store16(9, 8, 28)
-    m.a.add_n(16, 16, 1)
-    m.a.store(16, VM, x.depth)
+    m.a.store32_two(12, 9, FRAME, 16)
+    // The number of arguments, what kind of call it is, and the realm.
+    m.a.set(9, count.to_u64() | (kind | vm.realm.to_u32() << 8).to_u64() << 32)
+    m.a.store(9, FRAME, 24)
+    m.a.add_n(FRAME, FRAME, 32)
     m.a.sub_n(FUEL, FUEL, 1)
     m.a.store32(13, VM, x.top)
-    m.a.load32(9, 17, m.lay.scope)
-    m.a.or(9, TAG, 9)
     if first != 0 { m.a.add_far(REGS, REGS, first * 8) }
-    m.a.store(9, REGS)
+    m.a.store(15, REGS)
     let from = js.FIRST_PARAMETER + std.num.min(count, c.params)
     if count < c.params || c.flags & js.CODE_FILLED != 0 {
         m.special(9, 0)
@@ -1286,13 +1374,13 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
         // --- Operators
         .Add | .Sub | .Mul | .Div if strikes == 0 => {
             let t = m.two(rb, rc)
-            let f = m.take_f()
+            let f = m.room_f(ra)
             match w.kind() { .Add => m.a.add_f(f, t.x, t.y), .Sub => m.a.sub_f(f, t.x, t.y), .Mul => m.a.mul_f(f, t.x, t.y), _ => m.a.div_f(f, t.x, t.y) }
             m.keen_number(ra, f, t.sure, [rb, rc])
         }
         .AddInt | .SubInt | .MulInt | .Inc | .Dec if strikes == 0 => {
             let t = m.with_number(rb, if w.kind() is .Inc | .Dec { 1.0 } else { signed(w.c) })
-            let f = m.take_f()
+            let f = m.room_f(ra)
             match w.kind() { .AddInt | .Inc => m.a.add_f(f, t.x, t.y), .MulInt => m.a.mul_f(f, t.x, t.y), _ => m.a.sub_f(f, t.x, t.y) }
             m.keen_number(ra, f, t.sure, [rb])
         }
@@ -1318,6 +1406,8 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
 
         // --- Jumps
         .Jump | .JumpStep => {
+            // It goes to where a loop decides about the next round, which is behind all of that.
+            if m.round_ahead(w.high()) is .Some(k) { m.settle(k) }
             m.go_to(w.high())
             m.look.is_over = true
         }
@@ -1349,10 +1439,16 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
         // --- Properties
         .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn if strikes < 2 => m.keen_prop(vm, w, more, false, strikes)
         .GetMethod | .GetMethodCall if strikes < 2 => m.keen_prop(vm, w, more, true, strikes)
-        .SetProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
+        .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
+            let puts = w.kind() is .SetItem | .SetItemStrict
+            if strikes == 0 && view_guess(vm, m.guess(if puts { ra } else { rb })) is .Some(kind) && !(puts && kind == .U8Clamped) {
+                if puts { m.keen_view_put(ra, rb, rc, kind) } else if w.kind() == .GetIndex { m.keen_view(ra, rb, .None, nc, kind) } else { m.keen_view(ra, rb, .Some(rc), 0, kind) }
+                return
+            }
+            let next = if puts { 0 } else { element_guess(vm, m.guess(rb)) }
             // All of them have to be there before the ways part.
             let _ = m.value(if w.kind() is .SetItem | .SetItemStrict { ra } else { rb })
             if w.kind() is .SetItem | .SetItemStrict {
@@ -1368,6 +1464,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
                 if m.asides[i].also is .Some((to, r)) { m.asides[i].also = .Some((to, r + m.look.shift.to_u16())) }
             }
             if strikes == 1 { m.look.now.changed() }
+            if next != 0 { m.guess_is(ra, next) }
         }
         .GetLength | .GetLengthLess if strikes == 0 => {
             // Of an array or a text.
@@ -1388,7 +1485,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
             m.a.text(11, x, m.lay)
             m.a.load32(9, 11, m.lay.text_len)
             m.a.place(done)
-            let f = m.take_f()
+            let f = m.room_f(ra)
             m.a.f_from_whole32_unsigned(f, 9)
             m.give_f(ra, f)
         }
@@ -1502,9 +1599,9 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
         let _ = try vm.exec.machine.keens.swap_remove(i)
     }
     let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
-    // The scope around the function, as the call has it that is under way, and its arguments, if it has only begun.
+    // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
     let base = (if code == vm.exec.called().code { vm.exec.base } else { vm.exec.frames[vm.exec.depth - 1].base }).to_u64()
-    let count = if pc == c.start { std.num.min(js.FIRST_PARAMETER + c.params, 20) } else { 1 }
+    let count = if pc == c.start { std.num.min(js.FIRST_PARAMETER + c.params, 20) } else { std.num.min(c.registers, 200) }
     maker.make_keen(vm, code, c.start, to, vm.exec.stack.view_of()[base..base + count.to_u64()], vm.exec.machine.strikes)
     if !vm.exec.machine.install(mut maker, code, to, times + 1, leaves) { vm.exec.machine.refused += 1 }
     vm.exec.machine.maker = move maker
@@ -1520,7 +1617,16 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
     m.used += n
     m.keen_made += 1
     m.inner_made += maker.look.count.to_u64()
-    let k = Keen { code, to, reach: std.num.max(to, maker.look.reach), places: [], heads: maker.heads.clone(), unseen: std.mem.take(mut maker.look.unseen), parts: std.mem.take(mut maker.look.parts), times }
+    m.rounds_made += maker.look.rounds.len()
+    let k = Keen {
+        code, to, reach: std.num.max(to, maker.look.reach), places: [], heads: maker.heads.clone(), unseen: std.mem.take(mut maker.look.unseen), parts: std.mem.take(mut maker.look.parts), times,
+        // Without the condition: always to whoever looks at the function itself.
+        holds: [(o, at + place, 0x1400_0000 | ((maker.a.words[place] >> 5 & 0x7_FFFF) ^ 0x4_0000) - 0x4_0000 & 0x03FF_FFFF) for (o, place) in maker.look.holds],
+    }
+    for (o, _, _) in k.holds {
+        m.held.reach(o.to_u64() + 1)
+        let _ = m.held.put(o)
+    }
     for (_, from, end) in k.parts { for pc in from..end { m.set_left(pc, leaves) } }
     for (pc, place) in maker.starts {
         k.places.push((pc, m.place(pc.to_u64())))
@@ -1532,6 +1638,16 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
     }
     m.keens.push(move k)
     true
+}
+
+/// The function with this number is gone. Whatever knew it by that looks at each function from now on, before another one gets it.
+pub fn Machine.let_go(mut m: Machine, o: u32) {
+    if (o >> 6).to_u64() >= m.held.words.len() || !m.held.has(o) { return }
+    m.held.drop(o)
+    for i in 0..m.keens.len() {
+        for (f, at, word) in m.keens[i].holds.clone() { if f == o { m.put_words(at, [word]) } }
+        m.keens[i].holds.retain { h => h.0 != o }
+    }
 }
 
 /// Shapes get other numbers, so what this code took for certain isn't any more. It comes again once a function is worth it.

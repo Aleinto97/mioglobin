@@ -1,0 +1,189 @@
+/// What loops count and add up stays in registers of the processor from one round to the next. Otherwise each round would begin by reading from the stack what the last one had only just written there, and
+/// wait for that: a short loop took three times as long. Each register of the script that such a loop goes by has a home, a register of the processor that nothing else gets in this function, and every
+/// number that it is given goes there as well. `Exec.stack` has all of them as before, so nobody who leaves has to put anything back.
+namespace jit
+
+/// Fractions from this one on are homes, and a loop fills so many of them at most.
+const HOMES: u32 = 20
+priv const ALL_HOMES: u64 = 12
+priv const MOST_KEPT: u64 = 6
+
+/// A loop: its first instruction, where its last one ends, and the registers of the script whose homes have their numbers whenever a round begins.
+struct Round { head: u32, end: u32, keeps: Vec<u32> }
+
+/// What a loop does with a register of the script. `reads`: something reads it before anything writes it.
+@derive(Copy)
+priv struct Uses { count: u32 = 0, reads: bool = false, writes: bool = false, no_number: bool = false }
+
+/// Finds the loops of the function that can have this: nobody is called in there and nothing asks Blood, so that those registers stay as they are, and only the instruction right in front of it, or no jump at
+/// all, leads there.
+fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) {
+    if m.heads.is_empty() || vm.exec.codes[code].registers > 400 { return }
+    let (jumps, loops): (Vec<(u32, u32)>, Vec<(u32, u32)>) = ([], [])
+    let pc = m.from
+    while pc < m.to {
+        let (w, more) = (vm.exec.code[pc], if pc + 1 < m.to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
+        let size = if w.has_second() { 2u32 } else { 1 }
+        if pc + size > m.to { break }
+        let way = goes_to(vm.exec, pc, w, more)
+        if way != NOBODY {
+            jumps.push((pc, way))
+            if way <= pc { if loops.find_index({ l => l.0 == way }) is .Some(i) { loops[i].1 = pc + size } else { loops.push((way, pc + size)) } }
+        }
+        if w.kind() == .Switch && more.bits() < vm.exec.switches.len() { for to in vm.exec.switches[more.bits()].values_view() { jumps.push((pc, to)) } }
+        pc += size
+    }
+    loops.sort_by { a, b => (a.1 - a.0).cmp(b.1 - b.0) }
+    for (head, end) in loops {
+        if jumps.any({ j => j.1 >= head && j.1 < end && (j.0 < head || j.0 >= end) && !(j.1 > head && j.0 + 1 == head && vm.exec.code[j.0].kind() == .Jump) }) { continue }
+        let uses = AllUses { of: Vec.filled(vm.exec.codes[code].registers.to_u64(), Uses {}) }
+        if !note_uses(vm.exec, head, end, strikes, mut uses) { continue }
+        let all = [(uses.of[r].count, r.to_u32()) for r in 0..uses.of.len() if uses.of[r].reads && uses.of[r].count > 0 && !uses.of[r].no_number]
+        all.sort_by { a, b => b.0.cmp(a.0) }
+        let keeps: Vec<u32> = []
+        for (_, r) in all {
+            if keeps.len() == MOST_KEPT { break }
+            if !m.look.homes.contains(r) {
+                if m.look.homes.len() == ALL_HOMES { continue }
+                m.look.homes.push(r)
+            }
+            keeps.push(r)
+        }
+        if keeps.is_empty() { continue }
+        m.look.roads[(head - m.from).to_u64()] = .Round(m.look.rounds.len().to_u32())
+        m.look.rounds.push(Round { head, end, keeps })
+    }
+    // A loop in another one leaves alone what that keeps, as far as there is room to know of it.
+    for i in 0..m.look.rounds.len() {
+        let (head, end) = (m.look.rounds[i].head, m.look.rounds[i].end)
+        for j in 0..m.look.rounds.len() {
+            if j == i || !(m.look.rounds[j].head <= head && m.look.rounds[j].end >= end) { continue }
+            for r in m.look.rounds[j].keeps.clone() { if m.look.rounds[i].keeps.len() < MOST_KEPT + 2 && !m.look.rounds[i].keeps.contains(r) { m.look.rounds[i].keeps.push(r) } }
+        }
+    }
+}
+
+/// Goes through the instructions of a loop. Answers whether they are all of the kind that leaves the homes alone.
+priv fn note_uses(x: js.Exec, from: u32, to: u32, strikes: Map<u32, u8>, mut uses: AllUses) -> bool {
+    let pc = from
+    let moves: Vec<(u32, u32)> = []
+    while pc < to {
+        let w = x.code[pc]
+        // Of several shapes, as long as that is all.
+        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp) { return false }
+        let (a, b, c) = (w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
+        match w.kind() {
+            .Add | .Sub | .Mul | .Div | .Mod | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .UShr => {
+                uses.counts(b)
+                uses.counts(c)
+                uses.gets(a, true)
+            }
+            .AddInt | .SubInt | .MulInt | .Inc | .Dec | .BitAndInt | .BitOrInt | .ShlInt | .ShrInt | .UShrInt | .BitNot | .Numeric | .Plus => {
+                uses.counts(b)
+                uses.gets(a, true)
+            }
+            .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq => {
+                uses.counts(a)
+                uses.counts(b)
+            }
+            .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt | .JumpBits => uses.counts(a)
+            .Less | .LessEq | .Greater | .GreaterEq => {
+                uses.counts(b)
+                uses.counts(c)
+                uses.gets(a, false)
+            }
+            .Load => uses.gets(a, (js.Value { bits: x.code[pc + 1].bits() }).is_num())
+            .Int | .GetLength | .GetLengthLess => uses.gets(a, true)
+            .Move => {
+                uses.sees(b)
+                moves.push((a, b))
+                uses.gets(a, true)
+            }
+            .Text | .Special | .GetSlot | .GetSlotProp | .PeekSlot | .GetOuter | .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .IsType | .Not | .Eq | .NotEq | .Same | .NotSame | .TypeOf => uses.gets(a, false)
+            .GetMethod => {
+                uses.gets(a, false)
+                uses.gets(a + 1, false)
+            }
+            .GetItem => {
+                uses.counts(c)
+                uses.gets(a, false)
+            }
+            .GetIndex => uses.gets(a, false)
+            .SetItem | .SetItemStrict => uses.counts(b)
+            .SetProp | .SetSlot | .SetOuter | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpSame | .JumpSameInt | .JumpSameText | .JumpSpecial
+                | .JumpTypeOf | .CoerceThis => {}
+            _ => return false
+        }
+        pc += if w.has_second() { 2 } else { 1 }
+    }
+    // Whatever gets something that is no number has none either.
+    for _ in 0..moves.len() {
+        let is_new = false
+        for (a, b) in moves { if a.to_u64() < uses.of.len() && b.to_u64() < uses.of.len() && uses.of[b].no_number && !uses.of[a].no_number {
+            uses.of[a].no_number = true
+            is_new = true
+        } }
+        if !is_new { break }
+    }
+    true
+}
+
+/// By their numbers.
+priv struct AllUses { of: Vec<Uses> }
+
+/// Somebody calculates with it, reads it, or gives it something.
+priv fn AllUses.counts(mut u: AllUses, r: u32) {
+    u.sees(r)
+    if r.to_u64() < u.of.len() { u.of[r].count += 1 }
+}
+priv fn AllUses.sees(mut u: AllUses, r: u32) { if r.to_u64() < u.of.len() && !u.of[r].writes { u.of[r].reads = true } }
+priv fn AllUses.gets(mut u: AllUses, r: u32, is_number: bool) {
+    if r.to_u64() >= u.of.len() { return }
+    u.of[r].writes = true
+    if !is_number { u.of[r].no_number = true }
+}
+
+/// The home of a register of the script.
+fn Maker.home(m: Maker, r: u32) -> Option<u32> { if m.look.homes.find_index({ x => x == r }) is .Some(i) { .Some(HOMES + i.to_u32()) } else { .None } }
+
+/// Where a number for this register of the script goes: into its home, or anywhere else if it has none.
+fn Maker.room_f(mut m: Maker, r: u32) -> u32 {
+    let .Some(h) = m.home(r) else { return m.take_f() }
+    m.claim(h, r)
+    h
+}
+
+/// The home of `r` gets another number, so whoever had the last one from there has it on the stack only.
+fn Maker.claim(mut m: Maker, h: u32, r: u32) { for k in mut m.look.now.rows { if k.r != r && k.f.to_u32() == h { k.f = NO } } }
+
+/// Has a loop ready for another round. Leaves if something is no number.
+fn Maker.settle(mut m: Maker, round: u32) {
+    for r in m.look.rounds[round].keeps.clone() {
+        let h = m.home(r) ?? continue
+        let i = m.look.now.row(r)
+        let k = m.look.now.rows[i]
+        if k.f.to_u32() != h {
+            m.claim(h, r)
+            if k.f != NO { m.a.mov_f(h, k.f.to_u32()) } else if k.x != NO { m.a.f_from_bits(h, k.x.to_u32()) } else { m.a.load_f(h, REGS, r * 8) }
+            m.look.now.rows[i].f = h.to_u8()
+        }
+        if k.sort != .Number {
+            let out = m.out()
+            m.a.cmp_f(h, h)
+            m.a.b_if(.Unordered, out)
+            m.look.now.rows[i].sort = .Number
+        }
+    }
+}
+
+/// The loop right behind the instruction at hand, if that leads into the middle of it.
+fn Maker.round_ahead(m: Maker, to: u32) -> Option<u32> {
+    let next = m.pc + m.size
+    if m.look.rounds.find_index({ x => x.head == next && to > next && to < x.end }) is .Some(i) { .Some(i.to_u32()) } else { .None }
+}
+
+/// The loop that begins there.
+fn Maker.round_at(m: Maker, pc: u32) -> Option<u32> {
+    if !m.keen || pc < m.from || pc >= m.to || m.look.inner.is_some() { return .None }
+    if m.look.roads[(pc - m.from).to_u64()] is .Round(k) { .Some(k) } else { .None }
+}

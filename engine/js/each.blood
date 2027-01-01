@@ -29,7 +29,14 @@ const EACH_DONE: u64 = 5
 const EACH_MADE: u64 = 6
 /// The element the function was called for.
 const EACH_ELEMENT: u64 = 7
+/// What the handler of a proxy is being asked about the element at hand: `ASKS_FOR_IT` whether the list has it, `ASKS_WHAT` what it is. 0: nothing. For a question whether the list has it,
+/// `EACH_ELEMENT` is the target of the proxy.
+const EACH_ASKS: u64 = 8
+const ASKS_FOR_IT: u64 = 1
+const ASKS_WHAT: u64 = 2
 const EACH_REGISTERS: u32 = 9
+/// Instead of a number of arguments: a handler is being asked.
+const IS_ASKED: u32 = NOWHERE - 1
 
 /// The list is sorted in runs of `SORT_WIDTH`, which begin at `SORT_START`, and two that follow each other become one: what is in the first
 /// moves to `SORT_LEFT`, and `SORT_I` and `SORT_J` are where the next elements of both are. While `SORT_J` is 0, the question is whether
@@ -58,7 +65,7 @@ priv fn Vm.set_count(mut vm: Vm, at: u64, n: u64) { vm.exec.stack[at] = Value { 
 /// Starts the method, or goes on after a rest. Answers like `give`.
 priv fn begin_each(mut p: page.Page) -> bool fails { Throw } {
     let (how, s) = p.vm.each_at()
-    if how == .Wasm { return go_on_wasm(mut p, .None)? }
+    if how == .Wasm { return go_on_wasm(mut p, EMPTY)? }
     if how == .Sort {
         if p.vm.exec.stack[s + SORT_LEFT].is_undefined() {
             p.vm.set_count(s + EACH_LENGTH, p.vm.exec.stack[s + EACH_LENGTH].as_num().to_u64())
@@ -87,6 +94,7 @@ priv fn begin_each(mut p: page.Page) -> bool fails { Throw } {
         p.vm.exec.stack[s + EACH_RESULT] = result
         p.vm.set_count(s + EACH_DONE, 0)
         p.vm.set_count(s + EACH_MADE, if grows { 1 } else { 0 })
+        p.vm.set_count(s + EACH_ASKS, 0)
     }
     next_element(mut p)?
 }
@@ -94,9 +102,57 @@ priv fn begin_each(mut p: page.Page) -> bool fails { Throw } {
 /// After the function has answered `v`.
 priv fn take_element(mut p: page.Page, v: Value) -> bool fails { Throw } {
     let (how, s) = p.vm.each_at()
-    if how == .Wasm { return go_on_wasm(mut p, .Some(v))? }
+    if how == .Wasm { return go_on_wasm(mut p, v)? }
+    if !(how is .Sort | .Table) && p.vm.count_at(s + EACH_ASKS) != 0 { return take_asked(mut p, how, s, v)? }
     if use_answer(mut p, how, s, v)? is .Some(r) { return end_call(mut p, r)? }
     next_element(mut p)?
+}
+
+/// The handler of a proxy has answered what it was asked about the element at hand.
+priv fn take_asked(mut p: page.Page, how: Each, s: u64, answer: Value) -> bool fails { Throw } {
+    let (o, i) = (p.vm.exec.stack[s + EACH_LIST].as_obj(), p.vm.element_at_hand(how, s))
+    let v = answer
+    let asked = p.vm.count_at(s + EACH_ASKS)
+    p.vm.set_count(s + EACH_ASKS, 0)
+    // A handler that never has anything would keep everybody else waiting.
+    p.vm.exec.fuel = std.num.max(p.vm.exec.fuel, 2) - 1
+    if asked == ASKS_FOR_IT {
+        let target = std.mem.replace(mut p.vm.exec.stack[s + EACH_ELEMENT], UNDEFINED).as_obj()
+        if !p.vm.to_bool(v) {
+            proxy_hides(mut p, "has", "falsish", target, Key.from_index(i.to_u32()))?
+            return next_element(mut p)?
+        }
+        if ask_element(mut p, s, o, i, ASKS_WHAT)? { return false }
+        v = array_get(mut p, o, i)?
+    }
+    next_element(mut p, v)?
+}
+
+/// Asks the handler of the proxy `o` about its element `i`, in a call of its own, so that nothing waits on Blood's stack. Answers whether it does: then what it says comes to `take_asked`. Otherwise nobody
+/// was asked anything: only a function of a script that is known to stand there is called like this, and none whose answer would have to be held against what the target has.
+priv fn ask_element(mut p: page.Page, s: u64, o: Object, i: u64, what: u64) -> bool fails { Throw } {
+    let .Proxy { target, handler } = p.vm.objs[o.id].kind else { return false }
+    if target.is_none() || i >= 0x8000_0000 { return false }
+    let (key, trap) = (Key.from_index(i.to_u32()), if what == ASKS_FOR_IT { Name.Has } else { Name.Get })
+    let f = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, handler.value(), trap.key(), false)
+    if !f.is_obj() || !(p.vm.objs[f.index()].kind is .Function(_)) || what == ASKS_WHAT && !p.vm.is_loose_prop(target, key) { return false }
+    let at = p.vm.exec.top
+    let name = p.vm.key_value(key)
+    p.vm.exec.stack[at] = f
+    p.vm.exec.stack[at + 1] = handler.value()
+    p.vm.exec.stack[at + 2] = target.value()
+    p.vm.exec.stack[at + 3] = name
+    p.vm.exec.stack[at + 4] = o.value()
+    if what == ASKS_FOR_IT { p.vm.exec.stack[s + EACH_ELEMENT] = target.value() }
+    p.vm.set_count(s + EACH_ASKS, what)
+    call_each(mut p, at, if what == ASKS_FOR_IT { 2 } else { 3 })?.is_none()
+}
+
+/// The number of the element that has its turn.
+@inline(always)
+priv fn Vm.element_at_hand(vm: Vm, how: Each, s: u64) -> u64 {
+    let done = vm.count_at(s + EACH_DONE)
+    if how is .FindLast | .FindLastIndex | .ReduceRight { vm.count_at(s + EACH_LENGTH) - done } else { done - 1 }
 }
 
 /// The function has answered `v`, and its call hasn't ended yet. If the next element is a plain one as well, the function begins again with that
@@ -163,12 +219,15 @@ priv fn Vm.begin_again(mut vm: Vm, f: Frame, g: Func, s: u64) {
     vm.exec.pc = c.start
 }
 
-/// Calls the function for the next element, or ends the call of the method.
-priv fn next_element(mut p: page.Page) -> bool fails { Throw } {
+/// Calls the function for the next element, or ends the call of the method. `found`: that element, if it is known already.
+priv fn next_element(mut p: page.Page, found: Value = EMPTY) -> bool fails { Throw } {
     let (how, s) = p.vm.each_at()
+    let x = found
     loop {
         let at = p.vm.exec.top
-        let count = if how == .Sort { p.vm.sort_question(s, at.to_u64()) } else { lay_out_element(mut p, how, s, at.to_u64())? }
+        let count = if how == .Sort { p.vm.sort_question(s, at.to_u64()) } else if x != EMPTY { p.vm.lay_out_call(how, s, at.to_u64(), x) } else { lay_out_element(mut p, how, s, at.to_u64())? }
+        x = EMPTY
+        if count == IS_ASKED { return false }
         if count == 0 { return end_call(mut p, each_result(mut p, how, s)?)? }
         let f = p.vm.exec.stack[s + EACH_FUNCTION]
         if count != NOWHERE {
@@ -186,8 +245,8 @@ priv fn next_element(mut p: page.Page) -> bool fails { Throw } {
     }
 }
 
-/// `answer`: what the function gave that it called.
-priv fn go_on_wasm(mut p: page.Page, answer: Option<Value>) -> bool fails { Throw } {
+/// `answer`: what the function gave that it called, or `EMPTY`.
+priv fn go_on_wasm(mut p: page.Page, answer: Value) -> bool fails { Throw } {
     let given = answer
     loop {
         let at = p.vm.exec.top
@@ -197,7 +256,7 @@ priv fn go_on_wasm(mut p: page.Page, answer: Option<Value>) -> bool fails { Thro
         match wish? {
             .Over(v) => return end_call(mut p, v)?
             .Rests => break
-            .Calls(count) => { given = .Some(call_each(mut p, at, count)? ?? return false) }
+            .Calls(count) => { given = call_each(mut p, at, count)? ?? return false }
         }
     }
     p.vm.exec.pc -= 1
@@ -227,7 +286,7 @@ priv fn call_each(mut p: page.Page, at: u32, given: u32) -> Option<Value> fails 
                 p.vm.exec.top = at
                 let v = r?
                 if v != EMPTY { return .Some(v) }
-                p.vm.exec.stack[at] = p.vm.take_heir(g.data)
+                p.vm.exec.stack[at] = take_heir(mut p, f, g.data, at + FIRST_PARAMETER + count)
             }
             _ => return .Some(nested(mut p, .Call(count))?)
         }
@@ -245,7 +304,7 @@ priv fn Vm.lay_out_entry(mut vm: Vm, id: u32, s: u64, at: u64) -> bool {
 }
 
 /// Puts the arguments for the next element behind the function at `stack[at]`. Answers how many there are, 0 when there is no element left,
-/// and `NOWHERE` when this one needs no call.
+/// `NOWHERE` when this one needs no call, and `IS_ASKED` when the handler of a proxy has to say first what it is.
 @inline(always)
 priv fn lay_out_element(mut p: page.Page, how: Each, s: u64, at: u64) -> u32 fails { Throw } {
     let list = p.vm.exec.stack[s + EACH_LIST]
@@ -256,27 +315,35 @@ priv fn lay_out_element(mut p: page.Page, how: Each, s: u64, at: u64) -> u32 fai
     let (o, n, done) = (list.as_obj(), p.vm.count_at(s + EACH_LENGTH), p.vm.count_at(s + EACH_DONE))
     if done >= n { return 0 }
     p.vm.set_count(s + EACH_DONE, done + 1)
-    let i = if how is .FindLast | .FindLastIndex | .ReduceRight { n - 1 - done } else { done }
+    let i = p.vm.element_at_hand(how, s)
     let x = if p.vm.objs[o.id].kind is .Array && i < p.vm.objs[o.id].items.len() { p.vm.objs[o.id].items[i] } else { EMPTY }
     if x == EMPTY {
         // Those that look for something see holes as well.
-        x = if how is .Find | .FindIndex | .FindLast | .FindLastIndex { array_get(mut p, o, i)? } else { array_find(mut p, o, i)? }
+        let sees_holes = how is .Find | .FindIndex | .FindLast | .FindLastIndex
+        if p.vm.objs[o.id].kind is .Proxy { .. } && ask_element(mut p, s, o, i, if sees_holes { ASKS_WHAT } else { ASKS_FOR_IT })? { return IS_ASKED }
+        x = if sees_holes { array_get(mut p, o, i)? } else { array_find(mut p, o, i)? }
         if x == EMPTY { return NOWHERE }
     }
-    p.vm.exec.stack[s + EACH_ELEMENT] = x
+    p.vm.lay_out_call(how, s, at, x)
+}
+
+/// The same once it is known that the element is `x`.
+@inline(always)
+priv fn Vm.lay_out_call(mut vm: Vm, how: Each, s: u64, at: u64, x: Value) -> u32 {
+    vm.exec.stack[s + EACH_ELEMENT] = x
     let first = at + 2
     if how is .Reduce | .ReduceRight {
-        let so_far = p.vm.exec.stack[s + EACH_RESULT]
+        let so_far = vm.exec.stack[s + EACH_RESULT]
         if so_far == EMPTY {
-            p.vm.exec.stack[s + EACH_RESULT] = x
+            vm.exec.stack[s + EACH_RESULT] = x
             return NOWHERE
         }
-        p.vm.exec.stack[first] = so_far
+        vm.exec.stack[first] = so_far
         first += 1
     }
-    p.vm.exec.stack[first] = x
-    p.vm.exec.stack[first + 1] = Value.int(i)
-    p.vm.exec.stack[first + 2] = list
+    vm.exec.stack[first] = x
+    vm.exec.stack[first + 1] = Value.int(vm.element_at_hand(how, s))
+    vm.exec.stack[first + 2] = vm.exec.stack[s + EACH_LIST]
     (first + 1 - at).to_u32()
 }
 

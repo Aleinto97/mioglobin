@@ -195,7 +195,7 @@ pub fn Asm.xor32(mut a: Asm, to: u32, x: u32, y: u32) { a.put(0x4A00_0000 | y <<
 pub fn Asm.not32(mut a: Asm, to: u32, x: u32) { a.put(0x2A20_03E0 | x << 16 | to) }
 
 /// The numbers whose bits are one row of ones between zeros, from bit `low` on: where they are, and how many. `n` is 32 or 64.
-priv fn run_of(bits: u64, n: u32) -> Option<(u32, u32)> {
+fn run_of(bits: u64, n: u32) -> Option<(u32, u32)> {
     if bits == 0 { return .None }
     let low = bits.trailing_zeros().to_u32()
     let above = bits >> low
@@ -262,6 +262,8 @@ pub fn Asm.load8_at(mut a: Asm, to: u32, list: u32, i: u32) { a.put(0x3860_4800 
 
 pub fn Asm.load_f(mut a: Asm, to: u32, at: u32, n: u32 = 0) { let i = a.fit(n, 8, 12); a.put(0xFD40_0000 | i << 10 | at << 5 | to) }
 pub fn Asm.store_f(mut a: Asm, x: u32, at: u32, n: u32 = 0) { let i = a.fit(n, 8, 12); a.put(0xFD00_0000 | i << 10 | at << 5 | x) }
+pub fn Asm.load_f_two(mut a: Asm, to: u32, other: u32, at: u32, n: u32 = 0) { let i = a.fit(n, 8, 6); a.put(0x6D40_0000 | i << 15 | other << 10 | at << 5 | to) }
+pub fn Asm.store_f_two(mut a: Asm, x: u32, other: u32, at: u32, n: u32 = 0) { let i = a.fit(n, 8, 6); a.put(0x6D00_0000 | i << 15 | other << 10 | at << 5 | x) }
 pub fn Asm.load_f_at(mut a: Asm, to: u32, list: u32, i: u32) { a.put(0xFC60_5800 | i << 16 | list << 5 | to) }
 pub fn Asm.add_f(mut a: Asm, to: u32, x: u32, y: u32) { a.put(0x1E60_2800 | y << 16 | x << 5 | to) }
 pub fn Asm.sub_f(mut a: Asm, to: u32, x: u32, y: u32) { a.put(0x1E60_3800 | y << 16 | x << 5 | to) }

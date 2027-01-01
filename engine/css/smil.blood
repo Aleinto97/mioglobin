@@ -152,60 +152,60 @@ pub fn Css.awaits(mut c: Css, mut d: dom.Dom, type: str) -> bool {
     if d.animators.is_empty() { return false }
     if d.animators_changed {
         let k = c.take_cascade()
-        k.drawn.sync(mut c, mut d)
-        c.cascade = move k
+        k[0].drawn.sync(mut c, mut d)
+        c.give_cascade(move k)
     }
-    c.cascade.drawn.hears.contains(type)
+    c.cascade[0].drawn.hears.contains(type)
 }
 
 /// Tells those who wait for it that an event came by `n`.
 pub fn Css.heard(mut c: Css, mut d: dom.Dom, n: dom.NodeId, type: str, now: f64) {
     let k = c.take_cascade()
-    k.drawn.steps = MOST_STEPS
-    k.drawn.happened(c, n, type, 0, now)
+    k[0].drawn.steps = MOST_STEPS
+    k[0].drawn.happened(c, n, type, 0, now)
     d.version += 1
-    c.cascade = move k
+    c.give_cascade(move k)
 }
 
 /// What happened since the last time someone asked.
-pub fn Css.take_drawn_events(mut c: Css) -> Vec<DrawnEvent> { if c.cascade.drawn.events.is_empty() { [] } else { std.mem.take(mut c.cascade.drawn.events) } }
+pub fn Css.take_drawn_events(mut c: Css) -> Vec<DrawnEvent> { if c.cascade[0].drawn.events.is_empty() { [] } else { std.mem.take(mut c.cascade[0].drawn.events) } }
 
 /// `beginElementAt` and `endElementAt`: `after` milliseconds from now.
 pub fn Css.begin_drawn(mut c: Css, mut d: dom.Dom, n: dom.NodeId, is_end: bool, after: f64, now: f64) {
     let k = c.take_cascade()
-    k.drawn.sync(mut c, mut d)
-    if k.drawn.tweens.find_index({ t => t.node == n }) is .Some(i) && after.abs() < NEVER {
-        let at = k.drawn.time_of(c, k.drawn.tweens[i].root, now) + after
-        k.drawn.steps = MOST_STEPS
-        if is_end { k.drawn.tweens[i].ends.push(Instant { at, lasts: true }) } else { k.drawn.tweens[i].begins.push(Instant { at, lasts: true }) }
-        if is_end { k.drawn.cut(i) }
-        k.drawn.plan(i)
+    k[0].drawn.sync(mut c, mut d)
+    if k[0].drawn.tweens.find_index({ t => t.node == n }) is .Some(i) && after.abs() < NEVER {
+        let at = k[0].drawn.time_of(c, k[0].drawn.tweens[i].root, now) + after
+        k[0].drawn.steps = MOST_STEPS
+        if is_end { k[0].drawn.tweens[i].ends.push(Instant { at, lasts: true }) } else { k[0].drawn.tweens[i].begins.push(Instant { at, lasts: true }) }
+        if is_end { k[0].drawn.cut(i) }
+        k[0].drawn.plan(i)
     }
-    k.drawn.wake_at(0.0)
+    k[0].drawn.wake_at(0.0)
     d.version += 1
-    c.cascade = move k
+    c.give_cascade(move k)
 }
 
 /// The time of the drawing `root` in milliseconds, and whether it stands still.
 pub fn Css.drawn_time(c: Css, root: dom.NodeId, now: f64) -> Option<(f64, bool)> {
-    let x = c.cascade.drawn.clocks.find_index({ x => x.root == root })?
-    let clock: view Clock = c.cascade.drawn.clocks[x]
+    let x = c.cascade[0].drawn.clocks.find_index({ x => x.root == root })?
+    let clock: view Clock = c.cascade[0].drawn.clocks[x]
     .Some((clock.held ?? (now - clock.start), clock.held.is_some()))
 }
 
 /// Sets that time, or lets it stand still or go on.
 pub fn Css.set_drawn_time(mut c: Css, mut d: dom.Dom, root: dom.NodeId, time: Option<f64>, held: Option<bool>, now: f64) {
     let k = c.take_cascade()
-    k.drawn.sync(mut c, mut d)
-    let i = k.drawn.clock_of(root, now)
-    let x = k.drawn.clocks[i]
+    k[0].drawn.sync(mut c, mut d)
+    let i = k[0].drawn.clock_of(root, now)
+    let x = k[0].drawn.clocks[i]
     let at = time ?? x.held ?? (now - x.start)
     if !(at.abs() < NEVER) { at = 0.0 }
     let was = x.held.is_some()
-    k.drawn.clocks[i] = Clock { runs: true, start: now - at, held: if held ?? was { .Some(at) } else { .None }, chosen: x.chosen || time.is_some(), jumps: x.jumps || time.is_some(), ..x }
-    k.drawn.wake_at(0.0)
+    k[0].drawn.clocks[i] = Clock { runs: true, start: now - at, held: if held ?? was { .Some(at) } else { .None }, chosen: x.chosen || time.is_some(), jumps: x.jumps || time.is_some(), ..x }
+    k[0].drawn.wake_at(0.0)
     d.version += 1
-    c.cascade = move k
+    c.give_cascade(move k)
 }
 
 /// The element that one of them moves.
@@ -213,8 +213,8 @@ pub fn animator_target(d: dom.Dom, n: dom.NodeId) -> dom.NodeId { target_of(d, n
 
 /// When the interval began that one is in or will be next, and how long it takes once: `getStartTime` and `getSimpleDuration`.
 pub fn Css.drawn_span(c: Css, n: dom.NodeId) -> (Option<f64>, Option<f64>) {
-    let i = c.cascade.drawn.tweens.find_index({ t => t.node == n }) ?? return (.None, .None)
-    let t: view Tween = c.cascade.drawn.tweens[i]
+    let i = c.cascade[0].drawn.tweens.find_index({ t => t.node == n }) ?? return (.None, .None)
+    let t: view Tween = c.cascade[0].drawn.tweens[i]
     let at = if t.stage == .Running { t.shown } else { t.next }
     (if at is .Some(x) { .Some(x.from) } else { .None }, if t.once.is_finite() { .Some(t.once) } else { .None })
 }
@@ -230,17 +230,17 @@ fn Clockwork.wake_at(mut w: Clockwork, t: f64) {
 /// The elements that move now.
 pub fn Css.drawn_in_motion(c: Css) -> Vec<dom.NodeId> {
     let out: Vec<dom.NodeId> = []
-    if c.cascade.drawn.due == NEVER { return out }
-    for t in c.cascade.drawn.tweens { if t.stage == .Running && t.target.is_some() && t.once.is_finite() && !out.contains(t.target) { out.push(t.target) } }
+    if c.cascade[0].drawn.due == NEVER { return out }
+    for t in c.cascade[0].drawn.tweens { if t.stage == .Running && t.target.is_some() && t.once.is_finite() && !out.contains(t.target) { out.push(t.target) } }
     out
 }
 
 /// `Css.overlook` for these: which of them nobody sees.
 pub fn Css.overlook_drawn(mut c: Css, move unseen: Set<u32>) -> bool {
-    let news = c.cascade.drawn.unseen.items_view().any({ i => !unseen.contains(i) })
-    c.cascade.drawn.unseen = move unseen
-    if news { c.cascade.drawn.tells = c.cascade.drawn.due }
-    news && c.cascade.drawn.due <= c.now
+    let news = c.cascade[0].drawn.unseen.items_view().any({ i => !unseen.contains(i) })
+    c.cascade[0].drawn.unseen = move unseen
+    if news { c.cascade[0].drawn.tells = c.cascade[0].drawn.due }
+    news && c.cascade[0].drawn.due <= c.now
 }
 
 /// The clock of a drawing, made if there is none.
@@ -701,14 +701,14 @@ priv fn Tween.joined(t: Tween, mut c: Css, a: str, x: f32, b: str, y: f32) -> Op
 priv fn Css.color_from(mut c: Css, text: str) -> Option<Color> {
     let v = tokenize(mut c.words, text.trim())
     if v.is_empty() { return .None }
-    let x = Cx.new(Style.initial(), c.cascade.scratch.view)
+    let x = Cx.new(Style.initial(), c.cascade[0].scratch.view)
     if !apply(mut c, mut x, .StopColor, v) { .None } else { .Some(x.s.stop_color) }
 }
 
 /// Whether a property can have this value, as an attribute says it.
 priv fn Css.fits(mut c: Css, p: Prop, text: str) -> bool {
     let v = tokenize(mut c.words, text.trim())
-    let x = Cx.new(Style.initial(), c.cascade.scratch.view)
+    let x = Cx.new(Style.initial(), c.cascade[0].scratch.view)
     x.bare = true
     !v.is_empty() && (keyword<Common>(text.trim()).is_some() || is_waiting(c, v) || apply(mut c, mut x, p, v))
 }

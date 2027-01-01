@@ -292,7 +292,7 @@ test "symbols to characters" {
     for (sym, want) in samples { assert character(sym) is .Some(c) && text_of(c) == want }
     let others: [u32; 7] = [0, 0x01A4, 0x0100_D800, 0x0111_0000, 0xFF0D, 0xFE51, 0xFFFF_FFFF]
     for sym in others { assert character(sym).is_none() }
-    assert name_of(0xFFBE) == .Some("F1") && name_of(0xFFD5) == .Some("F24") && name_of(0xFF52) == .Some("ArrowUp")
+    assert name_of(0xFFBE) == .Some("F1") && name_of(0xFFD5) == .Some("F24") && name_of(0xFF52) == .Some("ArrowUp") && name_of(0xFF0A) == .Some("Enter")
     assert place_of(9) == "Escape" && place_of(38) == "KeyA" && place_of(225) == "BrowserSearch"
     assert place_of(8) == "Unidentified" && place_of(92) == "Unidentified" && place_of(255) == "Unidentified"
 }
@@ -312,14 +312,15 @@ test "modifiers and layouts pick the symbol" {
     assert end.key == "End" && end.text == "" && end.code == "ShiftRight" || end.key == "End"
 }
 
-test "keys have the numbers that Windows gives them, whatever is held with them" {
+test "keys have the numbers that Chrome gives them, whatever is held with them" {
     let k = Keyboard { map: parse_keymap(keymap([])), ..Keyboard.new() }
     assert [k.turn(50, state, true).number for state in [0u32, SHIFT_BIT, LOCK_BIT, CONTROL_BIT, 1 << 13]] == [65, 65, 65, 65, 0]
-    // German, Swedish, French, Hungarian, Russian and Dvorak. 0 is what a US keyboard has there.
+    // German, Swedish, French, Hungarian, Japanese, Russian and Dvorak. 0 is what a US keyboard has there.
     for (sign, place, want) in [
-        ("z", "KeyY", 90u8), ("y", "KeyZ", 89), ("ü", "BracketLeft", 221), ("+", "BracketRight", 187), ("ß", "Minus", 219), ("", "Equal", 221), ("-", "Slash", 189), ("<", "IntlBackslash", 226), ("1", "Digit1", 49), ("+", "NumpadAdd", 0),
-        ("å", "BracketLeft", 221), ("ö", "Semicolon", 192), ("ä", "Quote", 222), ("'", "Backslash", 191), ("§", "Backquote", 220), ("+", "Minus", 187), ("a", "KeyQ", 65), (",", "KeyM", 188), (";", "Comma", 190), ("&", "Digit1", 0),
-        ("0", "Backquote", 48), ("я", "KeyZ", 0), ("ж", "Semicolon", 0), ("ю", "Period", 0), (";", "KeyZ", 186), ("s", "Semicolon", 83), ("/", "BracketLeft", 191), (";", "Semicolon", 0), ("'", "Quote", 0), ("", "ArrowLeft", 0),
+        ("z", "KeyY", 90u8), ("y", "KeyZ", 89), ("ü", "BracketLeft", 186), ("+", "BracketRight", 187), ("ß", "Minus", 219), ("", "Equal", 0), ("-", "Slash", 189), ("<", "IntlBackslash", 0), ("1", "Digit1", 49), ("+", "NumpadAdd", 0),
+        ("å", "BracketLeft", 221), ("ö", "Semicolon", 192), ("ä", "Quote", 0), ("'", "Backslash", 191), ("§", "Backquote", 220), ("+", "Minus", 187), ("a", "KeyQ", 65), (",", "KeyM", 188), (";", "Comma", 190), ("-", "Digit6", 0),
+        ("0", "Backquote", 48), ("ö", "Digit0", 192), ("[", "BracketRight", 0), ("@", "BracketLeft", 0), (":", "Quote", 186), ("^", "Equal", 0), ("я", "KeyZ", 0), ("ж", "Semicolon", 0), (".", "Slash", 191), (";", "KeyZ", 186),
+        ("s", "Semicolon", 83), (";", "Semicolon", 186), ("'", "Quote", 222), ("", "ArrowLeft", 0),
     ] { assert number_of(sign, place) == want }
 }
 
@@ -355,6 +356,13 @@ test "dead keys" {
     let _ = k.turn(56, 0, true)
     let both = k.turn(50, SHIFT_BIT, true)
     assert both.key == "Á" && both.text == "Á"
+}
+
+test "the accent of a dead key stays in the field it was typed in" {
+    let d = stage()
+    assert typed(mut d.keyboard, [(54, 0)]) == ""
+    d.leave_method()
+    assert typed(mut d.keyboard, [(50, 0)]) == "a"
 }
 
 test "the Compose key" {

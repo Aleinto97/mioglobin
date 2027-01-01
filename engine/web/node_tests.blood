@@ -494,7 +494,7 @@ test "the text of an element is what the page shows" {
         ("<p>a</p><p>b</p>", "a\n\nb"), ("a<br>b", "a\nb"), (" a  <b> b </b> c ", "a b c"), ("<div>a</div><img> b", "a\n b"), ("<div>a</div><img>", "a"),
         ("x <input> y", "x  y"), ("1<span style='display:inline-block'> 2 </span>3", "123"), ("<button>a</button> <button>b</button>", "a b"),
         ("a<select>x<option>1<option>2</select>b", "a\n1\n2\nb"), ("<textarea>a</textarea>b", "b"),
-        ("<details><summary>s</summary>t</details>", "s"), ("<details open><summary>s</summary>t</details>", "s\nt"),
+        ("<details><summary>s</summary>t</details>", "s"), ("<details open><summary>s</summary>t</details>", "s\nt"), ("<details><summary>s</summary><p>t</p></details>a", "s\na"),
         ("<table><tr><td>1<td>2<tr><td>3</table>", "1\t2\n3"), ("<pre> a\n b</pre>", " a\n b"), ("a<script>b</script><style>c</style>", "a"),
         ("<p style='text-transform:uppercase'>aß</p>", "ASS"), ("<ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby>字", "漢kan字"), ("<div hidden>a</div>b", "b"), ("<pre style='white-space:pre-line'>a \n b</pre>", "a\nb"),
         // The end of a row is text, with an empty line for one that says nothing. That of a block only parts it from others.
@@ -512,6 +512,7 @@ test "the text of an element is what the page shows" {
         // What stands beside a cell in a table is in one of its own. A cell without a table makes one, and no other text is in its lines.
         ("<div style='display:table'><a style='display:inline-block'></a> <b style='display:table-cell'>a</b> <i>b</i></div>", "a\tb"), ("<u><b style='display:table-cell'>a</b></u> b", "a b"),
         ("x <b style='display:table-cell'>a</b> <b style='display:table-cell'>b</b> y", "xa\tby"), ("<b style='display:table-cell'>a</b><br><b style='display:table-cell'>b</b>", "a\nb"),
+        ("a<br style='display:block'>b <br style='display:inline-block'> c<br style='display:table-cell'><br style='display:flex'>d", "a\nb\nc\n\nd"),
         // Tables can't skip what is in them, but cells and blocks do.
         ("a<div hidden=until-found>x</div>c", "a\nc"), ("<table style='content-visibility:hidden'><tr><td>a<td style='content-visibility:hidden'>x</table>", "a\tx"),
     ] {
@@ -524,9 +525,11 @@ test "the text of an element is what the page shows" {
     d.put(d.body, "innerHTML", "<style>b::before { content: 'x' }</style><b id=a> a</b><details><p id=c>c</p></details><p hidden id=e>e<i>f</i></p><textarea id=g>g</textarea>")?
     for (id, want) in [("a", " a"), ("c", ""), ("e", "ef"), ("g", "")] { assert d.text(d.ask(d.document, "getElementById", [id.clone()])?, "innerText")? == want }
     // What takes the place of an element joins the text around it.
-    d.put(d.body, "innerHTML", "a<b>b</b>c")?
-    d.put(d.get(d.get(d.body, "firstChild")?, "nextSibling")?, "outerText", "-")?
-    assert d.text(d.get(d.body, "firstChild")?, "data")? == "a-c"
+    for (way, text, first) in [("outerText", "-", "a-c"), ("outerHTML", "-", "a-c"), ("outerHTML", "", "ac"), ("outerHTML", "-<i></i>", "a-")] {
+        d.put(d.body, "innerHTML", "a<b>b</b>c")?
+        d.put(d.get(d.get(d.body, "firstChild")?, "nextSibling")?, way, text)?
+        assert d.text(d.get(d.body, "firstChild")?, "data")? == first
+    }
 }
 
 test "agents read the words of web components where they show" {
@@ -574,7 +577,7 @@ test "a document parsed from text" {
     assert d.text(d.document, "compatMode")? == "BackCompat" && d.text(made, "compatMode")? == "CSS1Compat"
     let bad = d.ask(parser, "parseFromString", ["<a>\n<b></a>", "text/xml"])?
     let problem = d.get(bad, "documentElement")?
-    assert d.text(problem, "localName")? == "parsererror" && d.text(problem, "textContent")?.starts_with("error on line 2")
+    assert d.text(problem, "localName")? == "parsererror" && d.text(problem, "textContent")?.starts_with("error on line 2 at column 4: ")
     assert d.error(parser, "parseFromString", [d.str(""), d.str("text/plain")]) == "TypeError"
 }
 
@@ -975,6 +978,7 @@ test "media queries read back the way browsers write them" {
         ("only screen and (MIN-WIDTH:10px)", "only screen and (min-width: 10px)"), ("all and (color)", "(color)"),
         ("(width>=1px) and (color)", "(width >= 1px) and (color)"), ("(min-width:1px)and (color)", "(min-width: 1px) and (color)"), ("not (color)", "not (color)"), ("screen and", "not all"),
         ("screen,", "screen, not all"), ("and", "not all"), ("(a) b", "not all"),
+        ("screen and (a) or (b)", "not all"), ("(a) and (b) or (c)", "not all"), ("not (a) and (b)", "not all"), ("only not (a)", "not all"), ("screen and not (a)", "screen and not (a)"),
     ] { assert clean_media(mut c, text) == want }
 }
 

@@ -77,7 +77,7 @@ pub const INTERFACE: str = r##"<!DOCTYPE html>
     :root { --ink: light-dark(black, white); --red: light-dark(#95001e, #ff9aa6); --badge: #94001c; --warn: var(--ink); }
     .tab[aria-selected=true] { box-shadow: inset 0 -3px var(--ink); }
     #field, .sheet { outline: 1px solid var(--ink); }
-    .book:focus-visible, .row.on, #menu .row:focus, #logins .row:focus, .zoom button:focus { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
+    .book:focus-visible, .row.on, [role=menu] .row:focus, #logins .row:focus, .zoom button:focus { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
     .tool:disabled, .choice:disabled { opacity: 0.65 !important; }
 }
 html:not(.private) :is(#private, #promise) { display: none; }
@@ -122,7 +122,7 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 #shelf > * { flex: none; margin: 0; padding: 0 8px; border-radius: 7px; line-height: 27px; }
 .book { display: flex; align-items: center; gap: 7px; max-width: 176px; }
 .book:hover, .book:focus-visible, .book.aims, #beyond:hover { background: var(--hover); outline: 0; }
-.book.leaves { opacity: 0.55; }
+.book.leaves, .row.leaves { opacity: 0.55; }
 .book span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .book .names { width: 120px; }
 #shelf #beyond { margin-left: auto; }
@@ -272,7 +272,10 @@ input::placeholder { color: var(--soft); }
 .flush .pane.at { box-shadow: inset 0 0 0 2px var(--dot), 0 0 0 8px var(--strip); }
 /* Where a page would stand that somebody holds there. */
 #zone { position: fixed; top: var(--top); bottom: var(--edge); border: 2px solid var(--dot); border-radius: 8px; background: color-mix(in srgb, var(--raised) 70%, transparent); pointer-events: none; }
-html:not(.side) :is(#sheet, #panes, #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
+/* Above the page it keeps the place of the address, while that is in the middle of the window. */
+#slot { height: 32px; background: var(--field); }
+#row #slot { flex: 1; min-width: 0; margin: 0 6px; display: flex; border-radius: 9px; }
+html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
 .side #bar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--wide); display: flex; flex-direction: column; padding: 8px; background: none; border: 0;
     --hover: color-mix(in srgb, var(--raised) 45%, transparent); --press: color-mix(in srgb, var(--raised) 80%, transparent); --field: color-mix(in srgb, var(--raised) 60%, transparent); }
 .side :is(#bar button, .tab, #slot, #field) { border-radius: 8px; }
@@ -285,6 +288,8 @@ html:not(.side) :is(#sheet, #panes, #slot, #faves, #here, #lists, #agents, #foot
 .side #row { flex: none; flex-wrap: wrap; height: auto; padding: 0; }
 #ways { display: contents; }
 .side #ways { flex: 1 0 140px; display: flex; gap: 2px; }
+.side #ways:has(#home:not([hidden])) { flex-basis: 164px; }
+.side #home { width: 28px; }
 .side #more { margin-left: auto; }
 .side #front { position: static; height: 28px; padding: 0 4px 0 0; background: none; }
 /* These stay when the side goes away. */
@@ -295,7 +300,7 @@ html:not(.side) :is(#sheet, #panes, #slot, #faves, #here, #lists, #agents, #foot
 .side #agent, .away:not(.out) #capture { position: fixed; left: calc(var(--lights, 0px) + 8px); top: 1px; height: 28px; visibility: visible; }
 .out #agent { display: none; }
 .away #bar:has(#capture:not([hidden])) #agent { left: calc(var(--lights, 0px) + 72px); }
-.side #slot { position: relative; flex: none; height: 32px; margin: 6px 0 8px; background: var(--field); }
+.side #slot { position: relative; flex: none; margin: 6px 0 8px; }
 .side #field { height: 32px; margin: 0; background: none; }
 .side #busy { left: 8px; right: 8px; bottom: 0; }
 .side #lists { flex: 0 1 auto; overflow: hidden auto; scrollbar-width: none; }
@@ -333,12 +338,11 @@ html:not(.side) :is(#sheet, #panes, #slot, #faves, #here, #lists, #agents, #foot
 #faves .uses:not(:empty) { position: absolute; display: flex; flex-direction: column; justify-content: center; left: 2px; top: 0; bottom: 0; margin: 0; pointer-events: none; }
 #faves :is(.sound, .uses) svg { width: 10px; height: 10px; stroke-width: 2; }
 .rests { color: var(--soft) !important; }
-.rests .sign { opacity: 0.6; }
+:is(.rests, .asleep) .sign { opacity: 0.6; }
 .rests:hover .sign { opacity: 1; }
 .side .tab:is(.rests, .folder) button, .tab:not(.gone) .home { display: none; }
 .tab em { font-style: normal; color: var(--soft); }
 .names { flex: 1; min-width: 0; height: 24px; margin: 0 -7px; padding: 0 6px; border: 1px solid var(--ink); border-radius: 6px; background: var(--raised); outline: 0; user-select: text; }
-.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 /* Between what stays and the tabs of today. */
 #line { position: relative; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; }
 #line::before { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--soft) 30%, transparent); }
@@ -447,7 +451,7 @@ html:not(.away) #verge, .away #pull { display: none; }
 /* What the address bar offers is in the same place. */
 body:has(#suggest:not([hidden])) #promise { display: none; }
 .fresh #bar { border-color: transparent; }
-.fresh #reload { margin-right: auto; }
+.fresh #row:has(#home[hidden]) #reload, .fresh #home { margin-right: auto; }
 .fresh #field { position: fixed; --side: max(20px, (100% - var(--left) - var(--right)) / 2 - 300px); left: calc(var(--left) + var(--side)); right: calc(var(--right) + var(--side)); top: calc(var(--high) + 92px); height: 48px; margin: 0;
     border-radius: 13px; font-size: 16px; background: var(--raised); border-color: var(--line); }
 .fresh #field:has(input:focus) { border-color: var(--ink); outline: 0; }
@@ -462,7 +466,11 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .side #settings { border-radius: 8px; }
 .side #settings label:has([name=bar]), .private #places-of small { display: none; }
 #settings > div { max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
-#settings h1 { margin: 0 0 14px 18px; font-size: 22px; line-height: 28px; font-weight: 600; }
+#settings header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px 18px; }
+#settings h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
+#in-settings { max-width: 220px; }
+#settings-count:not(:empty) { margin: 0 18px 12px; }
+#settings .miss { display: none !important; }
 #settings section { margin-bottom: 12px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 11px; outline: 0; background: var(--raised); }
 #settings h2 { margin: 0 0 6px; font-size: 14px; line-height: 20px; font-weight: 600; }
 #settings p { margin: 6px 0; user-select: text; }
@@ -480,13 +488,15 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .sites .file { padding-right: 0; }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
-#own-engine { display: block; padding: 2px 0 8px 26px; color: var(--soft); }
-#where { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
+#own-engine, #own-home { display: block; padding: 2px 0 8px 26px; color: var(--soft); }
+#bring :is(label, span) { display: block; color: var(--soft); }
+:is(#where, #home-address, #plugin-at) { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
 #about svg { width: min(226px, 100%); height: 40px; margin: 8px 0 12px; }
 
 /* With the tabs at the side the address is typed in the middle of the window, with all that fits to it in the same sheet. */
 #ask { left: calc(var(--first) + 16px); right: calc(var(--edge) + 16px); top: calc(var(--top) + max(24px, 14vh)); max-width: 620px; margin: 0 auto; overflow: hidden; }
-#ask #field { flex: none; height: 52px; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: 16px; }
+/* An empty tab that goes somewhere has its own field in the middle until then. */
+#ask #field { position: static; flex: none; height: 52px; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: 16px; }
 #ask #place #address { padding: 0 18px; }
 #ask :is(#safety, #star, #shown) { display: none; }
 #ask #suggest { position: static; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
@@ -496,6 +506,7 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 /* What lies over the page. `--top` is where that begins. */
 .sheet { position: fixed; background: var(--raised); border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 8px 26px var(--shade); }
 #suggest { padding: 5px; overflow: auto; }
+#suggest p { margin: 8px; }
 .fresh #suggest { background: transparent; border-color: transparent; box-shadow: none; }
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px; border-radius: 7px; text-align: left; }
 .fresh #suggest .row { min-height: 36px; padding: 0 12px; font-size: 14px; }
@@ -504,7 +515,9 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .row .soft { flex: none; max-width: 45%; }
 .row.typed .soft { max-width: none; }
 .row .sign { color: var(--soft); }
-.row.on, #menu .row:focus, #logins .row:focus, .zoom button:focus { background: var(--pick); outline: 0; }
+[role=menu] .row[aria-expanded=true] { background: var(--hover); }
+.row.on, [role=menu] .row:focus, #logins .row:focus, .zoom button:focus { background: var(--pick); outline: 0; }
+.aims, #menu .row.aims, .tab:focus-visible, .book:focus-visible, #shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .row .end { order: 1; margin-left: auto; padding-left: 24px; color: var(--soft); flex: none; }
 /* Easy to hit: as high as the row, up to its end. */
 .row .forget { align-self: stretch; display: grid; place-items: center; margin-right: -10px; padding: 0 10px; visibility: hidden; }
@@ -513,31 +526,42 @@ body:has(#suggest:not([hidden])) #promise { display: none; }
 .row .star { flex: none; }
 
 /* A low window is no reason to lose the last entries. */
-#menu, #logins { box-sizing: border-box; padding: 5px; min-width: 210px; max-width: 420px; max-height: calc(100% - 8px); overflow: auto; outline: 0; }
+/* What somebody opened is in front of what came by itself, such as a notice. */
+#menu, #actions { z-index: 1; }
+[role=menu], #logins { box-sizing: border-box; padding: 5px; min-width: 210px; max-width: 420px; max-height: calc(100% - 8px); overflow: auto; outline: 0; }
 #logins { max-height: 200px; overflow: auto; }
 #logins p { margin: 0; padding: 5px 10px; }
 /* Whoever picks one sees all that the page gets. */
 .row.card { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 6px 10px; }
 .row.card .soft { grid-row: 2; max-width: none; white-space: normal; }
 .row.card .end { grid-row: 1 / 3; }
-#menu .row:disabled { opacity: 0.4; background: transparent; }
+[role=menu] .row:disabled { opacity: 0.4; background: transparent; }
 #menu .zoom { gap: 2px; padding-right: 3px; }
 .zoom span { flex: 1; }
 .zoom button { min-width: 32px; height: 26px; padding: 0 7px; border-radius: 6px; text-align: center; }
 #percent { min-width: 52px; color: var(--soft); }
-#menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 10px; }
+[role=menu] hr { border: 0; border-top: 1px solid var(--line); margin: 5px 10px; }
 /* As high as menus are there. */
-.mac #menu .row { min-height: 24px; border-radius: 5px; }
+.mac [role=menu] .row { min-height: 24px; border-radius: 5px; }
 .mac .zoom button { height: 22px; border-radius: 5px; }
 
 /* It begins in the toolbar, where no page can draw. */
-#visitor, #offer, #plea, #passkey { left: var(--left); right: var(--right); top: calc(var(--top) - 5px); margin: 0 auto; width: 440px; max-width: min(100% - 32px, 100% - var(--left) - var(--right)); padding: 18px; border-top: 2px solid var(--red); }
+#visitor, #offer, #plea, #passkey, #plugin, #told { left: var(--left); right: var(--right); top: calc(var(--top) - 5px); margin: 0 auto; width: 440px; max-width: min(100% - 32px, 100% - var(--left) - var(--right)); padding: 18px; border-top: 2px solid var(--red); }
 /* Leave the middle of a site's header free for its search. */
 #offer { margin-inline-end: 8px; max-width: calc(100% - var(--left) - var(--right) - 16px); }
 #offer small { position: absolute; width: 0; height: 0; overflow: hidden; }
 /* The list says it as well. */
 body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #visitor p, #offer p, #plea p, #passkey p { margin: 0; overflow-wrap: anywhere; }
+#plugin, #told { box-sizing: border-box; max-height: calc(100% - var(--top) - 40px); overflow: auto; outline: 0; }
+#plugin :is(p, ul) { margin: 8px 0; overflow-wrap: anywhere; }
+#plugin ul { padding-left: 18px; }
+/* What it didn't want before. */
+#plugin .more { color: var(--red); font-weight: 600; }
+:is(#plugin textarea, #told pre) { max-height: 40vh; margin: 8px 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* A field, since a screen reader goes from line to line there. */
+#plugin textarea { display: block; box-sizing: border-box; width: 100%; field-sizing: content; resize: none; color: inherit; outline: 0; font: 12px/17px monospace; }
+#told pre { font: inherit; line-height: 20px; }
 #passkey { display: grid; gap: 8px; outline: 0; }
 #passkey b { margin: -2px 0; }
 #key-trouble { color: var(--warn); }
@@ -546,9 +570,9 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 /* What else would do comes after what is here. */
 #passkey.own #key-say { order: 1; }
 #passkey.own .ends { order: 2; }
-#visitor b, #offer b, #plea b, #passkey b { display: block; margin: 6px 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+#visitor b, #offer b, #plea b, #passkey b, #plugin b, #told b { display: block; margin: 6px 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
 
-#dialog, #crash, #pick, #clear, #caret, #restart { left: var(--left); right: var(--right); top: calc(var(--top) + 12px); margin: 0 auto; max-width: min(100% - 32px, 100% - var(--left) - var(--right));
+#dialog, #crash, #pick, #clear, #caret, #restart, #many { left: var(--left); right: var(--right); top: calc(var(--top) + 12px); margin: 0 auto; max-width: min(100% - 32px, 100% - var(--left) - var(--right));
     /* A low window has less room than some of them need. */
     max-height: calc(100% - var(--top) - 76px); overflow: auto; }
 #find { right: calc(var(--right) + 14px); display: flex; align-items: center; gap: 2px; padding: 5px; border-top: 0; border-radius: 0 0 11px 11px; }
@@ -561,8 +585,8 @@ body:has(#behind:not([hidden])) :is(#plea, #visitor.theirs) { display: none; }
 #sheets { width: 92px; }
 #copies { width: 58px; }
 #count { min-width: 80px; padding: 0 8px; color: var(--soft); text-align: right; }
-#words, #answer, #password, #path, #past, #which, #where, #sheets, #copies, #key-pin, #key-again, #called, #star-name, #star-folder { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: var(--field); outline: 0; }
-#words:focus, #answer:focus, #password:focus, #sheets:focus, #copies:focus, #path:focus, #past:focus, #which:focus, #where:focus, #key-pin:focus, #key-again:focus, #called:focus, #star-name:focus, #star-folder:focus { border-color: var(--ink); }
+#words, #answer, #password, #path, #past, #which, #in-settings, #where, #home-address, #plugin-at, #sheets, #copies, #key-pin, #key-again, #called, #star-name, #star-folder { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: var(--field); outline: 0; }
+#words:focus, #answer:focus, #plugin-files:focus, #password:focus, #sheets:focus, #copies:focus, #path:focus, #past:focus, #which:focus, #in-settings:focus, #where:focus, #home-address:focus, #plugin-at:focus, #key-pin:focus, #key-again:focus, #called:focus, #star-name:focus, #star-folder:focus { border-color: var(--ink); }
 /* It is only there to be read. */
 #message:focus { outline: 0; }
 /* One question at a time: what somebody does themselves comes before what a website wants, and that before what we offer. */
@@ -583,8 +607,8 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 .choice:focus-visible { outline-offset: 2px; }
 .choice:disabled { opacity: 0.4; }
 
-#clear, #caret, #restart { width: 400px; padding: 18px; }
-#clear b, #caret b, #restart b { font-size: 14px; }
+#clear, #caret, #restart, #many { width: 400px; padding: 18px; }
+#clear b, #caret b, #restart b, #many b { font-size: 14px; }
 #restart .ends { flex-wrap: wrap; }
 #clear:not(:has([value="0"]:checked)) #all-sites { display: none; }
 .choices { display: flex; margin: 14px 0 10px; padding: 3px; border-radius: 9px; background: var(--field); }
@@ -600,7 +624,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 
 #history, #passwords { left: var(--first); right: 0; top: calc(var(--top) + 12px); bottom: calc(var(--edge) + 12px); margin: 0 auto; width: min(760px, 100% - var(--first) - 32px); display: flex; flex-direction: column; outline: 0; }
 #seek, #sift { display: flex; gap: 8px; padding: 14px 14px 8px; }
-#past, #which { flex: 1; min-width: 0; }
+#past, #which, #in-settings { flex: 1; min-width: 0; }
 #visits, #secrets { flex: 1; padding: 0 4px 5px; overflow: auto; }
 #secrets p, #about-key { margin: 0; padding: 8px 10px; }
 #about-key { padding: 8px 14px 14px; }
@@ -638,7 +662,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
 #site { left: min(115px, 100% - 336px); width: 320px; max-height: calc(100% - var(--top) - 36px); padding: 15px 16px 14px; overflow: auto; }
 #site p { margin: 6px 0 0; }
 #site b, #site p { overflow-wrap: anywhere; user-select: text; }
-#unblock, #unkeep, #unmay { display: block; margin: 10px 0 0 auto; }
+:is(#unblock, #darken, #plugins-here .choice, #unkeep, #unmay) { display: block; margin: 10px 0 0 auto; }
 #site .choice:not([hidden]) + p:not(:empty) { margin-top: 14px; }
 
 #pick { width: 520px; padding: 14px; }
@@ -717,7 +741,8 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <p id="promise"><b>This window forgets.</b> Close it, and nothing is left of where you were and of what sites kept. Files that you download and bookmarks stay. Websites and your network still see you.</p>
 </main>
 <main id="settings" aria-label="Settings" tabindex="-1" hidden><div hidden>
-    <h1>Settings</h1>
+    <header><h1>Settings</h1><input id="in-settings" aria-label="Search settings" placeholder="Search" spellcheck="false" autocomplete="off"></header>
+    <div id="settings-count" class="soft" role="status"></div>
     <section aria-labelledby="of-look"><h2 id="of-look">Look</h2>
         <div class="pair"><span id="shades-of">Colours</span><div class="choices" role="radiogroup" aria-labelledby="shades-of">
             <label><input type="radio" name="dark" value="desktop">As the system</label>
@@ -725,7 +750,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
             <label><input type="radio" name="dark" value="dark">Dark</label>
         </div></div>
         <label class="tick"><input type="checkbox" name="night"><span>Dark for websites without such a look, too<small>Only when this window is dark. Photos and films stay as they are.</small></span></label>
-        <div class="pair"><span id="places-of">Tabs<small>At the side you can pin tabs and make spaces.</small></span><div class="choices" role="radiogroup" aria-labelledby="places-of">
+        <div class="pair"><span id="places-of">Tabs<small>At the side you can pin tabs and make spaces. Like a profile, a space can have its own accounts.</small></span><div class="choices" role="radiogroup" aria-labelledby="places-of">
             <label><input type="radio" name="side" value="top">Above the page</label>
             <label><input type="radio" name="side" value="side">At the side</label>
         </div></div>
@@ -733,12 +758,16 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <div class="pair"><label for="default-zoom">Default zoom for websites</label><div>
             <input id="default-zoom" type="range" name="zoom" min="50" max="200" step="5"><output id="zoom-value" for="default-zoom" aria-hidden="true"></output>
         </div></div>
+        <label class="tick"><input type="checkbox" name="card"><span>Let the graphics card play films<small>That takes less power. Turn it off if films look wrong.</small></span></label>
+        <div id="home-choice"><label class="tick"><input type="checkbox" name="home"><span>Home button</span></label>
+        <div id="own-home"><label>Home address. Leave empty for a new tab.<input id="home-address" spellcheck="false" autocomplete="off"></label><span id="bad-home" role="status" hidden>Not saved. Use an http:// or https:// address.</span></div></div>
     </section>
     <section aria-labelledby="of-new"><h2 id="of-new">New tab</h2>
         <label class="tick"><input type="checkbox" name="places"><span>Show bookmarks and where I often go<small>Turn this off if others see your screen. The address bar still finds them as you type.</small></span></label>
+        <label class="tick"><input type="checkbox" name="reopens"><span>Open my last tabs when Mioglobin starts<small>Restores the windows and tabs of the last session at startup.</small></span></label>
     </section>
     <section id="search" aria-labelledby="of-search" tabindex="-1"><h2 id="of-search">Search</h2>
-        <div id="engines" role="radiogroup" aria-labelledby="of-search">
+        <div><div id="engines" role="radiogroup" aria-labelledby="of-search">
             <label class="tick"><input type="radio" name="search" value="https://duckduckgo.com/?q=%s">DuckDuckGo</label>
             <label class="tick"><input type="radio" name="search" value="https://www.google.com/search?q=%s">Google</label>
             <label class="tick"><input type="radio" name="search" value="https://www.bing.com/search?q=%s">Bing</label>
@@ -746,7 +775,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
             <label class="tick"><input type="radio" name="search" value="https://www.startpage.com/do/search?q=%s">Startpage</label>
             <label class="tick"><input type="radio" name="search" value="">Another one</label>
         </div>
-        <div id="own-engine"><label>Address of that search engine, with %s where the words go<input id="where" spellcheck="false"></label><span id="bad-search" role="status" hidden>Not saved. Use an http:// or https:// address with %s where the words go.</span></div>
+        <div id="own-engine"><label>Address of that search engine, with %s where the words go<input id="where" spellcheck="false"></label><span id="bad-search" role="status" hidden>Not saved. Use an http:// or https:// address with %s where the words go.</span></div></div>
         <label class="tick"><input type="checkbox" name="guess"><span>Offer words while I type<small>It then hears what stands in the address bar at each pause, without cookies.</small></span></label>
     </section>
     <section aria-labelledby="of-privacy" tabindex="-1"><h2 id="of-privacy">Privacy</h2>
@@ -763,6 +792,11 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <section aria-labelledby="of-links"><h2 id="of-links">Links</h2>
         <p id="own" hidden>Links in other programs open in your default browser, not here. <button class="choice" type="button" id="take">Open them here</button></p>
         <label class="tick"><input type="checkbox" name="small"><span>Open links from other programs in a small window<small>A button in it moves the page to your tabs.</small></span></label>
+    </section>
+    <section id="plugins" aria-labelledby="of-plugins" tabindex="-1" hidden><h2 id="of-plugins">Plugins</h2>
+        <p class="soft">Small extensions that add something to Mioglobin. You see what one may do before you add it.</p>
+        <div class="sites" id="added" hidden><p id="added-of">You added these:</p><div role="list" aria-labelledby="added-of"></div></div>
+        <form id="bring"><label>Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code><input id="plugin-at" spellcheck="false" autocomplete="off"></label><button class="choice">Look at it</button><button class="choice" type="button" id="more-plugins">Look for some on GitHub</button><span id="plugin-trouble" role="status" hidden></span></form>
     </section>
     <section id="about" aria-labelledby="of-about" tabindex="-1"><h2 id="of-about">About</h2>
         <svg class="brand" role="img" aria-label="Mioglobin"><use href="#logo"/></svg>
@@ -782,6 +816,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="tool" id="back" aria-label="Back" title="Back (Alt+Left)"><svg width="16" height="16"><path d="M9.5 3 4.5 8l5 5"/></svg></button>
         <button class="tool" id="forward" aria-label="Forward" title="Forward (Alt+Right)"><svg width="16" height="16"><path d="M6.5 3l5 5-5 5"/></svg></button>
         <button class="tool" id="reload" aria-label="Reload" title="Reload (Ctrl+R)"><svg width="16" height="16"><path/></svg></button>
+        <button class="tool" id="home" aria-label="Home" title="Home (Alt+Home)" hidden><svg width="16" height="16"><path d="M2 7.5 8 2l6 5.5M3.5 6.5v7h3v-4h3v4h3v-7"/></svg></button>
         <form id="field" autocomplete="off">
             <button type="button" id="safety" aria-haspopup="dialog" aria-expanded="false" title="About this site" hidden></button>
             <div id="place">
@@ -798,6 +833,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="tool" id="others" aria-label="Agents behind this window" title="Agents behind this window" aria-haspopup="dialog" aria-expanded="false" hidden><svg width="16" height="16"><path d="M5.5 5V2.8h8v6.7h-2M2.5 5.5h9v7.7h-9z"/></svg><i></i><b class="you" id="as-you" hidden>as you</b></button>
         <button class="tool" id="loads" aria-label="Downloads" title="Downloads (Ctrl+J)" aria-haspopup="dialog" aria-expanded="false" hidden><svg width="16" height="16"><path d="M8 2.5v7M4.8 6.7 8 9.8l3.2-3.1M3 13h10"/></svg><i></i></button>
         <button class="choice" type="button" id="settle">Move to my tabs</button>
+        <button class="tool" id="find-tab" aria-label="Find a tab" title="Find a tab (Ctrl+Shift+A)" hidden><svg width="16" height="16"><path d="M4 6l4 4 4-4"/></svg></button>
         <button class="tool" id="new" aria-label="New tab" title="New tab (Ctrl+T)"><svg width="16" height="16"><path d="M8 3v10M3 8h10"/></svg></button>
         <button class="tool" id="more" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></button>
     </div>
@@ -846,6 +882,20 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <p class="soft" id="there"></p>
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
+<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title" aria-describedby="plugin-from plugin-may" hidden>
+    <b id="plugin-title"></b>
+    <p class="soft" id="plugin-from"></p>
+    <ul id="plugin-may"></ul>
+    <p class="soft" id="plugin-says"></p>
+    <button class="choice" type="button" id="plugin-read" aria-expanded="false" aria-controls="plugin-files">Read its files</button>
+    <textarea id="plugin-files" readonly spellcheck="false" aria-label="Its files" hidden></textarea>
+    <div class="ends"><button class="choice" type="button" id="no-plugin">No</button><button class="choice main" type="button" id="add-plugin"></button></div>
+</section>
+<section class="sheet" id="told" role="dialog" aria-labelledby="told-by" aria-describedby="told-text" hidden>
+    <b id="told-by"></b>
+    <pre id="told-text"></pre>
+    <div class="ends"><button class="choice" type="button" id="copy-told">Copy</button><button class="choice main" type="button" id="end-told">Close</button></div>
+</section>
 <div class="sheet" id="ask" role="dialog" aria-label="Where to" hidden></div>
 <div class="sheet" id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
 <form class="sheet" id="find" autocomplete="off" hidden>
@@ -887,8 +937,8 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     </div>
 </form>
 <section class="sheet" id="choose" role="dialog" aria-label="Choose a value" hidden></section>
-<section class="sheet" id="downloads" role="dialog" aria-label="Downloads" aria-labelledby="downloads no_files" hidden>
-    <p class="soft" id="no_files">Nothing was downloaded since the browser started</p>
+<section class="sheet" id="downloads" role="dialog" aria-label="Downloads" hidden>
+    <p class="soft" id="no_files">This list is empty.</p>
     <div id="list" role="list" aria-label="Files" tabindex="-1"></div>
     <button class="row" type="button" id="unlist" data-do="clear">Clear this list</button>
 </section>
@@ -902,6 +952,7 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <p class="soft" id="blocked"></p>
     <button class="choice" type="button" id="unblock"></button>
     <button class="choice" type="button" id="darken"></button>
+    <div id="plugins-here"></div>
     <p class="soft" id="kept"></p>
     <button class="choice" type="button" id="unkeep">Delete site data and reload</button>
     <p class="soft" id="may"></p>
@@ -911,6 +962,10 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
     <b id="caret-title">Move through pages with a caret?</b>
     <p id="caret-help">Use the arrow keys to move through text and hold Shift to select it. Press F7 again to turn this off.</p>
     <div class="ends"><button class="choice" id="no-caret">Cancel</button><button class="choice main" id="start-caret">Turn on</button></div>
+</section>
+<section class="sheet" id="many" role="dialog" aria-labelledby="many-title" hidden>
+    <b id="many-title"></b>
+    <div class="ends"><button class="choice" id="no-many">Cancel</button><button class="choice main" id="open-many">Open</button></div>
 </section>
 <section class="sheet" id="restart" role="dialog" aria-labelledby="restart-title" aria-describedby="restart-help" hidden>
     <b id="restart-title"></b>
@@ -967,8 +1022,9 @@ body:has(:is(#passkey, #crash):not([hidden])) #dialog.wish, body:has(#dialog:not
         <button class="choice" type="button" id="export">Export</button>
     </div>
     <div id="secrets"></div>
-    <p class="soft" id="about-key"></p>
+    <p class="soft" id="about-key" role="status"></p>
 </section>
+<div class="sheet" id="actions" role="menu" tabindex="-1" hidden></div>
 <div class="sheet" id="link" aria-hidden="true" hidden></div>
 <div class="sheet" id="notice" role="status" hidden></div>
 <div class="sheet" id="hint" role="tooltip" hidden></div>
@@ -982,6 +1038,7 @@ const $ = id => document.getElementById(id)
 // What agents can do as well, such as `select`, has its answer once the page is there. Nobody here waits for that, and a page that hangs or can't be opened says so itself.
 const run = (name, params = {}) => { const said = hemo.run(name, params); if (!name.startsWith('ui.')) said.catch(() => {}); return said }
 const press = what => () => run('ui.key', { do: what })
+const another_tab = e => e.ctrlKey || e.metaKey || e.button === 1
 const CROSS = 'M4 4l8 8M12 4l-8 8', SMALL_CROSS = 'M5 5l6 6M11 5l-6 6', AGAIN = 'M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3'
 const drawing = path => `<svg width="16" height="16" viewBox="0 0 16 16"><path d="${path}"/></svg>`
 const SIGNS = {
@@ -997,8 +1054,8 @@ const SIGNS = {
 }
 
 const root = document.documentElement, is_private = root.classList.contains('private')
-/// There this text is another: `MAC_WORDS`.
-const on_mac = 'Ctrl+' !== 'Ctrl' + '+'
+/// There this text is another: `MAC_WORDS`, `WINDOWS_WORDS`.
+const on_mac = 'Ctrl+' !== 'Ctrl' + '+', on_windows = ['Quit', 'Ctrl+Q'][0] !== 'Qu' + 'it'
 root.classList.toggle('mac', on_mac)
 
 let state = { tabs: [], active: 0 }
@@ -1026,6 +1083,7 @@ function draw() {
     show('start', fresh)
     show('settings', t?.settings)
     if (t?.settings) $('settings').firstChild.style.zoom = t.zoom
+    else if (in_settings.value && !state.tabs.some(x => x.settings)) in_settings.value = ''
     const was_hidden = $('bar').hidden
     show('bar', !state.full_screen || fresh)
     // Bookmarks that came before had no width in it.
@@ -1043,6 +1101,7 @@ function draw() {
     reload.querySelector('path').setAttribute('d', loading ? CROSS : AGAIN)
     reload.title = loading ? 'Stop (Esc)' : 'Reload (Ctrl+R)'
     reload.setAttribute('aria-label', loading ? 'Stop' : 'Reload')
+    show('home', state.home_button)
     // What is typed there is over once the page goes elsewhere.
     const has_moved = was_at[0] === t?.id && was_at[1] !== t?.url
     if (has_moved) drafts.delete(t.id)
@@ -1084,7 +1143,7 @@ function draw() {
     draw_dialog(t?.dialog)
     draw_agent(t?.agent)
     draw_visitor()
-    draw_offer(t?.offer)
+    draw_offer(t?.offer ?? (here && { plugin: here }))
     draw_plea()
     draw_find(t)
     draw_print(t)
@@ -1098,6 +1157,8 @@ function draw() {
     if (now === shown) return
     const is_other = shown.split(' ')[0] !== now.split(' ')[0], had_settings = shown.endsWith('true')
     shown = now
+    // The page that somebody went to is there now, and they already type where to go next.
+    if (asking && !is_other && !is_drawn(t)) return looked && look()
     close_sheet()
     stop_asking()
     const draft = drafts.get(t?.id), was_typing = is_other && document.activeElement === $('address')
@@ -1142,6 +1203,7 @@ function dress(e, t, name, where) {
     const what = is_busy(t) ? 'busy' : t.crashed || t.failed ? 'trouble' : t.fresh ? 'ours' : t.settings ? 'settings' : icons.get(t.id) || t.icon || 'site', is_on = t.id === state.active
     e.classList.toggle('sounds', !!t.heard || !!t.silent)
     e.classList.toggle('silent', !!t.silent)
+    e.classList.toggle('asleep', !!t.asleep)
     e.classList.toggle('captures', !!t.captures)
     draw_captures(e.children[3], t.captures ?? '', 'This page')
     e.classList.toggle('agent', has_agent(t))
@@ -1149,7 +1211,7 @@ function dress(e, t, name, where) {
     e.children[2].setAttribute('aria-label', t.silent ? 'Muted' : 'Plays sound')
     e.children[2].title = t.silent ? 'Unmute' : 'Mute'
     e.setAttribute('aria-selected', is_on)
-    e.setAttribute('aria-label', name + (t.silent ? ', muted' : t.heard ? ', plays sound' : '') + (t.captures ? `, uses your ${captured(t)}` : '') + (has_agent(t) ? `, with an agent${t.agent.you ? ' as you' : ''}` : '') + where)
+    e.setAttribute('aria-label', name + (t.asleep ? ', asleep' : '') + (t.silent ? ', muted' : t.heard ? ', plays sound' : '') + (t.captures ? `, uses your ${captured(t)}` : '') + (has_agent(t) ? `, with an agent${t.agent.you ? ' as you' : ''}` : '') + where)
     e.children[1].textContent = name
     // Tab reaches the selected one. The arrows go through the others.
     e.tabIndex = is_on ? 0 : -1
@@ -1167,9 +1229,9 @@ function draw_tabs() {
         e.dataset.id = t.id
         old.delete(String(t.id))
         set_at(list, i, e)
-        // With its place, as Orca leaves out what is called like the page.
+        // With its place, as Orca leaves out what is called like the page. VoiceOver, NVDA and Narrator count them themselves.
         const all = row_of(t), row = all.filter(x => mine.includes(x)), n = row.length, others = all.filter(x => x !== t).map(name_of).join(', ')
-        dress(e, t, name_of(t), (others ? `, beside ${others}` : '') + (mine.length > 1 ? `, ${i + 1} of ${mine.length}` : ''))
+        dress(e, t, name_of(t), (others ? `, beside ${others}` : '') + (mine.length > 1 && !on_mac && !on_windows ? `, ${i + 1} of ${mine.length}` : ''))
         for (const [name, on] of [['part', n > 1], ['first', n > 1 && row[0] === t], ['last', n > 1 && row[n - 1] === t], ['many', n > 2], ['shows', others && all.includes(tab())]]) e.classList.toggle(name, !!on)
         e.style.setProperty('--parts', n)
     })
@@ -1180,11 +1242,14 @@ function draw_tabs() {
     // Where there are too many the strip scrolls.
     const now = `${state.active} ${state.tabs.length}`
     if (now !== in_sight) in_sight = now, scroll_to_tab()
+    draw_find_tab()
 }
+/// Once the titles have no room above the page any more, a button leads to them.
+const draw_find_tab = () => show('find-tab', !side && state.tabs.length > 1 && state.tabs.length * 140 > $('tabs').clientWidth)
 const scroll_to_tab = () => $('bar').querySelector('.tab[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 // At the side it gets shorter when agents come, and above the page when the window does.
 new ResizeObserver(() => { if (side) scroll_to_tab() }).observe($('lists'))
-new ResizeObserver(() => { if (!side) scroll_to_tab() }).observe($('tabs'))
+new ResizeObserver(() => { if (!side) scroll_to_tab(); draw_find_tab() }).observe($('tabs'))
 /// The tabs that the strip has. At the side those of agents are in a list of their own, and so are those that stay.
 const in_list = () => side ? state.tabs.filter(t => t.agent?.is !== 'own' && !t.home && t.here) : state.tabs
 /// For which tabs the strip was scrolled last.
@@ -1267,10 +1332,12 @@ function stands() {
 }
 /// The tab and the address that showed last.
 let was_at = []
+/// Where the tab in front goes, or is.
+const goal = () => going?.tab === state.active ? going.url : tab()?.to || tab()?.url || ''
 
 function reset_address() {
     if (menu_of) return
-    const url = going?.tab === state.active ? going.url : tab()?.to || tab()?.url || '', shown = $('shown')
+    const url = goal(), shown = $('shown')
     const address = drafts.get(state.active) ?? (url === 'about:blank' ? '' : url)
     write(address)
     $('place').classList.toggle('shown', !!address)
@@ -1323,9 +1390,10 @@ function cover() {
 }
 addEventListener('resize', () => { if (open === 'menu') close_sheet(); arrange(); draw(); draw_offers() })
 
-/// A click on a button leaves the keyboard to the page, also on one that is off, which hears of no `mouseup`, and so does a finger that only scrolls.
+/// A click on a button leaves the keyboard to the page, also on one that is off, which hears of no `mouseup`, and so does a finger that only scrolls. A sheet that stays
+/// keeps it, or the list of names would be open for good after a click on its heading.
 for (const type of ['pointerup', 'touchend', 'touchcancel']) addEventListener(type, () => setTimeout(() => {
-    if (!document.activeElement?.matches('input, #tools *') && !is_modal()) to_page()
+    if (!open && !document.activeElement?.matches('input, #tools *') && !is_modal()) to_page()
 }))
 /// On an empty tab the address bar keeps it.
 $('start').addEventListener('mousedown', e => e.preventDefault())
@@ -1365,10 +1433,11 @@ function arrange() {
     stop_asking()
     side = now
     root.classList.toggle('side', side)
+    if (tab()?.settings && in_settings.value) filter_settings()
     draw_spaces()
     $('tabs').setAttribute('aria-orientation', side ? 'vertical' : 'horizontal')
-    if (side) put('ways', 'back', 'forward', 'reload', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
-    else put('row', 'back', 'forward', 'reload', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'new', 'more'), put('bar', 'tabs', 'front', 'tail', 'row', 'shelf', 'busy')
+    if (side) put('ways', 'back', 'forward', 'reload', 'home', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
+    else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'find-tab', 'new', 'more'), put('bar', 'tabs', 'front', 'tail', 'row', 'shelf', 'busy')
     make_room()
     draw_shelf()
     in_sight = ''
@@ -1548,15 +1617,24 @@ $('tabs').addEventListener('contextmenu', e => {
         ['Move to new window', '', state.tabs.length > 1 && (() => run('ui.move_out', { tab: id }))],
         ...row_of(t).length > 1 ? [['Alone again', '', () => run('ui.alone', { tab: id })]] : can_join(t) ? [[BESIDE, '', () => run('ui.beside', { tab: id, to: state.active })]] : [],
         [t.silent ? 'Unmute' : 'Mute', '', () => run('ui.hush', { tab: id, on: !t.silent })],
+        ['Put to sleep', '', can_sleep(t) && (() => put_to_sleep([t]))],
+        ['Put other tabs to sleep', '', others.some(can_sleep) && (() => put_to_sleep(others))],
         null,
         ...side && can_star(t) && !is_private ? [['Pin', '', () => run('ui.pin', { tab: id, into: space().root })], ['Make it a favourite', '', () => run('ui.pin', { tab: id, into: FAVES })],
-            ...spaces.filter(s => s !== space()).slice(0, 8).map(s => [`Into the space “${s.name.slice(0, 30)}”`, '', () => to_space(id, s)]), null] : [],
+            ...move_to(other_spaces(id)), null] : [],
         ['Close', id === state.active ? 'Ctrl+W' : '', () => run('ui.close', { tab: id })],
         ['Close other tabs', '', others.length && close_all(others)],
         [side ? 'Close tabs below' : 'Close tabs to the right', '', after.length && close_all(after)],
         ['Reopen closed tab', 'Ctrl+Shift+T', state.can_reopen && press('reopen')],
     ], e.clientX, e.clientY)
 })
+/// Their memory is free until somebody looks at them again. Those that somebody still needs stay awake.
+const can_sleep = t => !t.asleep && t.id !== state.active && is_page(t)
+async function put_to_sleep(list) {
+    const left = (await Promise.all(list.filter(can_sleep).map(t => run('ui.sleep', { tab: t.id })))).filter(sleeps => !sleeps).length
+    if (left === 1) notify('A tab stays awake: it plays something, may notify you or holds what you wrote.')
+    else if (left) notify(`${left} tabs stay awake: they play something, may notify you or hold what you wrote.`)
+}
 /// A finger takes a tab along, unless there are so many that it scrolls them.
 for (const id of ['tabs', 'faves', 'pins']) $(id).addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return
@@ -1634,13 +1712,15 @@ async function open_trail(e, step) {
 for (const [id, step] of [['back', -1], ['forward', 1]]) {
     const e = $(id)
     let held = 0, was_held = false
-    e.onclick = () => { if (!was_held) press(id)() }
+    e.onclick = e.onauxclick = m => { if (!was_held && m.button < 2) press(another_tab(m) ? id + ' behind' : id)() }
     e.onmousedown = m => { was_held = false; if (!m.button) held = setTimeout(() => { was_held = true; open_trail(e, step) }, 500) }
     e.onmouseup = e.onmouseleave = () => clearTimeout(held)
     e.oncontextmenu = m => { m.preventDefault(); open_trail(e, step) }
 }
-$('reload').onclick = () => run('ui.key', { do: tab()?.loading ? 'stop' : 'reload' })
+$('reload').onclick = e => run('ui.key', { do: tab()?.loading ? 'stop' : e.ctrlKey || e.shiftKey ? 'reload all' : 'reload' })
+$('home').onclick = $('home').onauxclick = e => { if (e.button < 2) press(another_tab(e) ? 'home behind' : 'home')() }
 $('new').onclick = press('new tab')
+$('find-tab').onclick = press('find tab')
 $('star').onclick = press('bookmark')
 hemo.on('bookmark', ({ star, folders, added }) => {
     const { url, title, folder } = star, name = $('star-name'), list = $('star-folder')
@@ -1680,6 +1760,11 @@ hemo.on('kept', now => {
     draw_spaces()
     draw_tabs()
     draw_shelf()
+    if (moved_book) {
+        const [key, folder] = moved_book
+        moved_book = null
+        book_row(key, folder)?.focus()
+    }
     cover()
 })
 /// The one that is open here for something of these, if any is. Favourites are in all spaces.
@@ -1741,14 +1826,20 @@ function rename(row) {
         const name = field.value.trim()
         field.onblur = null
         field.replaceWith(label)
-        if (keeps && name && name !== had) run('ui.name_pin', { what: key, folder: k.folder, name })
-        if (label.closest('#menu')) close_sheet()
-        else if (!keeps) row.focus()
+        if (keeps && name && name !== had) {
+            if (row.closest('#menu:not([hidden])')) {
+                const folder = book_folder(k)
+                moved_book = [books_in(folder).indexOf(k), folder]
+            }
+            run('ui.name_pin', { what: key, folder: k.folder, name })
+        }
+        if (!keeps || row.closest('#menu')) row.focus()
         else to_page()
     }
     field.onkeydown = e => {
         e.stopPropagation()
-        if (e.key === 'Enter') end(true)
+        // Enter ends the edit, not a click on the row that gets the keyboard back.
+        if (e.key === 'Enter') e.preventDefault(), end(true)
         else if (e.key === 'Escape') end(false)
     }
     // The menu that this came from has just given the keyboard back to the page, and the field loses it once for that.
@@ -1774,19 +1865,29 @@ function unpin(k) {
         if (k.title) run('ui.name_pin', { what, folder: k.folder, name: k.title })
     })
 }
-/// The rows of a menu that lead something in the folder `around` into another one of `all`, but no folder into itself.
-const ways_into = (k, around, move, all) => all.filter(f => !f.url && f.folder !== around && (k.url || !`${f.folder}/`.startsWith(k.folder + '/'))).slice(0, 8).map(f => [`Into “${last_part(f.folder).slice(0, 30)}”`, '', move(f.folder)])
+const move_to = places => places.length ? [['Move to', '›', places]] : []
+const other_spaces = (id, move) => spaces.filter(s => s !== space()).map(s => [`Space “${s.name}”`, '', id ? () => to_space(id, s) : move(s.root)])
+/// A folder cannot move into itself or any of its children. The path tells folders of the same name apart.
+function ways_into(k, root, move) {
+    const around = book_folder(k), places = around === root ? [] : [['Out of its folder', '', move(root)]]
+    for (const f of kept) {
+        if (f.url || f.folder === around || root_of(f.folder) !== root || !k.url && `${f.folder}/`.startsWith(k.folder + '/')) continue
+        places.push([f.folder.slice(root.length + 1), '', move(f.folder)])
+    }
+    return places
+}
+const with_all = folder => ['Delete the folder and everything in it', '', async () => {
+    const n = await run('ui.drop_folder', { folder })
+    notify(`“${last_part(folder)}” ${n ? `and its ${n > 1 ? `${n} bookmarks` : 'bookmark'} are` : 'is'} deleted.`, 'Undo', () => run('ui.bring_folder'))
+}]
 function kept_menu(row, x, y) {
     const { k, key } = row, t = tab_for(k), id = t?.id, { root } = space(), is_fave = k.folder === FAVES
-    const around = k.url ? k.folder : k.folder.slice(0, k.folder.lastIndexOf('/')), move = into => () => run('ui.pin', { what: key, into, from: k.folder })
-    const places = [
-        ...is_fave ? [['Pin it instead', '', move(root)]] : [],
-        ...k.url && !is_fave ? [['Make it a favourite', '', move(FAVES)]] : [],
-        ...is_fave ? [] : [...around === root ? [] : [['Out of its folder', '', move(root)]], ...ways_into(k, around, move, kept.filter(f => root_of(f.folder) === root))],
-        ...k.url && !is_fave ? [['Into a new folder', '', () => put_into_new(row)]] : [],
-        ...is_fave ? [] : spaces.filter(s => s.root !== root).slice(0, 8).map(s => [`Into the space “${s.name.slice(0, 30)}”`, '', t && !t.everywhere ? () => to_space(id, s) : move(s.root)]),
+    const move = into => () => run('ui.pin', { what: key, into, from: k.folder })
+    const places = is_fave ? [['Pin it instead', '', move(root)]] : [
+        ...k.url ? [['Make it a favourite', '', move(FAVES)]] : [],
+        ...move_to([...ways_into(k, root, move), ...k.url ? [['New folder', '', () => put_into_new(row)]] : [], ...other_spaces(id, move)]),
     ]
-    if (!k.url) return open_menu([[k.is_shut ? 'Open' : 'Shut', '', () => open_row(row)], ['Rename', '', () => rename(row)], ...places.length ? [null, ...places] : [], null, ['Remove the folder, and keep what is in it', '', () => run('ui.unpin', { what: key, folder: '' })]], x, y)
+    if (!k.url) return open_menu([open_all_entry(k), [k.is_shut ? 'Open' : 'Shut', '', () => open_row(row)], ['Rename', '', () => rename(row)], ...places.length ? [null, ...places] : [], null, ['Remove the folder, and keep what is in it', '', () => run('ui.unpin', { what: key, folder: '' })], with_all(k.folder)], x, y)
     open_menu([
         ...t ? [['Reload', '', () => run('reload', { tab: id })], ['Duplicate', '', () => run('ui.duplicate', { tab: id })], [t.silent ? 'Unmute' : 'Mute', '', () => run('ui.hush', { tab: id, on: !t.silent })], null] : [['Open', '', () => open_row(row)], null],
         ...row.classList.contains('gone') ? [['Back to its address', '', () => run('ui.go_home', { tab: id })], ['Keep the address where it is now', '', can_star(t) && (() => run('ui.settle', { tab: id }))], null] : [],
@@ -1804,9 +1905,11 @@ for (const id of ['faves', 'pins']) {
         if (e.button === 1) e.preventDefault(), row.dataset.id && run('ui.close', { tab: +row.dataset.id })
         if (e.button === 0 && !e.target.closest('.sound')) dragged = +row.dataset.id || null, hold(e, row)
     })
-    box.addEventListener('click', e => {
+    for (const type of ['click', 'auxclick']) box.addEventListener(type, e => {
         const row = row_at(e), tab = +row?.dataset.id
-        if (!row || e.target.closest('input') || is_dropped) return
+        if (!row || e.button > 1 || e.target.closest('input') || is_dropped) return
+        if (!row.k.url && another_tab(e)) return open_all(row.k)
+        if (e.button) return
         if (e.target.closest('.home')) run('ui.go_home', { tab })
         else if (e.target.closest('button')) run('ui.close', { tab })
         else if (e.target.closest('.sound')) run('ui.hush', { tab, on: !e.target.closest('.silent') })
@@ -1838,6 +1941,7 @@ $('bar').addEventListener('keydown', e => {
     const all = [...$('bar').querySelectorAll('.tab')], at = all.indexOf(row), is_folder = row.matches('.folder'), id = +row.dataset.id
     const to = { [side ? 'ArrowDown' : 'ArrowRight']: all[at + 1], [side ? 'ArrowUp' : 'ArrowLeft']: all[at - 1], Home: all[0], End: all.at(-1) }[e.key]
     if (to) to.focus()
+    else if (is_folder && e.key === 'Enter' && another_tab(e)) { if (!e.repeat) open_all(row.k) }
     else if (e.key === 'Enter' || e.key === ' ') { open_row(row); if (!is_folder) to_page() }
     else if (is_folder && (e.key === 'ArrowRight' && row.k.is_shut || e.key === 'ArrowLeft' && !row.k.is_shut)) open_row(row)
     else if (e.key === 'Delete' && id) run('ui.close', { tab: id })
@@ -1931,10 +2035,12 @@ $('bar').addEventListener('wheel', e => {
 
 /// The folder of the bookmarks that shows there. With the tabs at the side there is none, since favourites and pinned tabs are that.
 const BAR = 'Bookmark bar'
-const shows_bar = () => !!bar && !side && !is_private
+/// Not in a narrow window whose tabs belong at the side either: what is told of the bookmarks then is only what stays there.
+const shows_bar = () => !!bar && how === 'top' && !is_private
 const above = folder => folder.slice(0, folder.lastIndexOf('/')), book_name = k => k.url ? k.title || short(k.url) : last_part(k.folder)
+const book_folder = k => k.url ? k.folder : above(k.folder), book_key = k => k?.url || k?.folder || ''
 /// What is right in a folder, in order.
-const books_in = folder => kept.filter(k => (k.url ? k.folder : above(k.folder)) === folder)
+const books_in = folder => kept.filter(k => book_folder(k) === folder)
 const book_sign = k => k.url ? sign(k.icon || 'site') : make('i', { className: 'sign', innerHTML: FOLDER })
 let shelf_drawn = ''
 function draw_shelf() {
@@ -1944,7 +2050,7 @@ function draw_shelf() {
     if (now === shelf_drawn && all.length || $('shelf').querySelector('.names')) return fit_shelf()
     shelf_drawn = now
     $('shelf').replaceChildren(...all.map(k => {
-        const e = make('div', { className: 'book', k, key: k.url || k.folder, tabIndex: -1, title: k.url ? `${book_name(k)}\n${short(k.url)}` : '' }, book_sign(k), make('span', { textContent: book_name(k) }))
+        const e = make('div', { className: 'book', k, key: book_key(k), tabIndex: -1, title: k.url ? `${book_name(k)}\n${short(k.url)}` : '' }, book_sign(k), make('span', { textContent: book_name(k) }))
         e.setAttribute('role', 'button')
         if (!k.url) e.setAttribute('aria-haspopup', 'menu'), e.setAttribute('aria-expanded', false)
         return e
@@ -1976,75 +2082,163 @@ function put_bar(on) {
 hemo.on('bar', on => {
     if (!KEPT) return
     if (on !== null) return bar = on, draw_shelf(), cover()
-    if (side || is_private) return notify(side ? 'With your tabs at the side, favourites and pinned tabs are your bookmark bar.' : 'A private window has no bookmark bar.')
+    if (how !== 'top' || is_private) return notify(how !== 'top' ? 'With your tabs at the side, favourites and pinned tabs are your bookmark bar.' : 'A private window has no bookmark bar.')
     put_bar(!bar)
 })
 
-const book_apart = e => e.ctrlKey || e.metaKey || e.button === 1
-/// Opens one here, or `apart` in a tab behind this one.
-const open_book = (k, apart) => apart ? run('ui.open', { url: k.url, new_tab: true, behind: true }) : take({ url: k.url })
+const direct_books = k => books_in(k.folder).filter(b => b.url)
+function open_all_entry(k) {
+    const n = direct_books(k).length
+    return [`Open all ${n}`, '', n && (() => open_all(k))]
+}
+function open_all(k) {
+    const all = direct_books(k)
+    const go = () => { for (const { url } of all) run('ui.open', { url, new_tab: true, behind: true }) }
+    if (all.length <= 15) return go()
+    $('many-title').textContent = `Open ${all.length} tabs?`
+    $('open-many').onclick = () => { close_sheet(); go() }
+    open_sheet('many', null, $('no-many'))
+}
+$('no-many').onclick = () => close_sheet(true)
+function open_book(k, e) {
+    const apart = another_tab(e)
+    if (!apart || e.shiftKey) close_sheet()
+    if (apart) return run('ui.open', { url: k.url, new_tab: true, behind: !e.shiftKey })
+    if (e.shiftKey) return run('ui.open', { url: k.url, new_window: true })
+    take({ url: k.url })
+}
 /// Those that don't fit into the bar.
 const unseen = () => [...$('shelf').querySelectorAll('.book[hidden]')].map(e => e.k)
-/// A menu of these below something in the bar.
+/// A menu below a button on the bar or beside a folder in another menu.
 function open_books(all, from, name = from.k ? book_name(from.k) : 'More bookmarks') {
     const { left, bottom } = from.getBoundingClientRect()
     open_menu(all.length ? all.map(k => {
         const e = line(book_name(k), '', k.url ? '' : '›')
         e.prepend(book_sign(k))
-        Object.assign(e, { k, key: k.url || k.folder, title: k.url ? short(k.url) : '' })
+        Object.assign(e, { k, key: book_key(k), title: k.url ? short(k.url) : '' })
         e.setAttribute('role', 'menuitem')
-        if (!k.url) e.setAttribute('aria-haspopup', 'menu')
+        if (!k.url) e.setAttribute('aria-haspopup', 'menu'), e.setAttribute('aria-expanded', false)
         e.onclick = e.onauxclick = m => {
-            if (m.button > 1 || m.target.closest('input')) return
-            if (!k.url) return open_books(books_in(k.folder), from, book_name(k))
-            const apart = book_apart(m)
-            if (!apart) close_sheet()
-            open_book(k, apart)
+            if (m.button > 1 || is_dropped || m.target.closest('input')) return
+            if (!k.url) return another_tab(m) ? open_all(k) : menu_beside(e, true)
+            open_book(k, m)
         }
-        e.oncontextmenu = m => { m.preventDefault(); book_menu(k, m.clientX, m.clientY, from) }
+        e.oncontextmenu = m => { if (!m.target.closest('input')) book_menu(k, m.clientX, m.clientY, e) }
         return e
-    }) : [['Nothing is in there yet', '', null]], left, bottom + 4, from, name + (all.length ? '' : ', empty'))
+    }) : [['Nothing is in there yet', '', null]], left, bottom + 4, from, name + (all.length ? '' : ', empty'), true)
 }
-/// Somebody types a new name for one where it stands: in the bar, or in the menu of its folder below `from`.
-function name_book(key, folder, from) {
-    const find = id => [...$(id).children].find(e => e.key === key && !e.hidden), there = folder === BAR && find('shelf')
-    if (!there) open_books(folder === BAR ? unseen() : books_in(folder), from)
-    const row = there || find('menu')
-    if (row) rename(row)
+/// The last child of each menu can be the menu beside it. `by` is the row that opened it.
+function shut_beside(box) {
+    const next = box.lastElementChild
+    if (next?.by) next.by.setAttribute('aria-expanded', false), next.remove()
+}
+function menu_beside(row, enter) {
+    const box = row.parentElement
+    if (box.lastElementChild?.by !== row) {
+        shut_beside(box)
+        if (row.submenu) row.submenu()
+        else if (row.k && !row.k.url) open_books(books_in(row.k.folder), row)
+        else return
+    }
+    const next = box.lastElementChild
+    if (enter) (next.querySelector('.row:not(:disabled)') ?? next).focus()
+}
+/// Chrome on X11, from motion to the menu: 402–412 ms with and without a drag (.work/exp/tmp/rest-folders08/chrome.py).
+let over_book = null, opens_book = 0
+function rest_on(row, across = 0) {
+    const next = row?.parentElement?.lastElementChild
+    if (!row || next?.by === row || !row.submenu && (!row.k || row.k.url) && !next?.by) row = null
+    // On the way across to a menu, give the mouse time to get there.
+    if (row === over_book && !(row && next?.by && (next.leftwards ? across < 0 : across > 0))) return
+    clearTimeout(opens_book)
+    over_book = row
+    if (row) opens_book = setTimeout(() => {
+        if (!row.isConnected) return
+        if (row.matches('.folder')) { if (row.k.is_shut) open_row(row) }
+        else if (row.matches('.book')) { if (row !== return_to) open_books(books_in(row.k.folder), row) }
+        else menu_beside(row)
+    }, 400)
+}
+/// A move can change even which folders fit on the bar. Follow the path through the new rows.
+function book_row(key, folder) {
+    if (!shows_bar()) return
+    // After a rename or a deletion the old key can be gone. Take the same place, or the last one.
+    if (typeof key === 'number') {
+        const all = books_in(folder)
+        key = book_key(all[key] ?? all.at(-1))
+    }
+    const path = []
+    for (let f = folder; f && f !== BAR; f = above(f)) path.unshift(f)
+    let box = $('shelf')
+    const find = id => [...box.children].find(e => !e.hidden && e.key === id)
+    if (!find(path[0] ?? key) && !$('beyond').hidden) {
+        open_books(unseen(), $('beyond'))
+        box = $('menu')
+    }
+    for (const f of path) {
+        const row = find(f)
+        if (!row) return
+        open_books(books_in(f), row)
+        box = box === $('shelf') ? $('menu') : box.lastElementChild
+    }
+    return key ? find(key) : box
+}
+function name_book(key, folder) {
+    const row = book_row(key, folder)
+    if (row?.k) rename(row)
+}
+/// The new order comes with `kept`. Closing the menu before then cancels the return.
+let moved_book = null
+function move_book(k, into, before, again) {
+    if (again) moved_book = [k.url || `${into}/${last_part(k.folder)}`, into]
+    run('ui.pin', { what: book_key(k), into, before, from: k.folder })
 }
 /// Without `k`: the menu of an empty place.
-function book_menu(k, x, y, from = $('beyond')) {
-    const around = !k ? BAR : k.url ? k.folder : above(k.folder), all = books_in(around), what = k && (k.url || k.folder), next = all[all.indexOf(k) + 1], move = into => () => run('ui.pin', { what, into, from: k.folder })
+function book_menu(k, x, y, from) {
+    const around = k ? book_folder(k) : BAR, all = books_in(around), what = book_key(k), at = all.findIndex(b => book_key(b) === what)
+    const move = (into, before) => () => {
+        if (from && into !== around) moved_book = [at, around]
+        move_book(k, into, before, into === around)
+    }
     const add = async () => {
-        const made = await run('ui.add_folder', { into: around, before: k ? what : '' })
+        const made = await run('ui.add_folder', { into: around, before: what })
         // The news that it is there comes before the next answer.
         await run('ui.focus', { to: 'interface' })
-        name_book(made, around, from)
+        name_book(made, around)
     }
     open_menu([
-        ...k?.url ? [['Open in a new tab', '', () => take({ url: k.url }, true)], null] : [],
-        ...k ? [['Rename', '', () => name_book(what, around, from)], ...around === BAR ? [] : [['Out of its folder', '', move(BAR)]], ...ways_into(k, around, move, kept)] : [],
+        ...k ? [k.url ? ['Open in a new tab', '', () => take({ url: k.url }, true)] : open_all_entry(k), null] : [],
+        ...k ? [['Rename', '', () => name_book(what, around)]] : [],
+        ...from && at >= 0 ? [['Move up', '', at > 0 && move(around, book_key(all[at - 1]))], ['Move down', '', all[at + 1] && move(around, book_key(all[at + 2]))]] : [],
+        ...k ? move_to(ways_into(k, BAR, move)) : [],
         ['New folder', '', add],
-        ...can_star(tab()) ? [['Bookmark this page here', '', () => run('ui.pin', { tab: state.active, into: around })]] : [],
-        ...k ? [null, [k.url ? 'Delete' : 'Remove the folder, and keep what is in it', '', () => {
-            run('ui.unpin', { what, folder: k.folder })
-            if (k.url) notify(`“${book_name(k)}” is deleted.`, 'Undo', () => run('ui.pin', { what, into: around, before: next?.url || next?.folder || '', name: k.title }))
+        ...can_star(tab()) ? [['Bookmark this page here', '', () => {
+            const is_folder = k && !k.url
+            run('ui.pin', { tab: state.active, into: is_folder ? k.folder : around })
+            if (is_folder) notify(`This page is in “${last_part(k.folder)}” now.`)
         }]] : [],
+        ...k ? [null, [k.url ? 'Delete' : 'Remove the folder, and keep what is in it', '', () => {
+            if (from) moved_book = [at, around]
+            run('ui.unpin', { what, folder: k.folder })
+            if (k.url) notify(`“${book_name(k)}” is deleted.`, 'Undo', () => run('ui.pin', { what, into: around, before: book_key(all[at + 1]), name: k.title }))
+        }], ...k.url ? [] : [with_all(k.folder)]] : [],
         null,
         ['Hide the bookmark bar', 'Ctrl+Shift+B', () => put_bar(false)],
-    ], x, y)
+    ], x, y, from)
 }
 $('beyond').onclick = () => open_books(unseen(), $('beyond'))
-$('shelf').addEventListener('mousedown', e => {
-    const row = e.target.closest('.book')
-    if (!row || e.target.closest('input')) return
+for (const id of ['shelf', 'menu']) $(id).addEventListener('mousedown', e => {
+    const row = e.target.closest('.book, .row')
+    if (!row?.k || e.target.closest('input')) return
+    rest_on(null)
     if (e.button === 1) e.preventDefault()
     if (!e.button) hold(e, row)
 })
 for (const type of ['click', 'auxclick']) $('shelf').addEventListener(type, e => {
     const row = e.target.closest('.book')
     if (!row || e.button > 1 || is_dropped || e.target.closest('input')) return
-    if (row.k.url) open_book(row.k, book_apart(e))
+    if (row.k.url) open_book(row.k, e)
+    else if (another_tab(e)) open_all(row.k)
     else open_books(books_in(row.k.folder), row)
 })
 $('shelf').addEventListener('contextmenu', e => {
@@ -2053,9 +2247,9 @@ $('shelf').addEventListener('contextmenu', e => {
     if (!e.target.closest('input, #beyond')) book_menu(row?.k, e.clientX, e.clientY)
 })
 for (const id of ['shelf', 'menu']) $(id).addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || !e.target.k?.url || !book_apart(e)) return
+    if (e.key !== 'Enter' || !e.target.k || !another_tab(e) && !(e.shiftKey && e.target.k.url)) return
     e.preventDefault()
-    if (!e.repeat) open_book(e.target.k, true)
+    if (!e.repeat) e.target.k.url ? open_book(e.target.k, e) : open_all(e.target.k)
 })
 $('shelf').addEventListener('keydown', e => {
     const all = [...$('shelf').children].filter(e => !e.hidden && e.matches('.book, #beyond')), at = all.indexOf(e.target), { k } = e.target
@@ -2067,9 +2261,26 @@ $('shelf').addEventListener('keydown', e => {
     else return
     e.preventDefault()
 })
-/// Where something would go there: into a folder, or before what is right of the mouse. `row` goes itself.
+/// A folder opens below the bar, or beside it when it is tall enough to cover the bar.
+function aim_in_menu(x, y, row) {
+    const menu = document.elementFromPoint(x, y)?.closest('#menu, #menu .sheet')
+    if (!menu) return aim_at_shelf(x, y, row)
+    const box = menu.getBoundingClientRect()
+    menu.scrollTop += y < box.top + 12 ? -8 : y > box.bottom - 12 ? 8 : 0
+    const last = menu.lastElementChild, by = menu.by ?? return_to
+    const end = last.by ? last.previousElementSibling : last
+    const e = document.elementFromPoint(box.left + box.width / 2, y)?.closest('.row') ?? (y < box.top + box.height / 2 ? menu.firstElementChild : end)
+    if (row.k && !row.k.url && (by?.key === row.key || by?.key?.startsWith(row.key + '/'))) return null
+    if (!e?.k) return by?.k ? { into: by.key, before: '', folder: by } : null
+    if (e.key === row.key) return null
+    const r = e.getBoundingClientRect()
+    if (!e.k.url && y > r.top + 8 && y < r.bottom - 8) return { into: e.key, before: '', folder: e }
+    const top = y < r.top + r.height / 2, next = top ? e : e.nextElementSibling
+    return next?.key && next.key === row.key ? null : { into: book_folder(e.k), before: next?.key ?? '', over: e.k.url && e, line: [r.x, (top ? r.top : r.bottom) - 1, r.width, 2] }
+}
+/// A folder, or before what is right of the mouse. Even behind the last mark `row` is also in the bar.
 function aim_at_shelf(x, y, row) {
-    const box = $('shelf').getBoundingClientRect(), all = [...$('shelf').querySelectorAll('.book')].filter(e => e !== row), shown = all.filter(e => !e.hidden)
+    const box = $('shelf').getBoundingClientRect(), all = [...$('shelf').querySelectorAll('.book')].filter(e => e.key !== row?.key), shown = all.filter(e => !e.hidden)
     if (!shows_bar() || y < box.top - 4 || y > box.bottom + 4) return null
     for (const e of shown) {
         const r = e.getBoundingClientRect()
@@ -2104,6 +2315,7 @@ let is_dropped = false
 function hold(e, row, id = +row.dataset.id) { held = { row, k: row.k, key: row.key, id, x: e.clientX, y: e.clientY, goes: false } }
 function let_loose() {
     if (!held) return
+    rest_on(null)
     held.row.classList.remove('leaves')
     held = null
     show_aim(null)
@@ -2111,15 +2323,20 @@ function let_loose() {
     root.classList.remove('invites')
 }
 function put_down() {
-    if (!held?.goes || !aim) return
-    const { k, key, id } = held, { into, before, to } = aim
+    if (!held?.goes) return
     is_dropped = true
     setTimeout(() => is_dropped = false)
+    if (!aim) return
+    const { k, key, id } = held, { into, before, to } = aim
     if (aim.beside) held.is_agents ? run('ui.show_tab', { tab: id, ...aim }) : id ? run('ui.beside', { tab: id, to: aim.beside, left: aim.left }) : run('ui.open', { url: key, beside: aim.beside, left: aim.left })
     else if (aim.space) {
         if (id && k?.folder !== FAVES) to_space(id, aim.space)
         else run('ui.pin', { what: key, into: aim.space.root, from: k.folder })
-    } else if (into) run('ui.pin', k ? { what: key, into, before, from: k.folder } : { tab: id, into, before })
+    } else if (into && k) {
+        const again = open === 'menu' && (into !== BAR || return_to === $('beyond'))
+        move_book(k, into, before, again)
+        if (again) return
+    } else if (into) run('ui.pin', { tab: id, into, before })
     else if (!k) {
         if (row_of(state.tabs.find(t => t.id === id)).length > 1) run('ui.alone', { tab: id })
         run('move', { tab: id, to })
@@ -2129,10 +2346,12 @@ function put_down() {
         const t = state.tabs.find(t => t.id === id)
         if (t) run('move', { tab: id, to })
     })
+    if (open === 'menu') close_sheet()
 }
-function show_aim(a) {
+function show_aim(a, across) {
+    if (held?.goes) rest_on(a?.folder || a?.over, across)
+    ;(aim?.folder || aim?.dot)?.classList.remove('aims')
     aim = a
-    for (const e of $('bar').querySelectorAll('.aims')) e.classList.remove('aims')
     ;(a?.folder || a?.dot)?.classList.add('aims')
     $('gap').hidden = !a?.line
     if (a?.line) $('gap').style.cssText = ['left', 'top', 'width', 'height'].map((name, i) => `${name}:${a.line[i]}px`).join(';')
@@ -2178,6 +2397,8 @@ addEventListener('pointermove', e => {
         if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 5) return
         held.goes = true
         held.row.classList.add('leaves')
+        // Until release, Escape belongs to the drag and not to the page.
+        if (!open) run('ui.focus', { to: 'interface' })
         // A folder stays among what is pinned.
         if (side && !is_private && !held.is_agents && !is_sign && held.k?.url !== '') {
             $('faves').style.top = $('slot').offsetTop + 'px'
@@ -2192,6 +2413,7 @@ addEventListener('pointermove', e => {
         let_loose()
         return run('ui.carry', { url, name, html: make('a', { href: url, textContent: name }).outerHTML, x, y, width, height })
     }
+    if (open === 'menu') return show_aim(aim_in_menu(e.clientX, e.clientY, held.row), e.movementX)
     if (!side || is_sign) return show_aim(aim_at_shelf(e.clientX, e.clientY, held.row))
     const box = $('lists').getBoundingClientRect()
     $('lists').scrollTop += e.clientY < box.top + 12 ? -8 : e.clientY > box.bottom - 12 ? 8 : 0
@@ -2293,24 +2515,28 @@ hemo.on('given', n => given = n)
 let last_field = null
 $('settings').addEventListener('focusin', e => last_field = e.target)
 function to_page() {
+    // What it asks waits for a word, and nothing else in the page hears a key until then.
+    if (awaits && !$('dialog').hidden) return run('ui.focus', { to: 'interface' }), awaits.focus()
     if (!tab()?.settings) return run('ui.focus', { to: 'page', given })
     run('ui.focus', { to: 'interface' })
     ;(last_field?.checkVisibility() ? last_field : $('settings')).focus({ preventScroll: true })
 }
-/// With the tabs at the side somebody types in the middle of the window where to go, in a `new` tab or in the one that is `here`. '' while nobody does.
+/// Somebody types in the middle of the window which `tab` they want, and with the tabs at the side where to go, in a `new` tab or in the one that is `here`. '' while nobody does.
 let asking = '', quiet_there
 function ask(what) {
-    const url = tab()?.to || tab()?.url || ''
+    const url = goal()
     asking = what
     $('slot').dataset.at = host_of(url) || short(url)
+    if (!side) $('field').before($('slot'))
     $('ask').append($('field'), $('suggest'))
+    $('ask').ariaLabel = what === 'tab' ? 'Which tab' : 'Where to'
     $('place').classList.remove('shown')
     show('ask', true)
     typed = ''
     quiet_there = undefined
     quiet_here().then(q => quiet_there = q)
     write(what === 'here' && url !== 'about:blank' ? url : '')
-    $('address').placeholder = what === 'beside' ? 'What to have beside this page' : 'Search, or type an address, a tab or a command'
+    $('address').placeholder = { tab: 'Which tab?', beside: 'What to have beside this page' }[what] ?? 'Search, or type an address, a tab or a command'
     focus_address()
     look()
 }
@@ -2319,7 +2545,8 @@ function stop_asking() {
     if (!asking) return
     asking = typed = ''
     show('ask', false)
-    $('slot').prepend($('field'))
+    if (side) $('slot').prepend($('field'))
+    else $('slot').before($('field')), $('bar').append($('slot'))
     $('ask').after($('suggest'))
     $('address').placeholder = 'Search or enter an address'
     to_page()
@@ -2363,7 +2590,7 @@ $('address').addEventListener('input', e => {
     look()
     // The search engine hears only what stands there when somebody pauses.
     clearTimeout(asks)
-    asks = setTimeout(() => run('ui.guess', { text: typed.trim() }), 200)
+    asks = setTimeout(() => asking !== 'tab' && run('ui.guess', { text: typed.trim() }), 200)
 })
 let asks
 /// Words of the search engine go behind what the user knows.
@@ -2387,9 +2614,10 @@ async function look() {
     if (looked++) return
     const text = typed.trim(), at = shown + asking
     let r, again
-    try { r = text || (asking || tab()?.fresh) && !is_private ? await run('ui.suggest', { text }) : { found: [] } } finally { again = looked > 1, looked = 0 }
+    try { r = asking === 'tab' ? { found: await run('ui.tabs', { text }) } : text || (asking || tab()?.fresh) && !is_private ? await run('ui.suggest', { text }) : { found: [] } } finally { again = looked > 1, looked = 0 }
     if (again) return look()
     if (typed.trim() !== text || shown + asking !== at) return
+    if (asking === 'tab') return offers = r.found.map(o => ({ ...o, icon: icons.get(o.tab) || o.icon })), chosen = offers.length ? 0 : -1, draw_offers()
     const n = text ? 0 : r.last?.length
     offers = r.go ? [{ ...r.go, is_typed: true }, ...r.found] : r.found
     whole = r.go?.more ? typed + r.go.more : ''
@@ -2407,9 +2635,13 @@ async function look() {
         if (all.length) offers.push({ url: '', title: 'Import passwords from a CSV file', act: open_passwords })
     }
     if (side) add_own(text)
+    else offers.splice(offers.filter(o => o.is_typed || o.is_whole).length, 0, ...acts_in(plugin_acts(), text)), offers = offers.filter(o => !text || o.tab !== state.active).slice(0, 10)
     chosen = r.go ? 0 : -1
     draw_offers()
 }
+/// What of these is found by the words that somebody typed. Some have more names than the one that shows.
+const acts_in = (all, text) => text.length < 2 ? [] : all.filter(c => c?.[2] && text.toLowerCase().split(/\s+/).every(w => `${c[0]} ${c[3] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
+    .map(([title, keys, act]) => ({ url: '', title, keys, act }))
 /// At the side the field also finds what is open in this window, and what the browser can do, by its name.
 function add_own(text) {
     const words = text.toLowerCase().split(/\s+/), first = offers.filter(o => o.is_typed || o.is_whole), is_beside = asking === 'beside'
@@ -2418,25 +2650,34 @@ function add_own(text) {
         .map(t => ({ url: t.url, title: name_of(t), tab: t.id, icon: icons.get(t.id) }))
     // What is pinned is in sight already. To have something beside this page, one mostly takes what is open.
     if (!text) return offers = [...is_beside ? tabs : [], ...others.filter(o => !pin_of(o))].slice(0, asking ? 8 : 30)
-    const acts = text.length < 2 || is_beside ? [] : commands().filter(c => c?.[2] && words.every(w => c[0].toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
     offers = [...first, ...others.filter(o => o.tab), ...tabs,
-        ...acts.map(([title, keys, act]) => ({ url: '', title, keys, act })), ...others.filter(o => !o.tab)].slice(0, 10)
+        ...is_beside ? [] : acts_in(commands(), text), ...others.filter(o => !o.tab)].slice(0, 10)
 }
 const is_pinned = o => side && !!o.folder && [FAVES, ...spaces.map(s => s.root)].includes(root_of(o.folder))
 /// Where a tab is that is open already.
-const whose_tab = id => { const t = state.tabs.find(t => t.id === id), s = t && !t.here && spaces.find(s => s.id === t.space); return side && s ? `Open in ${s.name}` : 'Open tab' }
+const whose_tab = o => {
+    const t = state.tabs.find(t => t.id === o.tab), s = side && t && !t.here && spaces.find(s => s.id === t.space)
+    if (asking !== 'tab') return s ? `Open in ${s.name}` : 'Open tab'
+    return [s || !t ? o.folder : '', t ? '' : 'Other window'].filter(x => x).join(', ')
+}
 
 function draw_offers() {
     const box = $('suggest'), field = $('field').getBoundingClientRect()
-    box.replaceChildren(...offers.map((o, i) => {
-        const e = o.is_whole ? line(letters(o.title), o.names, o.tab ? 'Open tab' : '') : o.is_typed ? line(letters(typed.trim()), o.search ? `Search on ${new URL(o.url).host.replace(/^www\./, '')}` : '', '')
-            : o.is_guess ? line(o.title, '', '') : line(o.title || short(o.url), o.names ?? (o.title ? short(o.url) : ''), o.tab ? whose_tab(o.tab) : is_pinned(o) ? 'Pinned' : o.keys ?? '')
-        let picture = signs.get(o.url)
+    if (asking === 'tab' && !offers.length) start_list(box, 'Nothing matches.')
+    else box.replaceChildren(...offers.map((o, i) => {
+        let e = o.is_whole ? line(letters(o.title), o.names, o.tab ? 'Open tab' : '') : o.is_typed ? line(letters(typed.trim()), o.search ? `Search on ${new URL(o.url).host.replace(/^www\./, '')}` : '', '')
+            : o.is_guess ? line(o.title, '', '') : line(o.title || short(o.url), o.names ?? (o.title ? short(o.url) : ''), o.tab ? whose_tab(o) : is_pinned(o) ? 'Pinned' : o.keys ?? '')
+        // Two tabs can have the same address.
+        const key = asking === 'tab' ? o.tab : o.url
+        let picture = signs.get(key)
         if (o.is_last) picture = sign('again')
         else if (o.from) picture = sign('star')
         else if (o.act) picture = sign('act')
         else if (o.is_typed || o.is_guess) picture = sign(o.search || o.is_guess ? 'search' : 'site')
-        else if (!picture) signs.set(o.url, picture = sign(o.icon || 'site'))
+        else if (!picture) signs.set(key, picture = sign(o.icon || 'site'))
+        // A new button for the same tab makes a screen reader say it again for every letter.
+        const row = asking === 'tab' && picture.parentElement
+        if (row) row.replaceChildren(...e.children), e = row
         e.prepend(picture)
         e.setAttribute('role', 'option')
         e.setAttribute('aria-selected', i === chosen)
@@ -2453,7 +2694,7 @@ function draw_offers() {
         return e
     }))
     box.style.cssText = asking ? `max-height: ${innerHeight - field.bottom - 24}px` : `left: ${field.x}px; top: ${field.bottom + 4}px; width: ${field.width}px; max-height: ${innerHeight - field.bottom - 8}px`
-    show('suggest', offers.length)
+    show('suggest', box.childElementCount)
     box.children[chosen]?.scrollIntoView({ block: 'nearest' })
     $('address').setAttribute('aria-expanded', !!offers.length)
     // Screen readers read the line that the arrow keys went to. What is typed they have read already.
@@ -2501,6 +2742,7 @@ function take(offer, apart) {
     if (offer.act) {
         // An empty tab goes on as it was.
         if (t.fresh) write(typed = ''), look()
+        else leave_address()
         return offer.act()
     }
     if (offer.is_last) run('ui.reopen')
@@ -2509,7 +2751,7 @@ function take(offer, apart) {
     else if (is_pinned(offer) && !apart && !beside) run('ui.open_pin', { what: url, folder: offer.folder })
     else {
         if (!new_tab) going = { tab: t.id, url, from: t.url }
-        run('ui.open', { url, new_tab, last: is_new, ...beside && { beside } }).then(url => {
+        run('ui.open', { url, new_tab, last: is_new, tab: t.id, ...beside && { beside } }).then(url => {
             if (new_tab) return
             going = { tab: t.id, url, from: t.url, is_known: true }
             reset_address()
@@ -2538,11 +2780,12 @@ $('address').addEventListener('keydown', e => {
         // With nothing typed there is one place more than there are lines.
         const first = offers[0].is_typed || offers[0].is_whole ? 0 : -1, n = offers.length - first
         chosen = (chosen - first + (e.key === 'ArrowUp' || e.shiftKey ? n - 1 : 1)) % n + first
-        write(chosen < 0 || offers[chosen].is_typed || offers[chosen].is_last || offers[chosen].act ? typed : offers[chosen].is_whole ? whole : offers[chosen].url)
+        write(asking === 'tab' || chosen < 0 || offers[chosen].is_typed || offers[chosen].is_last || offers[chosen].act ? typed : offers[chosen].is_whole ? whole : offers[chosen].url)
         draw_offers()
     } else if (e.key === 'Enter') {
         e.preventDefault()
         const text = stands().trim(), new_tab = e.altKey || e.metaKey
+        if (asking === 'tab') return offers[chosen] && take(offers[chosen], new_tab)
         // As everywhere: `example` with Ctrl is www.example.com, on a Mac as well.
         if (e.getModifierState('Control') && /^[\w-]+$/.test(typed.trim())) take({ url: `https://www.${typed.trim()}.com/` }, new_tab)
         else if (text || offers[chosen]?.is_last || offers[chosen]?.from || offers[chosen]?.act) take(offers[chosen] ?? { url: text }, new_tab)
@@ -2569,9 +2812,9 @@ let menu_of = null
 
 /// Opens a sheet and gives it the keyboard, or `first` in it.
 function open_sheet(id, from, first) {
-    const field = menu_of, before = open ? before_sheet : document.hasFocus() ? $('bar').querySelector(':focus-visible') : null
-    close_sheet()
-    menu_of = field
+    const before = open ? before_sheet : document.hasFocus() ? $('bar').querySelector(':focus-visible') : null
+    // Whatever was open gives the keyboard to nobody else.
+    hide_sheet()
     before_sheet = before
     open = id
     show(id, true)
@@ -2590,13 +2833,22 @@ function hang(from) {
     const r = from.getBoundingClientRect(), left = `left: ${width() < r.right ? r.x : 8}px; right: auto; `
     return left + (r.y > innerHeight / 2 ? `top: auto; bottom: ${innerHeight - r.y + 4}px` : `top: ${r.bottom + 6}px`)
 }
-function close_sheet(cancel = false) {
-    if (!open) return
-    const from = return_to, before = before_sheet
-    show(open, false)
+function hide_sheet(cancel) {
+    rest_on(null)
+    moved_book = null
+    shut_actions()
+    // Of a time or a colour the page heard while somebody chose. From now on it counts, or after Escape it is again what it was.
+    if (open === 'choose' && wish.waits) put(cancel ? wish.was : wish.value, !cancel)
+    if (open) show(open, false)
     open = ''
     return_to?.setAttribute('aria-expanded', false)
     return_to = before_sheet = null
+}
+function close_sheet(cancel = false) {
+    if (!open) return
+    if (open === 'menu') let_loose()
+    const from = return_to, before = before_sheet
+    hide_sheet(cancel)
     cover()
     if (menu_of) {
         const [field, from, to] = menu_of
@@ -2609,22 +2861,35 @@ function close_sheet(cancel = false) {
     else to_page()
     stir()
 }
+// A click beside a question that holds up the page leaves the keyboard in there.
+addEventListener('mousedown', e => { if (awaits && !$('dialog').hidden && !e.target.closest('#dialog, button, input, [tabindex]')) e.preventDefault() })
 // First of all, as what it hits may open another one.
-addEventListener('mousedown', e => { if (open && !$(open).contains(e.target) && !return_to?.contains(e.target)) close_sheet() }, true)
+addEventListener('mousedown', e => {
+    if (!open || $('actions').contains(e.target)) return
+    shut_actions()
+    if ($(open).contains(e.target) || return_to?.contains(e.target)) return
+    close_sheet()
+    // The page has the keyboard by now, and a field wants it.
+    if (e.target.closest('input, #tools *')) run('ui.focus', { to: 'interface' })
+}, true)
 addEventListener('keydown', e => {
     if (e.key !== 'Escape') return
+    if (held?.goes && !leaves) dispatchEvent(new PointerEvent('pointercancel'))
     if (!$('pick').hidden) give([])
     else if (!$('dialog').hidden && (!waits() || $('dialog').contains(document.activeElement))) answer()
     else if ($('offer').contains(document.activeElement)) answer_offer('')
     else if (open) close_sheet(true)
+    else if (settings.contains(e.target) && in_settings.value) in_settings.value = '', filter_settings(), in_settings.focus()
     // From a button of the toolbar, or from the developer tools, back to the page.
     else if (document.activeElement?.matches('#bar button, #bar .tab, #shelf, #shelf .book, #pull, #tools *')) document.activeElement.blur(), to_page()
 })
+/// What is held down presses nothing here, as a question may have come under it meanwhile.
+addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' && !e.target.matches('textarea') || e.key === ' ' && e.target.closest('button'))) e.preventDefault() }, true)
 /// Tab stays in what lies over everything else.
 addEventListener('keydown', e => {
     const id = ['pick', ...waits() ? [] : ['dialog']].find(id => !$(id).hidden) ?? open
     if (e.key !== 'Tab' || !id || e.defaultPrevented) return
-    const all = [...$(id).querySelectorAll('button, input, select, [tabindex="0"]')].filter(x => !x.disabled && x.checkVisibility() && (x.type !== 'radio' || x.checked))
+    const all = [...$(id).querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter(x => !x.disabled && x.checkVisibility() && (x.type !== 'radio' || x.checked))
     const at = all.indexOf(document.activeElement), to = e.shiftKey ? all.at(at < 0 ? -1 : at - 1) : all[(at + 1) % all.length]
     if (to) to.focus(), e.preventDefault()
 })
@@ -2662,10 +2927,22 @@ function zoom_row() {
 }
 const is_dark = () => matchMedia('(prefers-color-scheme: dark)').matches
 
-/// `items` are `[text, keys, what to do]`, with `null` for a line between them, or rows of their own. An item without
-/// something to do is off.
-function open_menu(items, x, y, from, name = from === $('more') ? 'Mioglobin' : 'Context') {
-    const box = $('menu')
+/// `items` are `[text, keys, action or submenu]`, with `null` for a line between them, or rows of their own.
+/// A menu of actions can open over a sheet or over a folder. Escape gives the keyboard back one step.
+let actions_for = null
+function shut_actions() {
+    if (!actions_for) return
+    const from = actions_for
+    actions_for = null
+    show('actions', false)
+    from.setAttribute('aria-expanded', false)
+    return from
+}
+function open_menu(items, x, y, from, name = from === $('more') ? 'Mioglobin' : 'Context', beside = false) {
+    const parent = from?.matches('[role=menu] .row') && from.parentElement
+    const over = !beside && from && open && $(open).contains(from)
+    const box = over ? $('actions') : parent ? make('div', { className: 'sheet', role: 'menu', by: from, tabIndex: -1 }) : $('menu')
+    if ($('hint').role === 'tooltip') show('hint', false)
     box.ariaLabel = name
     menu_from = [x, y, performance.now()]
     box.replaceChildren(...items.map(item => {
@@ -2674,39 +2951,76 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Mioglobin' : 
         const [text, keys, act] = item, e = line(text, '', keys)
         e.setAttribute('role', 'menuitem')
         e.disabled = !act
-        e.onclick = () => { close_sheet(); act() }
+        if (Array.isArray(act)) {
+            e.setAttribute('aria-haspopup', 'menu')
+            e.setAttribute('aria-expanded', false)
+            e.submenu = () => open_menu(act, x, y, e, text, true)
+            e.onclick = () => menu_beside(e, true)
+        } else e.onclick = () => { close_sheet(); act() }
         return e
     }))
-    open_sheet('menu', from)
+    if (over) {
+        rest_on(null)
+        if (parent) shut_beside(parent)
+        actions_for = from
+        from.setAttribute('aria-expanded', true)
+        show('actions', true)
+        box.focus()
+    } else if (parent) parent.append(box), from.setAttribute('aria-expanded', true)
+    else open_sheet('menu', from)
     box.scrollTop = 0
     const r = box.getBoundingClientRect(), b = from?.getBoundingClientRect(), low = innerHeight - r.height - 4
     // Above its button, where there is no room below that, or else beside it. Over it a second click would hit an entry.
-    const above = y > low && b ? b.top - r.height - 4 : 0
-    if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
+    const above = !parent && y > low && b ? b.top - r.height - 4 : 0
+    if (parent) {
+        const p = parent.getBoundingClientRect(), left = p.left - 4, right = innerWidth - p.right - 4
+        box.leftwards = parent.leftwards && left >= r.width || right < r.width && left > right
+        x = box.leftwards ? p.left - r.width : p.right
+        y = b.top - 6
+    } else if (y > low && b && above <= 4) x = b.left > r.width + 8 ? b.left - r.width - 4 : b.right + 4
     box.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px'
     box.style.top = (above > 4 ? above : Math.max(4, Math.min(y, low))) + 'px'
 }
 /// Where the menu opened, and when.
 let menu_from = [0, 0, 0]
 /// The right button opens it as it goes down. Who holds it, and lets go over an entry, means that one.
-$('menu').addEventListener('mouseup', e => {
+for (const id of ['menu', 'actions']) $(id).addEventListener('mouseup', e => {
     const [x, y, at] = menu_from
     if (e.button === 2 && performance.now() - at > 300 && Math.hypot(e.clientX - x, e.clientY - y) > 5) e.target.closest('.row')?.click()
 })
+// Otherwise the folder can scroll away from its menu.
+for (const id of ['menu', 'actions']) $(id).addEventListener('scroll', e => { rest_on(null); shut_beside(e.target) }, true)
 // One row is lit: that of the mouse or of the keys, whichever moved last.
-for (const id of ['menu', 'logins']) {
+for (const id of ['menu', 'actions', 'logins']) {
     // Nobody loses the field that they type a name into.
-    const light = row => document.activeElement?.matches('.names') || (row ?? $(id)).focus({ preventScroll: true })
-    $(id).addEventListener('mousemove', e => light(e.target.closest('.zoom button, .row:not(.zoom, :disabled)')))
+    const light = (row, across) => {
+        if (actions_for && id !== 'actions' || document.activeElement?.matches('.names')) return
+        if (id !== 'logins' && !held) rest_on(row, across)
+        // A drop or a key can move the menu out from under a still mouse.
+        if (!row && (document.activeElement?.k || document.activeElement?.submenu)) return
+        ;(row ?? $(id)).focus({ preventScroll: true })
+    }
+    $(id).addEventListener('mousemove', e => light(e.target.closest('.zoom button, .row:not(.zoom, :disabled)'), e.movementX))
     $(id).addEventListener('mouseleave', () => light())
 }
-for (const id of ['menu', 'logins']) $(id).addEventListener('keydown', e => {
-    const items = [...$(id).querySelectorAll('.row:not(:disabled)')], now = document.activeElement, at = items.indexOf(now.closest('.row'))
+for (const id of ['menu', 'actions', 'logins']) $(id).addEventListener('keydown', e => {
+    rest_on(null)
+    const now = document.activeElement, box = now.closest('[role=menu]') ?? $(id), next = box.lastElementChild
+    const items = [...box.children].filter(e => e.matches('.row:not(:disabled)')), at = items.indexOf(now.closest('.row'))
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], beside = { ArrowRight: now.nextElementSibling, ArrowLeft: now.previousElementSibling }[e.key]
-    const go = row => (row?.querySelector('button') ?? row)?.focus()
+    const go = row => { shut_beside(box); (row?.querySelector('button') ?? row)?.focus() }
     if (step) go(items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length])
     else if (beside?.matches('.zoom button')) beside.focus()
-    else if (e.key === 'Home') go(items[0])
+    else if (e.key === 'ArrowRight' && (now.submenu || now.k && !now.k.url)) menu_beside(now, true)
+    else if (id === 'actions' && !box.by && !next?.by && ['ArrowLeft', 'Escape', 'Tab'].includes(e.key)) {
+        shut_actions()?.focus()
+        e.stopPropagation()
+    } else if ((e.key === 'ArrowLeft' || e.key === 'Escape' && !held) && (next?.by || box.by)) {
+        const row = next?.by ?? box.by
+        shut_beside(row.parentElement)
+        row.focus()
+        e.stopPropagation()
+    } else if (e.key === 'Home') go(items[0])
     else if (e.key === 'End') go(items.at(-1))
     else if (e.key === 'Tab') close_sheet(true)
     else if (e.key === 'Delete' && items[at]?.querySelector('.forget')) items[at].querySelector('.forget').click()
@@ -2724,7 +3038,7 @@ const quiet_here = async () => state.quiet === 'on' && /^https?:/.test(tab()?.ur
 /// What the field at the side finds by its name: all that the menu has, some of the settings, and what the rows have for the tab that shows.
 function commands() {
     const t = tab(), to = { tab: t?.id }, can_pin = can_star(t) && !is_private && !pin_of(t)
-    return [...entries(quiet_there), ['Zoom in', 'Ctrl++', press('zoom in')], ['Zoom out', 'Ctrl+-', press('zoom out')],
+    return [...entries(quiet_there), ...plugin_acts(), ['Zoom in', 'Ctrl++', press('zoom in')], ['Zoom out', 'Ctrl+-', press('zoom out')],
         ['Pin this page', '', can_pin && (() => run('ui.pin', { ...to, into: space().root }))], ['Make this page a favourite', '', can_pin && (() => run('ui.pin', { ...to, into: FAVES }))],
         [t?.silent ? 'Unmute this tab' : 'Mute this tab', '', () => run('ui.hush', { ...to, on: !t.silent })], ['Duplicate this tab', '', is_page(t) && (() => run('ui.duplicate', to))],
         ['Open something side by side', '', can_stand(t) && row_of(t).length < 4 && (() => ask('beside'))], ['Show this page alone again', '', row_of(t).length > 1 && (() => run('ui.alone', to))],
@@ -2745,6 +3059,7 @@ function entries(quiet) {
         ['New window', 'Ctrl+N', press('new window')],
         ['New private window', 'Ctrl+Shift+N', press('private window')],
         ...state.can_reopen ? [['Reopen closed tab', 'Ctrl+Shift+T', press('reopen')]] : [],
+        ...state.tabs.length > 1 ? [['Find a tab', 'Ctrl+Shift+A', press('find tab')]] : [],
         null,
         pin_of(tab()) ? ['Unpin this page', '', () => unpin(pin_of(tab()))] : [star_text(tab()), 'Ctrl+D', can_star(tab()) && press('bookmark')],
         ['Bookmarks', 'Ctrl+Shift+O', open_bookmarks],
@@ -2752,7 +3067,7 @@ function entries(quiet) {
         ['Downloads', 'Ctrl+J', open_downloads],
         ['Passwords', '', !is_private && open_passwords],
         null,
-        ['Find in page', 'Ctrl+F', !is_drawn(tab()) && press('find')],
+        [tab()?.settings ? 'Find in settings' : 'Find in page', 'Ctrl+F', !tab()?.fresh && press('find')],
         zoom_row(),
         ...state.film ? [['Film in the small window', '', press('little')]] : [],
         // Whoever does what a website asks for shouldn't allow them everywhere.
@@ -2802,9 +3117,9 @@ hemo.on('menu', m => {
         [`Save ${name}`, '', () => run('ui.save', { url })],
         ...(name === 'image' ? [['Copy image', '', () => run('ui.copy_image', { url })]] : []),
         [`Copy address of ${name}`, '', () => run('ui.copy', { text: url })], null)
-    if (m.editable) items.push(['Undo', 'Ctrl+Z', press('undo')], null, ['Cut', 'Ctrl+X', m.selected && press('cut')])
+    if (m.editable) items.push(['Undo', 'Ctrl+Z', m.undo && press('undo')], ['Redo', 'Ctrl+Shift+Z', m.redo && press('redo')], null, ['Cut', 'Ctrl+X', m.selected && press('cut')])
     if (m.editable || m.selected) items.push(['Copy', 'Ctrl+C', m.selected && press('copy')])
-    if (m.editable) items.push(['Paste', 'Ctrl+V', press('paste')], null, ['Select all', 'Ctrl+A', press('select all')])
+    if (m.editable) items.push(['Paste', 'Ctrl+V', press('paste')], ...m.rich ? [['Paste as plain text', 'Ctrl+Shift+V', press('paste plain')]] : [], null, ['Select all', 'Ctrl+A', press('select all')])
     if (m.selected && !m.editable) {
         const words = m.selected.trim().replace(/\s+/g, ' ')
         const short = words.length > 24 ? words.slice(0, 24) + '…' : words
@@ -2821,6 +3136,7 @@ hemo.on('menu', m => {
         ['Print', 'Ctrl+P', press('print')],
         ['Save a picture of the page', 'Ctrl+Alt+S', press('picture')])
     if (items.at(-1) !== null) items.push(null)
+    if (extras.length) items.push(...extras.slice(0, 8).map(x => [x[1].length > 60 ? x[1].slice(0, 60) + '…' : x[1], '', call_extra(x)]), null)
     items.push(['Inspect', '', () => open_tools('elements').then(() => tools.inspect(m.x, m.y))])
     open_menu(items, m.x, m.y)
 })
@@ -2843,12 +3159,19 @@ function draw_find(t) {
 }
 function note_find() { finds.set(state.active, { page: tab()?.page, words: $('words').value, count: $('count').textContent }) }
 
-function find(back = false) {
-    run('ui.find', { text: $('words').value, back })
+function find(back = false, again = false) {
+    run('ui.find', { text: $('words').value, back, again })
     note_find()
 }
 /// `sought`: what the user looked for last, maybe in another program.
-function open_find(sought) {
+function open_find(sought, back) {
+    run('ui.focus', { to: 'interface' })
+    const field = open === 'history' ? $('past') : open === 'passwords' ? $('which') : !open && tab()?.settings ? in_settings : null
+    if (field) {
+        if (field === in_settings) stop_asking(), settings.scrollTop = 0
+        field.focus()
+        return field.select()
+    }
     if (is_drawn(tab())) return focus_address()
     if (sought && $('find').hidden) $('words').value = sought
     find_of = state.active
@@ -2857,7 +3180,7 @@ function open_find(sought) {
     cover()
     $('words').focus()
     $('words').select()
-    if ($('words').value) find()
+    if ($('words').value) find(back, back !== undefined)
 }
 function close_find() {
     finds.delete(state.active)
@@ -2896,6 +3219,7 @@ function draw_print(t) {
     if (!p || !is_new) return print_of = p ? t.id : 0
     print_of = t.id
     $('sheets').value = p.sheets
+    $('sheets').oninput = p.fixed ? () => print() : null
     $('copies').value = 1
     $('both').checked = false
     for (const id of ['wide', 'ground']) $(id).checked = p[id], $(id).parentElement.hidden = p.fixed
@@ -2956,7 +3280,10 @@ $('capture').onclick = () => {
     else others[0]?.[2]()
 }
 
-let asked = '', asked_at = 0
+/// `awaits`: where the keyboard belongs while a question holds up the page. Each question is a dialog of its own, made from `blank`, with its words in it before it comes: of other words in one that is there
+/// already NVDA and Narrator say nothing when a question comes right behind the last one, VoiceOver not always, and Orca may say those of the last one.
+let asked = '', asked_at = 0, awaits = null
+const blank = $('dialog').cloneNode(true)
 function draw_dialog(d) {
     const key = d ? JSON.stringify([tab().question, d]) : ''
     if (key === asked) return
@@ -2965,32 +3292,38 @@ function draw_dialog(d) {
     // The page goes on while a calm one shows.
     const is_wish = d?.kind === 'wish', is_calm = is_wish || d?.calm === true, had = $('dialog').contains(document.activeElement)
     if (d && !is_calm) close_sheet()
-    $('dialog').classList.toggle('wish', is_calm)
-    $('dialog').setAttribute('role', is_calm ? 'alert' : 'dialog')
-    show('dialog', d)
     // It can go by itself, with the page that asked.
-    if (!d) return had && to_page()
+    if (!d) return show('dialog', false), had && to_page()
+    const box = blank.cloneNode(true), part = id => box.querySelector(`#${id}`)
+    box.hidden = false
+    box.classList.toggle('wish', is_calm)
+    box.role = is_calm ? 'alert' : 'dialog'
+    box.onsubmit = e => { e.preventDefault(); answer(true) }
+    part('cancel').onclick = () => answer(false)
+    knows_who_comes(box)
     const host = /^https?:\/\/([^/?#]*)/.exec(tab().url)?.[1]
     const is_login = d.kind === 'login'
-    $('asker').textContent = { leave: 'Leave this page?', outside: `${d.who || 'This page'} wants to open ${d.program || 'another program'}`, login: d.proxy ? `Proxy ${d.proxy} wants you to sign in` : `${host} wants to know who you are`, wish: d.who }[d.kind] ?? (host ? `${host} says` : 'This page says')
-    $('message').textContent = d.kind === 'leave' ? 'What you have changed here may be lost.' : is_wish ? `May this site ${WISHES[d.message]}?` : d.message
-    show('answer', d.kind === 'prompt' || is_login)
-    $('answer').value = d.initial ?? ''
-    $('answer').placeholder = $('answer').ariaLabel = is_login ? 'Name' : 'Answer'
-    if (!is_login) $('answer').placeholder = ''
-    show('password', is_login)
-    $('password').value = ''
-    show('cancel', d.kind !== 'alert')
-    $('cancel').textContent = { leave: 'Stay', wish: d.final ? 'Never' : 'Not now' }[d.kind] ?? 'Cancel'
-    $('ok').textContent = { leave: 'Leave', outside: 'Open', login: 'Sign in', wish: 'Allow' }[d.kind] ?? 'OK'
+    part('asker').textContent = { leave: 'Leave this page?', outside: `${d.who || 'This page'} wants to open ${d.program || 'another program'}`, login: d.proxy ? `Proxy ${d.proxy} wants you to sign in` : `${host} wants to know who you are`, wish: d.who }[d.kind] ?? (host ? `${host} says` : 'This page says')
+    part('message').textContent = d.kind === 'leave' ? 'What you have changed here may be lost.' : is_wish ? `May this site ${WISHES[d.message]}?` : d.message
+    part('answer').hidden = d.kind !== 'prompt' && !is_login
+    part('answer').value = d.initial ?? ''
+    part('answer').placeholder = part('answer').ariaLabel = is_login ? 'Name' : 'Answer'
+    if (!is_login) part('answer').placeholder = ''
+    part('password').hidden = !is_login
+    part('cancel').hidden = d.kind === 'alert'
+    part('cancel').textContent = { leave: 'Stay', wish: d.final ? 'Never' : 'Not now' }[d.kind] ?? 'Cancel'
+    part('ok').textContent = { leave: 'Leave', outside: 'Open', login: 'Sign in', wish: 'Allow' }[d.kind] ?? 'OK'
     // Who types on without looking up must not agree to anything.
     // Start inside the dialog. On the dialog itself Orca can miss the first Tab.
     // It can be the click of an agent that brings one up. Whoever writes an address meanwhile goes on with that.
-    const is_shared = has_agent(tab()), first = is_calm || is_shared ? $('message') : $('answer').hidden ? $('ok') : $('answer')
+    const is_shared = has_agent(tab()), first = part(is_calm || is_shared ? 'message' : part('answer').hidden ? 'ok' : 'answer')
     // When the message itself gets focus, let the reader say it just once.
-    $('dialog').setAttribute('aria-describedby', first === $('message') ? '' : 'message')
+    box.setAttribute('aria-describedby', first.id === 'message' ? '' : 'message')
+    $('dialog').replaceWith(box)
     // Screen readers say what a website wants, and the keyboard stays where it is: `onward` leads there.
-    if (is_calm) return
+    awaits = is_calm ? null : first
+    // Whoever is in the last one goes on in this one.
+    if (is_calm) return had && document.hasFocus() && first.focus()
     run('ui.focus', { to: 'interface' })
     if (is_shared && document.activeElement === $('address')) return
     first.focus()
@@ -3006,16 +3339,16 @@ function is_early() {
 /// Without a yes or a no the page may ask again.
 function answer(yes) {
     const { kind, final } = tab()?.dialog ?? {}
-    if (yes !== undefined && /wish|outside/.test(kind) && is_early()) return
+    if (yes !== undefined && /wish|outside|login/.test(kind) && is_early()) return
     const text = kind === 'wish' ? { true: 'granted', false: final ? 'denied' : null }[yes] : yes ? $('answer').value : null
     run('ui.answer', { to: tab()?.question, text: text ?? null, password: $('password').value })
     $('password').value = ''
+    awaits = null
     to_page()
 }
 // Whoever comes into a question has heard it. As an alert screen readers would say all of it again.
-for (const id of ['dialog', 'offer']) $(id).addEventListener('focusin', () => { if ($(id).role === 'alert') $(id).role = 'group' })
-$('dialog').onsubmit = e => { e.preventDefault(); answer(true) }
-$('cancel').onclick = () => answer(false)
+const knows_who_comes = box => box.addEventListener('focusin', () => { if (box.role === 'alert') box.role = 'group' })
+knows_who_comes($('offer'))
 
 // --- Agents ---
 
@@ -3236,6 +3569,11 @@ hemo.on('logins', l => {
     cover()
 })
 
+/// Keep the same message so a reader doesn't repeat it for every letter.
+function start_list(list, empty) {
+    if (empty === null) list.replaceChildren()
+    else if (list.firstChild?.role !== 'status' || list.firstChild.textContent !== empty) list.replaceChildren(make('p', { className: 'soft', role: 'status', textContent: empty }))
+}
 function open_passwords() {
     $('which').value = ''
     open_sheet('passwords', null, $('which'))
@@ -3244,7 +3582,7 @@ function open_passwords() {
 async function list_passwords() {
     const text = $('which').value, { is_open, about, keys, all } = await run('ui.logins', { text })
     if (text !== $('which').value) return
-    $('secrets').innerHTML = all.length || keys.length ? '' : `<p class="soft">${!is_open ? about ? '' : 'Waiting for your keyring.' : text.trim() ? 'Nothing matches.' : 'When you sign in somewhere, Mioglobin asks whether to save the password.'}</p>`
+    start_list($('secrets'), all.length || keys.length ? null : !is_open ? about ? '' : 'Waiting for your keyring.' : text.trim() ? 'Nothing matches.' : 'When you sign in somewhere, Mioglobin asks whether to save the password.')
     $('secrets').append(...keys.map(([site, name, id]) => passkey(site, name, id)), ...all.map(([origin, name]) => secret(origin, name)))
     $('about-key').textContent = about
     show('about-key', about)
@@ -3297,20 +3635,106 @@ hemo.on('vault', () => { if (open === 'passwords') list_passwords() })
 let offered = ''
 /// It takes the keyboard from nobody either.
 function draw_offer(o) {
-    if (asked_key) o = null
+    if (asked_key || open === 'plugin') o = null
     const key = o ? JSON.stringify([state.active, o]) : ''
     if (key !== offered) offered = key, asked_at = performance.now(), $('offer').role = 'alert'
     show('offer', o && $('visitor').hidden)
     if (!o) return
-    $('keeps').textContent = `Save the ${o.other ? 'new ' : ''}password for ${o.host}?`
-    show('signed', o.name)
-    $('signed').textContent = o.name
+    $('keeps').textContent = o.plugin ? 'This is a plugin for Mioglobin.' : `Save the ${o.other ? 'new ' : ''}password for ${o.host}?`
+    const name = o.plugin ?? o.name
+    show('signed', name)
+    $('signed').textContent = name
+    show('never', !o.plugin)
+    $('keep').textContent = o.plugin ? 'What it may do' : 'Save'
 }
 function answer_offer(said) {
-    run('ui.keep_login', { tab: state.active, said })
+    if (tab()?.offer) run('ui.keep_login', { tab: state.active, said })
+    else if (said) look_at('')
+    else here = '', draw()
     to_page()
 }
 for (const [id, said] of [['keep', 'save'], ['later', ''], ['never', 'never']]) $(id).onclick = () => { if (!is_early()) answer_offer(said) }
+
+// --- Plugins ---
+
+/// The plugin whose `plugin.json` is in front, by its name, until somebody has seen enough of it. `asked_plugin`: the copy that the question is about.
+let here = '', asked_plugin = null
+hemo.on('here', name => { here = name; draw() })
+hemo.on('plugin', p => {
+    asked_plugin = p
+    brings = false
+    beside_plugin('')
+    // The last sentence says what it can't do.
+    const is_more = x => p.had && !p.had.includes(x) && x !== p.may.at(-1)
+    $('plugin-title').textContent = `${p.had ? 'Update' : 'Add'} “${p.name}”?`
+    $('plugin-from').textContent = `From ${p.source}${p.commit && `, commit ${p.commit}`}. ${p.lines} ${p.lines === 1 ? 'line' : 'lines'}${p.had ? `, ${p.others} new` : ''}. ${p.had ? p.may.some(is_more) ? 'Check the changes to its permissions. This version can:' : 'No new permissions. This version can:' : 'It can:'}`
+    $('plugin-may').replaceChildren(...p.may.map(text => make('li', { textContent: text, className: is_more(text) ? 'more' : '' })))
+    $('plugin-says').textContent = p.about && `The author says: “${p.about}”`
+    $('plugin-files').value = p.files.map(([name, text]) => `--- ${name}${p.had ? ', new lines have a +' : ''} ---\n${text}`).join('\n\n')
+    $('plugin-files').setSelectionRange(0, 0)
+    read_plugin(false)
+    $('add-plugin').textContent = p.had ? 'Update' : 'Add'
+    asked_at = performance.now()
+    open_sheet('plugin', null, $('no-plugin'))
+    draw()
+})
+function read_plugin(on) {
+    show('plugin-files', on)
+    $('plugin-read').ariaExpanded = on
+    if (on) $('plugin-files').focus()
+}
+$('plugin-read').onclick = () => read_plugin($('plugin-files').hidden)
+$('no-plugin').onclick = () => close_sheet()
+$('add-plugin').onclick = () => {
+    if (is_early()) return
+    here = $('plugin-at').value = ''
+    close_sheet()
+    run('ui.plugin', { do: 'add', sum: asked_plugin.sum })
+}
+/// Whether somebody waits beside the field in Settings: there it says what is wrong.
+let brings = false
+const beside_plugin = text => { $('plugin-trouble').textContent = text; show('plugin-trouble', text) }
+const no_plugin = why => { brings ? beside_plugin(why) : notify(why); brings = false }
+hemo.on('no_plugin', no_plugin)
+/// Asks about the plugin at this address, or at that of the tab in front.
+const look_at = at => run('ui.plugin', { do: 'look', at }).catch(e => no_plugin(e.message))
+$('bring').onsubmit = e => {
+    e.preventDefault()
+    const at = $('plugin-at').value.trim()
+    if (!at) return
+    brings = true
+    beside_plugin('')
+    // Mostly the answer is there at once, and a screen reader said this after it.
+    setTimeout(() => { if (brings) beside_plugin('Looking…') }, 1000)
+    look_at(at)
+}
+/// The commands that plugins add: `[name, what it does, plugin]`. Each stands in the menu of the page, and the address bar finds it by its words, its name and that of the plugin.
+let extras = []
+const plugin_acts = () => extras.map(x => [x[1], x[2], call_extra(x), `${x[0]} ${x[2]}`])
+hemo.on('extras', all => extras = all)
+const call_extra = ([name, , plugin]) => async () => {
+    let text, is_late = false
+    // This stays until the answer is there.
+    const late = setTimeout(() => { is_late = true; notify(`${plugin} is working…`); clearTimeout(quiet) }, 1000)
+    try { text = await hemo.run(name, { tab: state.active }) } catch (e) { text = e.message }
+    clearTimeout(late)
+    text = `${text ?? 'Done'}`
+    if (text.length <= 100 && !text.includes('\n')) return notify(`${plugin}: ${text}`, 'Copy', () => run('ui.copy', { text }))
+    if (is_late) notify('')
+    $('told-by').textContent = plugin
+    $('told-text').textContent = text
+    open_sheet('told', null, $('end-told'))
+}
+$('copy-told').onclick = () => { close_sheet(); run('ui.copy', { text: $('told-text').textContent }) }
+$('end-told').onclick = () => close_sheet()
+/// What somebody can do with one that is there.
+const plugin_menu = p => [
+    p.newer && ['Update…', '', () => set_plugin('newer', p.at)],
+    [p.on ? 'Turn off' : 'Turn on', '', () => set_plugin('switch', p.at, !p.on)],
+    ['Remove, with what it kept', '', () => set_plugin('remove', p.at)],
+].filter(Boolean)
+const set_plugin = (what, at, on) => run('ui.plugin', { do: what, at, on })
+$('more-plugins').onclick = () => run('ui.open', { url: 'https://github.com/Aleinto97/mioglobin/tree/main/plugin/examples', new_tab: true })
 
 // --- Passkeys and security keys ---
 
@@ -3524,11 +3948,12 @@ function option(text, value, act, about = '') {
 }
 
 /// Hands a value to the page. One that is `done` it may count on; the others are on the way.
-function put(value, done = true) {
+function put(value, done = false) {
     wish.value = value
+    wish.waits = !done
     run('ui.choose', { value, done })
 }
-const put_last = value => { put(value); close_sheet() }
+const put_last = value => { put(value, true); close_sheet() }
 
 /// The line with the year, and with the month if there is one. `step` goes on by that many months.
 function draw_head(step) {
@@ -3614,17 +4039,15 @@ function draw_color() {
         hue.value = hsv[0]
         if (document.activeElement !== code) code.value = wish.value
     }
-    const set = (to, done) => { hsv = to; put(to_hex(to), done); show_it() }
-    const drag = (e, done) => {
+    const set = to => { hsv = to; put(to_hex(to)); show_it() }
+    const drag = e => {
         const r = shades.getBoundingClientRect(), part = x => Math.max(0, Math.min(1, x))
-        set([hsv[0], part((e.clientX - r.x) / r.width), 1 - part((e.clientY - r.y) / r.height)], done)
+        set([hsv[0], part((e.clientX - r.x) / r.width), 1 - part((e.clientY - r.y) / r.height)])
     }
-    shades.onpointerdown = e => { shades.setPointerCapture(e.pointerId); drag(e, false) }
-    shades.onpointermove = e => { if (e.buttons & 1) drag(e, false) }
-    shades.onpointerup = e => drag(e, true)
-    hue.oninput = () => set([+hue.value, hsv[1], hsv[2]], false)
-    hue.onchange = () => put(wish.value)
-    const take_code = text => { if (/^#[0-9a-f]{6}$/i.test(text)) set(to_hsv(text), true) }
+    shades.onpointerdown = e => { shades.setPointerCapture(e.pointerId); drag(e) }
+    shades.onpointermove = e => { if (e.buttons & 1) drag(e) }
+    hue.oninput = () => set([+hue.value, hsv[1], hsv[2]])
+    const take_code = text => { if (/^#[0-9a-f]{6}$/i.test(text)) set(to_hsv(text)) }
     code.oninput = () => take_code(code.value)
     const swatches = make('div', { className: 'swatches', hidden: !wish.suggested.length })
     for (const [value, name] of wish.suggested) {
@@ -3639,6 +4062,7 @@ function draw_color() {
 
 function draw_choice() {
     const { kind } = wish, all = make('div', { className: 'parts' }), at = [...$('choose').querySelectorAll('.times div')].map(e => e.scrollTop)
+    const stops = () => [...$('choose').querySelectorAll('button, input')], had = stops().indexOf(document.activeElement)
     if (kind === 'color') all.append(draw_color())
     else {
         if (wish.suggested.length) all.append(make('div', { className: 'offers' }, ...wish.suggested.map(([value, name]) => option(name || value, value, () => put_last(value), wish.value))))
@@ -3650,18 +4074,22 @@ function draw_choice() {
     if (kind !== 'color') {
         const now = today(), current = { date: () => text_of(now), week: () => week_of(now), month: () => text_of(now).slice(0, -3) }[kind]
         const clear = make('button', { textContent: 'Clear', onclick: () => put_last('') })
-        const other = current ? option(kind === 'date' ? 'Today' : `This ${kind}`, current(), () => put_last(current())) : make('button', { textContent: 'Done', onclick: close_sheet })
+        const other = current ? option(kind === 'date' ? 'Today' : `This ${kind}`, current(), () => put_last(current())) : make('button', { textContent: 'Done', onclick: () => close_sheet() })
         $('choose').append(make('div', { className: 'foot' }, clear, other))
     }
     $('choose').querySelectorAll('.times div').forEach((e, i) => {
         if (at.length) e.scrollTop = at[i]
         else e.scrollTop = (e.querySelector('[aria-selected=true]')?.offsetTop ?? 0) - e.offsetTop
     })
+    // It is another button by now, in the same place.
+    stops()[had]?.focus({ preventScroll: true })
 }
 
 hemo.on('left field', () => { if (open === 'choose' || open === 'logins') close_sheet() })
+// As in Chrome, a turn of the wheel beside it puts it away.
+addEventListener('wheel', e => { if ((open === 'choose' || open === 'logins') && !$(open).contains(e.target)) close_sheet() })
 hemo.on('choose', c => {
-    wish = c
+    wish = { ...c, was: c.value }
     const { kind, value } = c, day = kind === 'week' ? monday_of(value) : kind === 'month' ? day_of_text(`${value}-01`) : day_of_text(value.slice(0, 10))
     const from = day ?? today()
     page_day = new Date(Date.UTC(from.getUTCFullYear(), kind === 'month' ? 0 : from.getUTCMonth(), 1))
@@ -3672,13 +4100,34 @@ hemo.on('choose', c => {
     box.style.left = Math.max(4, Math.min(c.x, innerWidth - r.width - 4)) + 'px'
     box.style.top = Math.max(4, below + r.height > innerHeight ? c.y - r.height - 4 : below) + 'px'
 })
-/// Arrows go from day to day, and the page keys from month to month.
+/// Arrows go from day to day, the page keys from month to month, and Home and End to the ends of one, as in Chrome. Enter on what is chosen already is the end.
 $('choose').addEventListener('keydown', e => {
-    const days = [...$('choose').querySelectorAll('.days button, .months button')], at = days.indexOf(document.activeElement), wide = wish.kind === 'month' ? 3 : 7
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -wide, ArrowDown: wide }[e.key]
-    if (!step || !days.length || at < 0 && document.activeElement !== $('choose')) return
-    const to = at < 0 ? days.find(d => d.ariaSelected === 'true') ?? days.find(d => !d.classList.contains('soft')) : days[at + step]
-    to?.focus()
+    if (e.key === 'Enter' && !e.target.matches('button:not([aria-selected=true]), [type=number]')) return e.preventDefault(), close_sheet()
+    const columns = () => [...$('choose').querySelectorAll('.times div')], here = columns().indexOf(document.activeElement.parentElement)
+    if (here >= 0 || wish.kind === 'time' && document.activeElement === $('choose')) {
+        // Up and down choose another hour, and the others go over to the minutes.
+        const now = i => { const c = columns()[i]; return c?.querySelector('[aria-selected=true]') ?? c?.firstChild }, column = Math.max(here, 0), from = here < 0 ? now(0) : document.activeElement
+        const [to, by] = { ArrowUp: [from.previousSibling, 0], ArrowDown: [from.nextSibling, 0], ArrowLeft: [now(column - 1), -1], ArrowRight: [now(column + 1), 1] }[e.key] ?? []
+        if (!to) return
+        if (!by) to.click()
+        now(column + by).focus()
+        return e.preventDefault()
+    }
+    const all = () => [...$('choose').querySelectorAll('.days button, .months button')], at = all().indexOf(document.activeElement)
+    if (!all().length || at < 0 && document.activeElement !== $('choose')) return
+    const from = at < 0 ? all().findIndex(d => d.ariaSelected === 'true') : at
+    if (wish.kind === 'month' || from < 0) {
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key]
+        if (!step) return
+        ;(from < 0 ? all().find(d => !d.classList.contains('soft')) : all()[from + step])?.focus()
+    } else {
+        const now = day_of_text(all()[from].ariaLabel), y = now.getUTCFullYear(), m = now.getUTCMonth(), last = by => new Date(Date.UTC(y, m + by + 1, 0))
+        const month = by => new Date(Date.UTC(y, m + by, Math.min(now.getUTCDate(), last(by).getUTCDate())))
+        const to = { ArrowLeft: plus(now, -1), ArrowRight: plus(now, 1), ArrowUp: plus(now, -7), ArrowDown: plus(now, 7), Home: plus(last(-1), 1), End: last(0), PageUp: month(-1), PageDown: month(1) }[e.key]
+        if (!to) return
+        if (text_of(to).slice(0, 7) !== text_of(page_day).slice(0, 7)) page_day = plus(to, 1 - to.getUTCDate()), draw_choice()
+        all().find(d => d.ariaLabel === text_of(to))?.focus()
+    }
     e.preventDefault()
 })
 
@@ -3689,8 +4138,9 @@ const ACTS = { running: ['Stop', CROSS, 'stop'], done: ['Show in folder', 'M2 4.
 
 function open_downloads() {
     const none = $('loads').hidden
-    if (open === 'downloads') close_sheet()
-    else open_sheet('downloads', $(none ? 'more' : 'loads'), none ? null : $('list'))
+    if (open === 'downloads') return close_sheet()
+    if (none) $('downloads').ariaLabel = `Downloads. ${$('no_files').textContent}`
+    open_sheet('downloads', $(none ? 'more' : 'loads'), $('list').querySelector('.what'))
 }
 hemo.on('files', files => {
     const list = $('list'), old = new Map([...list.children].map(e => [e.dataset.id, e])), on = files.filter(f => f.state === 'running')
@@ -3705,7 +4155,11 @@ hemo.on('files', files => {
         if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null)
         const [what, act] = e.children, [usual, path, name] = ACTS[f.state], label = f.goes_on ? 'Go on' : usual
         e.className = `file ${f.state}`
-        what.disabled = f.state !== 'done'
+        // Orca can keep the old count of a row that was here when the list last closed.
+        e.setAttribute('aria-posinset', i + 1)
+        e.setAttribute('aria-setsize', files.length)
+        what.setAttribute('aria-disabled', f.state !== 'done')
+        e.file = f
         what.children[0].textContent = f.name
         what.children[1].firstChild.style.width = f.part * 100 + '%'
         what.children[2].textContent = f.text
@@ -3716,16 +4170,35 @@ hemo.on('files', files => {
     for (const e of old.values()) e.remove()
     show('loads', files.length)
     show('no_files', !files.length)
-    $('downloads').setAttribute('aria-labelledby', files.length ? '' : 'downloads no_files')
+    if (files.length) $('downloads').ariaLabel = 'Downloads'
     $('loads').lastChild.style.width = on.length && on.reduce((n, f) => n + f.part, 0) / on.length * 10 + 'px'
     show('unlist', files.length > on.length)
     if (!files.length && open === 'downloads') close_sheet()
     cover()
 })
 $('loads').onclick = open_downloads
+$('list').addEventListener('keydown', e => {
+    const row = e.target.closest('.file')
+    if (!row) return
+    const to = { ArrowUp: row.previousElementSibling, ArrowDown: row.nextElementSibling, Home: $('list').firstElementChild, End: $('list').lastElementChild }
+    if (e.key in to) to[e.key]?.firstElementChild.focus(), e.preventDefault()
+})
+$('list').addEventListener('contextmenu', e => {
+    const row = e.target.closest('.file')
+    if (!row) return
+    const f = row.file, [what, act] = row.children
+    const file = action => () => run('ui.file', { id: f.id, do: action })
+    const items = [
+        ...f.shows ? [['Open', '', file('open')]] : [],
+        ...act.hidden ? [] : [[act.title, '', file(act.dataset.do)]],
+        ...f.copy ? [['Copy its address', '', file('copy')]] : [],
+        ...f.state === 'running' ? [] : [['Remove from the list', '', file('forget')]],
+    ]
+    if (items.length) open_menu(items, e.clientX, e.clientY, e.target.closest('button') ?? what)
+})
 $('downloads').addEventListener('click', e => {
     const what = e.target.closest('button')
-    if (!what) return
+    if (!what || what.matches('.what') && !what.closest('.file.done')) return
     run('ui.file', { id: +(what.closest('.file')?.dataset.id ?? 0), do: what.dataset.do })
     if (what.dataset.do === 'open') close_sheet()
 })
@@ -3757,7 +4230,7 @@ function open_places(stars) {
     $('history').setAttribute('aria-label', stars ? 'Bookmarks' : 'History')
     $('past').setAttribute('aria-label', stars ? 'Search bookmarks' : 'Search the history')
     $('wipe').textContent = stars ? 'Import' : 'Clear history and data'
-    show('barred', stars && !side && !is_private && KEPT)
+    show('barred', stars && how === 'top' && !is_private && KEPT)
     $('barred').textContent = bar ? 'Hide the bar' : 'Show the bar'
     $('past').value = ''
     open_sheet('history', null, $('past'))
@@ -3773,7 +4246,10 @@ async function seek(more) {
     has_more = false
     const found = await run('ui.history', { text, from: more ? visits().length : 0, starred: of_stars })
     if (mine !== seeks) return
-    if (!more) list.innerHTML = found.length ? '' : `<p class="soft">${text.trim() ? 'Nothing matches.' : of_stars ? 'The star at the end of the address keeps a page here.' : is_private ? 'A private window keeps no history.' : 'The history is empty.'}</p>`, list.scrollTop = 0
+    if (!more) {
+        start_list(list, found.length ? null : text.trim() ? 'Nothing matches.' : of_stars ? 'The star at the end of the address keeps a page here.' : is_private ? 'A private window keeps no history.' : 'The history is empty.')
+        list.scrollTop = 0
+    }
     for (const v of found) {
         const day = of_stars ? v.folder || 'Bookmarks' : day_of(v.last)
         if (list.lastElementChild?.firstChild.textContent !== day) {
@@ -3802,8 +4278,9 @@ function visit(v) {
     e.onclick = e.onauxclick = m => {
         if (m.button > 1) return
         if (m.target.closest('.forget')) return drop(e, v)
+        if (another_tab(m) || of_stars && m.shiftKey) return open_book(v, m)
         close_sheet()
-        take(v, m.ctrlKey || m.button === 1)
+        take(v)
     }
     return e
 }
@@ -3814,7 +4291,8 @@ function drop(e, v) {
     // With the last line of a day its name goes, too.
     ;(e.parentElement.children.length > 2 ? e : e.parentElement).remove()
     ;(all[at + 1] ?? all[at - 1] ?? $('past')).focus()
-    seek_more()
+    if (all.length === 1) seek()
+    else seek_more()
 }
 function seek_more() {
     const e = $('visits')
@@ -3826,7 +4304,8 @@ $('barred').onclick = () => { put_bar(!bar); close_sheet() }
 $('wipe').onclick = async () => {
     if (!of_stars) return open_clear()
     const all = await run('ui.others'), { left, bottom } = $('wipe').getBoundingClientRect(), pick = () => run('ui.import_stars')
-    if (all.length) return open_menu([...all.map(name => [`From ${name}`, '', () => run('ui.import_stars', { from: name })]), null, ['From a file', '', pick]], left, bottom + 4)
+    if (open !== 'history' || !of_stars) return
+    if (all.length) return open_menu([...all.map(name => [`From ${name}`, '', () => run('ui.import_stars', { from: name })]), null, ['From a file', '', pick]], left, bottom + 4, $('wipe'))
     close_sheet()
     pick()
 }
@@ -3834,8 +4313,9 @@ $('history').addEventListener('keydown', e => {
     const all = visits(), at = all.indexOf(document.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) (all[at + step] ?? (step < 0 ? $('past') : null))?.focus()
     else if (e.key === 'Delete' && at >= 0) all[at].querySelector('.forget').click()
-    else if (e.key === 'Enter' && document.activeElement === $('past')) all[0]?.click()
-    else return
+    else if (e.key === 'Enter' && (at >= 0 ? another_tab(e) : document.activeElement === $('past'))) {
+        if (!e.repeat) (all[at] ?? all[0])?.onclick(e)
+    } else return
     e.preventDefault()
 })
 
@@ -3853,7 +4333,7 @@ $('safety').addEventListener('mousedown', e => { if (!e.button && can_star(tab()
 $('safety').onclick = async () => {
     if (is_dropped) return
     if (open === 'site') return close_sheet()
-    const t = tab(), { cookies, data, grants, quiet, dark } = t.apart ? { grants: [] } : await run('ui.site')
+    const t = tab(), { cookies, data, grants, quiet, dark, plugins = [] } = t.apart ? { grants: [] } : await run('ui.site')
     const kept = [cookies && `${cookies} ${cookies === 1 ? 'cookie' : 'cookies'}`, data && `${data} of data`].filter(Boolean)
     $('host').textContent = new URL(t.url).host
     $('safe').textContent = t.failed ? 'No page came from there.' : SAFE[t.safety]
@@ -3865,6 +4345,12 @@ $('safety').onclick = async () => {
     show('darken', dark !== undefined && !t.failed)
     $('darken').textContent = dark ? 'Always show it light' : 'Always show it dark'
     $('darken').onclick = () => { close_sheet(); run('ui.dark_here', { on: !dark }) }
+    // When something looks broken, that is the first to try.
+    $('plugins-here').replaceChildren(...plugins.map(([name, on, at]) => make('button', { className: 'choice', type: 'button', textContent: `Turn “${name}” ${on ? 'off' : 'on'} here`, async onclick() {
+        close_sheet()
+        await set_plugin('here', at, !on)
+        press('reload')()
+    } })))
     $('kept').textContent = t.apart ? 'An agent opened this tab. It has cookies of its own, so nobody is signed in here just because you are elsewhere. They go when it closes.' : kept.length ? `It keeps ${kept.join(' and ')} on this computer.` : 'It keeps nothing on this computer.'
     show('unkeep', kept.length)
     $('may').textContent = sayings(grants)
@@ -3908,7 +4394,36 @@ $('clear').onsubmit = async e => {
 
 /// Has one of them otherwise from now on: `change_setting` in `shell.blood`. The browser tells all windows, and those that show the settings draw them again.
 const set = (what, to) => run('ui.set', { what, to })
-const settings = $('settings'), engines = [...$('engines').querySelectorAll('input')]
+const settings = $('settings'), in_settings = $('in-settings'), engines = [...$('engines').querySelectorAll('input')]
+/// A choice stays together so the arrow keys still work. Count the rows, not their headings.
+function filter_settings() {
+    const text = in_settings.value.trim().toLowerCase(), words = text.split(/\s+/), hide = []
+    let count = 0
+    const row = (e, heading) => {
+        const label = text && `${heading} ${e.innerText}`.toLowerCase()
+        if (!text || words.every(w => label.includes(w))) count++
+        else hide.push(e)
+    }
+    // Read only what this window shows, before hiding anything for the search.
+    for (const e of settings.querySelectorAll('.miss')) e.classList.remove('miss')
+    for (const section of settings.querySelectorAll('section')) {
+        const before = count, heading = section.firstChild.textContent
+        for (const e of section.children) {
+            if (e.matches('h2, svg') || !e.checkVisibility()) continue
+            if (e.matches('.sites')) {
+                const had = count, title = `${heading} ${e.firstChild.textContent}`
+                for (const site of e.lastChild.children) row(site, title)
+                if (had === count) hide.push(e)
+            } else row(e, heading)
+        }
+        if (before === count) hide.push(section)
+    }
+    for (const e of hide) e.classList.add('miss')
+    const status = $('settings-count')
+    if (!text && status.textContent && settings.contains(document.activeElement)) document.ariaNotify('All settings shown.')
+    status.textContent = !text ? '' : !count ? 'Nothing matches.' : count === 1 ? '1 result' : `${count} results`
+}
+in_settings.oninput = filter_settings
 $('default-zoom').oninput = function () { $('zoom-value').textContent = this.ariaValueText = this.value + '%' }
 async function draw_settings() {
     const is = await run('ui.settings')
@@ -3925,12 +4440,21 @@ async function draw_settings() {
     show('own-engine', other.checked)
     $('where').value = other.checked ? is.search : ''
     show('bad-search', false)
+    show('home-choice', is.home !== undefined)
+    show('own-home', is.home)
+    $('home-address').value = is.address ?? ''
+    show('bad-home', false)
     list_sites('allowed', is.quiet ? [...is.allowed].sort().map(site => [site, '', make('button', { className: 'tool', title: 'Block them there again', ariaLabel: `Block ads and trackers on ${site} again`, innerHTML: drawing(SMALL_CROSS), onclick: () => set('allowed', site) })]) : [])
     const by = Object.groupBy(is.grants, g => g[0])
     list_sites('granted', Object.values(by).sort((a, b) => a[0][1] < b[0][1] ? -1 : 1).map(all => [all[0][1], sayings(all.map(g => ['', g[2], g[3]])), make('button', { className: 'choice', textContent: 'Ask me again', ariaLabel: `Ask me again about ${all[0][1]}`, onclick: () => set('grants', all[0][0]) })]))
     show('to-passwords', !is_private)
-    for (const e of settings.querySelectorAll('section')) e.hidden = ![...e.children].some(x => !x.hidden && x.tagName !== 'H2')
+    show('plugins', is.plugins)
+    list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}. `}${p.may.join('. ')}`, !p.at ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
+        const r = b.getBoundingClientRect()
+        open_menu(plugin_menu(p), r.left, r.bottom + 4, b, p.name)
+    } })]))
     settings.firstChild.hidden = false
+    filter_settings()
 }
 hemo.on('set', () => { if (tab()?.settings) draw_settings() })
 /// Fills a list there with the name of each website, more about it, and a button. When one goes, the keyboard that was on it comes to the next, or to that part.
@@ -3951,13 +4475,15 @@ settings.onchange = ({ target: e }) => {
     // Whoever goes there with the arrows still hears what it is called, and can go on.
     else if (e.name && to === '') show('own-engine', true)
     else if (e.name) set(e.name, to)
-    else set('search', to).catch(() => show('bad-search', true))
+    else if (e === $('where')) set('search', to).catch(() => show('bad-search', true))
+    else if (e === $('home-address')) set('home-address', to).catch(() => show('bad-home', true))
 }
 /// The tab is there already, and somebody wants to see it, or this part of it.
 hemo.on('settings', async part => {
     close_sheet()
     stop_asking()
     if (!part) return
+    in_settings.value = ''
     await draw_settings()
     $(part).scrollIntoView()
     $(part).focus({ preventScroll: true })
@@ -4012,6 +4538,7 @@ async function take_links() {
         if (!works) return
     }
     show('own', !works)
+    if (in_settings.value) filter_settings()
     notify(works ? 'Links in other programs open here now.' : 'Your desktop doesn\'t let Mioglobin do that. Its settings may.')
 }
 $('take').onclick = take_links
@@ -4038,6 +4565,7 @@ hemo.on('newer', ([version, goes]) => {
     $('renew').textContent = entry
     $('renew').disabled = !does
     show('renew', version)
+    if (in_settings.value) filter_settings()
 })
 const update = () => run('ui.update')
 const news = () => { close_sheet(); run('ui.open', { url: 'https://github.com/Aleinto97/mioglobin/releases/latest' }) }
@@ -4112,11 +4640,17 @@ function notify(text, ...act) {
     if (!text) return show('notice', false), cover()
     $('notice').textContent = text
     $('notice').classList.toggle('high', !!state.full_screen)
-    if (act.length) $('notice').append(make('button', { textContent: act[0], onclick: () => { show('notice', false); cover(); act[1]() } }))
+    for (let i = 0; i < act.length; i += 2) $('notice').append(make('button', { textContent: act[i], onclick: () => { show('notice', false); cover(); act[i + 1]() } }))
     show('notice', true)
     cover()
     clearTimeout(quiet)
-    quiet = setTimeout(() => { show('notice', false); cover() }, 7000)
+    // By ear, from key to key, a button takes some time to find. Nobody loses the one that they are at.
+    const end = () => {
+        if (act.length && $('notice').matches(':hover, :focus-within')) return quiet = setTimeout(end, 1000)
+        show('notice', false)
+        cover()
+    }
+    quiet = setTimeout(end, act.length ? 12000 : 7000)
 }
 let opened = 0, say_opened = 0
 hemo.on('opened_behind', () => {
@@ -4128,6 +4662,10 @@ hemo.on('opened_behind', () => {
     }, 1000)
 })
 hemo.on('notice', text => notify(text))
+hemo.on('saved', ({ id, text, shows }) => {
+    const file = what => () => run('ui.file', { id, do: what })
+    notify(text, ...shows ? ['Open', file('open')] : [], 'Show in folder', file('show'))
+})
 hemo.on('refused', r => r.system ? notify(`${r.system} doesn't let Mioglobin ${WISHES[r.what]}.`, 'Open its settings', () => run('ui.privacy', { what: r.what }))
     : notify(`${r.who} wanted to ${WISHES[r.what]}, and you said never.`, 'Ask me again', () => run('ui.ask_again')))
 hemo.on('popup', p => notify(`The page wanted to open ${short(p.url).slice(0, 80)}`, 'Open it', () => run('ui.open', { url: p.url, new_tab: true, kin: p.tab, page: p.page })))
@@ -4135,6 +4673,7 @@ hemo.on('popup', p => notify(`The page wanted to open ${short(p.url).slice(0, 80
 let hinting = 0
 hemo.on('hint', h => {
     const e = $('hint'), says = h?.height !== undefined
+    if (h && !says && open === 'menu') return
     show('hint', h)
     clearTimeout(hinting)
     if (!h) return
@@ -4145,13 +4684,22 @@ hemo.on('hint', h => {
     const r = e.getBoundingClientRect(), below = h.y + (says ? h.height + 5 : 20)
     e.style.transform = `translate(${Math.round(Math.max(4, Math.min(h.x, innerWidth - r.width - 4)))}px, ${Math.round(below + r.height > innerHeight - 4 ? Math.max(4, h.y - r.height - 6) : below)}px)`
 })
-/// The keys for the address, or for a new tab, where that begins with the question where to. Pressed again they select it again.
+/// The keys for the address, or for a new tab, where that begins with the question where to, unless the tab in front is empty and goes nowhere. Pressed again they
+/// select it again.
 hemo.on('address', is_new => {
     close_sheet()
     if (!$('pick').hidden) give([])
-    if (side && !tab()?.fresh && (is_new || asking !== 'here')) ask(is_new ? 'new' : 'here')
+    if (side && (!tab()?.fresh || going?.tab === state.active) && (is_new || !asking)) ask(is_new ? 'new' : 'here')
     else focus_address()
 })
+hemo.on('find tab', () => {
+    close_sheet()
+    if (!$('pick').hidden) give([])
+    if (asking === 'tab') stop_asking()
+    else ask('tab')
+})
+/// The question where to go in a new tab goes as that tab would.
+hemo.on('close', tab => asking && asking !== 'here' ? stop_asking() : run('ui.close', { tab }))
 /// F6 leads from the page to its address, on to the tabs, and back.
 hemo.on('onward', () => {
     close_sheet()
@@ -4168,7 +4716,8 @@ hemo.on('onward', () => {
     run('ui.focus', { to: 'interface' })
     ;($('bar').querySelector('.tab[aria-selected=true]') ?? $('new')).focus()
 })
-hemo.on('find', sought => { run('ui.focus', { to: 'interface' }); open_find(sought) })
+hemo.on('find', sought => open_find(sought))
+hemo.on('find_again', back => open_find('', back))
 /// A shortcut was pressed. What an open menu says may not be so any more.
 hemo.on('acts', () => { if (open === 'menu') close_sheet() })
 hemo.on('leave', () => { close_sheet(); stop_asking(); document.activeElement?.blur(); come_near(false) })

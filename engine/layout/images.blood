@@ -38,6 +38,8 @@ pub struct Images {
     pub dots: Map<u32, f32>
     /// How large the film in a `<video>` is, by node. That is known before its first picture.
     pub films: Map<u32, (u32, u32)>
+    /// Each `<video>` that somebody played, or sought in.
+    pub begun: Set<u32> = Set.new()
     /// How large the drawings in `<object>` and `<embed>` are, and the pages in an `<iframe>` that tell, by node.
     pub frames: Map<u32, Natural>
     /// Those in `nodes` that show an element in a view transition.
@@ -312,7 +314,8 @@ pub fn Picture.size(x: Picture) -> Natural {
     if x.film is .Some((_, size)) { return with_ratio(size.0.to_f32(), size.1.to_f32()) }
     if x.pixels is .Some(b) {
         let k = if b.density > 0.0 { b.density * x.dots } else { x.dots }
-        let (width, height) = if x.way() > 4 { (b.height, b.width) } else { (b.width, b.height) }
+        let (wide, high) = b.own_size()
+        let (width, height) = if x.way() > 4 { (high, wide) } else { (wide, high) }
         return with_ratio(width.to_f32() / k, height.to_f32() / k)
     }
     if x.drawing is .Some(d) { return Natural { width: d.natural.width / x.dots, height: d.natural.height / x.dots, ..d.natural } }
@@ -341,7 +344,7 @@ priv fn read_drawing(source: str, mut fonts: font.Fonts, part: str, still: bool,
         if d.is_element(at) && d.tag_name(at) == "foreignObject" && d.first_element(at).is_some() { html = true }
         at = d.following(at, root)
     }
-    let natural = svg_size(d, root, 16.0, true)
+    let natural = svg_size(d, root, 16.0, .Some(0.0))
     // What may be stretched either way has no shape, and no size unless it says both. Within a page that is otherwise, as in Chrome.
     if d.attr_or_empty(root, "preserveAspectRatio").trim().starts_with("none") && !["width", "height"].all({ x => svg_length(d.attr_or_empty(root, x), 16.0) > SPECK }) { natural = Natural { width: 0.0, height: 0.0, ratio: 0.0 } }
     // Without a `viewBox` its own size is what gets scaled.
@@ -361,7 +364,7 @@ priv fn read_drawing(source: str, mut fonts: font.Fonts, part: str, still: bool,
     // A few steps take it there.
     for _ in 0..4 { if still && out.c.next_move() is .Some(t) { let _ = out.play(mut fonts, t) } }
     // What stands still needs no rules any more. Those of the browser alone take more memory than most drawings.
-    if !html && out.c.next_move().is_none() { out.c.cascade = css.Cascade.new() }
+    if !html && out.c.next_move().is_none() { out.c.cascade[0] = css.Cascade.new() }
     .Some(move out)
 }
 
@@ -373,6 +376,22 @@ pub fn Drawing.next_move(x: Drawing) -> Option<f64> {
     let at = x.c.next_move()
     for other in x.on_dark { if other.c.next_move() is .Some(t) { at = .Some(t.min(at ?? t)) } }
     at
+}
+
+/// Whether all it needs to be drawn is in it, whenever that is: nothing moves, and no HTML has to be laid out.
+pub fn Drawing.stands_still(x: Drawing) -> bool { !x.html && x.next_move().is_none() }
+
+/// For pages with other fonts, if there is no text in it.
+pub fn Drawing.for_others(x: Drawing) -> Drawing {
+    let out = x.clone()
+    for s in mut out.c.styles {
+        s.font_family = 0
+        s.feature_set = 0
+        s.axis_set = 0
+        s.palette_set = 0
+    }
+    out.on_dark = [d.for_others() for d in x.on_dark]
+    out
 }
 
 /// Brings what moves in it to a time, in milliseconds since it began. Answers whether anything looks different.

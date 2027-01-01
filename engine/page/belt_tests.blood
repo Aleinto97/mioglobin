@@ -58,7 +58,7 @@ fn Lab.shown(l: Lab, x: i32, y: i32) -> u32 {
 
 /// Where that isn't what the page would show as a whole, or a row that it painted ahead isn't as it says. `goes`: also while it goes on by itself, since nothing else is new.
 priv fn Lab.wrong(mut l: Lab, goes: bool) -> str {
-    if l.p.looks_different() || !l.p.is_laid_out() || l.p.css.cascade.changed || l.p.effect != .None || l.p.wants_frame() && !(goes && l.p.web.glides.move_on()) { return "" }
+    if l.p.looks_different() || !l.p.is_laid_out() || l.p.css.cascade[0].changed || l.p.effect != .None || l.p.wants_frame() && !(goes && l.p.web.glides.move_on()) { return "" }
     let all = l.p.screen.prints.area()
     let whole = l.p.shot(.None, false, all)
     // Where the box is. After a belt its corners stay as they were with that.
@@ -268,4 +268,20 @@ test "what goes from around something in a box goes from the rows that are paint
             assert "$child $look $wrong ${l.p.belt.rows.below >= 200}" == "$child $look  true"
         }
     } }
+}
+
+test "a box that looks different on a belt is known by its element once a layout gives others its number, also when all of the picture is new anyway" {
+    // Somebody searches in the page, or a stylesheet came.
+    for (finds, comes) in [("5", ""), ("", "document.head.append(document.createElement('style')); s.offsetTop")] {
+        let l = played("<!DOCTYPE html><style>body { margin: 0 } #s { height: 200px; overflow: auto; background: #fff } p { height: 60px; margin: 20px }</style><div id=s>${std.text.join(["<p>$i</p>" for i in 0..60u32], "")}</div>")
+        l.p.near.belts = (0, 4_000_000)
+        if finds != "" { l.p.find(finds, .Look) }
+        l.aim(90.0, 90.0)
+        l.run(1000.0)
+        assert "$finds ${l.p.belt.node.is_some()}" == "$finds true"
+        // After that there are fewer boxes than the number of the one that changed first.
+        let _ = l.eval("s.children[59].style.background = 'red'; s.offsetTop; $comes; for (let k = 0; k < 40; k++) s.children[10].remove(); s.offsetTop", 0.0)
+        l.run(300.0)
+        assert "$finds ${l.p.belt.node.is_some()} ${l.wrong(false)}" == "$finds true "
+    }
 }

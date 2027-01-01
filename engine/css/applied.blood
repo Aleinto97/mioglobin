@@ -88,8 +88,8 @@ priv fn Decided.settle(mut x: Decided, parts: [Prop], rank: u64, value: Value) -
 /// inside of `n` has from it.
 pub fn Css.applied(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, pseudo: Pseudo, inside: bool, mut by: Decided) -> Vec<Applied> {
     let k = c.take_cascade()
-    let out = if k.has_row(n) { k.applied(mut c, d, mut fonts, n, pseudo, inside, mut by) } else { [] }
-    c.cascade = move k
+    let out = if k[0].has_row(n) { k[0].applied(mut c, d, mut fonts, n, pseudo, inside, mut by) } else { [] }
+    c.give_cascade(move k)
     out
 }
 
@@ -97,7 +97,7 @@ priv fn Cascade.has_row(k: Cascade, n: dom.NodeId) -> bool { n.i < k.rows.len() 
 
 /// The pseudo-elements that the page says something about.
 pub fn Css.dressed_parts(c: Css, n: dom.NodeId) -> Vec<Pseudo> {
-    let k: view Cascade = c.cascade
+    let k: view Cascade = c.cascade[0]
     if !k.has_row(n) { return [] }
     let m = k.lists[k.rows[n.i].list]
     [Pseudo.at(i) for i in 1..LISTS if k.ranks.slice(m.at[i].to_u64(), m.at[i + 1].to_u64()).any({ r => !(r >> LEVEL is BROWSER | BROWSER_IMPORTANT) })]
@@ -200,10 +200,7 @@ priv fn Cascade.gained(mut k: Cascade, mut c: Css, d: dom.Dom, n: dom.NodeId, ps
 }
 
 /// The rank that the declarations of the same block have which aren't important.
-priv fn plain_rank(r: u64) -> u64 {
-    if r >> LEVEL < PAGE_IMPORTANT { return r }
-    (r ^ (7 << TREE | LAYER_MASK << LAYER)) & ~(7 << LEVEL) | (if r >> LEVEL == BROWSER_IMPORTANT { BROWSER } else { PAGE }) << LEVEL
-}
+priv fn plain_rank(r: u64) -> u64 { if r >> LEVEL < PAGE_IMPORTANT { r } else { important_rank(r) } }
 
 /// What the attributes of `n` say, as declarations.
 priv fn Cascade.hinted(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId) -> Vec<(Prop, str)> {

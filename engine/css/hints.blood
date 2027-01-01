@@ -208,7 +208,8 @@ priv fn table_hints(d: dom.Dom, n: dom.NodeId, mut s: Style) {
         "box" | "border" => ALL_SIDES
         _ => return
     }
-    draw_sides(mut s, sides, if width > 0.0 { width } else { 1.0 }, line, .Hidden)
+    // Its lines are flat in any colour, and there are none with `border=0`.
+    draw_sides(mut s, sides, if d.has_attr(n, "border") { width } else { 1.0 }, .Solid, .Hidden)
 }
 
 /// Cells, rows, groups of rows, and columns: what they say themselves, and what their table says for them.
@@ -649,7 +650,7 @@ pub fn pixels(d: dom.Dom, n: dom.NodeId, name: str) -> Option<f32> {
 priv const MAX_NUMBER: i64 = 0x7FFF_FFFF
 
 /// Text behind the number doesn't matter.
-priv fn integer(text: str) -> Option<i64> {
+fn integer(text: str) -> Option<i64> {
     let b: [u8] = text
     let i: u64 = 0
     while is_space(peek(b, i)) { i += 1 }

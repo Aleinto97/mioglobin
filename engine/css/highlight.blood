@@ -13,7 +13,7 @@ pub const SPELLING_ERROR: str = "::spelling-error"
 pub const BELOW: Color = Color { rgba: 0xB7E1_0C00 }
 
 /// Whether some rule is about a highlight.
-pub fn Css.knows_highlight(c: Css, d: dom.Dom, name: dom.Word) -> bool { c.cascade.slots.any({ x => x.pseudo == .Highlight && is_lit_by(d, x.name, name) }) }
+pub fn Css.knows_highlight(c: Css, d: dom.Dom, name: dom.Word) -> bool { c.cascade[0].slots.any({ x => x.pseudo == .Highlight && is_lit_by(d, x.name, name) }) }
 
 /// Whether a rule for highlights called `rule` is for the one with this name. `::highlight(*)` has none, and is for all that scripts made.
 fn is_lit_by(d: dom.Dom, rule: dom.Word, name: dom.Word) -> bool { name != dom.NO_WORD && (rule == name || rule == dom.NO_WORD && !d.words.text(name).starts_with("::")) }
@@ -25,35 +25,39 @@ fn Decl.colors(d: Decl, before: u8) -> u8 {
     if d.value is .Common(.Revert) { before & ~bits } else { before | bits }
 }
 
-/// The number of the style that a highlight has on the text of `n`, or 0 if no rule is about it. In that style only what
-/// `Style.lit_by` takes means anything. The styles of the elements have to be up to date.
-pub fn Css.highlight(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, name: dom.Word) -> u32 {
-    if c.cascade.known_lit.get_cloned((n, name)) is .Some(i) { return i }
+/// The numbers of the styles that a highlight has on the text of each of these elements, or 0 where no rule is about it. In those styles only
+/// what `Style.lit_by` takes means anything. The styles of the elements have to be up to date.
+pub fn Css.highlight(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, all: Vec<dom.NodeId>, name: dom.Word) -> Vec<u32> {
+    // Once for all of them, as this takes longer than to ask about one.
     let k = c.take_cascade()
-    let path: Vec<dom.NodeId> = []
-    let at = n
-    while at.is_some() && !k.known_lit.contains((at, name)) {
-        path.push(at)
-        at = flat_parent(d, at)
+    let out: Vec<u32> = Vec.with_capacity(all.len())
+    for n in all {
+        let path: Vec<dom.NodeId> = []
+        let at = n
+        while at.is_some() && !k[0].known_lit.contains((at, name)) {
+            path.push(at)
+            at = flat_parent(d, at)
+        }
+        let style = k[0].known_lit.get_cloned((at, name)) ?? 0
+        while path.try_pop() is .Some(x) {
+            style = k[0].lit_style(mut c, d, mut fonts, x, name, style)
+            k[0].known_lit.insert((x, name), style)
+        }
+        out.push(style)
     }
-    let style = k.known_lit.get_cloned((at, name)) ?? 0
-    while path.try_pop() is .Some(x) {
-        style = k.lit_style(mut c, d, mut fonts, x, name, style)
-        k.known_lit.insert((x, name), style)
-    }
-    c.cascade = move k
-    style
+    c.give_cascade(move k)
+    out
 }
 
 /// The same as scripts read it: with the rest from the element, whether a rule is about it or not.
 pub fn Css.highlight_as_read(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, name: dom.Word) -> Style {
     let new = c.style_as_new(d, mut fonts, n, .None)
     // What is known already is what the user sees.
-    let known: Map<(dom.NodeId, dom.Word), u32> = if new.is_some() { std.mem.take(mut c.cascade.known_lit) } else { Map.new() }
-    c.cascade.as_new = new.is_some()
-    let i = c.highlight(d, mut fonts, n, name)
-    c.cascade.as_new = false
-    if new.is_some() { c.cascade.known_lit = move known }
+    let known: Map<(dom.NodeId, dom.Word), u32> = if new.is_some() { std.mem.take(mut c.cascade[0].known_lit) } else { Map.new() }
+    c.cascade[0].as_new = new.is_some()
+    let i = c.highlight(d, mut fonts, [n], name)[0]
+    c.cascade[0].as_new = false
+    if new.is_some() { c.cascade[0].known_lit = move known }
     let own = new ?? c.style(n).to_owned()
     let s = Style.inherit(own).lit_by(c.lit(i))
     if i != 0 { s.vars = c.styles[i].vars }

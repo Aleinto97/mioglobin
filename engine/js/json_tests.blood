@@ -107,3 +107,27 @@ test "functions take part in JSON" {
     assert eval_text(mut p, "JSON.stringify({ a: 1, b: 2, c: { b: 3 } }, ['c', 'b'], 1)") == "{\n \"c\": {\n  \"b\": 3\n },\n \"b\": 2\n}"
     assert eval_text(mut p, "JSON.stringify([JSON.rawJSON('1234567890123456789')])") == "[1234567890123456789]"
 }
+
+test "an object that looks like the one before it is read as if it stood alone" {
+    let p = page.Page.new()
+    let first = r#"{"id":1,"a name that is longer":"x","done":true,"say \"so\"":2,"n":null}"#
+    let other = first.replace("\"id\"", "\"ID\"")
+    for second in [
+        r#"{"id":0,"a name that is longer":"","done":false,"say \"so\"":12345,"n":"y"}"#, r#"{"id":1,"a name that is longer":"two words"}"#, r#"{"id":7}"#, r#"{"id":7,"id":8}"#,
+        r#"{"id":1,"a name that is longer":{"id":2,"a name that is longer":[{"id":3}]},"done":[],"n":{}}"#, r#"{"id" :1,"a name that is longer": "x" , "done":true}"#, r#"{"id":1, "a name that is longer":"x"}"#,
+        r#"{"id":-0,"a name that is longer":1.5,"done":1e3}"#, r#"{"id":123456789012345,"a name that is longer":1234567890123456789}"#, r#"{"id":"A\n","a name that is longer":"tail\\"}"#,
+        r#"{"ID":1,"a name that is longer":"x"}"#, r#"{"i":1}"#, r#"{"idx":1}"#, r#"{"":1}"#, r#"{"id":1,"A name that is longer":2}"#, r#"{"id":1,"a name that is longer, yes":2}"#, r#"{"id":"é","done":"日本"}"#,
+    ] {
+        assert json_again(mut p, "[$first,$second,$second]", "") == "[${json_again(mut p, first, "")},${json_again(mut p, second, "")},${json_again(mut p, second, "")}]"
+    }
+    // And what is wrong in it is found at the same place. Each of these lacks its `}`, or has something that doesn't belong.
+    for wrong in [
+        r#"{"id":1"#, r#"{"id":1,"#, r#"{"id":1,}"#, r#"{"id":1, }"#, r#"{"id":1,,"#, r#"{"id":1;"#, r#"{"id":01}"#, r#"{"id":00}"#, r#"{"id":}"#, r#"{"id"}"#, r#"{"id"#, r#"{"id":tru}"#, r#"{"id":truely}"#, r#"{"id":nul"#, r#"{"id":"x"#,
+        r#"{"id":1]"#, r#"{"id":1,"a name that is longer":"x","done":true,"say "so"":2}"#, r#"{"id":1,"a name that is longer"}"#, r#"{"id":1,"a name that is longer":"x","done":x}"#, "{\"id\":\"a\tb\"}", r#"{"id":1.}"#, r#"{"id":12-}"#, r#"{id:1}"#,
+    ] {
+        // The same with another name in front in the first one: then nothing is like it, and everything is found at the same place.
+        let said = json_again(mut p, "[$other,$wrong", "")
+        assert !said.starts_with("[")
+        assert json_again(mut p, "[$first,$wrong", "") == said
+    }
+}

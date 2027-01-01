@@ -4,12 +4,12 @@ namespace js
 
 /// In the order of their numbers in `jit`.
 @inline(always)
-priv fn helpers() -> [jit.Helper; 22] {
+priv fn helpers() -> [jit.Helper; 23] {
     [
         jit.Helper { go: help }, jit.Helper { go: help_call }, jit.Helper { go: help_return }, jit.Helper { go: help_getter }, jit.Helper { go: help_closure }, jit.Helper { go: help_object }, jit.Helper { go: help_scope },
         jit.Helper { go: help_array }, jit.Helper { go: help_empty }, jit.Helper { go: help_item }, jit.Helper { go: help_put_item }, jit.Helper { go: help_add }, jit.Helper { go: help_switch },
         jit.Helper { go: help_set }, jit.Helper { go: help_new }, jit.Helper { go: help_builtin }, jit.Helper { go: help_same }, jit.Helper { go: help_quickly }, jit.Helper { go: help_rise },
-        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow },
+        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow }, jit.Helper { go: help_prop },
     ]
 }
 
@@ -183,19 +183,67 @@ priv fn help_return(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
     help_slowly(mut p, at)
 }
 
+/// `x.name`, where no slot that is known has it. The instruction may remember a getter, and those of the browser are called here at once, or only looked up
+/// where they read the tree.
+@inline(never)
+@overflow(wrap)
+priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
+    let (w, x) = (p.vm.exec.code[at], p.vm.exec.stack[p.vm.exec.base.to_u64() + p.vm.exec.code[at].b.to_u64()])
+    if x.is_obj() && !is_late(p.vm) {
+        p.vm.exec.pc = at.to_u32() + 2
+        if p.vm.objs[x.index()].kind is .Proxy { .. } && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn {
+            let to = p.vm.call_trap(x, p.vm.exec.name_here(), at.to_u32() + 2, w.a.to_u32())
+            return if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
+        }
+        // How many there are of `arguments`, until a script gives them another length.
+        if w.kind() is .GetLength | .GetLengthLess && p.vm.objs[x.index()].kind is .Arguments { .. } && p.vm.objs[x.index()].flags & LAZY != 0 {
+            p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = Value.int(p.vm.objs[x.index()].items.len())
+            return at + 2
+        }
+        let get = if w.c == HAS_SITE { p.vm.known_getter(x.as_obj()) } else { EMPTY }
+        // Lists of nodes have things beside their shapes, and so nobody remembers what is above them.
+        if w.kind() is .GetLength | .GetLengthLess && web.peek_list(p, x, .None) != EMPTY { get = p.vm.seen_above(x, Name.Length.key(), true) }
+        // One that saw many kinds of objects, as the `nodeType` that jQuery asks each element for.
+        if get == EMPTY && p.vm.exec.site_here() is .Some(i) && p.vm.exec.sites[i].misses >= MANY { get = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, p.vm.exec.sites[i].key, true) }
+        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
+            if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
+                let v = web.peek_node(p, f, g.data, x)
+                if v != EMPTY {
+                    p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
+                    return at + 2
+                }
+            }
+            let top = p.vm.exec.top
+            p.vm.exec.stack[top] = get
+            p.vm.exec.stack[top + 1] = x
+            let r: Result<bool, Throw> = try {
+                call_builtin(mut p, get, g.call, g.data, top, 0, w.a.to_u32())?
+                false
+            }
+            return went(mut p, r)
+        }
+    }
+    help(mut p, commons, at)
+}
+
 @inline(never)
 priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
     let to = p.vm.call_getter(at, p.vm.exec.base.to_u64())
     if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
 }
 
-/// `x[k]`: not an element that is there of a real array, and nothing that `Vm.lookups` knows by its name.
+/// `x[k]` and `x[5]`: not an element that is there of a real array, and nothing that `Vm.lookups` knows by its name.
 @inline(never)
 @overflow(wrap)
 priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
-    let (x, k) = (p.vm.exec.stack[base + w.b.to_u64()], p.vm.exec.stack[base + w.c.to_u64()])
+    let (x, k) = (p.vm.exec.stack[base + w.b.to_u64()], if w.kind() == .GetIndex { Value.int(w.c.to_u64()) } else { p.vm.exec.stack[base + w.c.to_u64()] })
     let v = EMPTY
+    if x.is_obj() && p.vm.objs[x.index()].kind is .Proxy { .. } && !is_late(p.vm) {
+        let key = if index_of(k) is .Some(i) { Key.from_index(i) } else { item_key(p.vm.strs, k) }
+        let to = if key == NO_KEY { NOWHERE } else { p.vm.call_trap(x, key, at.to_u32() + 1, w.a.to_u32()) }
+        return if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
+    }
     if x.is_obj() {
         let i = near_whole(k.as_num()).to_u32()
         if i.to_f64() == k.as_num() {
@@ -207,9 +255,16 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
                     if v == EMPTY && i < 0x8000_0000 && p.vm.bare_epoch == p.vm.epoch && p.vm.bare_proto == p.vm.shapes[cell.shape].proto { v = UNDEFINED }
                 }
                 .Plain if i < 0x8000_0000 => { v = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, Key.from_index(i), false) }
+                // As long as no variable goes by one of them.
+                .Arguments { id, .. } => { if id == 0 && i < cell.items.len() { v = cell.items[i] } }
+                .Host { .. } if i < 0x8000_0000 => {
+                    v = web.peek_list(p, x, .Some(i))
+                    // Behind the end of a list of nodes somebody may have put something all the same, there or above it.
+                    if v.is_undefined() { v = p.vm.seen_above(x, Key.from_index(i), false) }
+                }
                 _ => {}
             }
-        }
+        } else if k.is_str() && p.vm.strs[k.as_str().id].key == NO_KEY { v = p.vm.look_text(x.as_obj(), k.as_str()) }
     } else {
         let u = unit_at(p.vm.strs, x, k)
         if u < 128 { v = p.vm.ascii_strs[u].value() }
@@ -235,7 +290,24 @@ priv fn help_set(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u6
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, v) = (p.vm.exec.stack[base + w.a.to_u64()], if w.op & (OF_SPECIAL | OF_INT) == 0 { p.vm.exec.stack[base + w.b.to_u64()] } else { constant_of(w) })
     p.vm.exec.pc = at.to_u32() + 2
-    if x.is_obj() && w.c == HAS_SITE && p.vm.put_known(x.as_obj(), v) { at + 2 } else { help(mut p, commons, at) }
+    if x.is_obj() && w.c == HAS_SITE && p.vm.put_known(x.as_obj(), v) { return at + 2 }
+    if x.is_obj() && w.kind() == .SetProp && !is_late(p.vm) {
+        // `context.fillStyle = colour`: the browser itself wants to know.
+        let set = p.vm.seen_setter(x, p.vm.exec.name_here())
+        if set.is_obj() && p.vm.objs[set.index()].quick == .None && p.vm.objs[set.index()].kind is .Native(g) {
+            let top = p.vm.exec.top
+            p.vm.exec.stack[top] = set
+            p.vm.exec.stack[top + 1] = x
+            p.vm.exec.stack[top + 2] = v
+            // Nobody wants what it answers: that goes where the next call would begin.
+            let r: Result<bool, Throw> = try {
+                call_builtin(mut p, set, g.call, g.data, top, 1, top - p.vm.exec.base)?
+                false
+            }
+            return went(mut p, r)
+        }
+    }
+    help(mut p, commons, at)
 }
 
 @inline(never)

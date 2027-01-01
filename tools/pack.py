@@ -10,6 +10,7 @@ is in it is the runtime of the AppImage project; it is downloaded, and only take
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import lzma
 import os
@@ -34,12 +35,12 @@ SHA256 = {'x86_64': '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47e
 OLDEST = {'x86_64': (b'GLIBC_2.2.5\0', 0x09691A75), 'aarch64': (b'GLIBC_2.17\0', 0x06969197)}.get(CPU)
 # What tools/train.py found out about the program, so that clang can put what runs all the time together. An older clang than this can't read it, and Apple counts its own.
 CLANG = 17 if MAC else 20
-PROFILE = 'https://github.com/Aleinto97/Hemoglobin/releases/download/profile-a1/'
+PROFILE = 'https://github.com/Aleinto97/mioglobin/releases/download/profile-a4/'
 PROFILES = {
     'hemo-linux-x86_64.profdata.xz': '7a27700cfde9d78428fe118f04383eab11dcff270f0568c92f5fa881ba82fe13',
     'hemo-linux-x86_64.order.xz': '55a086aea3acc67106a0bbd3b59b96eeddbcb515a7dda311e516f278a7016655',
-    'hemo-linux-aarch64.profdata.xz': 'd9e1ac4b644fc0465875da4f6e843432b25a0f75162070ed5bfc9b4680f89ec3',
-    'hemo-linux-aarch64.order.xz': 'b0a66796339391adc25d5c29aa4afeb22e7b88d6cdd9cbdf37b22cb56284da95',
+    'hemo-linux-aarch64.profdata.xz': '8dc993c49c12c8ee25cd36ce301046492c30992875d54cd4d29c692c9b3a41e4',
+    'hemo-linux-aarch64.order.xz': '60e6e86c881d9349e31b2905f064c170c55c15a24daf676b5ebd59f1fe93b455',
     'hemo-darwin-arm64.profdata.xz': 'd1320e0d4d8c315ada64fdfd83d2a9173064f01d58c7ef8eee775e76e0f91aee',
 }
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -90,14 +91,15 @@ def built(folder, cpu=CPU):
     hemo = folder / ('hemo.exe' if WINDOWS else 'hemo')
     clang = clang_for_windows(folder) if WINDOWS else clang_for_all(folder)
     for_arm = ['--target', 'aarch64-pc-windows-msvc'] if WINDOWS and cpu == 'aarch64' else []
-    build = subprocess.Popen(['blood', 'build', 'hemo.main', *for_arm, '--lto', 'thin', *trained(folder, cpu), '-o', hemo], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=HERE, env={**os.environ, 'BLOOD_CC': str(clang)})
-    said = b''
-    for line in build.stdout:
-        sys.stdout.buffer.write(line)
-        sys.stdout.flush()
-        said += line
-    if build.wait():
-        sys.exit(build.returncode)
+    with scripts_compiled(HERE):
+        build = subprocess.Popen(['blood', 'build', 'hemo.main', *for_arm, '--lto', 'thin', *trained(folder, cpu), '-o', hemo], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=HERE, env={**os.environ, 'BLOOD_CC': str(clang)})
+        said = b''
+        for line in build.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.flush()
+            said += line
+        if build.wait():
+            sys.exit(build.returncode)
     # A function that changed since the profile was made is built as if there were none. Nothing breaks by that, so somebody has to be told.
     lost = max(map(int, re.findall(rb'stale fn.*?up to (\d+) count', said)), default=0)
     if lost > 300_000_000:
@@ -105,12 +107,26 @@ def built(folder, cpu=CPU):
     return hemo
 
 
+@contextlib.contextmanager
+def scripts_compiled(source):
+    """Has the program bring its built-in scripts compiled, so that no page has to do that. There are none in the source: whoever works on how scripts are read would wait for them each time."""
+    ready = source / 'engine/js/ready.blood'
+    before, made = ready.read_bytes(), subprocess.run(['blood', 'run', 'hemo.ready.main'], check=True, stdout=subprocess.PIPE, cwd=source).stdout
+    if made.count(b'\n    ("') < 100:
+        sys.exit('hemo.ready.main says too few scripts')
+    try:
+        ready.write_bytes(made)
+        yield
+    finally:
+        ready.write_bytes(before)
+
+
 def clang_for_all(folder):
     clang = folder / 'clang'
     # Of two such options the linker follows the last. And only what the profile knows to run seldom is made small: neither what it never saw, such as films,
     # nor all that isn't among the hottest, which LLVM makes small as well once a profile has more than 12,500 hot places. And in very large functions it
     # looks at what uses an address only up to 100 times, unless told otherwise: the interpreter of scripts read its largest lists by a detour by that.
-    more = '-Wl,-mllvm,-pgso-cold-code-only -Wl,-mllvm,-cgp-max-address-users-to-scan=100000' + ('' if MAC else ' -static-libgcc -Wl,-z,nopack-relative-relocs -Wl,-mllvm,-disable-constant-hoisting')
+    more = (f'-mcpu={os.environ["BLOOD_CPU"]} ' if 'BLOOD_CPU' in os.environ else '') + '-Wl,-mllvm,-pgso-cold-code-only -Wl,-mllvm,-cgp-max-address-users-to-scan=100000' + ('' if MAC else ' -static-libgcc -Wl,-z,nopack-relative-relocs -Wl,-mllvm,-disable-constant-hoisting')
     # The linker of a Mac takes the list of what a start runs, and then of what else ever ran, as it is. Nearly all of that is the same on Linux, only that each name
     # has a line in front here. A start from the disk reads 19 MB of the program with it, and 28 without.
     if MAC and fetched('hemo-linux-aarch64.order.xz', folder / 'order'):
@@ -122,18 +138,18 @@ exec clang "$@" {more}
 ''')
     # The linker puts what runs most in front, by who calls whom. What it doesn't know that of, and what only a window needs, lies all over the other half of the
     # program, that nobody ever runs, and each start had pieces from there in memory for it. So it links once more: what is hot, what a start with a window runs,
-    # what else ever ran, and the rest, each in the order that it chose. Some of these names are none for the linker, such as the seldom parts that LLVM splits off:
-    # they come last by themselves. No path that changes may stand in here, as Blood names the parts of the program after this file.
+    # the seldom parts of that, which LLVM splits off, what else ever ran, and the rest, each in the order that it chose. No path that changes may stand in here,
+    # as Blood names the parts of the program after this file.
     if not MAC and fetched(f'hemo-linux-{CPU}.order.xz', folder / 'order'):
         clang.write_text(f'''#!/bin/sh
 case " $* " in *" -c "*) exec clang "$@";; *" -flto=thin "*) ;; *) exec clang "$@" {more};; esac
 here=${{0%/*}}
 clang "$@" {more} -Wl,--thinlto-cache-dir="$here/made" -Wl,-Map="$here/map" || exit
 sed -n 's/.*:(\\.text\\.\\(.*\\))$/\\1/p' "$here/map" > "$here/names"
-awk 'NR == FNR {{ if ($0 == "") later = 1; else rank[$0] = 2 + later; next }}
-{{ name = $0; hot = sub(/^hot\\./, "", name); sub(/^unlikely\\./, "", name); plain = name; sub(/\\.llvm\\.[0-9]+$/, "", plain) }}
-{{ r = hot ? 1 : plain in rank ? rank[plain] : 4; all[r, ++n[r]] = name }}
-END {{ for (r = 1; r <= 4; r++) for (i = 1; i <= n[r]; i++) print all[r, i] }}' "$here/order" "$here/names" > "$here/all"
+awk 'NR == FNR {{ if ($0 == "") later = 2; else rank[$0] = 2 + later; next }}
+{{ name = $0; hot = sub(/^hot\\./, "", name); sub(/^unlikely\\./, "", name); seldom = sub(/^split\\./, "", name); plain = name; sub(/\\.llvm\\.[0-9]+$/, "", plain) }}
+{{ r = hot ? 1 : plain in rank ? rank[plain] : 5; if (seldom) {{ r = r == 2 ? 3 : 5; name = name ".cold" }} all[r, ++n[r]] = name }}
+END {{ for (r = 1; r <= 5; r++) for (i = 1; i <= n[r]; i++) print all[r, i] }}' "$here/order" "$here/names" > "$here/all"
 exec clang "$@" {more} -Wl,--thinlto-cache-dir="$here/made" -Wl,--no-warn-symbol-ordering -Wl,--symbol-ordering-file="$here/all"
 ''')
     clang.chmod(0o755)
@@ -384,4 +400,5 @@ def main():
     print(f'{archive}: {archive.stat().st_size / 1e6:.1f} MB')
 
 
-main()
+if __name__ == '__main__':
+    main()

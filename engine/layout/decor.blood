@@ -62,9 +62,9 @@ pub fn Painter.shape(p: Painter, w: Scene, b: BoxId) -> Shape {
 
 /// The border of a box as it shows, without the room for its scrollbars.
 fn bare_border(d: dom.Dom, c: css.Css, x: Box) -> css.Edges<f32> {
-    let (beside, below) = bar_sides(d, c, x)
-    let is_left = has_left_bar(c.styles[x.style])
-    css.Edges { left: x.border.left - if is_left { beside } else { 0.0 }, right: x.border.right - if is_left { 0.0 } else { beside }, bottom: x.border.bottom - below, ..x.border }
+    let (beside, below, across) = bar_sides(d, c, x)
+    let (left, right) = if has_left_bar(c.styles[x.style]) { (beside, across) } else { (across, beside) }
+    css.Edges { left: x.border.left - left, right: x.border.right - right, bottom: x.border.bottom - below, ..x.border }
 }
 
 fn Painter.shape_at(p: Painter, w: Scene, x: Box, at: Area) -> Shape {
@@ -520,23 +520,30 @@ pub fn Painter.paint_ground(mut p: Painter, w: Scene, mut fonts: font.Fonts) {
 
 /// The colour and the images behind the box `b`, or behind everything.
 fn Painter.background(mut p: Painter, w: Scene, mut fonts: font.Fonts, b: BoxId, s: css.Style, f: Shape, everywhere: bool) {
-    if w.state.bare && !w.s.c.says(s, .PrintColorAdjust, "exact") { return }
     let layers = w.s.c.backgrounds[s.background]
     let n = layers.len()
+    // The colour goes as far as the lowest image.
+    let lowest: css.BoxArea = if n > 0 { layers[n - 1].clip } else { .BorderBox }
+    let local = n > 0 && layers[n - 1].local
+    let color = s.background_color
+    if w.state.bare && !w.s.c.says(s, .PrintColorAdjust, "exact") {
+        // A panel still has to cover the words behind it on paper.
+        if is_clear(color) && !has_picture(w.s.c, s) { return }
+        color = css.WHITE
+        n = 0
+    }
     // They mix with each other, but not with what is behind the box.
-    let mixes = layers.any({ l => l.blend != .Normal })
+    let mixes = n > 0 && layers.any({ l => l.blend != .Normal })
     if mixes {
         p.canvas.save()
         p.canvas.clip_rect(if everywhere { p.seen } else { f.outer.meet(p.seen) }.rect())
         p.canvas.push_layer(1.0, [])
     }
-    // The colour goes as far as the lowest image.
-    let lowest: css.BoxArea = if n > 0 { layers[n - 1].clip } else { .BorderBox }
     // A mask makes a sign of a small one, or text, and what mixes is a picture.
     let way: paint.Way = if mixes { .Keep } else if s.masked && f.outer.bottom - f.outer.top < 100.0 * s.zoom { .Sign } else if is_mask(lowest) { .Ink } else { .Ground }
     p.draws(w, way)
     // Text and borders cut out all of it together, or the colour would show around the edges of the picture on it.
-    let held = !everywhere && n > 0 && is_mask(lowest) && !is_clear(s.background_color) && layers.all({ l => l.clip == lowest && !l.local })
+    let held = !everywhere && n > 0 && is_mask(lowest) && !is_clear(color) && layers.all({ l => l.clip == lowest && !l.local })
     if held {
         let _ = p.clip_ground(w, mut fonts, b, s, f, lowest, false, false)
         p.canvas.push_layer(1.0, [])
@@ -545,11 +552,10 @@ fn Painter.background(mut p: Painter, w: Scene, mut fonts: font.Fonts, b: BoxId,
     // Nothing below this one would show but a rim around round corners, whose pixels both cover in part.
     let solid: Option<u64> = .None
     if !mixes && !everywhere && !is_mask(lowest) && radii_some(f.radii) { for i in 0..n { if solid.is_none() && p.hides_all(w, layers[i], lowest, f, s) { solid = .Some(i) } } }
-    if !is_clear(s.background_color) && solid.is_none() {
-        let local = n > 0 && layers[n - 1].local
+    if !is_clear(color) && solid.is_none() {
         if everywhere { lowest = .BorderBox }
         let (area, radii) = p.clip_ground(w, mut fonts, b, s, f, lowest, everywhere, local)
-        p.canvas.fill_rounded(area.rect(), radii, .Color(fainter(s.background_color, f.thin)))
+        p.canvas.fill_rounded(area.rect(), radii, .Color(fainter(color, f.thin)))
         if is_mask(lowest) { p.canvas.restore() }
     }
     for i in 0..n {
@@ -773,9 +779,11 @@ pub fn Painter.background_image(
         if aside {
             let tile = paint.Canvas.new(across.to_u32(), down.to_u32())
             let all = Area { left: 0.0, top: 0.0, right: across, bottom: down }
+            p.canvas.lend_noise(mut tile)
             std.mem.swap(mut p.canvas, mut tile)
             p.show(mut fonts, picture, size, all, all, false)
             std.mem.swap(mut p.canvas, mut tile)
+            p.canvas.lend_noise(mut tile)
             p.canvas.wishes.append_move(std.mem.take(mut tile.wishes))
             p.draw_tiles(tile.bitmap, x, y)
         } else {

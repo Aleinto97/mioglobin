@@ -60,7 +60,11 @@ priv struct Trial {
     came: bool = false
     /// What changed when somebody only asked for a style.
     asked: css.Effect = .None
+    /// How many pixels of the screen make up one of the page.
+    scale: f32 = 1.0
 }
+
+priv fn Trial.view(t: Trial) -> css.Viewport { css.Viewport { scale: t.scale, ..PAGE_VIEW } }
 
 /// A number below `n`.
 @overflow(wrap)
@@ -222,8 +226,9 @@ priv fn Trial.turn(mut t: Trial) -> Turn {
 priv fn Trial.apply(mut t: Trial, x: Turn) -> Turn {
     let out = x.clone()
     if x.what == "font" {
-        // The file for `name` comes, if any text wants it.
-        for w in t.fonts.wanted.clone() { if w.what is .Url(urls) && urls[0] == x.name { t.fonts.loaded(w.id, even_font((std.num.parse_u64(x.text) ?? 0).to_u16(), 900)) } }
+        // The file for `name` comes, if any text wants it: how wide its letters are, and how high, as 500x900.
+        let sizes = [(std.num.parse_u64(k) ?? 0).to_u16() for k in x.text.split("x")]
+        for w in t.fonts.wanted.clone() { if w.what is .Url(urls) && urls[0] == x.name { t.fonts.loaded(w.id, even_font(sizes[0], if sizes.len() > 1 { sizes[1] } else { 900 })) } }
         return out
     }
     let n = t.with(x.on)
@@ -269,19 +274,19 @@ priv fn Trial.apply(mut t: Trial, x: Turn) -> Turn {
 /// Brings only the styles up to date, as for a script that asks for one.
 priv fn Trial.ask(mut t: Trial) {
     t.c.now += 7.0
-    t.asked = std.num.max(t.asked, t.c.update(mut t.d, mut t.fonts, PAGE_VIEW))
+    t.asked = std.num.max(t.asked, t.c.update(mut t.d, mut t.fonts, t.view()))
 }
 
 /// Brings styles and layout up to date, and answers how that is different from a layout from scratch.
 priv fn Trial.look(mut t: Trial) -> str {
     t.ask()
     let effect = std.mem.replace(mut t.asked, .None)
-    if effect == .Layout || std.mem.replace(mut t.came, false) || t.m.fonts != t.fonts.version { t.t.update(mut t.m, mut t.d, t.c, mut t.fonts, t.images, PAGE_VIEW) } else if effect == .Paint { let _ = t.t.restyle(mut t.m, t.d, t.c, true) }
+    if effect == .Layout || std.mem.replace(mut t.came, false) || t.m.fonts != t.fonts.version { t.t.update(mut t.m, mut t.d, t.c, mut t.fonts, t.images, t.view()) } else if effect == .Paint { let _ = t.t.restyle(mut t.m, t.d, t.c, true) }
     // A page does that when an anchor is somewhere else. How large the page is may count as well, and transforms change that.
-    if !t.t.anchored.is_empty() { t.t.update(mut t.m, mut t.d, t.c, mut t.fonts, t.images, PAGE_VIEW) }
+    if !t.t.anchored.is_empty() { t.t.update(mut t.m, mut t.d, t.c, mut t.fonts, t.images, t.view()) }
     t.c.catch_up()
     let (fresh, known) = (Tree.new(), Memory.new())
-    let _ = fresh.update(mut known, mut t.d, t.c, mut t.fonts, t.images, PAGE_VIEW)
+    let _ = fresh.update(mut known, mut t.d, t.c, mut t.fonts, t.images, t.view())
     let (now, memory) = packed(t.t, t.m)
     let found = difference(now, fresh)
     if found == "" { found = strays(now) }
@@ -292,7 +297,9 @@ priv fn Trial.look(mut t: Trial) -> str {
     let g = t.t.take_stage(t.d, t.c)
     let out = g.difference(Stack.arranged(t.t, t.d, t.c))
     t.t.stage = .Some(move g)
-    out
+    if out != "" { return out }
+    for b in t.t.of_node { if b.is_some() && !same_rect(t.t.place_of(t.d, t.c, b), t.t.rect_of(t.d, t.c, b)) { return "Box ${b.i} has another place" } }
+    ""
 }
 
 /// A copy without the numbers that nobody has: see `splice.blood`.
@@ -363,6 +370,7 @@ priv fn same_area(a: Area, b: Area) -> bool { near(a.left, b.left) && near(a.top
 /// What is different after some rounds of changes, and how it came to that.
 priv fn trial(seed: u64, rounds: u32, quirks: bool, plain: bool) -> str {
     let t = Trial.new(seed, quirks, plain)
+    t.scale = [1.0f32, 1.25, 1.5][seed % 3]
     let page = htm.serialize(t.d, t.d.body(), false)
     let turns: Vec<Turn> = []
     for round in 0..rounds + 1 {
@@ -697,6 +705,34 @@ test "a layout keeps the boxes of what didn't change" {
     assert t.look() == "" && t.m.round == round
 }
 
+test "the flow of a block stays without taking that room in every box" {
+    let t = shown_page("<p id=a>one</p><section><div class=fl>two</div><p>three four</p></section>")
+    let packed = false
+    for k in 0..36 {
+        let before = t.m.flows.len()
+        let text = ["two", "one two three four ".repeat(12), "one"][k % 3]
+        t.d.replace_children_with_text(t.d.by_id("a", dom.DOCUMENT), text.clone())
+        assert t.look() == ""
+        if t.m.flows.len() < before { packed = true }
+    }
+    assert packed && !t.m.flows.is_empty()
+    assert std.mem.size_of<Info>() + std.mem.size_of<Flowed>() <= 568
+}
+
+test "the borders of a cell stay on its box without two more copies on every box" {
+    for mode in ["", "vr"] {
+        let t = shown_page("<table id=t class='bc $mode'><tr><td class='hz pp' id=a><span id=s>one</span><td id=b>two</table>")
+        let before = t.t.boxes[t.box("a").i].border
+        t.d.set_attr(t.d.by_id("b", dom.DOCUMENT), "style", "border: 9px solid")
+        assert t.look() == "" && t.t.boxes[t.box("a").i].border != before
+        t.d.replace_children_with_text(t.d.by_id("s", dom.DOCUMENT), "new")
+        assert t.look() == ""
+        t.d.set_attr(t.d.by_id("t", dom.DOCUMENT), "class", mode.clone())
+        assert t.look() == ""
+    }
+    assert std.mem.size_of<Info>() + 2 * std.mem.size_of<css.Edges<f32>>() <= 464
+}
+
 test "what moves is where its style says, also when scripts asked for styles and nothing was laid out in between" {
     for seed in 1..40u64 {
         let t = shown_page("<p id=a>ab</p><p id=b>cd</p><p id=c><b id=d>ef</b></p>")
@@ -889,7 +925,7 @@ test "sizes in letters follow the font once it comes" {
         let id = 0u32
         for x in t.fonts.wanted { if x.what is .Url(_) { id = x.id } }
         t.fonts.loaded(id, even_font(800, 900))
-        assert t.c.cascade.minds_fonts(t.fonts) && t.look() == "" && !t.c.cascade.minds_fonts(t.fonts)
+        assert t.c.cascade[0].minds_fonts(t.fonts) && t.look() == "" && !t.c.cascade[0].minds_fonts(t.fonts)
         assert t.t.boxes[t.box("p").i].width == 160.0
     }
 }
@@ -1066,6 +1102,32 @@ test "what shows only as long as its anchor does comes and goes with that" {
     assert boxes.contains(t.t.of_node[t.d.by_id("i", dom.DOCUMENT).i]) && t.t.stage is .None && t.look() == ""
 }
 
+test "beside a box that goes by an anchor and in it small changes stay small, and scrolling leaves everything in place" {
+    let t = shown_page("<div id=p style='height: 40px'>1</div><div style='position: relative; height: 60px'><b id=a style='anchor-name: --a'>x</b><i style='position: absolute; position-anchor: --a; position-area: bottom; width: anchor-size(width)'><u id=s style='display: block; height: 20px; overflow: hidden'>y</u></i></div>")
+    assert t.look() == ""
+    let round = t.m.round
+    for id in ["p", "s"] {
+        t.d.replace_children_with_text(t.d.by_id(id, dom.DOCUMENT), "2")
+        assert t.look() == "" && t.m.round == round
+        let _ = t.add(t.d.by_id(id, dom.DOCUMENT), "<b>3</b> <b>4</b>", dom.NONE)
+        assert t.look() == "" && t.m.round == round
+    }
+    assert t.t.stage is .Some(g) && g.still.is_some()
+    t.d.replace_children_with_text(t.d.by_id("a", dom.DOCUMENT), "wider")
+    assert t.look() == "" && t.m.round != round
+}
+
+test "another number in a cell leaves the rest of its table alone" {
+    let t = shown_page("<table><tr><td id=a>12<td>x<tr><td>13<td>y</table>")
+    let (n, round) = (t.d.by_id("a", dom.DOCUMENT), t.m.round)
+    t.d.set_text(t.d.nodes[n.i].first, "34")
+    assert t.look() == "" && t.m.round == round
+    t.d.replace_children_with_text(n, "56")
+    assert t.look() == "" && t.m.round == round
+    t.d.replace_children_with_text(n, "wider")
+    assert t.look() == "" && t.m.round != round
+}
+
 test "one light on a long page leaves the other styles in place" {
     let t = Trial.blank(0, false)
     let _ = t.add(t.d.body(), "<p id=head style='white-space:pre'>one</p><p><b id=dot>here</b></p>${"<p>text</p>".repeat(1200)}", dom.NONE)
@@ -1086,6 +1148,16 @@ test "one light on a long page leaves the other styles in place" {
     assert t.look() == "" && t.t.boxes[t.box("head").i].lines.len == 2 && t.m.gaps[1] > 0
     assert t.t.flicker.nodes.is_empty() && t.look() == "" && t.look() == ""
     assert t.t.flicker.runs.len() == 2 && t.t.flicker.runs[0] > first
+}
+
+test "what a script gives another look time after time doesn't cost more on a long page" {
+    let t = Trial.blank(0, false)
+    let _ = t.add(t.d.body(), "<p id=a>x</p>${"<p>text</p>".repeat(1200)}", dom.NONE)
+    assert t.look() == ""
+    for color in ["red", "blue"] {
+        t.d.set_attr(t.d.by_id("a", dom.DOCUMENT), "style", "color: $color")
+        assert t.look() == "" && t.t.flicker.runs.len() == 1 && t.t.flicker.boxes.len() == 1
+    }
 }
 
 test "a shadow that grows, a filter and what moves in a drawing leave everything else where it is" {
@@ -1138,6 +1210,20 @@ test "other text in a paragraph below others changes nothing else" {
     for on in ["1", "4", "5"] {
         let _ = t.apply(Turn { what: "text", on: on.clone(), name: "", text: "seven" })
         assert t.look() == "" && t.m.round == rounds
+    }
+}
+
+test "so it is on a screen at 125 or 150 %, and on a zoomed page" {
+    for scale in [1.25f32, 1.5, 1.1] {
+        let t = Trial.blank(0, false)
+        t.scale = scale
+        let _ = t.add(t.d.body(), "<h1>one</h1><ul><li>two</li></ul>${"<p>three <b>four</b></p><p style='margin: 7px; padding: 1.3px'>five</p>".repeat(40)}", dom.NONE)
+        assert t.look() == ""
+        let rounds = t.m.round
+        for on in ["1", "3", "4", "6", "50", "51", "120"] {
+            let _ = t.apply(Turn { what: "text", on: on.clone(), name: "", text: "seven" })
+            assert "$scale $on: ${t.look()} ${t.m.round}" == "$scale $on:  $rounds"
+        }
     }
 }
 
@@ -1342,7 +1428,7 @@ priv fn font_trial(seed: u64) -> str {
     let turns: Vec<Turn> = []
     if mixed { for name in ["One", "Two", "Six"] { for _ in 0..3 { turns.push(t.apply(Turn { name: "style", text: "font-family: $name", what: "set", ..t.small_turn() })) } } }
     for name in ["One", "Two", "Six"] {
-        let news: Vec<Turn> = [Turn { what: "font", on: "", name: name.clone(), text: "${300 + 100 * t.any(6)}" }]
+        let news: Vec<Turn> = [Turn { what: "font", on: "", name: name.clone(), text: "${300 + 100 * t.any(6)}x${600 + 100 * t.any(5)}" }]
         if mixed { news.push(t.small_turn()) }
         for x in news {
             let found = t.look()

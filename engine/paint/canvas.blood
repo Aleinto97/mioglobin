@@ -65,6 +65,8 @@ pub struct Bitmap {
     pub file: u32 = 0
     /// How its file asked for it to be turned, as Exif has it, which happened already.
     pub turned: u8 = 1
+    /// How large its file asks for it to be shown, across and down.
+    pub asks: Option<(u32, u32)> = .None
     /// Where it begins in the view of a frame, if it is only a part of that.
     pub left: u32 = 0
     pub top: u32 = 0
@@ -210,6 +212,20 @@ pub fn Canvas.new(width: u32, height: u32) -> Canvas {
     }
 }
 
+/// As large as this, in the memory that it has if that is about enough: to get new memory can take longer than to paint in it. What it shows then is anything.
+pub fn Canvas.fit(mut c: Canvas, width: u32, height: u32) {
+    let (n, has, room) = (width.to_u64() * height.to_u64(), c.bitmap.pixels.len(), c.bitmap.pixels.cap())
+    if n > room || n < room / 2 {
+        c = Canvas.new(width, height)
+        return
+    }
+    if n > has { c.bitmap.pixels.append_copy(Vec.filled<u32>(n - has, 0)) } else { c.bitmap.pixels.truncate(n) }
+    c.bitmap.width = width
+    c.bitmap.height = height
+    c.now.clip = c.bitmap.area()
+    c.drawn = NO_AREA
+}
+
 /// Transparent, and empty when it would be too large.
 priv fn new_bitmap(width: u32, height: u32) -> Bitmap {
     let n = width.to_u64() * height.to_u64()
@@ -218,6 +234,9 @@ priv fn new_bitmap(width: u32, height: u32) -> Bitmap {
 }
 
 pub fn Bitmap.area(b: Bitmap) -> Area { Area { x0: 0, y0: 0, x1: b.width.to_i32(), y1: b.height.to_i32() } }
+
+/// How large it is by itself: as its file asks for it, or as many pixels as it has.
+pub fn Bitmap.own_size(b: Bitmap) -> (u32, u32) { b.asks ?? (b.width, b.height) }
 
 /// The number of a pixel in these areas that something shows through.
 pub fn Bitmap.hole_in(b: Bitmap, parts: Vec<Area>) -> Option<u64> {
@@ -301,6 +320,16 @@ pub fn Bitmap.shift(mut b: Bitmap, right: i32, down: i32, but: [Area]) {
             at = std.num.max(at, std.num.min(std.num.max(a.x1.to_i64() - first, 0).to_u64(), n))
         }
         b.pixels.copy_within(to + row * w.to_u64() + at, from + row * w.to_u64() + at, n - at)
+    }
+}
+
+/// Takes this part over from another picture, which has it so far to the right of there, and below.
+pub fn Bitmap.take_part(mut b: Bitmap, from: Bitmap, part: Area, right: i32, down: i32) {
+    let a = part.meet(b.area()).meet(from.area().moved(-right, -down))
+    if a.is_empty() { return }
+    for y in a.y0..a.y1 {
+        let (to, at) = (y.to_u64() * b.width.to_u64() + a.x0.to_u64(), (y + down).to_u64() * from.width.to_u64() + (a.x0 + right).to_u64())
+        let _ = std.slice.copy_from(mut b.pixels.slice_mut(to, to + a.width()), from.pixels.view_of()[at..at + a.width()])
     }
 }
 

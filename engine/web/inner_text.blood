@@ -128,12 +128,12 @@ priv fn Flow.add_options(mut f: Flow, d: dom.Dom, n: dom.NodeId) {
     }
 }
 
-/// Whether no `display: none` hides `n`, and it isn't in front of a shadow tree that has no slot for it. Styles must be up to date.
-priv fn is_shown(p: page.Page, n: dom.NodeId) -> bool {
+/// Whether no `display: none` hides `n`, it isn't in front of a shadow tree that has no slot for it, nor in a slot that shows something else. Styles must be up to date.
+pub fn is_shown(p: page.Page, n: dom.NodeId) -> bool {
     if n.is_none() || !p.dom.is_connected(n) { return false }
     let at = n
     loop {
-        if p.css.style(at).display == .None { return false }
+        if p.css.style(at).display == .None || is_meanwhile(p.dom, at) { return false }
         let up = css.flat_parent(p.dom, at)
         if up.is_none() { return p.dom.outer_element(at).is_none() }
         at = up
@@ -144,7 +144,7 @@ priv fn is_shown(p: page.Page, n: dom.NodeId) -> bool {
 fn is_skipped(p: page.Page, n: dom.NodeId) -> bool {
     let at = n
     while at.is_some() {
-        if p.css.style(at).skips() && !is_drawn(p.dom, at) || is_put_away(p.dom, at) { return true }
+        if p.css.style(at).skips() && !is_drawn(p.dom, at) || is_put_away(p, at) { return true }
         at = css.flat_parent(p.dom, at)
     }
     false
@@ -155,16 +155,22 @@ priv fn shows_in_slot(p: page.Page, n: dom.NodeId) -> bool {
     let (at, host) = (p.dom.slot_of(n), p.dom.nodes[n.i].parent)
     let is_there = at.is_some()
     while at.is_some() && at != host {
-        if p.css.style(at).display == .None || p.css.style(at).skips() || is_put_away(p.dom, at) { return false }
+        if p.css.style(at).display == .None || p.css.style(at).skips() || is_put_away(p, at) { return false }
         at = css.flat_parent(p.dom, at)
     }
     is_there
 }
 
-/// Whether `n` is what a closed `<details>` doesn't show.
-priv fn is_put_away(d: dom.Dom, n: dom.NodeId) -> bool {
-    let parent = d.nodes[n.i].parent
-    d.is_tag(parent, .Details) && !d.has_attr(parent, "open") && !is_summary(d, n)
+/// Whether `n` stands in a slot that shows what it was given instead.
+priv fn is_meanwhile(d: dom.Dom, n: dom.NodeId) -> bool {
+    let up = d.nodes[n.i].parent
+    up.is_some() && d.is_tag(up, .Slot) && !d.assigned(up).is_empty()
+}
+
+/// Whether `n` is what a `<details>` doesn't show, or a slot.
+priv fn is_put_away(p: page.Page, n: dom.NodeId) -> bool {
+    let parent = p.dom.nodes[n.i].parent
+    p.dom.is_tag(parent, .Details) && !is_summary(p.dom, n) && !p.css.shows_details(p.dom, parent) || is_meanwhile(p.dom, n)
 }
 
 /// How many line ends an element wants around it.
@@ -203,16 +209,16 @@ priv fn first_case(p: page.Page, up: dom.NodeId, n: dom.NodeId, s: css.Style) ->
 
 /// Adds what comes before the children of `n`. Answers whether they count.
 priv fn enter(p: page.Page, n: dom.NodeId, mut f: Flow) -> bool {
-    if is_put_away(p.dom, n) { return false }
+    if is_put_away(p, n) { return false }
     let parent = p.dom.nodes[n.i].parent
     if p.dom.nodes[parent.i].shadow.is_some() && !shows_in_slot(p, n) { return false }
     if p.dom.kind(n) == .Text {
-        let up = if f.reads { css.flat_parent(p.dom, n) } else { parent }
+        let up = css.flat_parent(p.dom, n)
         let s: view css.Style = p.css.style(up)
         let is_choice = p.dom.is_tag(parent, .Select) || p.dom.is_tag(parent, .Optgroup) && p.dom.list_around(parent).is_some()
         // White space between the cells of a table shows nowhere.
         let is_between = s.display is .Table | .TableRow | .TableRowGroup | .TableHeaderGroup | .TableFooterGroup && p.dom.nodes[n.i].text.trim() == ""
-        if is_choice || is_between { return false }
+        if is_choice || is_between || paint.is_loose_text(p.dom, n) { return false }
         // The function of Selenium that WebDriver names for it knows no languages: Μάιος is ΜΆΙΟΣ there, and ΜΑΪΟΣ on the page.
         let first = if f.plain { FirstCase {} } else { first_case(p, up, n, s) }
         let tongue = if f.plain || s.text_transform == .None && first.to == 0 { layout.Tongue.Other } else { layout.tongue_of(p.dom, n) }
@@ -230,6 +236,15 @@ priv fn enter(p: page.Page, n: dom.NodeId, mut f: Flow) -> bool {
         return false
     }
     if f.reads && p.dom.attr_or_empty(n, "aria-hidden") == "true" && (says_formula(p.dom, p.dom.prev_element(n)) || says_formula(p.dom, p.dom.next_element(n))) { return false }
+    // It ends the line and is nothing more, whatever its display says, as in Chrome: .work/exp/tmp/lang/frames/brs.js.
+    if tag == .Br {
+        if s.visibility == .Visible || f.plain {
+            f.flush()
+            f.out.push("\n")
+            f.start_line()
+        }
+        return false
+    }
     if is_box_in_line(p, n) {
         f.write_space()
         // It has lines of its own.
@@ -243,14 +258,6 @@ priv fn enter(p: page.Page, n: dom.NodeId, mut f: Flow) -> bool {
     if tag == .Option {
         f.end_line(1, false)
         return true
-    }
-    if p.dom.is_tag(n, .Br) {
-        if s.visibility == .Visible || f.plain {
-            f.flush()
-            f.out.push("\n")
-            f.start_line()
-        }
-        return false
     }
     f.end_line(f.breaks_around(p, n, s), s.display is .Inline | .Contents)
     if s.display == .TableCell { f.leave_line(p, n) }
@@ -270,7 +277,7 @@ priv fn enter(p: page.Page, n: dom.NodeId, mut f: Flow) -> bool {
 priv fn leave(p: page.Page, n: dom.NodeId, mut f: Flow) {
     let s: view css.Style = p.css.style(n)
     let display = s.display
-    if display == .None { return }
+    if display == .None || p.dom.is_tag(n, .Br) || is_put_away(p, n) { return }
     f.add_made(p, n, .After)
     if p.dom.is_tag(n, .Option) { f.end_line(1, false) }
     if is_box_in_line(p, n) {

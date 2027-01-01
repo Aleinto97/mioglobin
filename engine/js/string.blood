@@ -499,39 +499,59 @@ pub fn Vm.str_find(mut vm: Vm, s: Str, needle: Str, from: u64) -> Option<u64> {
     vm.flatten(needle)
     if vm.strs[t.id].chars is .Ascii(x) {
         let .Ascii(y) = vm.strs[needle.id].chars else { return .None }
-        // `find_sub_in` first looks which letters of `y` are rare. In a short text it takes less to look wherever the first one is.
-        if m > 8 && n - from < 256 {
-            let (i, end) = (at + from, at + n - m + 1)
-            loop {
-                i = std.text.find_byte_in(x, i, end, y.byte(0))
-                if i == end { return .None }
-                if x[i..i + m] == y { return .Some(i - at) }
-                i += 1
-            }
+        // `find_sub_in` first looks which letters of `y` are rare. In a text that isn't long it takes less to look at once.
+        if m > 1 && n - from < 4096 {
+            let all: [u8] = x
+            let part: [u8] = y
+            return if find_bytes(all[at + from..at + n], part) is .Some(i) { .Some(from + i) } else { .None }
         }
         return if x.find_sub_in(at + from, at + n, y) is .Some(i) { .Some(i - at) } else { .None }
     }
-    let first = vm.strs[needle.id].chars.at(0)
+    let (first, last) = (vm.strs[needle.id].chars.at(0), vm.strs[needle.id].chars.at(m - 1))
     let .Wide(units) = vm.strs[t.id].chars else { return .None }
     let all: [u16] = units[at + from..at + n]
     let (i, end) = (0u64, all.len - m + 1)
-    while i < end {
-        // Most rows of so many have no such letter, and the processor looks at all of them at once.
-        if i + 16 <= end {
-            let any = 0u16
-            for u in all[i..i + 16] { any |= if u == first { 1u16 } else { 0 } }
-            if any == 0 {
-                i += 16
-                continue
-            }
-        }
-        for k in i..std.num.min(i + 16, end) {
-            if all[k] != first { continue }
+    // Rows of 16 places where it could start: those that have its first letter, and its last one where that would be. The last row can go over places again.
+    let (one, two) = (std.simd.u16x16.splat(first), std.simd.u16x16.splat(last))
+    while end >= 16 && i < end {
+        let row = std.num.min(i, end - 16)
+        let found = std.simd.boolx16.bitmask((std.simd.u16x16.load_slice(all, row) == one) & (std.simd.u16x16.load_slice(all, row + m - 1) == two))
+        while found != 0 {
+            let k = row + found.trailing_zeros().to_u64()
+            found &= found - 1
             let j: u64 = 1
-            while j < m && all[k + j] == vm.strs[needle.id].chars.at(j) { j += 1 }
-            if j == m { return .Some(from + k) }
+            while j + 1 < m && all[k + j] == vm.strs[needle.id].chars.at(j) { j += 1 }
+            if j + 1 >= m { return .Some(from + k) }
         }
-        i += 16
+        i = row + 16
+    }
+    while i < end {
+        let j: u64 = 0
+        while j < m && all[i + j] == vm.strs[needle.id].chars.at(j) { j += 1 }
+        if j == m { return .Some(from + i) }
+        i += 1
+    }
+    .None
+}
+
+/// Where `y`, which is two letters or more, starts in `x`.
+priv fn find_bytes(x: [u8], y: [u8]) -> Option<u64> {
+    let m = y.len()
+    let (i, end) = (0u64, x.len() - m + 1)
+    let (one, two) = (std.simd.u8x16.splat(y[0]), std.simd.u8x16.splat(y[m - 1]))
+    while end >= 16 && i < end {
+        let row = std.num.min(i, end - 16)
+        let found = std.simd.boolx16.bitmask((std.simd.u8x16.load_slice(x, row) == one) & (std.simd.u8x16.load_slice(x, row + m - 1) == two))
+        while found != 0 {
+            let k = row + found.trailing_zeros().to_u64()
+            found &= found - 1
+            if x[k..k + m] == y { return .Some(k) }
+        }
+        i = row + 16
+    }
+    while i < end {
+        if x[i..i + m] == y { return .Some(i) }
+        i += 1
     }
     .None
 }

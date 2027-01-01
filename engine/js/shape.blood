@@ -100,7 +100,11 @@ const MAX_STEPS: u64 = 1024
 const MAX_SCAN: u64 = 12
 /// Up to this many steps of a shape are in the order that they came in, more in that of their names.
 const MAX_LISTED: u64 = 16
-pub const LOOKUPS: u64 = 4096
+/// A power of two. Of 4096 places large apps had what they ask for all the time lie in the same ones.
+pub const LOOKUPS: u64 = 1 << LOOKUP_BITS.to_u64()
+pub const LOOKUP_BITS: u32 = 14
+/// The same for `Vm.added`.
+pub const ADDED_BITS: u32 = 10
 
 /// The properties of the objects of a shape, by slot.
 @inline(always)
@@ -141,7 +145,7 @@ priv fn Vm.find_root(mut vm: Vm, proto: Object) -> u32 {
 /// The place of an answer in `Vm.lookups`.
 @inline(always)
 @overflow(wrap)
-fn lookup_place(shape: u32, key: Key) -> u32 { ((shape * 0x9E37_79B1) ^ (key.bits * 0x85EB_CA77)) >> 20 }
+fn lookup_place(shape: u32, key: Key) -> u32 { ((shape * 0x9E37_79B1) ^ (key.bits * 0x85EB_CA77)) >> (32 - LOOKUP_BITS) }
 
 /// The slot of `key` in `shape`, or `NO_SLOT`.
 @inline(always)
@@ -368,7 +372,7 @@ fn Vm.is_ordinary(mut vm: Vm, s: u32) -> bool {
 
 /// The place of a name and a shape in `Vm.added`.
 @inline(always)
-priv fn added_place(shape: u32, key: Key) -> u32 { lookup_place(shape, key) >> 2 }
+priv fn added_place(shape: u32, key: Key) -> u32 { lookup_place(shape, key) >> (LOOKUP_BITS - ADDED_BITS) }
 
 /// Remembers that adding `key` made objects of `shape` what `o` is now, or that it is in this slot of all of them.
 fn Vm.note_added(mut vm: Vm, shape: u32, key: Key, o: Object, slot: u32) {

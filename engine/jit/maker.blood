@@ -195,7 +195,7 @@ fn Maker.or_help(mut m: Maker, how: u32) { m.a.set(14, m.pc.to_u64() | (how * 16
 // --- Registers of the script --------------------------------------------------------------------
 
 /// Whether what is known of them goes on from one instruction to the next.
-priv fn Maker.keeps(m: Maker) -> bool { m.keen && !m.look.plainly }
+fn Maker.keeps(m: Maker) -> bool { m.keen && !m.look.plainly }
 
 priv fn Maker.get(mut m: Maker, to: u32, r: u16) {
     if m.keeps() {
@@ -218,7 +218,7 @@ priv fn Maker.get_f(mut m: Maker, to: u32, r: u16) {
 }
 priv fn Maker.put_f(mut m: Maker, x: u32, r: u16) {
     if m.keeps() {
-        let to = m.take_f()
+        let to = m.room_f(m.reg(r))
         m.a.mov_f(to, x)
         m.give_f(m.reg(r), to)
     } else { m.a.store_f(x, REGS, r.to_u32() * 8) }
@@ -268,11 +268,18 @@ priv fn Maker.object(mut m: Maker) {
 fn Maker.go_to(mut m: Maker, to: u32) {
     let l = m.label_of(to)
     if to <= m.pc {
-        let out = m.out()
+        // That somebody has to look around now and then is no mistake of this code.
+        let late = m.out_quietly()
         m.a.sub_n(8, FUEL, 1)
-        m.a.cbz(8, out)
+        m.a.cbz(8, late)
         m.a.mov(FUEL, 8)
         if !m.keen { m.count(to) }
+        if m.round_at(to) is .Some(k) {
+            // Only whoever goes there has all of that in its place.
+            let known = m.look.now
+            m.settle(k)
+            m.look.now = known
+        }
     }
     m.a.b(l)
 }
@@ -348,6 +355,17 @@ priv fn Maker.give_number(mut m: Maker, r: u16) {
 
 /// The 32 bits of a register that `&` and its kin work with. Leaves if it is no number, or a very large one. Uses 8 and 1 of the fractions.
 priv fn Maker.bits(mut m: Maker, to: u32, r: u16) {
+    if m.keeps() && m.lay.converts {
+        let at = m.reg(r)
+        let (is_number, f) = (m.sort_of(at) == .Number, m.value_f(at))
+        if !is_number {
+            let out = m.out()
+            m.a.cmp_f(f, f)
+            m.a.b_if(.Unordered, out)
+            m.sort_is(at, .Number)
+        }
+        return m.a.whole32_js(to, f)
+    }
     let out = m.out()
     m.get(to, r)
     // The exponent of NaN is the largest one.
@@ -359,6 +377,11 @@ priv fn Maker.bits(mut m: Maker, to: u32, r: u16) {
 }
 
 priv fn Maker.give_whole(mut m: Maker, x: u32, r: u16) {
+    if m.keeps() {
+        let f = m.room_f(m.reg(r))
+        m.a.f_from_whole32(f, x)
+        return m.give_f(m.reg(r), f)
+    }
     m.a.f_from_whole32(0, x)
     m.put_f(0, r)
 }
@@ -624,8 +647,19 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
         .BitAndInt | .BitOrInt | .ShlInt | .ShrInt | .UShrInt => {
             m.bits(9, w.b)
-            m.a.set(10, w.c.to_i16().to_i32().to_u32().to_u64())
-            m.mix(match w.kind() { .BitAndInt => .And, .BitOrInt => .Or, .ShlInt => .Left, .ShrInt => .Right, _ => .RightUnsigned }, w.a)
+            let n = w.c.to_i16().to_i32().to_u32()
+            match w.kind() {
+                .BitAndInt if run_of(n.to_u64(), 32) is .Some(_) => m.a.and32_n(9, 9, n)
+                // `x | 0`
+                .BitOrInt if n == 0 => {}
+                .ShlInt => m.a.left32(9, 9, n % 32)
+                .ShrInt => m.a.right32_signed(9, 9, n % 32)
+                _ => {
+                    m.a.set(10, n.to_u64())
+                    return m.mix(match w.kind() { .BitAndInt => .And, .BitOrInt => .Or, _ => .RightUnsigned }, w.a)
+                }
+            }
+            m.give_whole(9, w.a)
         }
         .BitNot => {
             m.bits(9, w.b)
@@ -739,10 +773,14 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.go_if(if w.op & js.UNLESS == 0 { .NotEqual } else { .Equal }, target(x, m.pc, w))
         }
         .JumpBits => {
+            let bits = w.mask().to_u32()
             m.bits(9, w.a)
-            m.a.set(10, w.b.to_i16().to_i32().to_u32().to_u64())
-            m.a.and32(9, 9, 10)
-            m.a.cmp32_n(9, 0)
+            // An instruction can hold bits that lie side by side, but neither none nor all.
+            if run_of(bits.to_u64(), 32) is .Some(_) { m.a.test32_n(9, bits) } else {
+                m.a.set(10, bits.to_u64())
+                m.a.and32(9, 9, 10)
+                m.a.cmp32_n(9, 0)
+            }
             m.go_if(if w.op & js.UNLESS == 0 { .NotEqual } else { .Equal }, target(x, m.pc, w))
         }
         .JumpSameText => {
@@ -773,9 +811,12 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
 
         // --- Properties
-        .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn => m.prop(w, false)
+        .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn => {
+            m.who = HOSTS
+            m.prop(w, false)
+        }
         .GetMethod | .GetMethodCall => m.prop(w, true)
-        .SetProp => m.set_prop(w)
+        .SetProp | .PutProp => m.set_prop(w)
         .GetPrivate | .SetPrivate => {
             // What the last object had whose shape it was, if that is the same name.
             let (out, reads) = (m.out(), w.kind() == .GetPrivate)
@@ -805,8 +846,9 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             }
         }
         .GetLength | .GetLengthLess => {
+            m.who = HOSTS
             // Of an array or a text. Others may have one that is a property like any other.
-            let (out, text, slow, done) = (m.out(), m.a.label(), m.a.label(), m.a.label())
+            let (out, text, slow, other, counts, done) = (m.out(), m.a.label(), m.a.label(), m.a.label(), m.a.label(), m.a.label())
             m.get(9, w.b)
             m.a.cmp(9, TAG)
             m.a.b_if(.Lower, text)
@@ -814,6 +856,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.load8(8, 11, m.lay.kind)
             m.a.cmp32_n(8, m.lay.array)
             m.a.b_if(.NotEqual, slow)
+            m.a.place(counts)
             m.a.load32(9, 11, m.lay.items + 8)
             m.a.f_from_whole32_unsigned(0, 9)
             m.put_f(0, w.a)
@@ -829,7 +872,13 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.put_f(0, w.a)
             m.a.b(done)
             m.a.place(slow)
+            // `arguments` count like an array, until a script gives them another length.
+            m.a.cmp32_n(8, m.lay.arguments)
             m.a.load8(8, 11, m.lay.flags)
+            m.a.b_if(.NotEqual, other)
+            m.a.test32_n(8, js.LAZY.to_u32())
+            m.a.b_if(.NotEqual, counts)
+            m.a.place(other)
             m.a.test32_n(8, js.LAZY.to_u32())
             m.a.b_if(.NotEqual, out)
             m.prop(w, false)
@@ -855,6 +904,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.asides.push(Aside { at: viewed, asks: VIEW, back: done, out })
         }
         .GetIndex => {
+            m.who = ITEMS
             let (out, text, done) = (m.out(), m.a.label(), m.a.label())
             m.get(9, w.b)
             m.a.cmp(9, TAG)
@@ -954,10 +1004,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         .CallBuiltin => m.help(BUILTINS)
         .Callee | .Home | .NewTarget => {
             // Of the frame that this call has.
-            m.a.load(8, VM, m.lay.of_vm.depth)
-            m.a.sub_n(8, 8, 1)
-            m.a.load(10, VM, m.lay.of_vm.frames)
-            m.a.add(10, 10, 8, 5)
+            m.a.sub_n(10, FRAME, 32)
             if w.kind() == .NewTarget {
                 m.a.load8(8, 10, 28)
                 m.a.load(9, VM, m.lay.of_vm.new_target)

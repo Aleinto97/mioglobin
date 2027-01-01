@@ -74,8 +74,32 @@ priv fn show_declared(mut c: css.Css, s: css.Sheet, text: u32, d: css.Decl) -> D
 /// Whether nobody knows the parts of a value before it is used.
 priv fn waits(value: str) -> bool { ["var(", "env(", "attr(", "if("].any({ x => value.contains(x) }) }
 
+/// What `declare` answered, for the next time: animations, and scripts that show and hide things, write the same few again and again.
+@derive(Default)
+struct Told {
+    name: str = ""
+    value: str = ""
+    important: bool = false
+    quirks: bool = false
+    d: Option<Declared> = .None
+}
+
+/// So many of those are kept, each in the place that its hash says, once there is one: a short one, without a function in it, which could be about something that changes.
+priv const TOLD: u64 = 64
+
 /// A declaration, if the name is known and the value fits it.
 priv fn declare(mut p: page.Page, name: str, value: str, important: bool) -> Option<Declared> {
+    if value.len() > 24 || name.starts_with("--") || value.contains("(") { return declare_anew(mut p, name, value, important) }
+    let (i, quirks) = (name.hash().rotate_left(9).wrapping_add(value.hash()) % TOLD, p.css.cascade[0].scratch.quirks)
+    if p.web.told.is_empty() { p.web.told = [Told {} for _ in 0..TOLD] }
+    let t: view Told = p.web.told[i]
+    if t.name == name && t.value == value && t.important == important && t.quirks == quirks { return t.d.clone() }
+    let d = declare_anew(mut p, name, value, important)
+    p.web.told[i] = Told { name: name.clone(), value: value.clone(), important, quirks, d: d.clone() }
+    d
+}
+
+priv fn declare_anew(mut p: page.Page, name: str, value: str, important: bool) -> Option<Declared> {
     let s = css.Sheet.new("")
     let to = s.add(mut p.css, value).to.to_u64()
     if css.find_kind(s.tokens, 0, to, .Semicolon) < to { return .None }

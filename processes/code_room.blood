@@ -35,7 +35,9 @@ fn open_code_room(mut p: page.Page, how: str) needs { Paper, std.Unsafe, std.os.
             std.ffi.MutPtr.from_raw<u64>(desk + i * 16).write(run + code.starts[i].to_u64() * 4)
             std.ffi.MutPtr.from_raw<u64>(desk + i * 16 + 8).write(0)
         }
-        jit.open(mut p, std.ffi.Ptr.from_raw<jit.Door>(desk).read(), (CODE_ROOM / 4).to_u32())
+        // What the kernel says of the processor, and there what belongs to scripts: AT_HWCAP and HWCAP_JSCVT.
+        let (about, converts) = (16u64, 1u64 << 13)
+        jit.open(mut p, std.ffi.Ptr.from_raw<jit.Door>(desk).read(), (CODE_ROOM / 4).to_u32(), Paper.getauxval(about) & converts != 0)
         if !p.vm.exec.machine.is_on() { std.sys.Stdio.eprintln("There is no machine code for scripts here: ${p.vm.exec.machine.lacks}") }
         p.vm.exec.machine.written_at = write
         let numbers = [std.num.parse_u64(n) ?? 0 for n in how.split(",")]
@@ -84,4 +86,12 @@ priv fn lead(function: u64, to: u64) -> bool needs { Paper, std.Unsafe, std.sys.
         return true
     }
     false
+}
+
+test "on Linux with a processor of ARM everything lies where machine code for scripts looks for it" {
+    if !(std.os.target() is .Linux) || !(std.os.host_cpu() is .Aarch64) { return }
+    let p = page.Page.new()
+    provide { std.Unsafe } { provide { std.sys.Host, std.os.Libc, Jail, Paper } { open_code_room(mut p, "1") } }
+    // Otherwise something lies elsewhere than it has to for that, or `jit.QUICKS` isn't in the order of `js.Quick`. In a build for tests the code itself can't be called.
+    assert p.vm.exec.machine.lacks == ""
 }

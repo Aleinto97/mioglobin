@@ -360,20 +360,25 @@ fn Vm.replace_once(mut vm: Vm, s: Str, needle: Str, template: Str) -> Value {
     let end = at + vm.str_len(needle)
     if at == 0 && vm.str_len(template) == 0 { return vm.slice(s, end, vm.str_len(s)).value() }
     vm.flatten(template)
-    let text: Option<str> = .None
-    if vm.strs[s.id].chars is .Ascii(x) && vm.strs[template.id].chars is .Ascii(y) {
-        if y.contains("$$") { return EMPTY }
-        text = .Some("${x[..at]}$y${x[end..]}")
-    }
-    if move text is .Some(done) { return if done.len() <= MAX_STR_LEN { vm.new_ascii(move done).value() } else { EMPTY } }
-    let ((x, first), (y, second), r) = (vm.flat_of(s), vm.flat_of(template), vm.str_len(template))
+    let ((x, first), (y, _), r) = (vm.flat_of(s), vm.flat_of(template), vm.str_len(template))
     let total = vm.str_len(s) - (end - at) + r
     if total > MAX_STR_LEN { return EMPTY }
-    for i in 0..r { if vm.strs[y.id].chars.at(second + i) == '$' { return EMPTY } }
+    if vm.strs[x.id].chars is .Ascii(whole) && vm.strs[y.id].chars is .Ascii(put) {
+        if put.contains("$$") { return EMPTY }
+        let all: [u8] = whole
+        let part: [u8] = put
+        vm.glue.push_bytes(all[first..first + at])
+        vm.glue.push_bytes(part)
+        vm.glue.push_bytes(all[first + end..first + vm.str_len(s)])
+        return vm.glued().value()
+    }
+    for i in 0..r { if vm.strs[y.id].chars.at(i) == '$' { return EMPTY } }
     let out = Vec.filled<u16>(total, 0)
     put_units(mut out.slice_mut(0, at), vm.strs[x.id].chars, first)
-    put_units(mut out.slice_mut(at, at + r), vm.strs[y.id].chars, second)
+    put_units(mut out.slice_mut(at, at + r), vm.strs[y.id].chars, 0)
     put_units(mut out.slice_mut(at + r, total), vm.strs[x.id].chars, first + end)
+    // A text that has a letter for which it is wide still has it without one of ASCII.
+    if x == s && vm.strs[x.id].chars is .Wide(_) && vm.strs[needle.id].chars is .Ascii(_) { return vm.add_str(.Wide(move out), total).value() }
     vm.new_wide(move out).value()
 }
 

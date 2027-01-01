@@ -84,6 +84,30 @@ test "the page that a tab leaves sleeps until somebody comes back" {
     } }
 }
 
+test "a page that was left with a key isn't stuck once somebody comes back" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let (id, one) = b.pretend_tab("https://a.example/")
+            let (t, k) = (b.tab(id) ?? 0, b.page(one) ?? 0)
+            b.say(one, .Reached(.Loaded))
+            for answers in [true, false] {
+                b.send(one, .Key(page.KeyPress { down: true, key: "ArrowRight", code: "ArrowRight", text: "", mods: page.ALT, repeat: false }))
+                assert b.stuck_at(id) != std.u64.MAX
+                b.pages[k].pinged_at = 1
+                let _ = b.lead(id, "https://b.example/", .Push)
+                assert b.pages[k].number == one && b.pages[k].role == .Resting(id)
+                if answers { b.say(one, .Pong) }
+                // Nor does the page that they leave by that keep them from it.
+                b.tabs[t].is_stuck = true
+                b.step(id, -1)
+                assert b.tabs[t].live == one && !b.tabs[t].is_stuck && b.stuck_at(id) > std.sys.Clock.now() && (b.stuck_at(id) == std.u64.MAX) == answers
+                b.say(one, .Pong)
+                assert b.stuck_at(id) == std.u64.MAX
+            }
+        }
+    } }
+}
+
 test "what a page asks for before it hears that it sleeps is answered, and it isn't led away once somebody comes back" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
@@ -162,6 +186,20 @@ test "what was typed is there for a page that has to load again, but not for a r
                 let opened = b.sent(next).find({ m => m is .Open(_) })
                 assert opened is .Some(.Open(o)) && o.typed.len() == held
             }
+        }
+    } }
+}
+
+test "a page that opened a window while the next one was on its way doesn't sleep, as that lives in its process" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let (_, one) = b.pretend_tab("https://a.example/")
+            let i = b.page(one) ?? 0
+            b.pages[i].may_rest = true
+            assert b.does_rest(one)
+            b.pages[i].touched = std.sys.Clock.now()
+            b.say(one, .Navigate(page.Navigation { new_tab: true, window: 9, ..typed("https://b.example/") }))
+            assert !b.does_rest(one)
         }
     } }
 }

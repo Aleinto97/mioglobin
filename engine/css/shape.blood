@@ -54,6 +54,15 @@ const NO_SHAPE: Shape = Shape {
 
 fn Prop.is_of_shape(p: Prop) -> bool { p is .X | .Y | .Cx | .Cy | .R | .Rx | .Ry | .D | .FloodColor | .FloodOpacity | .LightingColor | .ShapeOutside | .ShapeMargin | .ShapeImageThreshold | .BorderShape | .MaskType }
 
+/// `copy_prop` for those.
+fn Cx.copy_shape(mut x: Cx, mut c: Css, p: Prop, from: Style) -> bool {
+    if !p.is_of_shape() { return false }
+    let own = c.shapes[x.s.shape]
+    own.take(p, c.shapes[from.shape])
+    x.s.shape = intern(mut c.shapes, mut c.known, 30, own)
+    true
+}
+
 /// What the style of an element says about the shape that it is.
 pub fn Css.shape(c: Css, n: dom.NodeId) -> Shape { c.shapes[c.style(n).shape] }
 
@@ -74,7 +83,7 @@ pub fn Css.attribute_text(mut c: Css, mut fonts: font.Fonts, s: Style, view: Vie
 pub fn Css.length_of(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, view: Viewport, text: str) -> Option<Length> {
     let v = tokenize(mut c.words, text.trim())
     let x = c.inside(mut fonts, c.style(n), view)
-    x.room = c.cascade.room_in(c, c.cascade.container_at(d, flat_parent(d, n)), view)
+    x.room = c.cascade[0].room_in(c, c.cascade[0].container_at(d, flat_parent(d, n)), view)
     let r = Reader.new(x, .X, v)
     let out = r.length(mut c, ANY) catch { Bad => return .None }
     if r.done() { .Some(out) } else { .None }
@@ -83,8 +92,8 @@ pub fn Css.length_of(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeI
 /// What values inside of an element of style `s` go by.
 priv fn Css.inside(c: Css, mut fonts: font.Fonts, s: Style, view: Viewport) -> Cx {
     let x = Cx.new(s, view)
-    x.root_size = c.cascade.root_size * s.zoom
-    x.root_line = c.cascade.root_line * s.zoom
+    x.root_size = c.cascade[0].root_size * s.zoom
+    x.root_line = c.cascade[0].root_line * s.zoom
     x.metrics = fonts.metrics(s.standing_font(), s.font_size)
     x
 }

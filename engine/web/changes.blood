@@ -73,7 +73,7 @@ pub fn change_block(mut p: page.Page, n: dom.NodeId, key: str, from: u64, to: u6
         .Rule(sheet, r) => {
             // Others with the same text may share the sheet. That in the tree of the element is meant.
             let (i, root) = (sheet, p.dom.root(n))
-            if p.css.cascade.owned.find_index({ o => o.sheet == i && o.on && p.dom.root(o.node) == root }) is .Some(k) { i = own_sheet(mut p, p.css.cascade.owned[k].node) ?? i }
+            if p.css.cascade[0].owned.find_index({ o => o.sheet == i && o.on && p.dom.root(o.node) == root }) is .Some(k) { i = own_sheet(mut p, p.css.cascade[0].owned[k].node) ?? i }
             declare_rule(mut p, i, r, whole)
             name = "$i.$r"
         }
@@ -105,9 +105,9 @@ priv fn block_called(p: page.Page, n: dom.NodeId, key: str) -> Option<(Block, st
     if name != "style" {
         let at = name.find(".") ?? return .None
         let (i, r) = (std.num.parse_u64(name[..at]) ?? std.u64.MAX, std.num.parse_u64(name[at + 1..]) ?? std.u64.MAX)
-        if i >= p.css.cascade.sheets.len() || r >= p.css.cascade.sheets[i].rules.len() || !(p.css.cascade.sheets[i].rules[r].kind is .Style | .Nested) { return .None }
+        if i >= p.css.cascade[0].sheets.len() || r >= p.css.cascade[0].sheets[i].rules.len() || !(p.css.cascade[0].sheets[i].rules[r].kind is .Style | .Nested) { return .None }
         which = .Rule(i.to_u32(), r.to_u32())
-        text = rule_block(p.css.cascade.sheets[i], r.to_u32())
+        text = rule_block(p.css.cascade[0].sheets[i], r.to_u32())
     }
     if key_of(name, text) == key { .Some((which, text)) } else { .None }
 }

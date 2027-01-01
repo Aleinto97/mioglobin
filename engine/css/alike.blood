@@ -47,7 +47,7 @@ fn way_into(way: u64, m: Marks) -> u64 { stirred(way, m.inside) | 1 }
 /// Everything that rules can see of `n` without asking for more, as one number. 0 if it isn't one of those that this is for.
 fn Cascade.likeness(k: Cascade, d: dom.Dom, n: dom.NodeId, at: Frame) -> u64 {
     let e: view dom.Node = d.nodes[n.i]
-    if k.lit != dom.NO_WORD || k.scopes.len() > 1 || e.space != .Html || at.tree != 0 || at.light || at.host.is_some() || e.shadow.is_some() || !k.outlooks.is_empty() || !d.is_element(e.parent) || goes_by_text(d, n) { return 0 }
+    if k.lit != dom.NO_WORD || k.scopes.len() > 1 || e.space != .Html || at.tree != 0 || at.light || at.host.is_some() || e.shadow.is_some() || !k.outlooks.is_empty() || !d.is_element(e.parent) || d.goes_by_text(n) { return 0 }
     if (at.linked || e.tag is .A | .Area) && !k.as_new && is_in_followed(d, n) || at.way == 0 { return 0 }
     let h = stirred(at.way, e.tag.hash() ^ e.name.id.to_u64() << 32)
     h = stirred(h, e.id.id.to_u64() | (nature(d, n) | if d.is_leaving(n) { LEAVES } else { 0 } | if d.is_on_top(n) { ON_TOP } else { 0 }).to_u64() << 32)

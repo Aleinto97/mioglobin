@@ -126,17 +126,37 @@ priv fn static_list(mut p: page.Page, move nodes: Vec<dom.NodeId>) -> js.Value {
     p.vm.add_obj(p.web.proto(.NodeList), .Host { class: LIST, id }, js.EXTENSIBLE | js.EXOTIC).value()
 }
 
+/// What it goes by whether a list is up to date.
+priv fn list_version(d: dom.Dom, kind: ListKind) -> u64 {
+    match kind {
+        .Static => 0
+        .ChildNodes | .Children | .All | .Everything | .Tag(_) | .Spaced | .Options | .Rows | .SectionRows | .Bodies | .Cells => d.tree_version
+        .Selected => d.version
+        // Neither ever goes down, so that both are the same if this is.
+        _ => d.tree_version + d.named_version
+    }
+}
+
+/// The node in this place of a list, or how many there are without a place, for machine code that asks in a loop: only looks. `EMPTY` if the list has to be made anew, or a node has no object yet, and
+/// `undefined` behind its end.
+pub fn peek_list(p: page.Page, list: js.Value, i: Option<u32>) -> js.Value {
+    let .Host { class: LIST, id } = p.vm.objs[list.index()].kind else { return js.EMPTY }
+    let home = p.vm.objs[list.index()].realm
+    let q: view page.Page = p.of_realm(home)
+    if q.realm != home { return js.EMPTY }
+    let l: view List = q.web.lists.cells[id]
+    if l.version != list_version(q.dom, l.kind) { return js.EMPTY }
+    let .Some(k) = i else { return js.Value.int(l.nodes.len()) }
+    if k >= l.nodes.len() { return js.UNDEFINED }
+    let known = q.dom.wrappers[l.nodes[k].i]
+    if known == 0 { js.EMPTY } else { js.Value.obj(js.Object { id: known }) }
+}
+
 /// Finds the nodes of a list again if the document changed in a way that matters to it.
 priv fn refresh_list(mut p: page.Page, id: u32) {
     let kind = p.web.lists.cells[id].kind
-    let version = match kind {
-        .Static => { return }
-        .ChildNodes | .Children | .All | .Everything | .Tag(_) | .Spaced | .Options | .Rows | .SectionRows | .Bodies | .Cells => p.dom.tree_version
-        .Selected => p.dom.version
-        // Neither ever goes down, so that both are the same if this is.
-        _ => p.dom.tree_version + p.dom.named_version
-    }
-    if p.web.lists.cells[id].version == version { return }
+    let version = list_version(p.dom, kind)
+    if kind == .Static || p.web.lists.cells[id].version == version { return }
     let words = p.web.lists.cells[id].words.clone()
     p.web.lists.cells[id].nodes = collect(p.dom, kind, p.web.lists.cells[id].root, words)
     p.web.lists.cells[id].version = version
@@ -490,8 +510,9 @@ priv fn attributes_prop(mut p: page.Page, o: js.Object, n: dom.NodeId, k: js.Key
     if k.is_index() {
         i = k.index().to_u64()
     } else if !is_known(mut p, o, k) {
+        // As `getNamedItem`, which browsers ask here: `attributes.someName` finds `somename`, though it is none of the names in the list.
         let name = p.vm.key_text(k)
-        i = p.dom.nodes[n.i].attrs.find_index({ a => a.name == name }) ?? i
+        i = first_attr(p.dom, n, if p.dom.folds_names(n) { name.ascii_lower_str() } else { name })
     }
     let v = attr_at(mut p, n, i)
     if v == js.NULL { return .None }

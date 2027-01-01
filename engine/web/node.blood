@@ -451,6 +451,37 @@ priv fn node_get(mut p: page.Page, x: NodeProp, n: dom.NodeId) -> js.Value {
     }
 }
 
+/// What a getter that only reads the tree answers for a node, or `EMPTY` if there is more to it: the way for machine code, which asks this first. It makes no object, so a node that no script has seen yet
+/// goes the ordinary way once. The node may be of any page here, whose tree is only looked at: the page at work isn't always that of the realm at work.
+pub fn peek_node(p: page.Page, f: Fn, only: js.Value, this: js.Value) -> js.Value {
+    if f is .Get(.Node(x)) && only.is_undefined() && p.vm.objs[this.index()].kind is .Host { class: NODE, id } {
+        let home = p.vm.objs[this.index()].realm
+        if p.of_realm(home).realm != home { return js.EMPTY }
+        let (d, n): (view dom.Dom, dom.NodeId) = (p.of_realm(home).dom, dom.NodeId { i: id })
+        let kind = d.kind(n)
+        if kind == .Free { return js.EMPTY }
+        let to = match x {
+            .NodeType => {
+                if kind == .Element { return js.Value.int(1) }
+                if kind == .Text && !d.is_cdata(n) { return js.Value.int(3) }
+                return js.EMPTY
+            }
+            .ParentNode => d.nodes[n.i].parent
+            .FirstChild => d.nodes[n.i].first
+            .LastChild => d.nodes[n.i].last
+            .PreviousSibling => d.nodes[n.i].prev
+            .NextSibling => d.nodes[n.i].next
+            .OwnerDocument if kind != .Document => d.nodes[n.i].doc
+            _ => { return js.EMPTY }
+        }
+        if to.is_none() { return js.NULL }
+        let known = d.wrappers[to.i]
+        if known != 0 { return js.Value.obj(js.Object { id: known }) }
+    }
+    if f is .Get(.List(_)) && only.is_undefined() { return peek_list(p, this, .None) }
+    js.EMPTY
+}
+
 priv fn node_set(mut p: page.Page, x: NodeProp, n: dom.NodeId, v: js.Value) fails { js.Throw } {
     match p.dom.kind(n) {
         .Text | .Comment | .Instruction | .Attr => set_data(mut p, n, if v.is_undefined() { js.NULL } else { v })?

@@ -15,6 +15,8 @@ pub struct Cascade {
     priv known_sheets: Map<u64, u32>
     /// Whose sheets they are.
     pub owned: Vec<Owned>
+    /// The user's, from plugins: `Css.add_user_sheet`.
+    users: Vec<u32> = []
     priv kept: Vec<Kept> = []
     /// Which set counts of those with a title. See `note_set`.
     priv set: str = ""
@@ -74,6 +76,9 @@ pub struct Cascade {
     priv faces: Vec<Face>
     /// Which states the rules mention, as bits by `State.index`.
     priv states: u64
+    /// The same for what stands in a `:has()`, and the words for classes, ids and attributes there: `Dom.asked_inside`.
+    priv states_inside: u64 = 0
+    priv names_inside: Set<u32> = Set.new()
     /// Some rule was about a `::first-line`.
     priv leads: bool = false
     /// The same for `::first-letter`.
@@ -101,6 +106,8 @@ pub struct Cascade {
     pub containers: Containers
     /// By number. 0 is for rules outside of any.
     scopes: Vec<Scope>
+    /// Those by what they begin and end at: `add_scope`.
+    known_scopes: Map<(u64, u32), u32> = Map.new()
     /// The nearest container of the element whose style is being worked out.
     priv around: dom.NodeId
 
@@ -163,8 +170,9 @@ pub struct Cascade {
     priv view: Option<Viewport>
     /// `font.Fonts.version` as of the last update.
     priv fonts: u64
-    /// Some style goes by what a font says about letters or about formulas.
+    /// Some style goes by what a font says about letters or about formulas, and by which fonts, whether their lines run down or not.
     priv by_font: bool = false
+    priv measured: Set<font.Query> = Set.new()
 
     // Room to work.
     priv effect: Effect
@@ -172,6 +180,8 @@ pub struct Cascade {
     priv noted: [(u32, u32); 64]
     /// Something can be under a mouse that rests now, or not any more, though no box has another place. Whoever looks there puts it back.
     pub finds_other: bool = false
+    /// Something shows now that nobody could see in its place. Put back by the same.
+    pub shows_more: bool = false
     /// The block that `POSE` stands for, while the style in a pose is worked out.
     priv pose: Option<Block>
     /// What custom properties have on their way to another value, while the style with that is worked out.
@@ -343,6 +353,10 @@ priv const LEAVES: u16 = 16384
 priv const PUSHED: u16 = SHOWN
 /// A check box or a radio button.
 priv const CHECK: u16 = 32768
+/// With `CHECK` and `CONTROL`: it is a radio button.
+priv const ROUND: u16 = CUE_BOX
+/// With `CONTROL`: it is a `<textarea>`.
+priv const FIELD: u16 = CUE_TEXT
 /// Without `CONTROL`: it is a `<legend>`.
 priv const LEGEND: u16 = CHECK
 
@@ -407,11 +421,13 @@ priv const LAYER_MASK: u64 = 0xFFF
 priv const OWN_TREE: u64 = 4
 
 priv const BROWSER: u64 = 0
-priv const PAGE: u64 = 1
+priv const USER: u64 = 1
+priv const PAGE: u64 = 2
 /// A pose of an animation.
-priv const ANIMATED: u64 = 2
-priv const PAGE_IMPORTANT: u64 = 3
-priv const BROWSER_IMPORTANT: u64 = 4
+priv const ANIMATED: u64 = 3
+priv const PAGE_IMPORTANT: u64 = 4
+/// What is weaker by itself is stronger with `!important`: this and the level without that are `BROWSER_IMPORTANT` together. So is that of the user.
+priv const BROWSER_IMPORTANT: u64 = 6
 
 /// The rank of `Cascade.pose`.
 priv const POSE: u64 = ANIMATED << LEVEL | OWN_TREE << TREE | ORDER_MASK
@@ -424,13 +440,9 @@ pub fn Cascade.block(k: Cascade, r: u64) -> Block {
     if r >> ATTRIBUTE & 1 == 0 { k.blocks[i] } else { k.attr_blocks[i] }
 }
 
-/// The rank of the important declarations in a block: trees and layers count the other way.
+/// The rank of the important declarations in a block, and the way back: levels, trees and layers count the other way.
 @inline
-priv fn important_rank(r: u64) -> u64 {
-    let level = if r >> LEVEL == BROWSER { BROWSER_IMPORTANT } else { PAGE_IMPORTANT }
-    let turned = r ^ (7 << TREE | LAYER_MASK << LAYER)
-    turned & ~(7 << LEVEL) | level << LEVEL
-}
+priv fn important_rank(r: u64) -> u64 { (r ^ (7 << TREE | LAYER_MASK << LAYER)) & ~(7 << LEVEL) | (BROWSER_IMPORTANT - (r >> LEVEL)) << LEVEL }
 
 pub fn Cascade.new() -> Cascade {
     Cascade {
@@ -460,7 +472,8 @@ pub fn Cascade.has_schemes(k: Cascade) -> bool { !k.schemes.is_empty() }
 /// Reads the browser's own sheets, which need the words of a document.
 pub fn Cascade.start(mut k: Cascade, mut c: Css, mut d: dom.Dom) {
     if !k.sheets.is_empty() { return }
-    let own = k.read_sheet(mut c, mut d, DEFAULT_SHEET, "")
+    // On Windows a select without colours of its own, and with it the open list, has those of a field, in Chrome and Edge alike (tools/win/probe-lists).
+    let own = k.read_sheet(mut c, mut d, if std.os.windows() { "$DEFAULT_SHEET select { background-color: Field }" } else { DEFAULT_SHEET }, "")
     k.sheets.push(move own)
     let quirks = k.read_sheet(mut c, mut d, QUIRKS_SHEET, "")
     k.sheets.push(move quirks)
@@ -718,15 +731,15 @@ priv fn is_offered(d: dom.Dom, n: dom.NodeId) -> bool { d.is_tag(n, .Link) && d.
 priv fn title_of(d: dom.Dom, n: dom.NodeId) -> str { if n.is_none() || d.root(n) != dom.DOCUMENT { "" } else { d.attr_or_empty(n, "title") } }
 
 /// Looks at the attributes of the nodes that sheets belong to, and answers whether that turned one on
-/// or off.
-pub fn Cascade.check_owners(mut k: Cascade, mut c: Css, d: dom.Dom, view: Viewport, again: bool) -> bool {
+/// or off. `moved`: the view is another.
+pub fn Cascade.check_owners(mut k: Cascade, mut c: Css, d: dom.Dom, view: Viewport, moved: bool) -> bool {
     let news = false
     for i in 0..k.owned.len() {
         let node = k.owned[i].node
         let media = d.attr_or_empty(node, "media")
         let (is_link, title) = (d.is_tag(node, .Link), title_of(d, node))
         if is_link && d.has_attr(node, "disabled") || title == "" && is_offered(d, node) || title != "" && title != k.set && !(is_link && d.nodes[node.i].flags & dom.TURNED_ON != 0) { media = "not all" }
-        if !again && media == k.owned[i].media { continue }
+        if !moved && media == k.owned[i].media { continue }
         let on = k.text_fits(mut c, media, view)
         news = news || on != k.owned[i].on
         k.owned[i].media = move media
@@ -747,7 +760,7 @@ pub fn Cascade.text_fits(mut k: Cascade, mut c: Css, text: str, view: Viewport) 
 /// Tries the slots of a bucket on `n`, for rules of a tree.
 @overflow(wrap)
 fn Cascade.probe(mut k: Cascade, d: dom.Dom, n: dom.NodeId, names: Around, key: u64, tree: u64) {
-    let .Some(s) = k.buckets.get_cloned(key) else { return }
+    let .Some(s) = k.buckets.get_cloned(if k.lit == dom.NO_WORD { key } else { key | LIT }) else { return }
     for i in s.from..s.to {
         // Most of a long bucket fails here.
         if !names.has_all(k.names_around[i]) { continue }
@@ -917,7 +930,7 @@ pub fn Cascade.match_node(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: fon
     }
 
     // `:dir()` inside goes by it.
-    if goes_by_text(d, n) { k.mark_inside("dir".hash() * (if text_direction(d, n) == .Rtl { 3 } else { 5 })) }
+    if d.goes_by_text(n) { k.mark_inside("dir".hash() * (if text_direction(d, n) == .Rtl { 3 } else { 5 })) }
     // `:host-context()` of any tree inside may ask about it.
     for i in 0..k.outlooks.len() { if k.sel.any_outside(d, mut k.m, k.outlooks[i].0, n) { k.mark_inside(k.outlooks[i].1) } }
 
@@ -953,6 +966,7 @@ pub fn Cascade.match_node(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: fon
         k.stop_waiting(mut c, d, mut fonts, n, at.container)
         key = 0
     }
+    if k.lit != dom.NO_WORD { return 0 }
     let leaves: u16 = if d.is_leaving(n) { LEAVES } else { 0 }
     let list = k.keep_list(cued | leaves | nature(d, n) | if d.is_on_top(n) { ON_TOP } else { 0 })
     if known is .Some(x) {
