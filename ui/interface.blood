@@ -1502,10 +1502,11 @@ const in_list = () => side ? state.tabs.filter(t => t.agent?.is !== 'own' && !t.
 /// For which tabs the strip was scrolled last.
 let in_sight = ''
 
-/// The picture before a name: one of ours, or the address of one.
+/// The picture before a name: one of ours, or the address of one. It says nothing itself, or what brings bookmarks would be called one.
 function sign(what) {
     const e = document.createElement('i')
     e.className = 'sign'
+    e.setAttribute('aria-hidden', true)
     if (SIGNS[what]) e.innerHTML = SIGNS[what]
     // A favourite shows no name, and all without a picture would look the same.
     else if ([...what].length < 2) e.append(make('b', { textContent: what }))
