@@ -4,12 +4,12 @@ namespace js
 
 /// In the order of their numbers in `jit`.
 @inline(always)
-priv fn helpers() -> [jit.Helper; 23] {
+priv fn helpers() -> [jit.Helper; 24] {
     [
         jit.Helper { go: help }, jit.Helper { go: help_call }, jit.Helper { go: help_return }, jit.Helper { go: help_getter }, jit.Helper { go: help_closure }, jit.Helper { go: help_object }, jit.Helper { go: help_scope },
         jit.Helper { go: help_array }, jit.Helper { go: help_empty }, jit.Helper { go: help_item }, jit.Helper { go: help_put_item }, jit.Helper { go: help_add }, jit.Helper { go: help_switch },
         jit.Helper { go: help_set }, jit.Helper { go: help_new }, jit.Helper { go: help_builtin }, jit.Helper { go: help_same }, jit.Helper { go: help_quickly }, jit.Helper { go: help_rise },
-        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow }, jit.Helper { go: help_prop },
+        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow }, jit.Helper { go: help_prop }, jit.Helper { go: help_look },
     ]
 }
 
@@ -127,6 +127,13 @@ priv fn help_grow(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
     0
 }
 
+/// `Vm.lookups` gets to know about the shape in the lower half and the name in the upper one.
+@inline(never)
+priv fn help_look(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
+    let _ = p.vm.find_slot(what.to_u32(), Key { bits: (what >> 32).to_u32() })
+    0
+}
+
 /// Not an instruction: the function that runs gets other machine code, and goes on with it at this one.
 @inline(never)
 priv fn help_rise(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
@@ -208,6 +215,7 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
         if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
             if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
                 let v = web.peek_node(p, f, g.data, x)
+                if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
                 if v != EMPTY {
                     p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
                     return at + 2

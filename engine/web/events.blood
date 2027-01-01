@@ -55,8 +55,11 @@ priv struct EventMember {
 priv struct Sending {
     event: js.Object
     type: str
-    /// It goes by its older name at this stop: `OLDER_TYPES`.
+    /// Its place in `OLDER_TYPES`, if it has an older name and is from the engine, and whether it goes by that at this stop.
+    older: Option<u64>
     renamed: bool
+    /// It is about a form.
+    about_form: bool
     path: Vec<Stop>
     /// It ends in a shadow tree, so nobody learns afterwards what it was about.
     hides: bool
@@ -191,7 +194,7 @@ priv const EVENT_CLASSES: [EventClass; 42] = [
     EventClass { name: "UIEvent", parent: 0, members: "view:o detail:i which:i", init: .Some("view detail") },
     EventClass {
         name: "MouseEvent", parent: 1,
-        members: "ctrlKey:b shiftKey:b altKey:b metaKey:b screenX:n screenY:n clientX:n clientY:n button:i buttons:i relatedTarget:o movementX:i movementY:i modifierCapsLock:h",
+        members: "ctrlKey:b shiftKey:b altKey:b metaKey:b screenX:n screenY:n clientX:n clientY:n button:i buttons:i relatedTarget:o movementX:i movementY:i modifierCapsLock:h modifierAltGraph:h",
         init: .Some("view detail screenX screenY clientX clientY ctrlKey altKey shiftKey metaKey button relatedTarget"),
     },
     EventClass {
@@ -202,7 +205,7 @@ priv const EVENT_CLASSES: [EventClass; 42] = [
     EventClass { name: "DragEvent", parent: 2, members: "dataTransfer:o" },
     EventClass {
         name: "KeyboardEvent", parent: 1,
-        members: "ctrlKey:b shiftKey:b altKey:b metaKey:b key:s code:s location:i repeat:b isComposing:b charCode:i keyCode:i modifierCapsLock:h",
+        members: "ctrlKey:b shiftKey:b altKey:b metaKey:b key:s code:s location:i repeat:b isComposing:b charCode:i keyCode:i modifierCapsLock:h modifierAltGraph:h",
         init: .Some("view key location ctrlKey altKey shiftKey metaKey"),
     },
     EventClass { name: "InputEvent", parent: 1, members: "data:t isComposing:b inputType:s dataTransfer:o targetRanges:r" },
@@ -728,8 +731,7 @@ priv fn make_event(mut p: page.Page, class: u64, proto: js.Object, type: Option<
     items[EVENT_TIME] = js.Value.num(now)
     p.vm.debt += items.len() * 8
     p.vm.objs[e.id].items = move items
-    let k = p.vm.key("isTrusted")
-    p.vm.define(e, k, trusted, js.ENUMERABLE | js.ACCESSOR)
+    p.vm.define(e, js.Name.IsTrusted.key(), trusted, js.ENUMERABLE | js.ACCESSOR)
     e
 }
 
@@ -776,7 +778,7 @@ priv fn new_event(mut p: page.Page, class: u64, a: js.Args) -> js.Value fails { 
 /// How a pen leans can be said in two ways, and a `PointerEvent` that hears one of them tells the other, too:
 /// https://w3c.github.io/pointerevents/#converting-between-tiltx-tilty-and-altitudeangle-azimuthangle
 priv fn set_lean(mut p: page.Page, e: js.Object) {
-    if EVENT_CLASSES[class_of_event(p, e)].name != "PointerEvent" { return }
+    if class_of_event(p, e) != POINTER_EVENT { return }
     let at: Vec<u8> = []
     let said: Vec<f64> = []
     for m in p.web.events.classes[class_of_event(p, e)].members {
@@ -811,10 +813,10 @@ priv fn set_which(mut p: page.Page, e: js.Object) {
     let class = class_of_event(p, e)
     if !is_kind_of(class, 1) || p.vm.objs[e.id].items[EVENT_WHICH].as_num() != 0.0 { return }
     let which = if class == KEYBOARD_EVENT {
-        let code = event_member(mut p, e, "keyCode").as_num()
-        if code != 0.0 { code } else { event_member(mut p, e, "charCode").as_num() }
+        let code = known_member(p, e, js.Name.KeyCode.key()).as_num()
+        if code != 0.0 { code } else { known_member(p, e, js.Name.CharCode.key()).as_num() }
     } else if is_kind_of(class, MOUSE_EVENT) {
-        event_member(mut p, e, "button").as_num() + 1.0
+        known_member(p, e, js.Name.Button.key()).as_num() + 1.0
     } else {
         0.0
     }
@@ -863,8 +865,11 @@ priv fn touch_list(mut p: page.Page, move all: Vec<js.Value>) -> js.Value fails 
 /// What the event has under a name of its class, or `undefined`.
 priv fn event_member(mut p: page.Page, e: js.Object, name: str) -> js.Value {
     let k = p.vm.key(name)
-    let class = class_of_event(p, e)
-    for m in p.web.events.classes[class].members { if m.key == k { return p.vm.objs[e.id].items[m.at] } }
+    known_member(p, e, k)
+}
+
+priv fn known_member(p: page.Page, e: js.Object, k: js.Key) -> js.Value {
+    for m in p.web.events.classes[class_of_event(p, e)].members { if m.key == k { return p.vm.objs[e.id].items[m.at] } }
     js.UNDEFINED
 }
 
@@ -914,6 +919,8 @@ priv fn event_do(mut p: page.Page, f: EventDo, this: js.Value, a: js.Args) -> js
                 "Alt" => event_member(mut p, e, "altKey")
                 "Meta" => event_member(mut p, e, "metaKey")
                 "CapsLock" => event_member(mut p, e, "modifierCapsLock")
+                // shortcut: of the keys themselves nobody says that AltGraph is held, worth a bit in what a window tells once an app asks for it
+                "AltGraph" => event_member(mut p, e, "modifierAltGraph")
                 _ => js.FALSE
             }
         }
@@ -1715,8 +1722,10 @@ priv fn send_start(mut p: page.Page, target: js.Object, e: js.Object) -> js.Valu
     set_event_flags(mut p, e, ON_ITS_WAY, 0)
     p.vm.objs[e.id].items[EVENT_TARGET] = if path.is_empty() { js.NULL } else { target.value() }
     let hides = ends_in_shadow(p, path)
+    let older = if event_flags(p, e) & TRUSTED == 0 { Option<u64>.None } else { OLDER_TYPES.find_index({ x => x.0 == type }) }
+    let about_form = type is "submit" | "reset"
     p.web.events.sending.push(Sending {
-        event: e, type: move type, renamed: false, path: move path, hides, step: 0, listeners: [], turn: 0, running: js.NO_OBJECT,
+        event: e, type: move type, older, renamed: false, about_form, path: move path, hides, step: 0, listeners: [], turn: 0, running: js.NO_OBJECT,
         outer: js.UNDEFINED,
     })
     if acts.is_none() { js.UNDEFINED } else { wrap(mut p, acts) }
@@ -1901,11 +1910,8 @@ priv fn next_stop(mut p: page.Page, i: u64) -> bool {
     let flags = event_flags(p, e)
     if flags & STOPPED != 0 { return false }
     let type = p.vm.objs[e.id].items[EVENT_TYPE].as_str()
-    let about_form = p.web.events.sending[i].type is "submit" | "reset"
-    let older: Option<js.Str> = .None
-    if flags & TRUSTED != 0 {
-        for (name, old) in OLDER_TYPES { if name == p.web.events.sending[i].type { older = .Some(p.vm.new_str(old.clone())) } }
-    }
+    let about_form = p.web.events.sending[i].about_form
+    let older = if p.web.events.sending[i].older is .Some(k) { Option.Some(p.vm.new_str(OLDER_TYPES[k].1.clone())) } else { Option<js.Str>.None }
     let by_attr = has_handlers(mut p, type)
     let older_by_attr = older is .Some(old) && has_handlers(mut p, old)
     let n = p.web.events.sending[i].path.len()

@@ -48,6 +48,8 @@ pub struct RegexpState {
     /// The properties RegExp.prototype started out with, and the shape in which they were last seen.
     methods: Vec<(Key, Value)>
     shape: u32 = 0
+    /// Which of them is `exec`.
+    exec: u64 = 0
 }
 
 pub fn RegexpState.trace(r: RegexpState, mut m: Marker) {
@@ -147,6 +149,7 @@ priv fn init_regexp(mut p: page.Page) {
     let shape = p.vm.objs[proto.id].shape
     let base = p.vm.objs[proto.id].base.to_u64()
     p.vm.regexp.methods = [(p.vm.props_of(shape)[i].key, p.vm.slots[base + i]) for i in 0..p.vm.props_of(shape).len()]
+    p.vm.regexp.exec = p.vm.regexp.methods.find_index({ m => m.0 == Name.Exec.key() }) ?? 0
 }
 
 priv fn regexp_call(mut p: page.Page, f: RegexpFn, this: Value, a: Args) -> Value fails { Throw } {
@@ -383,8 +386,10 @@ pub fn Vm.plain_regexp(mut vm: Vm, v: Value) -> Option<u32> {
         vm.regexp.shape = shared
     }
     let base = vm.objs[proto.id].base.to_u64()
-    for i in 0..count { if vm.slots[base + i] != vm.regexp.methods[i].1 { return .None } }
-    .Some(id)
+    // All of them at once, as they nearly always are what they were.
+    let (slots, other): ([Value], u64) = (vm.slots.view_of()[base..base + count], 0)
+    for i in 0..count { other |= slots[i].bits ^ vm.regexp.methods[i].1.bits }
+    if other == 0 { .Some(id) } else { .None }
 }
 
 /// `ToLength(regexp.lastIndex)`. `o` has to be a RegExp.
@@ -401,16 +406,47 @@ priv fn set_last_index(mut p: page.Page, o: Object, i: u64) fails { Throw } {
 }
 
 /// Finds a match from `from` on, or only there when `sticky`. It is then in `p.vm.regexp.last`.
-priv fn regexp_find(mut p: page.Page, id: u32, s: Str, from: u64, sticky: bool) -> bool fails { Throw } {
-    let (t, start) = p.vm.flat_of(s)
-    let end = p.vm.regexps.cells[id].program.run(p.vm.strs[t.id].chars, start, p.vm.str_len(s), from, sticky, mut p.vm.regexp.run)
-    if end == .TooMuch { fail range_error(mut p, "This regular expression takes too long") }
-    if end == .Failed { return false }
-    std.mem.swap(mut p.vm.regexp.run, mut p.vm.regexp.last)
-    p.vm.regexp.last_groups = p.vm.regexps.cells[id].program.groups
-    p.vm.regexp.text = s
-    p.vm.regexp.input = s
-    true
+priv fn regexp_find(mut p: page.Page, id: u32, s: Str, from: u64, sticky: bool) -> bool fails { Throw } { p.vm.find_match(id, s, from, sticky) ?? fail range_error(mut p, "This regular expression takes too long") }
+
+/// The same. Nothing if that takes too long.
+priv fn Vm.find_match(mut vm: Vm, id: u32, s: Str, from: u64, sticky: bool) -> Option<bool> {
+    let (t, start) = vm.flat_of(s)
+    let end = vm.regexps.cells[id].program.run(vm.strs[t.id].chars, start, vm.str_len(s), from, sticky, mut vm.regexp.run)
+    if end == .TooMuch { return .None }
+    if end == .Failed { return .Some(false) }
+    std.mem.swap(mut vm.regexp.run, mut vm.regexp.last)
+    vm.regexp.last_groups = vm.regexps.cells[id].program.groups
+    vm.regexp.text = s
+    vm.regexp.input = s
+    .Some(true)
+}
+
+/// `v.test(x)` or `v.exec(x)` for a text, if no script has a say in it. Otherwise `EMPTY`, and nothing has happened.
+fn Vm.try_regexp(mut vm: Vm, v: Value, x: Value, makes: bool) -> Value {
+    if !x.is_str() { return EMPTY }
+    // `exec` is the builtin already, and `test` looks for one.
+    let id = (if makes { vm.regexp_of(v) } else { vm.plain_to_test(v) }) ?? return EMPTY
+    let (flags, base, from) = (vm.regexps.cells[id].flags, vm.objs[v.index()].base, 0u64)
+    let moves = flags & (FLAG_GLOBAL | FLAG_STICKY) != 0
+    if !vm.slots[base].is_num() { return EMPTY }
+    if moves {
+        let last = vm.slots[base].as_num()
+        if !(last >= 0.0 && last <= vm.str_len(x.as_str()).to_f64()) || last.trunc() != last || vm.props_of(vm.objs[v.index()].shape)[0].flags & WRITABLE == 0 { return EMPTY }
+        from = last.to_u64()
+    }
+    let found = vm.find_match(id, x.as_str(), from, flags & FLAG_STICKY != 0) ?? return EMPTY
+    if moves { vm.slots[base] = Value.int(if found { vm.regexp.last.end } else { 0 }) }
+    if !makes { Value.bool(found) } else if found { vm.regexp_result(id).value() } else { NULL }
+}
+
+/// The number of a RegExp whose `exec` is the builtin.
+priv fn Vm.plain_to_test(mut vm: Vm, v: Value) -> Option<u32> {
+    let id = vm.regexp_of(v) ?? return .None
+    let (proto, shape) = (vm.proto(.RegExp), vm.objs[v.index()].shape)
+    if vm.objs[proto.id].shape != vm.regexp.shape { return vm.plain_regexp(v) }
+    if vm.shapes[shape].proto != proto || vm.props_of(shape).len() != 1 { return .None }
+    let i = vm.regexp.exec
+    if i < vm.regexp.methods.len() && vm.regexp.methods[i].0 == Name.Exec.key() && vm.slots[vm.objs[proto.id].base.to_u64() + i] == vm.regexp.methods[i].1 { .Some(id) } else { vm.plain_regexp(v) }
 }
 
 /// The builtin `exec` on a RegExp object, without making a result: the match is in

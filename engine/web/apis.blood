@@ -4,6 +4,8 @@ namespace web
 pub struct Api {
     /// What each part in `PARTS` offers the others: `undefined` before it ran.
     pub parts: Vec<js.Value>
+    /// Where parts were found that scripts asked for by these texts, each at its number modulo `SEATS`: see `part_arg`.
+    part_seats: Vec<(js.Str, u64)> = []
     /// The part that runs now, by its place in `PARTS`.
     pub running: u64
     /// Globals nobody has asked for yet, by `Key.bits`, and the part that defines each.

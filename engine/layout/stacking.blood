@@ -125,8 +125,9 @@ pub struct Stack {
     priv glass: Vec<BoxId>
     /// `Stage.round`.
     priv round: u32
-    /// `Stage.own`, `Stage.still` and `Stage.unseen`.
+    /// `Stage.own`, `Stage.above`, `Stage.still` and `Stage.unseen`.
     priv own: Vec<Area>
+    priv above: Vec<BoxId>
     priv still: Option<u64>
     priv unseen: u64
     /// They are for somebody who looks, and leave out what is transparent.
@@ -136,6 +137,8 @@ pub struct Stack {
     priv scrollers: Vec<Scroller>
     /// Boxes that aren't painted here, since a view transition shows a picture of them.
     priv away: Set<u32> = Set.new()
+    /// Those in space whose boxes before and behind them an outer one has among its own: `by_depth`.
+    priv handed: Set<u32> = Set.new()
     /// By box, whether one of `glass` is in its element. Empty if there is none.
     priv glazed: Vec<bool> = []
     /// `note_grounds`
@@ -171,8 +174,9 @@ pub struct Stage {
     priv still: Option<u64>
     /// `Tree.unseen_mark` when it was made.
     priv unseen: u64
-    /// How far each of `contexts` reaches without the boxes that it lifts.
+    /// How far each of `contexts` reaches without the boxes that it lifts, and which one lifts it.
     priv own: Vec<Area>
+    priv above: Vec<BoxId>
 }
 
 /// How a box takes part in the painting of its parent.
@@ -223,6 +227,9 @@ priv struct Mark {
 
 /// Deeper than any page is nested; what is deeper isn't painted.
 const MAX_NESTING: u32 = 2000
+
+/// How often boxes in space are parted before they only go by how far away their middles are.
+const MAX_PARTED: u32 = 40
 
 // --- Areas --------------------------------------------------------------------------------------
 
@@ -305,6 +312,16 @@ priv fn last_place(x: f32, most: f32) -> f32 { if most > 0.0 && x.abs() < most +
 /// A scroll position between 0 and where the content ends, which is below 0 if that begins at the far side.
 pub fn held_scroll(x: f32, most: f32, back: bool) -> f32 { if back { x.max(-most).min(0.0) } else { x.min(most).max(0.0) } }
 
+/// The box that `b` is in, and how far its parent is from that. One that only holds a line between blocks stands for the box that it is in itself.
+priv fn outer_of(t: Tree, b: BoxId) -> (BoxId, (f32, f32)) {
+    let (at, off) = (t.boxes[b.i].parent, (0.0f32, 0.0f32))
+    while at.is_some() && t.boxes[at.i].node.is_none() && t.boxes[at.i].parent.is_some() {
+        off = (off.0 + t.boxes[at.i].x, off.1 + t.boxes[at.i].y)
+        at = t.boxes[at.i].parent
+    }
+    (at, off)
+}
+
 /// Where `b` is when its parent is at `up`. Adds the panes that it makes. `alone`: nobody asks what cuts it off from elsewhere.
 priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat, b: BoxId, alone: bool = false) -> Seat {
     if b == PAGE { return Seat { x: 0.0, y: 0.0, left: 0.0, top: 0.0, pane: 0, inner: add_slide(mut panes, 0, .Scroll(PAGE), scrolled(t, d, PAGE)) } }
@@ -328,7 +345,9 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
         let room = if own.holds_back() { NO_AREA } else { inset(Area { left: up.x, top: up.y, right: up.x + field.width, bottom: up.y + field.height }, field.border) }
         pane = if x >= room.left && y >= room.top && x + box.width <= room.right && y + box.height <= room.bottom { up.pane } else { add_cut(mut panes, up.pane, room) }
     }
-    let around: view css.Style = c.styles[t.boxes[box.parent.i].style]
+    // shortcut: not for an eye in a box that has been scrolled, which is beside it then, take the seat of that box once a page shows it
+    let (outer, off) = outer_of(t, b)
+    let around: view css.Style = c.styles[t.boxes[outer.i].style]
     if !drawn && s.position == .Sticky {
         let (dx, dy) = stuck(t, d, c, panes, up, b, x, y)
         drift = (dx, dy)
@@ -340,7 +359,7 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
     }
     drift = if is_between(t, c, b) { (up.drift.0 + drift.0, up.drift.1 + drift.1) } else { NO_WAY }
     // Only its children are in space with a box, and not what is merely placed in it.
-    let is_child = !(s.position is .Absolute | .Fixed) || box.node.is_none() || t.boxes[holder(t, d, b).i].node == t.boxes[box.parent.i].node
+    let is_child = !(s.position is .Absolute | .Fixed) || box.node.is_none() || t.boxes[holder(t, d, b).i].node == t.boxes[outer.i].node
     let linked = is_child && keeps_depth(around) && up.linked
     if can_turn(s, box.kind) && !drawn && box.parent.is_some() {
         let deep = is_child && (keeps_depth(around) || around.perspective.is_some())
@@ -354,10 +373,10 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
             // Where it is in space, with what is around it. One that only hands space on to its children still says from where that is seen.
             let r = turned_in(t, c, s, b, x, y)
             let way = if s.offset != 0 && !c.is_solid(s) { css.Solid.of(followed(t, d, c, s, up, box.parent, r)) } else if s.transform != 0 { c.solid(s, r.x, r.y, r.w, r.h) } else { css.STILL }
-            let parent: view Box = t.boxes[box.parent.i]
+            let parent: view Box = t.boxes[outer.i]
             if is_child && around.perspective.is_some() {
                 // The eye stays where it is when what it sees scrolls.
-                let eye = window_from(panes, up.inner, up.pane, Area { left: up.x, top: up.y, right: up.x, bottom: up.y })
+                let eye = window_from(panes, up.inner, up.pane, Area { left: up.x - off.0, top: up.y - off.1, right: up.x - off.0, bottom: up.y - off.1 })
                 way = c.seen_by(around, eye.left, eye.top, parent.width, parent.height).after(way)
             }
             if linked && panes[up.pane].depth is .Some((root, before)) {
@@ -1004,8 +1023,8 @@ fn Tree.draw_again(mut t: Tree, d: dom.Dom, c: css.Css, boxes: Vec<BoxId>, mut o
 
 /// What a stage knows, without any steps yet.
 fn Stack.on(t: Tree, d: dom.Dom, c: css.Css, move stage: Stage) -> Stack {
-    let Stage { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, .. } = move stage
-    Stack { t, d, c, panes, seats, steps: [], apart: [], marks, contexts, loose, glass, round, own, still, unseen, looks: false, outlined: [], scrollers: [] }
+    let Stage { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, above, .. } = move stage
+    Stack { t, d, c, panes, seats, steps: [], apart: [], marks, contexts, loose, glass, round, own, above, still, unseen, looks: false, outlined: [], scrollers: [] }
 }
 
 /// Takes over how far everything is scrolled now.
@@ -1099,14 +1118,14 @@ fn Stack.look(mut s: Stack, c: css.Css, first: u32) {
 
 /// What is left of it for later, when its steps are done.
 fn Stack.leave_stage(move s: Stack, scroll: u64) -> Stage {
-    let Stack { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, .. } = move s
-    Stage { panes, seats, marks, contexts, loose, glass, round, scroll, still, unseen, own }
+    let Stack { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, above, .. } = move s
+    Stage { panes, seats, marks, contexts, loose, glass, round, scroll, still, unseen, own, above }
 }
 
 /// Goes over all boxes, and makes no steps yet.
 fn Stack.arranged(t: Tree, d: dom.Dom, c: css.Css) -> Stack {
     let n = t.boxes.len()
-    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [] }
+    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], above: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [] }
     if n <= PAGE.i { return s }
     s.panes.push(view_pane(t, NO_AREA))
     s.seats = Vec.filled<Seat>(n, NO_SEAT)
@@ -1272,6 +1291,7 @@ priv fn Stack.enter(mut s: Stack, b: BoxId) {
     s.marks[b.i].known = true
     if b == PAGE {
         s.contexts.push(PAGE)
+        s.above.push(NO_BOX)
         return
     }
     // Styles are large: this only borrows it.
@@ -1320,7 +1340,10 @@ priv fn Stack.enter(mut s: Stack, b: BoxId) {
         if style.mixes { s.marks[outer.i].mixes = true }
     }
     s.marks[b.i] = m
-    if context { s.contexts.push(b) }
+    if context {
+        s.contexts.push(b)
+        s.above.push(outer)
+    }
     if m.role != .Flow { return }
     while s.t.boxes[up.i].kind == .Inline && !s.marks[up.i].has_blocks {
         s.marks[up.i].has_blocks = true
@@ -1522,26 +1545,44 @@ fn Stack.spread(mut s: Stack) {
     let i = s.contexts.len()
     while i > 0 {
         i -= 1
-        let (c, own) = (s.contexts[i], s.seats[s.contexts[i].i].pane)
-        let roof = s.roof_over(c)
-        s.marks[c.i].roof = if roof == own { .None } else { .Some(roof) }
-        let reach = seen_from(s.panes, s.own[i], own, roof)
-        let at = s.marks[c.i].lifted
-        while at.is_some() {
-            reach = reach.join(seen_from(s.panes, s.marks[at.i].reach, s.roof(at), roof))
-            at = s.marks[at.i].next
-        }
-        for f in s.c.filters[s.c.styles[s.t.boxes[c.i].style].filter] {
-            match f {
-                .Blur(r) => { reach = reach.grow(3.0 * r) }
-                // Here `blur` is the deviation itself, twice as much as in `box-shadow`.
-                .DropShadow(shadow) => { reach = reach.join(reach.moved(shadow.x, shadow.y).grow(3.0 * shadow.blur)) }
-                .Url(link) => if paint.filter_place(s.d, s.c, s.t.boxes[c.i].node, link, s.units(c, s.extent(c))) is .Some(place) { reach = area_of(place) }
-                _ => {}
-            }
-        }
-        s.marks[c.i].reach = reach
+        s.spread_one(i)
     }
+}
+
+/// The same for some of them, by their places, and then for those that lift them as far as it makes a difference there.
+fn Stack.spread_some(mut s: Stack, move which: Vec<bool>) {
+    let i = s.contexts.len()
+    while i > 0 {
+        i -= 1
+        if !which[i] { continue }
+        let (b, up) = (s.contexts[i], s.above[i])
+        let was = s.marks[b.i]
+        s.spread_one(i)
+        if s.marks[b.i].reach == was.reach && s.marks[b.i].roof == was.roof { continue }
+        if s.contexts.find_index({ x => x == up }) is .Some(k) { which[k] = true }
+    }
+}
+
+priv fn Stack.spread_one(mut s: Stack, i: u64) {
+    let (c, own) = (s.contexts[i], s.seats[s.contexts[i].i].pane)
+    let roof = s.roof_over(c)
+    s.marks[c.i].roof = if roof == own { .None } else { .Some(roof) }
+    let reach = seen_from(s.panes, s.own[i], own, roof)
+    let at = s.marks[c.i].lifted
+    while at.is_some() {
+        reach = reach.join(seen_from(s.panes, s.marks[at.i].reach, s.roof(at), roof))
+        at = s.marks[at.i].next
+    }
+    for f in s.c.filters[s.c.styles[s.t.boxes[c.i].style].filter] {
+        match f {
+            .Blur(r) => { reach = reach.grow(3.0 * r) }
+            // Here `blur` is the deviation itself, twice as much as in `box-shadow`.
+            .DropShadow(shadow) => { reach = reach.join(reach.moved(shadow.x, shadow.y).grow(3.0 * shadow.blur)) }
+            .Url(link) => if paint.filter_place(s.d, s.c, s.t.boxes[c.i].node, link, s.units(c, s.extent(c))) is .Some(place) { reach = area_of(place) }
+            _ => {}
+        }
+    }
+    s.marks[c.i].reach = reach
 }
 
 /// The innermost pane that everything a stacking context lifts is in, and itself. A mask, a filter and the like see no more than the box does.
@@ -2523,7 +2564,7 @@ pub fn is_box_in(t: Tree, x: BoxId, outer: BoxId) -> bool {
 
 /// The boxes in view that a stacking context lifts, each behind a key that sorts by `z-index`, then by place in the document. All pieces of
 /// an inline element have that of the first. In space the first of them, so many, are behind the box itself.
-fn Stack.lifted(s: Stack, b: BoxId) -> (Vec<(u64, u32)>, u64) {
+fn Stack.lifted(mut s: Stack, b: BoxId) -> (Vec<(u64, u32)>, u64) {
     let out: Vec<(u64, u32)> = []
     let at = s.marks[b.i].lifted
     if keeps_depth(s.c.styles[s.t.boxes[b.i].style]) { return s.by_depth(b) }
@@ -2587,35 +2628,116 @@ priv fn Stack.path(s: Stack, b: BoxId, outer: BoxId) -> Vec<(i32, u32)> {
     out
 }
 
-/// The same where they are in space together: those further away come first.
-// shortcut: each one is as far away as its middle, cut them where they cross when a page shows such
-priv fn Stack.by_depth(s: Stack, b: BoxId) -> (Vec<(u64, u32)>, u64) {
-    let (at, base) = (s.marks[b.i].lifted, s.seats[b.i])
-    let own = base.pane
-    let (home, plane) = s.panes[own].depth ?? (own, css.STILL)
-    // Whether each is behind the plane of `b` (0), in that but under its text (1), in that (2), or before that (3), then how far away it is.
-    let all: Vec<(u8, i32, i32, u32)> = []
-    while at.is_some() {
-        let (m, seat, box) = (s.marks[at.i], s.seats[at.i], s.t.boxes[at.i])
-        // What only cuts off or scrolls lies flat in what is around it.
-        let pane = seat.pane
-        while pane > own && s.panes[pane].depth.is_none() { pane = s.panes[pane].up }
-        let (side, height) = (if m.z < 0 { 1u8 } else { 2 }, 0i32)
-        if s.panes[pane].depth is .Some((root, way)) && root == home && pane != own {
-            let points = [way.place(seat.x + box.width * across, seat.y + box.height * down) for (across, down) in [(0.5f32, 0.5f32), (0.0, 0.0), (1.0, 0.0)]]
-            let away = [sixteenths(plane.before(base.x, base.y, p)) for p in points]
-            // One that goes through the plane counts as before it.
-            if away.any({ x => x != 0 }) {
-                side = if away[0] < 0 { 0 } else { 3 }
-                height = sixteenths(points[0][2])
+/// The same where they are in space together: those further away come first, also if one of them has the other in it. So whoever was handed on by another
+/// one (`handed`) only tells what lies in its own plane.
+// shortcut: each one is where its middle is, cut them where they cross when a page shows such
+priv fn Stack.by_depth(mut s: Stack, b: BoxId) -> (Vec<(u64, u32)>, u64) {
+    let (behind, flat, before): (Vec<Plane>, Vec<(i32, u32)>, Vec<Plane>) = ([], [], [])
+    let (is_part, home, whole) = (s.handed.contains(b.i), s.space_of(b).0, s.plane_of(b, s.space_of(b).1))
+    let todo: Vec<BoxId> = [b]
+    while todo.try_pop() is .Some(k) {
+        let (own, around, at) = (s.seats[k.i], s.plane_of(k, s.space_of(k).1), s.marks[k.i].lifted)
+        while at.is_some() {
+            let (m, seat, box) = (s.marks[at.i], s.seats[at.i], s.t.boxes[at.i])
+            // What only cuts off or scrolls lies flat in what is around it.
+            let pane = seat.pane
+            while pane > own.pane && s.panes[pane].depth.is_none() { pane = s.panes[pane].up }
+            let found: Option<Plane> = .None
+            // Only children are in space with a box, and not what is in one of them that lies flat.
+            let is_child = outer_of(s.t, at).0 == k
+            if is_child && s.panes[pane].depth is .Some((root, way)) && root == home && pane != own.pane {
+                let plane = s.plane_of(at, way)
+                if around.sides(plane) != (false, false) { found = .Some(plane) }
+            }
+            if !is_part && is_child && keeps_depth(s.c.styles[box.style]) && s.space_of(at).0 == home && !s.away.contains(at.i) {
+                let _ = s.handed.insert(at.i)
+                todo.push(at)
+            }
+            if s.comes_to(at) {
+                if found is .Some(x) {
+                    // One that goes through the plane counts as before it, and behind one that stands on its edge is nothing.
+                    if is_part { } else if whole.faces() && whole.beside(x) == .Less { behind.push(x) } else { before.push(x) }
+                } else if k == b { flat.push((m.z, at.i)) }
+            }
+            at = m.next
+        }
+    }
+    js.sort(mut flat)
+    let front: u64 = 0x8000_0000 << 32
+    let n = behind.len()
+    let out: Vec<(u64, u32)> = [(0u64, x) for x in furthest_first(move behind)]
+    for (z, i) in flat { out.push((if z < 0 { 0 } else { front }, i)) }
+    for i in furthest_first(move before) { out.push((front, i)) }
+    (move out, n)
+}
+
+/// The pane that a box is in space in, and where it lies there.
+priv fn Stack.space_of(s: Stack, b: BoxId) -> (u32, css.Solid) { s.panes[s.seats[b.i].pane].depth ?? (s.seats[b.i].pane, css.STILL) }
+
+/// A box that lies in space: what is at `x` and `y` of its pane is its corner, and in `points` are its middle and its corners.
+@derive(Copy)
+priv struct Plane { way: css.Solid, x: f32, y: f32, points: [[f32; 3]; 5], z: i32, b: u32 }
+
+priv fn Stack.plane_of(s: Stack, b: BoxId, way: css.Solid) -> Plane {
+    let (seat, box): (Seat, view Box) = (s.seats[b.i], s.t.boxes[b.i])
+    let (x, y, right, bottom) = (seat.x, seat.y, seat.x + box.width, seat.y + box.height)
+    let points = [way.place((x + right) * 0.5, (y + bottom) * 0.5), way.place(x, y), way.place(right, y), way.place(right, bottom), way.place(x, bottom)]
+    Plane { way, x, y, points, z: s.marks[b.i].z, b: b.i }
+}
+
+/// Whether somebody in front of it sees more than about its edge.
+priv fn Plane.faces(p: Plane) -> bool {
+    let n = p.way.normal(p.x, p.y)
+    n[2] > 0.1 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}
+
+/// Whether some of another one is behind this plane, and some before it.
+priv fn Plane.sides(p: Plane, x: Plane) -> (bool, bool) {
+    let all = [sixteenths(p.way.before(p.x, p.y, q)) for q in x.points]
+    (all.any({ a => a < 0 }), all.any({ a => a > 0 }))
+}
+
+/// Whether another one is behind this one (`Less`) or before it. Where each of them goes through the other its middle says that, and `Equal` is in the same plane.
+priv fn Plane.beside(p: Plane, x: Plane) -> Ordering {
+    let (behind, before) = p.sides(x)
+    if behind != before { return if behind { .Less } else { .Greater } }
+    let (under, over) = x.sides(p)
+    if under != over { return if over { .Less } else { .Greater } }
+    sixteenths(p.way.before(p.x, p.y, x.points[0])).cmp(0)
+}
+
+/// The boxes in the order in which they cover each other: one after the other parts the rest into those behind it and those before it.
+priv fn furthest_first(move all: Vec<Plane>) -> Vec<u32> {
+    let (out, todo): (Vec<u32>, Vec<(Vec<Plane>, u32)>) = ([], [(move all, 0u32)])
+    while todo.try_pop() is .Some((some, depth)) {
+        let (order, n): (Vec<(i32, i32, u32, u64)>, u64) = ([], some.len())
+        for i in 0..n { order.push((sixteenths(some[i].points[0][2]), some[i].z, some[i].b, i)) }
+        js.sort(mut order)
+        if n < 2 || depth == MAX_PARTED {
+            for x in order { out.push(x.2) }
+            continue
+        }
+        // One of the middle, so that there are as many on both sides. Those that stand nearly on their edge have others beside them, and not behind them.
+        let middle = n / 2
+        for k in 0..n {
+            let at = if k % 2 == 0 { n / 2 + k / 2 } else { n / 2 - k / 2 - 1 }
+            if some[order[at].3].faces() {
+                middle = at
+                break
             }
         }
-        if s.comes_to(at) { all.push((side, height, m.z, at.i)) }
-        at = m.next
+        let p = some[order[middle].3]
+        let (behind, before): (Vec<Plane>, Vec<Plane>) = ([], [])
+        for x in some {
+            if x.b == p.b { continue }
+            let side = p.beside(x)
+            if side == .Less || side == .Equal && (x.z, x.b) < (p.z, p.b) { behind.push(x) } else { before.push(x) }
+        }
+        todo.push((move before, depth + 1))
+        todo.push(([p], depth + 1))
+        todo.push((move behind, depth + 1))
     }
-    js.sort(mut all)
-    let front: u64 = 0x8000_0000 << 32
-    ([(if x.0 < 2 { 0 } else { front }, x.3) for x in all], all.count({ x => x.0 == 0 }))
+    out
 }
 
 priv fn sixteenths(x: f32) -> i32 { (x * 16.0).max(-1.0e9).min(1.0e9).round().to_i32() }

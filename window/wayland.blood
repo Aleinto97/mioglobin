@@ -45,9 +45,17 @@ struct Way {
     /// It takes pictures in the format `PLANES`, and it is GNOME.
     knows_planes: bool = false
     is_gnome: bool = false
+    /// It is GNOME before version 50, so whoever shares a window in a call would see half of a picture in which something of the window is new and the page elsewhere: `through.blood`.
+    shows_halves: bool = false
     /// It gave back a picture that it still shows, so it has a copy. wlroots without a graphics card has none, and reads our memory whenever it paints: a page can't lie
     /// below a window there, as it paints its next picture where the last one is.
     priv copies: bool = false
+    /// Or it still had the first one when that was on the screen, so it has none, or only one beside ours: `strips.blood`.
+    priv keeps: bool = false
+    /// It can show a part of a larger picture. Plasma before version 6.2 reads the first one of a surface as if its rows lay close together. It has no `wp_alpha_modifier_v1` yet.
+    priv shows_parts: bool = false
+    /// Memory that nothing shows any more: `end_strips`.
+    priv spent: Vec<hemo.Sheet> = []
     /// It is Hyprland, which gives each surface of a window round corners, also those in the middle of it, where the wallpaper shows then.
     rounds: bool = false
     /// It can't put windows away, so it lays them all out itself, as sway does. People there want no bar but that of their desktop, if any.
@@ -169,8 +177,8 @@ fn Way.new() -> Way {
     Way { kinds: [.Nothing, .Display], globals: Map.new(), seat: Seat.new() }
 }
 
-/// The window that this object belongs to.
-fn Way.find(w: Way, id: u32) -> Option<u64> { w.tops.find_index({ t => t.surface == id || t.shell == id || t.top == id || t.scaler == id || t.frame == id || t.exported == id || t.bells.any({ b => b.id == id }) }) }
+/// The window that this object belongs to. None has 0, which also stands for whatever the desktop doesn't offer, such as GNOME its frames.
+fn Way.find(w: Way, id: u32) -> Option<u64> { if id == 0 { .None } else { w.tops.find_index({ t => t.surface == id || t.shell == id || t.top == id || t.scaler == id || t.frame == id || t.exported == id || t.bells.any({ b => b.id == id }) }) } }
 
 /// Bits of `Top.state`, by the numbers of `xdg_toplevel.state`.
 const LARGE: u32 = 1 << 1
@@ -184,6 +192,7 @@ const WIDE: u32 = 3 << 5
 /// Nobody sees it.
 const SUSPENDED: u32 = 1 << 9
 /// Bits of `Top.can`.
+const HAS_MENU: u32 = 1 << 1
 const CAN_LARGE: u32 = 1 << 2
 const CAN_PUT_AWAY: u32 = 1 << 4
 /// Who draws the frame, by the numbers of `zxdg_toplevel_decoration_v1.mode`.
@@ -328,7 +337,7 @@ priv fn hear_object(mut d: Display, mut events: Vec<Event>, m: [u8]) {
             let k = d.way.tops[t].pieces.find_index({ p => p.buffers[0] == id || p.buffers[1] == id }) ?? continue
             let i: u64 = if d.way.tops[t].pieces[k].buffers[0] == id { 0 } else { 1 }
             d.way.tops[t].pieces[k].is_taken[i] = false
-            if i == d.way.tops[t].pieces[k].front { d.way.copies = true }
+            if i == d.way.tops[t].pieces[k].front && !d.way.keeps { d.way.copies = true }
             // Nothing else would tell.
             if d.way.tops[t].next == 0 { d.way.tops[t].is_hidden = false }
         }
@@ -417,7 +426,11 @@ priv fn hear_top(mut d: Display, mut events: Vec<Event>, t: u64, kind: Kind, wha
 priv fn take_global(mut d: Display, name: u32, what: str, newest: u32) {
     let v: u32 = 0
     for (known, most) in GLOBALS { if known == what { v = std.num.min(newest, most) } }
-    if what == "gtk_shell1" { d.way.is_gnome = true }
+    if what == "gtk_shell1" {
+        d.way.is_gnome = true
+        d.way.shows_halves = newest < 7
+    }
+    if what == "wp_alpha_modifier_v1" { d.way.shows_parts = true }
     if what.starts_with("hyprland_") { d.way.rounds = true }
     // There can be several screens. Of all else one is enough.
     if v == 0 || what != "wl_output" && global(d, what) != 0 { return }
@@ -440,6 +453,7 @@ priv fn open_way(name: str) -> Display needs { std.sys.Env, std.os.Libc, Memory,
     errdefer std.sys.close_raw(fd)
     let d = Display.new(fd)
     d.way.is_on = true
+    d.is_kde = told("XDG_CURRENT_DESKTOP").contains("KDE")
     // As long as nobody tells of one.
     d.screen = Screen { width: 1920, height: 1080, ..Screen.blank() }
     let (read_and_write, private_and_empty) = (3i32, 0x22i32)
@@ -500,7 +514,7 @@ priv fn close_top(mut d: Display, t: u64) needs { hemo.Paper, std.os.Libc } {
     drop_page(mut d, t)
     let x = d.way.tops.try_remove(t) ?? return
     for (surface, place, view) in x.shade.pieces { for id in [view, place, surface] { end_object(mut d, id, DESTROY) } }
-    if x.shade.buffer != 0 { end_object(mut d, x.shade.buffer, DESTROY) }
+    for id in x.shade.buffers { if id != 0 { end_object(mut d, id, DESTROY) } }
     // What is made of something goes before that.
     x.pieces.append_move(std.mem.take(mut x.spare_pieces))
     for p in x.pieces {
@@ -551,7 +565,7 @@ fn Display.activate(mut d: Display, w: Window, token: str) {
 /// Asks the desktop for such a token: for this window, since nobody gave us one, or for another program (`.Right`). It knows whether the user
 /// has to see the window now.
 priv fn ask_token(mut d: Display, w: Window, kind: Kind) -> bool {
-    if !is_open(d, w) { return false }
+    if !is_open(d, w) || global(d, "wl_seat") == 0 { return false }
     let token = get_from(mut d, global(d, "xdg_activation_v1"), 1, kind, [])
     if token == 0 { return false }
     d.way.seat.asks = w.id
@@ -579,8 +593,8 @@ priv fn take_wish(mut d: Display, mut events: Vec<Event>, t: u64, wish: (u32, u3
     // At first the size was only our idea.
     if d.way.tops[t].is_new && a == 0 && d.way.tops[t].most.0 > 0 { size = (std.num.min(size.0, d.way.tops[t].most.0), std.num.min(size.1, d.way.tops[t].most.1)) }
     if state & PLACED == 0 { d.way.tops[t].own = size }
-    // Where a hidden window didn't answer yet, only a picture can, and only to the newest.
-    let is_same = !d.way.tops[t].is_new && d.way.tops[t].answers.is_none() && size == d.way.tops[t].size
+    // Where a hidden window didn't answer yet, only a picture can, and only to the newest. Both halves of a screen are as large, but have their free edge at another side.
+    let is_same = !d.way.tops[t].is_new && d.way.tops[t].answers.is_none() && size == d.way.tops[t].size && free_in(state) == free_in(d.way.tops[t].state)
     d.way.tops[t].is_new = false
     let changed = std.mem.replace(mut d.way.tops[t].state, state) ^ state
     let us = d.way.tops[t].surface
@@ -809,6 +823,8 @@ priv fn turn_leaf(mut d: Display, t: u64, width: u32, height: u32, new: [hemo.ui
     let last = d.way.tops[t].front
     let i = if other || d.way.tops[t].reads(last) { 1 - last } else { last }
     if d.way.tops[t].reads(i) { return false }
+    let spent = std.mem.take(mut d.way.spent)
+    for s in mut spent { s.close() }
     if d.way.pixel == 0 && d.way.tops[t].is_layered {
         d.way.pixel = share_pixels(mut d, 1, 1, [0])
         if d.way.pixel == 0 { return false }

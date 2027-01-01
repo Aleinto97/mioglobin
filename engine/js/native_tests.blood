@@ -174,6 +174,183 @@ test "builtins do the same in machine code, whatever they get" {
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 
+test "builtins do the same in the middle of machine code that got to know them, until something else comes or they are others" {
+    let script = """
+        (() => {
+            const values = [0, -0, 0.5, -0.5, 1.5, -2.5, 0.49999999999999994, 3, -7, 1e300, 1 / 0, -1 / 0, NaN, '3', '', 'p', 'pq'.slice(0, 1), null, undefined, true, {}, [], [1], () => 1, 3n, Symbol.iterator, new Proxy([1], {}), new Proxy({ p: 1 }, {}), Object.defineProperty([1, 2], 1, { writable: false }), (l => { l[4000000000] = 1; return l })([]), 'of ' + [1]], out = []
+            const show = v => Object.is(v, -0) ? '-0' : typeof v === 'object' && v ? 'o' + (v.length ?? '') : String(v).replaceAll(',', ';')
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const has = Object.prototype.hasOwnProperty, is = Object.is, thing = { p: 1, q: 2, 3: 4, ['of 1']: 5 }, bare = Object.create(thing)
+            function loose(a, b) { return typeof this + (this?.p ?? '') + a + b + arguments.length }
+            function strict(a, b) { 'use strict'; return typeof this + (this?.p ?? '') + a + b + arguments.length }
+            const class1 = function (x) { this.x = x }, class2 = function (x, y) { class1.call(this, x); this.y = y }
+            const make = () => [
+                x => Math.abs(x) + 1, x => Math.ceil(x) + 1, x => Math.floor(x) + 1, x => Math.trunc(x) + 1, x => Math.round(x), x => 1 / Math.round(x), x => Math.sqrt(x) + 1, x => Math.max(x, 1), x => Math.min(1, x, 2), x => Math.max(x, x, 2, x), x => Math.floor.call(Math, x), x => Math.max.call(null, x, 0),
+                x => Array.isArray(x) ? 1 : 2, x => Array.isArray.call(x, x), x => is(x, 3), x => is(3, x), x => !is(x, x), x => is(x, 'p'), x => is(x, 3n), x => Object.is.call(null, x, undefined), x => { if (is(x, NaN)) return 'nan'; return is(x, -0) },
+                x => thing.hasOwnProperty(x), x => bare.hasOwnProperty(x), x => has.call(thing, x), x => has.call(bare, x), x => has.call(x, 'p'), x => has.call(x, 'length'), x => { let n = 0; for (const k in thing) { if (has.call(thing, k) && has.call(x, k)) n++ } return n },
+                x => "text\\u4e00".charCodeAt(x), x => "text".charCodeAt(x), x => ("abc" + x).charCodeAt(1), x => String(x).charCodeAt(0), x => "\\u00e9t\\u00e9".charAt(x), x => "text".charAt(x), x => "".charAt.call(x, 0), x => x.charCodeAt(0), x => { let n = 0; for (let i = 0; i < 6; i++) n = n * 7 + "a\\u4e00bcd".charCodeAt(i); return n + show(x) },
+                x => { const l = [1]; return l.push(x) * 10 + l.length + show(l[1]) }, x => { const l = []; for (let i = 0; i < 20; i++) l.push(i * 2); l.push(x); return l.length + show(l[20]) }, x => { const l = [1, 2]; Object.freeze(l); return l.push(x) }, x => [].push.call(x, 1),
+                x => loose.call(x, 1, 2), x => strict.call(x, 1, 2), x => loose.call(x), x => strict.call(), x => loose.call(thing, x), x => (y => y + 1).call(null, x), x => { const o = new class2(x, 1); return show(o.x) + o.y }, x => { let n = 0; for (let i = 0; i < 5; i++) { const t = Math.floor(i / 2); n += t * i; if (i === 3) n += Math.abs(-i) } return n + show(x) },
+            ]
+            const all = () => { for (const f of make()) { for (let i = 0; i < 60; i++) ask(f, i % 5 - 1.5); for (const x of values) for (let i = 0; i < 3; i++) ask(f, x); for (let i = 0; i < 60; i++) ask(f, i % 4 ? i : 'p'); for (const x of values) ask(f, x) } }
+            all()
+            const was = Math.floor, call = Function.prototype.call, push = Array.prototype.push
+            Math.floor = x => 'mine' + show(x); Object.prototype.hasOwnProperty = function (k) { return show(k) }; Array.prototype.push = () => 5; all()
+            Math.floor = was; Object.prototype.hasOwnProperty = has; Array.prototype.push = push; Function.prototype.call = function (...a) { return 'other' + a.length }; all()
+            Function.prototype.call = call; all()
+            return out.join()
+        })()
+        """
+    for warm in [5u16, 40] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 30000 && quick.vm.exec.machine.keen_made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
+test "what functions have and lack is the same in machine code, before and after somebody asked for their own properties" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v === 'function' || typeof v === 'object' && v ? typeof v + Object.getOwnPropertyNames(v).length : typeof v + String(v)
+            const names = ['name', 'length', 'prototype', 'callee', 'own', 'more', 'toString', 'call', 'childContextTypes', 'constructor', 'hasOwnProperty'], keys = [...names, Symbol.iterator, Symbol.hasInstance, '0', 3]
+            const make = () => [function one(a, b) {}, class Two { static own = 5 }, class Three extends Array {}, () => 1, async x => x, function* four() {}, (function five() {}).bind(null), Math.floor, { own: 1 }, { more: 2, own: 3 }, [1, 2], Object.create(null), new Proxy(function six() {}, {}), 'text', 7, { a: 1, b: 2, c: 3, own: 4 }]
+            const reads = names.map(n => new Function('o', 'return o.' + n)), tests = names.map(n => new Function('o', 'if (o.' + n + ') return 1; return 2')), either = names.map(n => new Function('o', 'return null != (o = o.' + n + ')'))
+            const item = (o, k) => o[k], small = (o, i) => { let n = 0; for (let j = 0; j < 3; j++) if (either[i](o)) n++; return n }
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const round = all => { for (let i = 0; i < names.length; i++) for (const o of all) { ask(reads[i], o); ask(tests[i], o); ask(small, o, i) } for (const k of keys) for (const o of all) ask(item, o, k) }
+            for (let i = 0; i < 12; i++) round(make())
+            const all = make(); for (let i = 0; i < 4; i++) round(all)
+            for (const o of all) try { o.own = 'set'; delete o.name } catch { }
+            round(all)
+            Function.prototype.childContextTypes = 1; Object.prototype.more = 2; round(all); round(make())
+            delete Function.prototype.childContextTypes; round(all); round(make())
+            return out.join()
+        })()
+        """
+    for warm in [1u16, 30] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 12000 && quick.vm.exec.machine.made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
+test "elements of arrays are read and written in the middle of machine code as without it, until something else comes" {
+    let script = """
+        (() => {
+            const out = [], show = v => Object.is(v, -0) ? '-0' : Array.isArray(v) ? '[' + v.length + ':' + Object.keys(v).join('/') + '=' + Array.from({ length: Math.min(v.length, 12) }, (_, i) => typeof v[i] === 'object' ? 'o' : String(v[i])).join('/') + ']' : typeof v === 'object' && v ? 'o' + (v.length ?? '') : String(v).replaceAll(',', ';')
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const usual = () => [1, 2.5, 'three', null, { a: 1 }, -0, 7]
+            const others = [usual, () => [1, , 3, , 5], () => [], () => Object.freeze(usual()), () => Object.seal(usual()), () => Object.preventExtensions(usual()), () => Object.defineProperty(usual(), 2, { get() { return 'got' }, set(v) { out.push('set' + show(v)) }, configurable: true }), () => Object.defineProperty(usual(), 1, { writable: false }),
+                () => { const l = usual(); l[5000] = 1; return l }, () => { const l = usual(); Object.create(l); return l }, () => { const l = usual(); l.length = 2; return l }, () => new (class extends Array {})(1, 2, 3, 4), () => new Uint8Array(7), () => new Float64Array([1.5, NaN]), () => 'a text', () => ({ 0: 'zero', 1: 'one', length: 2 }), () => new Proxy(usual(), {}), () => null, () => 5, () => (function () { return arguments })(1, 2, 3),
+                () => { const l = [, 2]; Object.setPrototypeOf(l, Object.create(Array.prototype, { 0: { get() { return 'above' }, set(v) { out.push('above' + show(v)) } } })); return l }]
+            const places = [0, 1, 2, 6, 7, 8, 1.5, -1, -0, NaN, '1', '01', 'length', 'push', 4294967295, 4294967296, undefined, null, true, { toString: () => '2' }, Symbol.iterator]
+            const values = [9, -0, NaN, 'text', { b: 2 }, undefined]
+            const make = () => [
+                (l, i, v) => l[i], (l, i, v) => l[1], (l, i, v) => { l[i] = v; return l }, (l, i, v) => { 'use strict'; l[i] = v; return l }, (l, i, v) => { const a = l[i], b = l[i + 1], c = l[i]; l[i] = b; l[i + 1] = a; return a === c ? l : 'other' }, (l, i, v) => { l[i] = v; l[i] = l; l[i] = v; return l[i] },
+                (l, i, v) => { let s = ''; for (let k = 0; k < 4; k++) { s += typeof l[k]; l[k] = k; s += l[k] + l[i] } return s }, (l, i, v) => { const m = [0, 0, 0]; for (let k = 0; k < 9; k++) { m[k] = l[k % 3]; m[k >> 1] = k } return m }, (l, i, v) => { let n = 0; for (let k = 0; k < l.length && k < 20; k++) { if (l[k] === v) n++; l[k] = l[l.length - 1 - k] } return [n, ...l] },
+                (l, i, v) => { const t = [l, l, [1, 2, 3]]; let n = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { if (t[a][b] === undefined) n++; else t[a][b] = a * b + n } return show(t[0]) + show(t[2]) + n }, (l, i, v) => { const a = l[0]; l.length = 1; const b = l[1]; l[1] = v; return [a, b, l[1], l.length] },
+                (l, i, v) => { const a = l[0]; Object.freeze(l); l[0] = v; return [a, l[0], l[1]] }, (l, i, v) => { const a = l[0]; Object.defineProperty(l, 0, { get: () => 'mine' }); return [a, l[0], l[1]] }, (l, i, v) => { l[0] = v; const o = Object.create(l); l[1] = v; l[9] = 1; return [o[0], o[1], l.length] }, (l, i, v) => { l[l.length] = v; l[l.length] = i; return l },
+            ]
+            for (const f of make()) {
+                for (let i = 0; i < 50; i++) ask(f, usual(), i % 6, i)
+                for (const l of others) for (const i of places.slice(0, 5)) ask(f, l(), i, 'v')
+                for (const i of places) for (const v of values) ask(f, usual(), i, v)
+                for (let i = 0; i < 50; i++) ask(f, usual(), i % 7, usual)
+            }
+            Array.prototype[3] = 'inherited'; Object.defineProperty(Object.prototype, 8, { set(v) { out.push('eight' + show(v)) }, get() { return 8 }, configurable: true })
+            for (const f of make()) { for (let i = 0; i < 50; i++) ask(f, [1, , 3, , 5], i % 9, i); for (const l of others) for (const i of places.slice(0, 7)) ask(f, l(), i, 'w') }
+            delete Array.prototype[3]; delete Object.prototype[8]
+            return out.join()
+        })()
+        """
+    for warm in [3u16, 30] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.hot_loop = 20
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 6000 && quick.vm.exec.machine.keen_made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
+test "functions that scripts give names keep their own ones, and numbers are names of objects, the same in machine code" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v === 'function' ? 'f ' + v.name : Object.is(v, -0) ? '-0' : v && typeof v === 'object' ? '{' + Reflect.ownKeys(v).map(k => String(k) + '=' + typeof v[k]).join('/') + '}' : String(v)
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const makers = [
+                () => function foo(a, b) { return a }, () => () => 1, () => (a, b, c) => 1, () => class A { m() {} }, () => class B { static x = 5; static name = 'own' }, () => async function later() {}, () => function* some() {},
+                () => (function foo(a) {}).bind(1, 2), () => { let f; new Promise(r => { f = r }); return f }, () => ({ method(a) {} }).method, () => Object.getOwnPropertyDescriptor({ get g() { return 1 } }, 'g').get,
+                () => Object.create(Function.prototype), () => ({}), () => (function () { return arguments })(1, 2), () => (function (a) { a = 3; return arguments })(1, 2), () => (function () { 'use strict'; return arguments })(1),
+                () => Object.freeze(function cold() {}), () => Object.preventExtensions(function shut() {}), () => Math.max, () => new Proxy(function seen() {}, {}), () => [1, 2], () => Object.assign(function full() {}, { x: 9 }),
+            ]
+            const names = ['x', 'y', 'name', 'length', 'prototype', 'callee', 'caller', 'z', '3', Symbol.iterator, 'toString', 'call', 'watched']
+            Object.defineProperty(Function.prototype, 'watched', { set(v) { out.push('watched ' + typeof this + v) }, get() { return 'seen' }, configurable: true })
+            const make = () => [
+                f => { f.x = 1; f.y = 2; f.z = 3; return f }, f => { f.x = 1; return [f.x, f.y, f.name, f.length] }, f => { f.x = 1; f.name = 'other'; f.y = 2; return f }, f => { f.length = 7; f.x = 1; return [f.length, f.x] },
+                f => { f.prototype = null; f.x = 1; return f }, f => { f.x = 1; delete f.name; f.y = 2; return f }, f => { f.x = 1; delete f.x; f.y = 2; return f }, f => { f.x = f; f.y = f.x.x; return f.y === f },
+                (f, k) => { f[k] = 1; return f }, (f, k) => { f.x = 1; f[k] = 2; f.y = 3; return f }, (f, k) => { f[k] = 1; return [f[k], f.name, k in f, f.hasOwnProperty(k)] },
+                f => { f.x = 1; f.y = 2; let s = ''; for (const k in f) s += k + f[k]; return s + Object.keys(f) + JSON.stringify(Object.entries(Object.getOwnPropertyDescriptors(f)).map(e => e[0] + e[1].enumerable)) },
+                f => { 'use strict'; f.x = 1; f.watched = 2; f.y = 3; return f }, f => { f.x = 1; Object.defineProperty(f, 'x', { get: () => 'got' }); return [f.x, f.name] }, f => { f.x = 1; Object.freeze(f); f.x = 2; f.y = 3; return f },
+                f => { f.x = 1; const g = Object.create(f); g.x = 2; g.name = 'g'; return [g.x, f.x, g.name, Object.keys(g)] }, f => { f.a = 1; f.b = 2; f.c = 3; f.d = 4; f.e = 5; f.f = 6; f.g = 7; f.h = 8; f.i = 9; return f },
+                f => { f.x = 1; return [...arguments_of(f)].join() + f.length }, f => { f.x = 1; f.prototype && (f.prototype.y = 2); return f.prototype ? [f.prototype.constructor === f, f.prototype.y] : 'none' },
+            ]
+            const arguments_of = f => Object.prototype.toString.call(f) === '[object Arguments]' ? f : []
+            for (const f of make()) {
+                for (let i = 0; i < 40; i++) ask(f, makers[0](), names[i % 2])
+                for (const m of makers) for (const k of names) ask(f, m(), k)
+                for (let i = 0; i < 40; i++) ask(f, makers[i % makers.length](), names[i % names.length])
+            }
+            const lists = [
+                () => ({ 1: 'one', 2: 'two', 4: 'four', main: 1 }), () => ({}), () => Object.create({ 2: 'above' }), () => ({ get 2() { return 'got' }, 1: 1 }), () => Object.freeze({ 2: 'cold' }), () => Object.create(null), () => ({ 4294967295: 'far', 2147483648: 'farther' }),
+                () => ({ 2: undefined }), () => [1, 2, 3], () => 'text', () => makers[0](), () => (function () { return arguments })(5, 6, 7), () => new Uint8Array(3), () => new Map, () => Object.defineProperty({}, 2, { value: 'hidden' }), () => new Proxy({ 2: 'p' }, {}), () => 5,
+            ]
+            const places = [2, 1, 0, 4, 3, -1, -0, 1.5, 2147483647, 2147483648, 4294967295, 4294967296, NaN, Infinity]
+            const reads = () => [(o, i) => o[i], o => o[2], (o, i) => { let n = 0; for (let k = 0; k < 6; k++) if (o[k]) n += k; return n }, (o, i) => { o[i] = 'new'; return o[i] }, (o, i) => { const a = o[i]; o[2] = 'late'; return [a, o[2], o[i]] }, (o, i) => typeof o[i] + (i in Object(o))]
+            for (const f of reads()) {
+                for (let i = 0; i < 60; i++) ask(f, lists[0](), places[i % 3])
+                for (const l of lists) for (const i of places) ask(f, l(), i)
+                for (let i = 0; i < 60; i++) ask(f, lists[i % lists.length](), places[i % places.length])
+            }
+            Object.prototype[3] = 'everywhere'
+            for (const f of reads()) for (const l of lists) for (const i of places) ask(f, l(), i)
+            delete Object.prototype[3]; delete Function.prototype.watched
+            return out.join()
+        })()
+        """
+    for warm in [3u16, 30] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.hot_loop = 20
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 8000 && quick.vm.exec.machine.keen_made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
+test "names that a function gets come behind its own ones" {
+    let p = page.Page.new()
+    let names = "const own = f => Reflect.ownKeys(f).map(String).join();"
+    assert eval_text(mut p, "$names { const f = function foo(a, b) {}; f.x = 1; f.y = 2; own(f) + f.name + f.length + f.x + f.y + (f.prototype.constructor === f) }") == "length,name,prototype,x,yfoo212true"
+    assert eval_text(mut p, "{ const f = (a) => a; f.x = 1; Object.keys(f) + '|' + Object.getOwnPropertyNames(f) + f.name }") == "x|length,name,xf"
+    assert eval_text(mut p, "{ const f = function () { arguments.x = 1; return own(arguments) + [...arguments] + arguments.length }; f(7, 8) }") == "0,1,length,callee,x,Symbol(Symbol.iterator)7,82"
+    assert eval_text(mut p, "{ const f = (function foo(a, b) {}).bind(0, 1); f.x = 1; own(f) + f.name + f.length }") == "length,name,xbound foo1"
+    assert eval_text(mut p, "{ const f = function foo() {}; f.x = 1; f.name = 'no'; delete f.name; f.y = 2; own(f) }") == "length,prototype,x,y"
+    assert eval_text(mut p, "{ const f = Object.preventExtensions(function foo() {}); f.x = 1; own(f) }") == "length,name,prototype"
+    assert eval_text(mut p, "{ class A {}; A.x = 1; class B extends A {}; B.y = 2; B.x + own(B) }") == "1length,name,prototype,y"
+}
+
 test "what arrays do with each of their elements is the same in machine code, whatever the function does meanwhile" {
     let script = """
         (() => {
@@ -404,6 +581,41 @@ test "loops keep their numbers from round to round in machine code, until someth
     assert quick.vm.exec.machine.rounds_made > 20
 }
 
+test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v + Object.is(v, -0) + String(v)
+            const all = [1, 0, -0, 2.5, -7, 1e300, NaN, Infinity, -Infinity, undefined, null, true, false, 'text', '2', '', 5n, { valueOf: () => 3 }, { valueOf() { throw new Error('no') } }, [], [4], Symbol.iterator, new Date(5), x => x]
+            const ops = ['+', '-', '*', '/', '%', '<', '<=', '>', '>=', '==', '&', '|', '<<', '>>>']
+            const some = [3, -0, 2.5, NaN, undefined]
+            for (const op of ops) {
+                const texts = ['return a ' + op + ' b', 'return a ' + op + ' 2', 'return 2 ' + op + ' a', 'if (a ' + op + ' b) return 1; return 2', 'if (!(a ' + op + ' b)) return 1; return 2', 'if (a ' + op + ' 1) return 1; return 2', 'let n = 0; do { n++; a = n < 3 ? a : b } while (n < 5 && !(a ' + op + ' 1)); return n',
+                    'let n = 0; while (!(a ' + op + ' b)) { if (++n > 3) break } return n', 'let s = 0; for (let i = 0; i < 4; i++) { s = s ' + op + ' a; if (s ' + op + ' b) s = i } return s']
+                for (const text of texts) {
+                    const f = new Function('a', 'b', text), ask = (x, y) => { try { out.push(show(f(x, y))) } catch (e) { out.push('!' + e.name) } }
+                    for (let i = 0; i < 40; i++) ask(i % 7, 3)
+                    for (const x of some) for (const y of some) for (let i = 0; i < 8; i++) ask(x, y)
+                    for (let i = 0; i < 40; i++) ask(i & 1 ? undefined : i, 3)
+                    for (const x of all) for (const y of all) ask(x, y)
+                    for (let i = 0; i < 40; i++) ask(i, i & 3)
+                }
+            }
+            for (const text of ['a++; return a', 'return a++', 'return --a', 'return -a', 'return +a', 'return ~a']) {
+                const f = new Function('a', text), ask = x => { try { out.push(show(f(x))) } catch (e) { out.push('!' + e.name) } }
+                for (const x of [1, undefined, 2, ...all, 3]) for (let i = 0; i < 30; i++) ask(x)
+            }
+            return out.join()
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 5
+    quick.vm.exec.machine.warm = 20
+    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+    assert want.len() == got.len() && want.len() > 100_000 && quick.vm.exec.machine.made > 100
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "flags of any size are told apart in machine code" {
     let (quick, slow) = (page.Page.new(), page.Page.new())
     jit.open_mimic(mut quick)
@@ -538,11 +750,14 @@ test "getters do the same in machine code, whatever they are and whatever has th
             return out.join()
         })()
         """
-    let (quick, slow) = (page.Page.new(), page.Page.new())
-    jit.open_mimic(mut quick)
-    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
-    assert want.len() == got.len() && want.len() > 5000 && quick.vm.exec.machine.made > 10
-    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    for warm in [600u16, 3] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 5000 && quick.vm.exec.machine.made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
 }
 
 test "getters of nodes answer the same in machine code, whatever has them and whatever comes to the tree meanwhile" {
@@ -576,6 +791,42 @@ test "getters of nodes answer the same in machine code, whatever has them and wh
     jit.open_mimic(mut quick)
     let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
     assert want.len() == got.len() && want.len() > 4000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
+test "getters of elements and events answer the same in machine code, also once something else is there" {
+    let script = """
+        (() => {
+            const out = [], names = ['parentElement', 'nextElementSibling', 'previousElementSibling', 'firstElementChild', 'tagName', 'nodeName', 'localName', 'className', 'id', 'type', 'title', 'checked', 'style', 'dataset', 'classList', 'children', 'childNodes', 'data', 'nodeValue', 'target', 'currentTarget', 'detail', 'bubbles', 'defaultPrevented', 'clientX', 'isTrusted', 'timeStamp']
+            const known = new Map, id = n => { if (!known.has(n)) known.set(n, known.size); return n.constructor.name + known.get(n) }
+            const show = v => v && typeof v === 'object' ? id(v) : typeof v + v
+            const box = document.createElement('div'); (document.documentElement ?? document).append(box)
+            box.innerHTML = '<input type=CheckBox class="a b" id=one title=first><input type=radio checked name=r><my-own data-x=1>text</my-own><svg class=s id=two><g/></svg><button>go</button>'
+            const [one, two, own, drawing, button] = box.children
+            const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 7 }), told = new CustomEvent('told', { detail: { a: 1 } }), plain = new Event('plain')
+            const all = [box, one, two, own, own.firstChild, drawing, button, document, click, told, plain, document.createTextNode('loose'), Object.create(one), Object.create(click), HTMLInputElement.prototype, Event.prototype, {}, window, 5, 'text', null, undefined]
+            const read = {}
+            for (const n of names) read[n] = [0, 1].map(i => eval('(o => { const before = ' + i + ', v = o.' + n + '; return before === ' + i + ' ? v : "lost" })'))
+            const ask = (f, o) => { try { out.push(read.timeStamp.includes(f) ? typeof f(o) : show(f(o))) } catch (e) { out.push('!' + e.name) } }
+            const round = () => { for (const n of names) { for (let i = 0; i < 5; i++) ask(read[n][0], n in click ? click : n in told ? told : one); for (const o of all) for (let i = 0; i < 3; i++) ask(read[n][1], o) } }
+            round()
+            one.checked = true; one.className = 'c'; one.type = 'text'; two.type = 'nonsense'; own.id = 'x,y'.slice(0, 1); own.remove(); button.before(own, 'between'); round()
+            const heard = []
+            box.addEventListener('click', e => { heard.push(e); if (heard.length === 1) { e.preventDefault(); round() } })
+            button.dispatchEvent(click); told.initCustomEvent('again', true, true, 'other'); round()
+            const old = Object.getOwnPropertyDescriptor(Element.prototype, 'className')
+            Object.defineProperty(Element.prototype, 'className', { get() { return 'mine' }, configurable: true }); Object.defineProperty(told, 'detail', { value: 'its own' }); round()
+            Object.defineProperty(Element.prototype, 'className', old); one.style.color = 'red'; one.dataset.a = 'b'; one.classList.add('d'); round()
+            // The getter of one class for something else.
+            for (const [c, n] of [[HTMLInputElement, 'checked'], [HTMLElement, 'style'], [CustomEvent, 'detail'], [Event, 'target']]) Object.defineProperty(Object.prototype, n, Object.getOwnPropertyDescriptor(c.prototype, n))
+            round()
+            return out.join()
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+    assert want.len() == got.len() && want.len() > 8000 && quick.vm.exec.machine.made > 10
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 

@@ -468,13 +468,14 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
             let bare = css.address_of(address)
             let from = bare.find("#") ?? bare.len()
             let part = if from < bare.len() { bare[from + 1..].clone() } else { "" }
-            let known = p.known_drawing(address)
-            if known.is_none() { p.near.begin_ground() }
-            if move known is .Some(d) {
-                d.secret = secret
-                p.images.drawings.insert(address.clone(), d)
-                ok = true
-            } else if layout.Drawing.parse(htm.decode(l.data, charset_in(l.type())), mut p.fonts, part, p.css.still, p.near.ground[0]) is .Some(d) {
+            let read = p.known_drawing(address)
+            if read.is_none() {
+                p.near.begin_ground()
+                let source = htm.decode(l.data, charset_in(l.type()))
+                read = p.images.other_part(bare[..from], source, part)
+                if read.is_none() { read = layout.Drawing.parse(source, mut p.fonts, part, p.css.still, p.near.ground[0]) }
+            }
+            if move read is .Some(d) {
                 let has_text = d.want_letters(mut p.fonts)
                 for (n, link) in d.links() { if inner_picture(mut p.fonts, link, 0, mut has_text) is .Some(b) { d.pictures.insert(n, b) } }
                 // Scripts draw it on a canvas right after its `load` event, and other drawings take its pixels once.

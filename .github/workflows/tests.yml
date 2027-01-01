@@ -48,10 +48,10 @@ jobs:
               'web and layout') blood test engine/web engine/layout --timeout 300 ;;
               scripts) blood test engine/js --timeout 300 ;;
               'styles and fonts') blood test engine/css engine/font --timeout 300 ;;
-              net) blood test net fido --timeout 300 ;;
-              processes) blood test processes system sound --timeout 300 ;;
-              browser) blood test browser profile adblock agent driver --timeout 300 ;;
+              net) blood test net fido --all-reaching --timeout 300 ;;
+              processes) blood test processes system sound --all-reaching --timeout 300 ;;
+              browser) blood test browser profile adblock agent driver --all-reaching --timeout 300 ;;
               'other parts of the engine') blood test $(others engine '^engine/(page|web|layout|css|font|js)/') --timeout 300 ;;
-              'window and the rest') blood test $(others '*.blood' '^(engine|net|fido|processes|system|sound|browser|profile|adblock|agent|driver)/') --timeout 300 ;;
+              'window and the rest') blood test $(others '*.blood' '^(engine|net|fido|processes|system|sound|browser|profile|adblock|agent|driver)/') --all-reaching --timeout 300 ;;
               chosen) blood test $FOLDERS --timeout 300 ;;
           esac

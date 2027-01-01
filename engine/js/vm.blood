@@ -179,6 +179,9 @@ pub struct Vm {
     pub zone_name: str
     /// What is known about it, once someone asked: read it through `home_zone`.
     pub zone: Zone
+    /// How many milliseconds local time was ahead in some quarters of an hour, each with its number, and the last moment that was taken apart: `local_time` and `civil_of`.
+    zone_known: Vec<(f64, f64)>
+    last_civil: (f64, Civil)
     /// The last one that a script asked for by its name, and the table that it is from: see `find_zone`.
     pub found_zone: Zone
     zone_table: Vec<u8>
@@ -232,7 +235,7 @@ pub fn Vm.new(stack: u64 = STACK_SIZE) -> Vm {
         root_shapes: Map.new(),
         recent_roots: Vec.filled<u32>(64, 0),
         recent_steps: Vec.filled(1024, (0u32, Step { key: NO_KEY, flags: 0, shape: 0 })),
-        lookups: Vec.filled<Lookup>(LOOKUPS, Lookup { shape: 0, key: NO_KEY, slot: NO_SLOT }),
+        lookups: Vec.filled<Lookup>(LOOKUPS, Lookup { shape: 0, key: NO_KEY, slot: NO_SLOT, calls: 0 }),
         added: Vec.filled<Added>(1 << ADDED_BITS.to_u64(), Added { shape: 0, key: NO_KEY, next: 0, epoch: 0, slot: 0 }),
         slots: [],
         free_slots: [],
@@ -285,6 +288,8 @@ pub fn Vm.new(stack: u64 = STACK_SIZE) -> Vm {
         zone_offset: 0,
         zone_name: "UTC",
         zone: Zone.fixed(0),
+        zone_known: [],
+        last_civil: (std.f64.NAN, civil(0.0)),
         found_zone: Zone.fixed(0),
         zone_table: [],
         locale: "en-US",

@@ -614,6 +614,8 @@ struct Patch {
     priv len: u32
     priv new: u32
     priv count: u32
+    /// So many of these really come. The numbers behind them nobody has: `room_for`.
+    priv came: u32
 }
 
 /// How everything gets the number that it has afterwards.
@@ -625,12 +627,21 @@ struct Graft {
     priv size: u32
     priv n: BoxId
     priv count: u32
+    priv came: u32
     /// What `finish` made for it, and for those that are placed in it, one after the other.
     priv pieces: Vec<Patch>
     priv lines: Vec<Patch>
     priv runs: Vec<Patch>
     /// Boxes behind it have one more number for each box that came, up to this one, where the first of its pieces end. All of a large page goes through that for each small change.
     priv near: u32 = 0
+}
+
+/// How many numbers `came` things get that take the place of `len`. With fewer than before, the rest stays there without anybody, so that nothing behind them gets another number: a page that shows one
+/// thing after the other in the same place would have all of its boxes numbered anew each time. With more, there are a few on top of that for the next time. `free`: so many may be without anybody.
+priv fn room_for(came: u32, len: u32, mut free: u32) -> u32 {
+    let more = if came < len { if len - came <= free { len - came } else { 0 } } else if came > len { std.num.min(came / 8 + 2, free) } else { 0 }
+    free -= more
+    came + more
 }
 
 /// How many more things there are before place `at` afterwards.
@@ -696,11 +707,11 @@ priv fn moved_range(r: Range, all: Vec<Patch>, after: [bool; 2], holds: bool) ->
 /// The number that a box from here gets, where the first ones stand for those around.
 priv fn Graft.brought(g: Graft, chain: Vec<BoxId>, b: BoxId) -> BoxId {
     if b.is_none() { return NO_BOX }
-    if b.i >= g.n.i && b.i < g.n.i + g.count { return BoxId { i: b.i - g.n.i + g.b.i } }
+    if b.i >= g.n.i && b.i < g.n.i + g.came { return BoxId { i: b.i - g.n.i + g.b.i } }
     if b.i < g.n.i { return if b.i.to_u64() <= chain.len() { g.moved(chain[b.i - 1]) } else { NO_BOX } }
     for k in 0..g.pieces.len() {
         let x = g.pieces[k]
-        if b.i >= x.new && b.i < x.new + x.count { return BoxId { i: brought_range(Range { from: b.i, len: 0 }, g.pieces, k).from.wrapping_add(g.count).wrapping_sub(g.size) } }
+        if b.i >= x.new && b.i < x.new + x.came { return BoxId { i: brought_range(Range { from: b.i, len: 0 }, g.pieces, k).from.wrapping_add(g.count).wrapping_sub(g.size) } }
     }
     NO_BOX
 }
@@ -716,11 +727,28 @@ priv fn brought_range(r: Range, all: Vec<Patch>, part: u64) -> Range {
     Range { from, len: r.len }
 }
 
+/// Fills that up to `count` with numbers that nobody has.
+priv fn leave_room(mut boxes: Vec<Box>, mut infos: Vec<Info>, count: u32) {
+    while boxes.len().to_u32() < count {
+        boxes.push(Box.vacant())
+        infos.push(Info.blank())
+    }
+}
+
+/// What `finish` made for the box itself, or with 1 for the last of those that are placed in it, with the numbers behind that: whoever takes its place has those as well.
+priv fn Graft.with_room(g: Graft, m: Made, part: u64) -> Made {
+    if m.pieces.from == 0 { return m }
+    let (x, y, z) = (g.pieces[part], g.lines[part], g.runs[part])
+    Made {
+        pieces: Range { len: m.pieces.len + x.count - x.came, ..m.pieces }, lines: Range { len: m.lines.len + y.count - y.came, ..m.lines }, runs: Range { len: m.runs.len + z.count - z.came, ..m.runs },
+    }
+}
+
 /// Puts box `n` with everything in it into the last layout, in the place of box `b`. `reached`: boxes around have more or less to scroll.
 priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: bool, reached: bool) -> Graft {
     let size = w.old_info[b.i].size
     let (first, last) = (first_of(w.old_out, b.i + 1), first_of(w.old_out, b.i + size))
-    let g = Graft { b, up: w.old.boxes[b.i].parent, size, n, count: w.info[n.i].size, pieces: [], lines: [], runs: [] }
+    let g = Graft { b, up: w.old.boxes[b.i].parent, size, n, count: w.info[n.i].size, came: w.info[n.i].size, pieces: [], lines: [], runs: [] }
     // The boxes around it, and those among them that have its lines, too: none beyond the one that is placed on its own with it, if there is one.
     let (chain, holders, at, apart): (Vec<BoxId>, Vec<BoxId>, BoxId, u32) = ([], [], b, 0)
     while at.is_some() {
@@ -737,14 +765,38 @@ priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: boo
     let flow = w.old_info[w.old.boxes[PAGE.i].first.i].made
     let before = if first > 0 { w.old_info[w.old_out[first - 1].i].made } else { flow }
     for (x, y) in [(w.old_info[b.i].made, w.info[n.i].made), (made_for(w.old_info, w.old_out, first, last, before), made_for(w.info, w.out, 0, w.out.len(), w.info[n.i].made))] {
-        g.pieces.push(Patch { from: x.pieces.from, len: x.pieces.len, new: y.pieces.from, count: y.pieces.len })
-        g.lines.push(Patch { from: x.lines.from, len: x.lines.len, new: y.lines.from, count: y.lines.len })
-        g.runs.push(Patch { from: x.runs.from, len: x.runs.len, new: y.runs.from, count: y.runs.len })
+        g.pieces.push(Patch { from: x.pieces.from, len: x.pieces.len, new: y.pieces.from, count: y.pieces.len, came: y.pieces.len })
+        g.lines.push(Patch { from: x.lines.from, len: x.lines.len, new: y.lines.from, count: y.lines.len, came: y.lines.len })
+        g.runs.push(Patch { from: x.runs.from, len: x.runs.len, new: y.runs.from, count: y.runs.len, came: y.runs.len })
     }
+    // Numbers that nobody has go with it, and come.
+    for k in b.i..b.i + size { if w.old.boxes[k].lines.from == VACANT.from { w.gaps[0] -= 1 } }
+    for x in g.pieces { for k in x.from..x.from + x.len { if w.old.boxes[k].lines.from == VACANT.from { w.gaps[0] -= 1 } } }
+    for x in g.lines {
+        for k in x.from..x.from + x.len { if w.old.lines[k].runs.from == VACANT.from { w.gaps[1] -= 1 } }
+        for k in x.new..x.new + x.came { if w.t.lines[k].runs.from == VACANT.from { w.gaps[1] += 1 } }
+    }
+    for x in g.runs {
+        for k in x.from..x.from + x.len { if w.old.runs[k].parent.is_none() { w.gaps[2] -= 1 } }
+        for k in x.new..x.new + x.came { if w.t.runs[k].parent.is_none() { w.gaps[2] += 1 } }
+    }
+    // So many more may come: with a quarter of all, the next whole layout would take all of them out.
+    let free = [w.old.boxes.len().to_u32() / 5, w.old.lines.len().to_u32() / 5 + 50, w.old.runs.len().to_u32() / 5 + 50]
+    for i in 0..3u64 { free[i] = free[i].saturating_sub(w.gaps[i]) }
+    let given = free
+    g.count = room_for(g.came, size, mut free[0])
+    // Those of the second kind are behind the last of the boxes that are placed in there. Not everything was finished.
+    for k in 0..if w.out.is_empty() { 1u64 } else { 2 } {
+        if g.pieces[k].from == 0 { continue }
+        g.pieces[k].count = room_for(g.pieces[k].came, g.pieces[k].len, mut free[0])
+        g.lines[k].count = room_for(g.lines[k].came, g.lines[k].len, mut free[1])
+        g.runs[k].count = room_for(g.runs[k].came, g.runs[k].len, mut free[2])
+    }
+    for i in 0..3u64 { w.gaps[i] += given[i] - free[i] }
     g.near = std.num.min(g.pieces[0].from + g.pieces[0].len, g.pieces[1].from + g.pieces[1].len)
 
     // What looks different from the last picture.
-    let still = g.count == size && w.out.len() == last - first && g.pieces.all({ x => x.count == x.len })
+    let still = g.count == size && g.pieces.all({ x => x.count == x.len })
     if sees {
         let is_said = false
         if move std.mem.replace(mut w.old.stage, .None) is .Some(stage) {
@@ -764,18 +816,6 @@ priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: boo
     let holder = g.moved(if own.absolute_in == b { w.holder_around(node, false) } else { own.absolute_in })
     let fixer = g.moved(if own.fixed_in == b { w.holder_around(node, true) } else { own.fixed_in })
 
-    // Numbers that nobody has go with it, and come.
-    for k in b.i..b.i + size { if w.old.boxes[k].lines.from == VACANT.from { w.gaps[0] -= 1 } }
-    for x in g.pieces { for k in x.from..x.from + x.len { if w.old.boxes[k].lines.from == VACANT.from { w.gaps[0] -= 1 } } }
-    for x in g.lines {
-        for k in x.from..x.from + x.len { if w.old.lines[k].runs.from == VACANT.from { w.gaps[1] -= 1 } }
-        for k in x.new..x.new + x.count { if w.t.lines[k].runs.from == VACANT.from { w.gaps[1] += 1 } }
-    }
-    for x in g.runs {
-        for k in x.from..x.from + x.len { if w.old.runs[k].parent.is_none() { w.gaps[2] -= 1 } }
-        for k in x.new..x.new + x.count { if w.t.runs[k].parent.is_none() { w.gaps[2] += 1 } }
-    }
-
     // What came out, with the numbers that it gets.
     let (boxes, infos): (Vec<Box>, Vec<Info>) = ([], [])
     for k in n.i..w.t.boxes.len().to_u32() {
@@ -783,7 +823,7 @@ priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: boo
         if x.lines.from == VACANT.from { w.gaps[0] += 1 }
         // Whether it has its things with the box itself, or with one that is placed in it.
         let y = g.pieces[1]
-        let part: u64 = if k >= y.new && k < y.new + y.count || w.out.any({ o => k >= o.i && k < o.i + w.info[o.i].size }) { 1 } else { 0 }
+        let part: u64 = if k >= y.new && k < y.new + y.came || w.out.any({ o => k >= o.i && k < o.i + w.info[o.i].size }) { 1 } else { 0 }
         x.parent = g.brought(chain, x.parent)
         x.first = g.brought(chain, x.first)
         x.last = g.brought(chain, x.last)
@@ -808,6 +848,7 @@ priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: boo
         let pieces = brought_range(i.made.pieces, g.pieces, part)
         if pieces.from > 0 { pieces.from = pieces.from.wrapping_add(g.count).wrapping_sub(g.size) }
         i.made = Made { pieces, lines: brought_range(i.made.lines, g.lines, part), runs: brought_range(i.made.runs, g.runs, part) }
+        if k == n.i { i.made = g.with_room(i.made, 0) } else if w.out.len() > 0 && k == w.out[w.out.len() - 1].i { i.made = g.with_room(i.made, 1) }
         i.stirred = false
         boxes.push(x)
         infos.push(i)
@@ -858,21 +899,25 @@ priv fn Work.graft(mut w: Work, n: BoxId, b: BoxId, mut news: Changes, sees: boo
     for k in 0..g.pieces.len() {
         let x = g.pieces[g.pieces.len() - 1 - k]
         let from = x.new - n.i
-        let (some, more) = (boxes.slice(from.to_u64(), (from + x.count).to_u64()), infos.slice(from.to_u64(), (from + x.count).to_u64()))
+        let (some, more) = (boxes.slice(from.to_u64(), (from + x.came).to_u64()), infos.slice(from.to_u64(), (from + x.came).to_u64()))
+        leave_room(mut some, mut more, x.count)
         put(mut w.old.boxes, x.from, x.len, move some)
         put(mut w.old_info, x.from, x.len, move more)
         let (y, z) = (g.lines[g.lines.len() - 1 - k], g.runs[g.runs.len() - 1 - k])
-        let lines = [Line { runs: brought_range(w.t.lines[j].runs, g.runs, g.pieces.len() - 1 - k), ..w.t.lines[j] } for j in y.new..y.new + y.count]
+        let lines = [Line { runs: brought_range(w.t.lines[j].runs, g.runs, g.pieces.len() - 1 - k), ..w.t.lines[j] } for j in y.new..y.new + y.came]
+        while lines.len().to_u32() < y.count { lines.push(Line { x: 0.0, y: 0.0, width: 0.0, height: 0.0, baseline: 0.0, runs: VACANT }) }
         put(mut w.old.lines, y.from, y.len, move lines)
-        for j in z.new..z.new + z.count { w.t.runs[j].parent = g.brought(chain, w.t.runs[j].parent) }
+        for j in z.new..z.new + z.came { w.t.runs[j].parent = g.brought(chain, w.t.runs[j].parent) }
         w.put_runs(z)
     }
-    boxes.truncate(g.count.to_u64())
-    infos.truncate(g.count.to_u64())
+    boxes.truncate(g.came.to_u64())
+    infos.truncate(g.came.to_u64())
     for k in 0..boxes.len() {
         let x = boxes[k]
         if x.node.is_some() && x.pseudo == .None && w.t.of_node[x.node.i].i.to_u64() == n.i.to_u64() + k { w.old.of_node[x.node.i] = BoxId { i: b.i + k.to_u32() } }
     }
+    infos[0].size = g.count
+    leave_room(mut boxes, mut infos, g.count)
     put(mut w.old.boxes, b.i, size, move boxes)
     put(mut w.old_info, b.i, size, move infos)
     put(mut w.old_out, first.to_u32(), (last - first).to_u32(), [g.brought(chain, o) for o in w.out])
@@ -921,14 +966,14 @@ priv fn put<T: std.Copy>(mut v: Vec<T>, from: u32, len: u32, move by: Vec<T>) {
 priv fn Work.put_runs(mut w: Work, x: Patch) {
     let (at, old, new, end) = (x.from.to_u64(), x.len.to_u64(), x.count.to_u64(), w.old.runs.len())
     if new > old {
-        for _ in old..new { w.old.runs.push(Run { node: dom.NONE, parent: NO_BOX, style: 0, text: "", from: 0, to: 0, x: 0.0, y: 0.0, width: 0.0, ascent: 0.0, descent: 0.0, glyphs: NOTHING }) }
+        for _ in old..new { w.old.runs.push(Run.blank()) }
         for k in 0..end - at - old { w.old.runs.swap(end - 1 - k, end - 1 - k + new - old) }
     }
     if new < old {
         for k in at + old..end { w.old.runs.swap(k, k - old + new) }
         w.old.runs.truncate(end - old + new)
     }
-    for k in 0..new { std.mem.swap(mut w.old.runs[at + k], mut w.t.runs[x.new.to_u64() + k]) }
+    for k in 0..new { if k < x.came.to_u64() { std.mem.swap(mut w.old.runs[at + k], mut w.t.runs[x.new.to_u64() + k]) } else { w.old.runs[at + k] = Run.blank() } }
 }
 
 priv fn Work.forget_old_sizes(mut w: Work, b: BoxId) {

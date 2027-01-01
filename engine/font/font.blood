@@ -24,6 +24,8 @@ pub struct Fonts {
     /// The screen has more pixels than pages count, however large these are shown. Letters stand one of them higher there if a whole number of
     /// them below the line is less than the font asks for, as in Chrome on Linux.
     pub fine: bool = false
+    /// How letters go to whole rows of the screen. Whoever measures their ink goes by that.
+    pub level: Level = .None
 
     /// Family names in lower case, and lists of their numbers in the order of `families`.
     priv names: Map<str, ()>
@@ -264,9 +266,9 @@ pub fn Fonts.for_others(f: Fonts, now: f64) -> Fonts {
     out
 }
 
-/// A copy for somebody who paints beside us. What they shaped and drew with the `last` one stays, or they begin with the letters that we have. So do its files.
+/// A copy for somebody who paints beside us. What they shaped and drew with the `last` one stays, or they begin with the letters that we have, if those are few or the page `waits` for them. So do its files.
 // shortcut: with all files, some MB for each; let them read those of the page once a type for shared bytes can lie in it
-pub fn Fonts.for_painters(mut f: Fonts, move last: Fonts) -> Fonts {
+pub fn Fonts.for_painters(mut f: Fonts, move last: Fonts, waits: bool = true) -> Fonts {
     let (words, masks, stamps) = (std.mem.replace(mut f.words, Words.new()), std.mem.replace(mut f.masks, Masks.new()), std.mem.replace(mut f.stamps, Stamps.new()))
     // The files are the most of it, and never change.
     let (files, had) = (f.take_files(), last.take_files())
@@ -281,7 +283,7 @@ pub fn Fonts.for_painters(mut f: Fonts, move last: Fonts) -> Fonts {
         out.words = move shaped
         out.masks = move drawn
         out.stamps = move stamped
-    } else if masks.bytes < FEW_MASKS { out.masks = masks.clone() }
+    } else if masks.bytes < (if waits { FEW_MASKS } else { LITTLE }) { out.masks = masks.clone() }
     f.words = move words
     f.masks = move masks
     f.stamps = move stamps
@@ -301,8 +303,9 @@ pub fn Fonts.only_files(move f: Fonts) -> Fonts {
     Fonts { fonts: move fonts, ..Fonts.nothing() }
 }
 
-/// So many bytes are copied quicker than drawn again.
+/// So many bytes are copied quicker than drawn again, and so many if the page doesn't wait for who draws them.
 priv const FEW_MASKS: u64 = 4_000_000
+priv const LITTLE: u64 = 300_000
 
 /// How many bytes the files have together.
 pub fn Fonts.weight(f: Fonts) -> u64 {

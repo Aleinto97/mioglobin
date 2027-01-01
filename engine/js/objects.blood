@@ -502,6 +502,7 @@ priv fn assign_from(mut p: page.Page, to: Object, from: Value) fails { Throw } {
                 if d.flags & ENUMERABLE == 0 { continue }
                 v = get(mut p, o, x.key)?
             }
+            if p.vm.add_again(to, x.key, v) || p.vm.write_direct(to, x.key, v, false) { continue }
             set(mut p, to, x.key, v)?
         }
         return

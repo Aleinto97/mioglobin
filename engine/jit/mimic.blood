@@ -176,7 +176,7 @@ fn mimic(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper], 
             let to = c.get(w >> 5)
             if to >> 48 != IN_HELPERS || c.x[0] != IN_PAGE << 48 || c.x[1] != 0xC0_0000 { wrong("it calls", to) }
             let go = helpers[to & 0xFFFF].go
-            if !(to & 0xFFFF is 17 | 20 | 21) && c.x[2] >> 32 != 0 { wrong("it asks for help with", c.x[2]) }
+            if ![QUICKLY, STOCKS, GROWS, LOOKS][..].any({ k => k.to_u64() == to & 0xFFFF }) && c.x[2] >> 32 != 0 { wrong("it asks for help with", c.x[2]) }
             let answer = go(mut p, commons, c.x[2])
             for i in 1..19u64 { c.x[i] = 0xBEEF_0000_0000_0000 + i }
             c.x[30] = 0xBEEF_0000_0000_0000
@@ -496,9 +496,9 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
             match (i % 56, size) { (24, 4) => p.vm.shapes[i / 56].proto.id.to_u64(), (28, 4) => p.vm.shapes[i / 56].names.id.to_u64(), _ => nothing_there(at) }
         }
         IN_LOOKUPS => {
-            let i = place_in(at, size, p.vm.lookups.len() * 12)
-            let l = p.vm.lookups[i / 12]
-            match (i % 12, size) { (0, 4) => l.shape.to_u64(), (4, 4) => l.key.bits.to_u64(), (8, 4) => l.slot.to_u64(), _ => nothing_there(at) }
+            let i = place_in(at, size, p.vm.lookups.len() * 16)
+            let l = p.vm.lookups[i / 16]
+            match (i % 16, size) { (0, 8) => l.shape.to_u64() | l.key.bits.to_u64() << 32, (8, 4) => l.slot.to_u64(), (12, 4) => l.calls.to_u64(), _ => nothing_there(at) }
         }
         IN_KEPT => p.vm.kept.changed.words[only(place_in(at, size, p.vm.kept.changed.words.len() * 8), size, 8, at)]
         IN_ADDED => {

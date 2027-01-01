@@ -115,6 +115,8 @@ pub struct Near {
     pub aside: bool = false
     /// The desktop shows the picture from where it lies, and has a copy of that: `In.LiesBelow`.
     lies_below: bool = false
+    /// It did, and can do so again before the page hears of it. So each picture asks for its place, or a window would begin with a part of it.
+    pub lay_below: bool = false
     /// The browser may move the last picture by itself, or read it at any time, and doesn't until the next one: `Out.WantsSheet`.
     pub coasts: bool = false
     pub has_sheet: bool = false
@@ -761,6 +763,7 @@ pub fn Page.hear(mut p: Page, move m: In, now: f64) {
     }
     if m is .LiesBelow(on) {
         p.near.lies_below = on
+        p.near.lay_below = !on
         // A window begins to read the picture that is there.
         if on { p.near.coasts = true }
         return
@@ -931,7 +934,8 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     js.turn(mut p, 0)
     if p.vm.exec.pack() || p.vm.exec.pack_code() { return .Busy }
     // Such a look only begins here, and `clean_up` ends it.
-    let (looks, collects) = (std.mem.replace(mut p.near.looks, false), p.vm.debt > p.vm.live / 8)
+    // More by an eighth, new or old: what was there at a collection counts as in use until somebody looks at everything.
+    let (looks, collects) = (std.mem.replace(mut p.near.looks, false), p.vm.debt > p.vm.live / 8 || p.vm.live > p.vm.live_limit / 16 * 9)
     if (looks || collects) && !p.rests() && js.look_ahead(mut p, true) { return .Busy }
     jit.rest(mut p.vm.exec)
     p.near.worked = 0.0
@@ -964,6 +968,7 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     p.near.sort_files()
     // Only where all cells of a page of memory are free can that go: `Vm.holes`.
     while p.vm.give_back_some() {}
+    if !p.paused { p.vm.close_up() }
     p.near.tidied = true
     let _ = std.mem.trim_heap()
     .Busy
