@@ -515,6 +515,29 @@ test "a page that only becomes larger keeps all that it knows" {
     assert p.c.is_waste(p.d)
 }
 
+test "a page at rest lets go of styles that nobody has any more, once" {
+    let p = paper("html\n div#a\n div#b")
+    let _ = p.sheet("div { height: 1px }")
+    p.update()
+    for i in 0..1500 {
+        p.d.set_attr(p.id("a"), "style", "width: ${i}px")
+        p.update()
+    }
+    // That is nothing for a page at work.
+    assert !p.c.is_full() && !p.c.is_waste(p.d) && p.c.styles.len() > 1500 && p.c.is_waste(p.d, true)
+    p.c.start_over()
+    p.update()
+    assert p.c.styles.len() < 20 && p.style("a").width == wide(1499.0) && !p.c.is_waste(p.d, true)
+    for i in 0..800 {
+        p.d.set_attr(p.id("a"), "style", "height: ${i}px")
+        p.update()
+    }
+    assert p.c.is_waste(p.d, true)
+    // What a fresh start brought is no reason for another one.
+    p.c.note_start(p.d)
+    assert !p.c.is_waste(p.d, true)
+}
+
 test "an element whose number was that of a text in between has a style" {
     let p = paper("html\n div#a\n  p#b")
     let _ = p.sheet("p { width: 5px }")

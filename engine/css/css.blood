@@ -17,6 +17,8 @@ pub struct Css {
     pub shorthands: Vec<Vec<(Prop, Prop, Prop)>> = []
     /// How often all styles were forgotten. The same number can stand for another style since.
     pub restarts: u32
+    /// `note_start`
+    priv gone_at_first: u64 = 0
     /// Styles of what moves that aren't what they were, under the same number. Whoever paints empties it.
     pub rewritten: Set<u32>
     /// Those of them where `same_order` may not hold between the two contents, and those with another shadow or filter.
@@ -414,13 +416,25 @@ pub fn Css.is_full(c: Css, rests: bool = false) -> bool { c.cascade[0].fresh_siz
 
 /// Whether most of that is of no use any more. A page that only became larger needs it, and goes on.
 pub fn Css.is_waste(mut c: Css, d: dom.Dom, rests: bool = false) -> bool {
+    let (size, all, gone) = (c.cascade[0].size(c), c.styles.len(), c.gone(d))
+    c.cascade[0].fresh_size = size * (all - gone) / all
+    // Styles are the largest of what is in there, 1.4 kB each.
+    c.is_full(rests) || rests && gone > c.gone_at_first + std.num.max(MANY_GONE, (all - gone) / 2)
+}
+
+/// How many styles nobody has any more.
+priv fn Css.gone(c: Css, d: dom.Dom) -> u64 {
     let used = Vec.filled<bool>(c.styles.len(), false)
     for i in 0..std.num.min(c.of_node.len(), d.nodes.len()) { if d.nodes[i].flags & dom.CONNECTED != 0 { used[c.of_node[i]] = true } }
     for (key, i) in c.of_pseudo.entries() { if d.nodes[key.0].flags & dom.CONNECTED != 0 { used[i] = true } }
-    let size = c.cascade[0].size(c)
-    c.cascade[0].fresh_size = size * used.count({ x => x }) / used.len()
-    c.is_full(rests)
+    used.count({ x => !x })
 }
+
+/// Right after a fresh start: what nobody has by now will always be there, and no reason to begin again.
+pub fn Css.note_start(mut c: Css, d: dom.Dom) { c.gone_at_first = c.gone(d) }
+
+/// So many styles that nobody has any more are worth some milliseconds of a page that rests: most of a megabyte.
+pub const MANY_GONE: u64 = 500
 
 /// Whoever lays out and paints knows all styles as they are now. What movers left behind may stand for something else from here on.
 /// Notes that `of_pseudo` has something else for this key now.
