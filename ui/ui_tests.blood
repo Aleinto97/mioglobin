@@ -544,6 +544,24 @@ test "a window draws its bar where the page before still shows, while the one th
     } }
 }
 
+test "a tab that paints where the desktop would read its last picture shows once that is there" {
+    if !std.os.linux() { return }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (_, page) = b.pretend_tab("https://a.example/", 0, 1)
+            b.pretend_picture(page, 800, 560)
+            for paints in [true, false] {
+                let (display, w) = hemo.window.desk_over_page(false)
+                let d = Desktop { display: move display, wishes: hemo.window.Wishes.open() }
+                let s = Shell { w, shown: page, page_by: std.u64.MAX, through: .Some((page + 1, Part.of(0, 40, 800, 560))), ..plain_shell(1) }
+                b.say(page, if paints { .WantsSheet } else { .Painted })
+                draw(mut s, mut d, mut b)
+                assert b.may_paint_there(page) == paints && s.through is .Some((shown, _)) && shown == if paints { page + 1 } else { page }
+            }
+        }
+    } }
+}
+
 test "a page hears that its last picture was taken once the desktop has read what shows of it, also when that picture has another size than the window and nobody draws it" {
     if !std.os.linux() { return }
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {

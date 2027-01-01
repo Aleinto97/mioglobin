@@ -48,9 +48,12 @@ priv fn desk() -> Display {
     d
 }
 
-/// One that reads the page below its window, or has read it: for the tests of `ui`.
+/// One that reads the page below its window, or has read it, and shows a picture of that: for the tests of `ui`.
 fn desk_over_page(reads: bool) -> (Display, Window) {
     let d = desk()
+    d.way.tops[0].leaves[0].width = 800
+    d.way.tops[0].is_new = false
+    d.way.tops[0].is_coming = false
     d.way.tops[0].through.page.slabs = [Slab { surface: 1, place: 2, view: 3, is_taken: reads }]
     let w = window_of(d)
     (move d, w)
