@@ -64,6 +64,12 @@ test "only what is in a glass box throws its shadow and mixes with what is below
     }
 }
 
+test "the colour of a box that is all border shows between its lines, also with a picture above it" {
+    for look in ["", "; border-radius: 3px", "; border-radius: 3px; width: 50px", "; border-radius: 3px; background-origin: content-box"] {
+        assert looks("<div style='border: 12px double green; background: linear-gradient(red, red), blue$look'></div>", [(30, 2), (30, 6), (30, 10)], "body { margin: 0 }") == "gbg"
+    }
+}
+
 test "an outline far inside of its box still has room for its lines" {
     for (offset, want) in [("-10px", "-rrr-"), ("-50px", "--r--"), ("-500px", "--r--")] {
         assert looks("<div style='width: 100px; height: 100px; outline: 10px solid red; outline-offset: $offset'></div>", [(5, 50), (12, 50), (50, 50), (88, 50), (95, 50)], "body { margin: 0 }") == (if offset == "-10px" { "r---r" } else { want })
