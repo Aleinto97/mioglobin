@@ -52,14 +52,22 @@ priv fn math_call(mut p: page.Page, f: MathFn, a: Args) -> Value fails { Throw }
     }
     let v = p.vm.arg(a, 0)
     let x = if v.is_num() { v.as_num() } else { to_number(mut p, v)? }
-    Value.num(match f {
+    let y = if f.takes_two() { to_number(mut p, p.vm.arg(a, 1))? } else { 0.0 }
+    Value.num(f.of(x, y))
+}
+
+fn MathFn.takes_two(f: MathFn) -> bool { f is .Atan2 | .Imul | .Pow }
+
+/// What a function of one number gives, or of two. Nobody asks for those that take any number of them, or none.
+fn MathFn.of(f: MathFn, x: f64, y: f64) -> f64 {
+    match f {
         .Abs => x.abs()
         .Acos => x.acos()
         .Acosh => acosh(x)
         .Asin => x.asin()
         .Asinh => asinh(x)
         .Atan => x.atan()
-        .Atan2 => x.atan2(to_number(mut p, p.vm.arg(a, 1))?)
+        .Atan2 => x.atan2(y)
         .Atanh => atanh(x)
         .Cbrt => x.cbrt()
         .Ceil => x.ceil()
@@ -71,12 +79,12 @@ priv fn math_call(mut p: page.Page, f: MathFn, a: Args) -> Value fails { Throw }
         .F16round => x.to_f16().to_f64()
         .Floor => x.floor()
         .Fround => x.to_f32().to_f64()
-        .Imul => wrap_int32(x).wrapping_mul(to_int32(mut p, p.vm.arg(a, 1))?).to_f64()
+        .Imul => wrap_int32(x).wrapping_mul(wrap_int32(y)).to_f64()
         .Log => ln(x)
         .Log10 => x.log10()
         .Log1p => x.log1p()
         .Log2 => x.log2()
-        .Pow => number_pow(x, to_number(mut p, p.vm.arg(a, 1))?)
+        .Pow => number_pow(x, y)
         .Round => math_round(x)
         .Sign => if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x }
         .Sin => x.sin()
@@ -86,7 +94,7 @@ priv fn math_call(mut p: page.Page, f: MathFn, a: Args) -> Value fails { Throw }
         .Tanh => x.tanh()
         .Trunc => x.trunc()
         .Random | .Max | .Min | .Hypot => 0.0
-    })
+    }
 }
 
 fn math_round(x: f64) -> f64 {

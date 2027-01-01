@@ -846,8 +846,9 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             }
         }
         .GetLength | .GetLengthLess => {
+            m.who = HOSTS
             // Of an array or a text. Others may have one that is a property like any other.
-            let (out, text, slow, done) = (m.out(), m.a.label(), m.a.label(), m.a.label())
+            let (out, text, slow, other, counts, done) = (m.out(), m.a.label(), m.a.label(), m.a.label(), m.a.label(), m.a.label())
             m.get(9, w.b)
             m.a.cmp(9, TAG)
             m.a.b_if(.Lower, text)
@@ -855,6 +856,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.load8(8, 11, m.lay.kind)
             m.a.cmp32_n(8, m.lay.array)
             m.a.b_if(.NotEqual, slow)
+            m.a.place(counts)
             m.a.load32(9, 11, m.lay.items + 8)
             m.a.f_from_whole32_unsigned(0, 9)
             m.put_f(0, w.a)
@@ -870,7 +872,13 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.put_f(0, w.a)
             m.a.b(done)
             m.a.place(slow)
+            // `arguments` count like an array, until a script gives them another length.
+            m.a.cmp32_n(8, m.lay.arguments)
             m.a.load8(8, 11, m.lay.flags)
+            m.a.b_if(.NotEqual, other)
+            m.a.test32_n(8, js.LAZY.to_u32())
+            m.a.b_if(.NotEqual, counts)
+            m.a.place(other)
             m.a.test32_n(8, js.LAZY.to_u32())
             m.a.b_if(.NotEqual, out)
             m.prop(w, false)
@@ -896,6 +904,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.asides.push(Aside { at: viewed, asks: VIEW, back: done, out })
         }
         .GetIndex => {
+            m.who = ITEMS
             let (out, text, done) = (m.out(), m.a.label(), m.a.label())
             m.get(9, w.b)
             m.a.cmp(9, TAG)

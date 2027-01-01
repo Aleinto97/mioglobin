@@ -26,6 +26,8 @@ pub enum Quick {
     TextItself
     /// `toString()` of a number, and what websites call most: `toLowerCase()`, `toUpperCase()` and `trim()`
     NumberText, Lower, Upper, Trim
+    /// Any other function of `Math` for one number or two, by what the builtin says that it is: `MathFn.of`
+    Math
 }
 
 fn Quick.of(f: Native) -> Quick {
@@ -60,6 +62,8 @@ fn Quick.of(f: Native) -> Quick {
         .Core(.Math(.Round)) => .Round
         .Core(.Math(.Sqrt)) => .Sqrt
         .Core(.Math(.Trunc)) => .Trunc
+        .Core(.Math(.Hypot)) => .None
+        .Core(.Math(_)) => .Math
         .Core(.IsArray) | .Array(.Static(.IsArray)) => .IsArray
         .Core(.Object(.Is)) => .Is
         .Core(.Global(.IsNaN)) | .Core(.Number(.IsNaN)) => .IsNaN
@@ -159,6 +163,13 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
             if !this.is_str() { return EMPTY }
             let s = this.as_str()
             (if f == .Lower { vm.lower(s) } else if f == .Upper { vm.upper(s) } else { vm.trim(s) }).value()
+        }
+        .Math => {
+            let y = if count > 1 { vm.exec.stack[at + 3] } else { UNDEFINED }
+            let .Native(g) = vm.objs[vm.exec.stack[at].index()].kind else { return EMPTY }
+            let .Core(.Math(m)) = g.call else { return EMPTY }
+            if !x.is_num() || m.takes_two() && !y.is_num() { return EMPTY }
+            Value.num(m.of(x.as_num(), if m.takes_two() { y.as_num() } else { 0.0 }))
         }
         .Random => Value.num(vm.random())
         .Pop => if this.is_obj() { vm.take_last(this.as_obj()) ?? EMPTY } else { EMPTY }

@@ -36,7 +36,7 @@ priv const AT_END: u64 = 18
 
 /// How things lie here. Blood says something else about most of them.
 priv const MIMICKED: Layout = Layout {
-    items: 0, kind: 24, code: 28, scope: 32, home: 36, parent: 28, scope_names: 32, shape: 48, class: 57, flags: 58, realm: 59, array: 2, function: 5, accessor: 35, native: 34, bound: 6, proxy: 7, scopes: 24,
+    items: 0, kind: 24, code: 28, scope: 32, home: 36, parent: 28, scope_names: 32, shape: 48, class: 57, flags: 58, realm: 59, array: 2, function: 5, accessor: 35, native: 34, bound: 6, bound_target: 28, bound_this: 32, arguments: 8, proxy: 7, scopes: 24,
     view: 36, view_data: 36, view_offset: 40, view_len: 44, view_kind: 33, buffer: 72, bytes: 8, plain: 40, quick: 60, get: 32,
     text: 48, text_len: 32, text_key: 36, letters: 8, ascii: 1, wide: 2, part: 4, form: 56, proto: 24, names: 28, near: 1, each: 2, construct: 3, heat: 58, room: 56, converts: true,
     of_vm: InVm {
@@ -403,7 +403,7 @@ priv fn place_in_bytes(at: u64, size: u64, bytes: u64) -> u64 {
 }
 
 /// The number of the kind in `MIMICKED`.
-priv fn kind_number(k: js.Kind) -> u64 { match k { .Plain => 40, .Array => 2, .Function(_) => 5, .Accessor { .. } => 35, .Native(_) => 34, .Bound { .. } => 6, .Proxy { .. } => 7, .Scope { .. } => 24, .View(_) => 36, _ => 99 } }
+priv fn kind_number(k: js.Kind) -> u64 { match k { .Plain => 40, .Array => 2, .Function(_) => 5, .Accessor { .. } => 35, .Native(_) => 34, .Bound { .. } => 6, .Arguments { .. } => 8, .Proxy { .. } => 7, .Scope { .. } => 24, .View(_) => 36, _ => 99 } }
 
 priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
     let x: view js.Exec = p.vm.exec
@@ -423,7 +423,7 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (8, 8) => o.items.len()
                 (8, 4) => o.items.len() & 0xFFFF_FFFF
                 (24, 1) => kind_number(o.kind)
-                (28, 4) => match o.kind { .Function(g) => g.code.to_u64(), .Scope { parent, .. } => parent.id.to_u64(), _ => 0xBAD_BAD }
+                (28, 4) => match o.kind { .Function(g) => g.code.to_u64(), .Scope { parent, .. } => parent.id.to_u64(), .Bound { target, .. } => target.id.to_u64(), _ => 0xBAD_BAD }
                 (32, 4) => match o.kind { .Function(g) => g.scope.id.to_u64(), _ => 0xBAD_BAD }
                 (33, 1) => match o.kind { .View(v) => (VIEW_KINDS[..].find_index({ k => k == v.kind }) ?? 99), _ => 99 }
                 (36, 4) => match o.kind { .View(v) => v.data.to_u64(), .Function(g) => g.home.id.to_u64(), _ => 0xBAD_BAD }
@@ -435,7 +435,7 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (58, 1) => o.flags.to_u64()
                 (59, 1) => o.realm.to_u64()
                 (60, 1) => QUICKS[..].find_index({ q => q == o.quick }) ?? 99
-                (32, 8) => match o.kind { .Accessor { get, .. } => get.bits, _ => 0xBAD_BAD }
+                (32, 8) => match o.kind { .Accessor { get, .. } => get.bits, .Bound { this, .. } => this.bits, _ => 0xBAD_BAD }
                 (16, 8) => o.items.cap()
                 _ => nothing_there(at)
             }

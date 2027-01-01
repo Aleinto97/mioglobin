@@ -142,6 +142,8 @@ priv const KEPT: u32 = 160
 /// Where the frames end, and `FRAME` while Blood does something that calls nobody.
 const LAST_FRAME: u32 = 432
 priv const THIS_FRAME: u32 = 440
+/// A bound function, while whom it stands for is called. That place is free as long as Blood does nothing.
+priv const WAS_BOUND: u32 = BACK + 16
 priv const ROOM: u32 = 448
 
 pub fn door_code() -> DoorCode {
@@ -1217,11 +1219,52 @@ priv fn type_of(mut a: Asm, lay: Layout) {
 /// Calls a function of a script, for whoever goes on behind the `bl`. In: that function in 9, the address of its first register in 10, how many arguments it gets in 11, the instruction that the
 /// caller goes on with in 12, the register for the result in 13, and in 14 the call itself, with what `ASK` gets in 10 if this can't be done above it. Uses 7, too.
 priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, late: Label) {
-    let (again, no, fill, more, entered, other) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
-    let (x, t, stack) = (lay.of_vm, 17u32, 7u32)
+    let (again, no, other, bound, undo) = (a.label(), a.label(), a.label(), a.label(), a.label())
+    let t = 17u32
     a.place(again)
     a.cmp(9, TAG)
     a.b_if(.Lower, no)
+    call_script(mut a, lay, room, leave, no, other)
+    let itself = a.label()
+    a.place(other)
+    a.cmp32_n(8, lay.bound)
+    a.b_if(.Equal, bound)
+    a.cmp32_n(8, lay.native)
+    a.b_if(.NotEqual, no)
+    a.load8(16, t, lay.quick)
+    a.cmp32_n(16, CALL_ITSELF)
+    a.b_if(.Equal, itself)
+    builtin(mut a, lay, no, late)
+    // `f.call(this, x)`: everything is in place already, one further.
+    a.place(itself)
+    a.cbz32(11, no)
+    a.load(9, 10, 8)
+    a.add_n(10, 10, 8)
+    a.sub32_n(11, 11, 1)
+    a.b(again)
+    // A bound function that has no arguments of its own: whom it stands for and its `this` take the two places in front of the arguments. If that one can't be called from here, all is as it was.
+    a.place(bound)
+    a.load(8, t, lay.items + 8)
+    a.cbnz(8, no)
+    a.store(9, SP, WAS_BOUND)
+    a.load(16, t, lay.bound_this)
+    a.load32(9, t, lay.bound_target)
+    a.or(9, TAG, 9)
+    a.store_two(9, 16, 10)
+    call_script(mut a, lay, room, leave, undo, undo)
+    a.place(undo)
+    a.load(9, SP, WAS_BOUND)
+    a.store(9, 10)
+    a.place(no)
+    a.mov32(9, 14)
+    a.right(10, 14, 32)
+    a.b(help)
+}
+
+/// The same for what is an object. Goes to `other`, with its cell in 17 and its kind in 8, if that is no function of a script, and to `no` if it can't be called here. Nothing has happened then.
+priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Label, other: Label) {
+    let (fill, more, entered) = (a.label(), a.label(), a.label())
+    let (x, t, stack) = (lay.of_vm, 17u32, 7u32)
     a.cell(t, 9)
     a.load8(8, t, lay.kind)
     a.cmp32_n(8, lay.function)
@@ -1284,25 +1327,6 @@ priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, la
     a.store_at(16, REGS, 11)
     a.add32_n(11, 11, 1)
     a.b(more)
-    let itself = a.label()
-    a.place(other)
-    a.cmp32_n(8, lay.native)
-    a.b_if(.NotEqual, no)
-    a.load8(16, t, lay.quick)
-    a.cmp32_n(16, CALL_ITSELF)
-    a.b_if(.Equal, itself)
-    builtin(mut a, lay, no, late)
-    // `f.call(this, x)`: everything is in place already, one further.
-    a.place(itself)
-    a.cbz32(11, no)
-    a.load(9, 10, 8)
-    a.add_n(10, 10, 8)
-    a.sub32_n(11, 11, 1)
-    a.b(again)
-    a.place(no)
-    a.mov32(9, 14)
-    a.right(10, 14, 32)
-    a.b(help)
 }
 
 /// Calls the getter of a script, as `js.Vm.call_getter` does. In: the object in 9, the second word of the instruction in 10 and its `c` in 11, and the others as for `call`.
@@ -1359,7 +1383,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
 priv const CALL_ITSELF: u32 = 2
 priv const CHAR_AT: u32 = 4
 priv const HAS_OWN: u32 = 26
-priv const TRIM: u32 = 51
+priv const LAST_QUICK: u32 = 52
 
 /// Which one of the rows of `builtin` that is.
 priv fn nth(q: js.Quick) -> u64 { (QUICKS[..].find_index({ k => k == q }) ?? 0) - CHAR_AT.to_u64() }
@@ -1631,7 +1655,7 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
 
     // The others are for Blood, which gets no more than it needs: nothing here moves, only lists may.
     a.place(quickly)
-    a.cmp32_n(16, TRIM - CHAR_AT)
+    a.cmp32_n(16, LAST_QUICK - CHAR_AT)
     a.b_if(.Higher, no)
     for q in [js.Quick.FromCharCode, .Imul, .ToText, .ToObject, .Random, .Pop] { a.place(doing[nth(q)]) }
     a.store_two(LINK, 13, SP, BACK)

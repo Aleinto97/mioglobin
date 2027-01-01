@@ -478,6 +478,7 @@ pub fn peek_node(p: page.Page, f: Fn, only: js.Value, this: js.Value) -> js.Valu
         let known = d.wrappers[to.i]
         if known != 0 { return js.Value.obj(js.Object { id: known }) }
     }
+    if f is .Get(.List(_)) && only.is_undefined() { return peek_list(p, this, .None) }
     js.EMPTY
 }
 

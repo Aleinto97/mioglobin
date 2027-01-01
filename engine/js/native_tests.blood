@@ -680,6 +680,54 @@ test "names and numbers are found or not in machine code as without it, and lite
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 
+test "bound functions, arguments, lists of nodes, new texts and mathematics are the same in machine code" {
+    let script = """
+        (() => {
+            const out = [], show = v => Object.is(v, -0) ? '-0' : Array.isArray(v) ? '[' + v.map(show) .join(' ') + ']' : typeof v === 'object' && v ? v.nodeName ?? 'o' : typeof v === 'function' ? 'f' + v.name : String(v)
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + (e instanceof Error ? e.name : show(e))) } }
+            const again = (n, f, ...a) => { for (let i = 0; i < n; i++) ask(f, ...a) }
+            // Bound functions, as plain calls, as methods, by `call`, and where they stand for something else.
+            const box = { v: 1, f(a, b) { return [this?.v, a, b, arguments.length] } }, strict = function (a) { 'use strict'; return [this === undefined, a] }
+            class K { constructor(a) { this.a = a } m() { return this.a } }
+            const bounds = [box.f.bind(box), box.f.bind({ v: 2 }), box.f.bind(null), strict.bind(undefined), strict.bind(5), box.f.bind(box, 7), box.f.bind(box, 7, 8, 9), box.f.bind(box).bind({ v: 3 }), Math.max.bind(null), Math.max.bind(null, 3), K.bind(null), K.prototype.m.bind(new K(4)), (a => [a, typeof this]).bind(box), (function* () { yield 1 }).bind(box), (async () => 1).bind(box), new Proxy(box.f.bind(box), {}), (() => { throw 'bound' }).bind(null), Function.prototype.call.bind(box.f), Object.defineProperty(box.f.bind(box), 'length', { value: 5 })]
+            const ways = [g => g(1), g => g(1, 2), g => g(), g => g.call({ v: 9 }, 1, 2), g => g.apply({ v: 9 }, [1, 2]), g => ({ v: 10, g }).g(1, 2), g => new g(1).a, g => [3, 4].map(g), g => g(...[1, 2, 3])]
+            for (const w of ways) for (let round = 0; round < 3; round++) for (const g of bounds) ask(w, g)
+            const deep = function (n) { return n === 0 ? 0 : 1 + next(n - 1) }, next = deep.bind(null); again(4, deep, 50); ask(deep, 1e6)
+            // `arguments`
+            const counts = function () { return arguments.length }, first = function () { return arguments[0] }, at = function (i) { return arguments[i] }, sum = function () { let s = ''; for (let i = 0; i < arguments.length; i++) s += arguments[i]; return s }
+            const shared = function (a, b) { a = 'new'; arguments[1] = 'set'; return [arguments[0], b, arguments.length, arguments[2], arguments[9]] }, longer = function () { arguments.length = 9; return [arguments.length, arguments[1]] }, shorter = function () { delete arguments[0]; return [arguments.length, arguments[0], 0 in arguments] }
+            const odd = function () { Object.defineProperty(arguments, 'length', { get() { return 'got' } }); return arguments.length }, strictly = function (a) { 'use strict'; a = 2; return [arguments[0], arguments.length] }
+            for (let i = 0; i < 12; i++) for (const f of [counts, first, at, sum, shared, longer, shorter, odd, strictly]) { ask(f); ask(f, 1); ask(f, 1, 'x'); ask(f, 2, 'x', null); ask(f, 1.5, -1) }
+            // Lists of nodes, also while they change.
+            const root = document.createElement('div'); root.innerHTML = '<p>1</p><p class=k>2</p>three<i name=n>4</i>'
+            const lists = [root.childNodes, root.children, root.getElementsByTagName('p'), root.getElementsByClassName('k'), root.querySelectorAll('p'), document.createElement('select').options, document.createElement('form').elements, root.attributes, root.classList, document.styleSheets]
+            const walk = l => { const s = []; let n; for (let i = 0; (n = l[i]); i++) s.push(n.nodeName ?? n); return s.join() + l.length + (5 in l) }, zero = l => l[0], size = l => l.length, last = l => l[l.length - 1]
+            const go = () => { for (let i = 0; i < 6; i++) for (const l of lists) for (const f of [walk, zero, size, last]) ask(f, l) }
+            go(); root.append(document.createElement('p')); go(); root.firstChild.remove(); root.lastChild.className = 'k'; go()
+            NodeList.prototype[5] = 'above'; go(); delete NodeList.prototype[5]; lists[0].own = 1; try { lists[4][7] = 'own' } catch {} go()
+            Object.defineProperty(NodeList.prototype, 'length', { get() { return 'mine' }, configurable: true }); go(); Object.defineProperty(lists[1], 'length', { value: 'his' }); go(); root.replaceChildren(); go()
+            // Texts that were no names until now.
+            const table = Object.create({ ab1: 'proto' }, { ab2: { value: 'own' }, ab3: { get() { return 'got' } } }), list = [1, 2], fn = Object.assign(() => 1, { ab4: 'of f' })
+            const read = (o, a, b) => o[a + b]
+            for (let round = 0; round < 3; round++) for (let i = 0; i < 9; i++) for (const o of [table, list, fn, 'text', new Map, Object.create(null), new Proxy(table, {}), new String('abc'), new Uint8Array(3)]) { ask(read, o, 'ab', i); ask(read, o, 'leng', i % 2 ? 'th' : 'ht'); ask(read, o, '', i); ask(read, o, 'x' + round, i + Math.sin(i)) }
+            // Mathematics
+            const values = [0, -0, 1, -1, 0.5, 2, 10, 1e300, 1 / 0, -1 / 0, NaN, '2', '', null, undefined, true, {}, [], [3], 2n, { valueOf() { out.push('asked'); return 2 } }]
+            const ones = { sin: x => Math.sin(x), cos: x => Math.cos(x), tan: x => Math.tan(x), log: x => Math.log(x), log2: x => Math.log2(x), log10: x => Math.log10(x), exp: x => Math.exp(x), sign: x => Math.sign(x), cbrt: x => Math.cbrt(x), asin: x => Math.asin(x), atan: x => Math.atan(x), fround: x => Math.fround(x), clz32: x => Math.clz32(x), hypot: x => Math.hypot(x), none: () => Math.log(), more: x => Math.log(x, {}), called: x => Math.log.call(null, x) }
+            const twos = { pow: (x, y) => Math.pow(x, y), atan2: (x, y) => Math.atan2(x, y), hypot: (x, y) => Math.hypot(x, y), imul: (x, y) => Math.imul(x, y), one: x => Math.pow(x), three: (x, y) => Math.pow(x, y, 1) }
+            for (let i = 0; i < 3; i++) for (const k in ones) for (const x of values) ask(ones[k], x)
+            for (const k in twos) for (const x of values) for (const y of values) ask(twos[k], x, y)
+            return out.join('|')
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 2
+    quick.vm.exec.machine.warm = 40
+    let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+    assert want.len() == got.len() && want.len() > 7000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "a large function gets machine code, too, and one that uses variables far behind the others" {
     let steps = std.text.join(["if (x % ${i + 3} === 1) x = y[$i & 7] + x * 2 % 1000; else if (typeof x !== 'number') return x;" for i in 0..700], "\n")
     let names = std.text.join(["v$i = $i" for i in 0..5000], ", ")

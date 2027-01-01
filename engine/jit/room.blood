@@ -160,6 +160,10 @@ pub struct Layout {
     get: u32 = 0
     native: u32 = 0
     bound: u32 = 0
+    /// Of a bound function: the one it stands for, and what that gets as `this`. And `arguments`.
+    bound_target: u32 = 0
+    bound_this: u32 = 0
+    arguments: u32 = 0
     proxy: u32 = 0
     scopes: u32 = 0
     view: u32 = 0
@@ -712,7 +716,8 @@ priv fn samples() -> Vec<js.ObjCell> {
     let (one, two): (js.Object, js.Object) = (js.Object { id: 1 }, js.Object { id: 2 })
     let kinds: Vec<js.Kind> = [
         .Plain, .Array, .Error, .RawJson, .Values, .Function(js.Func { code: 0x7171_7171, scope: js.Object { id: 0x7272_7272 }, home: js.Object { id: 0x7373_7373 } }),
-        .Scope { parent: js.Object { id: 0x7474_7474 }, names: 0x7575_7575 }, .Accessor { get: js.Value { bits: 0x7979_7979_7A7A_7A7A }, set: js.TRUE }, .Native(js.NativeFunc { call: .Core(.IsArray), data: js.TRUE }), .Bound { target: one, this: js.TRUE }, .Proxy { target: one, handler: two },
+        .Scope { parent: js.Object { id: 0x7474_7474 }, names: 0x7575_7575 }, .Accessor { get: js.Value { bits: 0x7979_7979_7A7A_7A7A }, set: js.TRUE }, .Native(js.NativeFunc { call: .Core(.IsArray), data: js.TRUE }), .Bound { target: js.Object { id: 0x7676_7676 }, this: js.Value { bits: 0x7777_7777_7878_7878 } },
+        .Proxy { target: one, handler: two }, .Arguments { id: 1, callee: two },
     ]
     let out: Vec<js.ObjCell> = []
     for k in move kinds { out.push(sample(move k, out.len().to_u8())) }
@@ -750,6 +755,9 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
     lay.get = find64(all[7], 0x7979_7979_7A7A_7A7A) ?? return false
     lay.native = all[8][lay.kind].to_u32()
     lay.bound = all[9][lay.kind].to_u32()
+    lay.bound_target = find32(all[9], 0x7676_7676) ?? return false
+    lay.bound_this = find64(all[9], 0x7777_7777_7878_7878) ?? return false
+    lay.arguments = all[11][lay.kind].to_u32()
     lay.proxy = all[10][lay.kind].to_u32()
     lay.plain = all[0][lay.kind].to_u32()
     let each: Vec<js.ObjCell> = [js.ObjCell { quick: q, ..sample(.Plain, 0) } for q in QUICKS]
@@ -759,10 +767,10 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
 }
 
 /// All that `js.Quick` names.
-const QUICKS: [js.Quick; 52] = [
+const QUICKS: [js.Quick; 53] = [
     .None, .Script, .Call, .Special, .CharAt, .CharCodeAt, .FromCharCode, .Abs, .Ceil, .Floor, .Imul, .Max, .Min, .Round, .Sqrt, .Trunc, .Is, .IsNaN, .IsFinite, .IsArray, .ToNumber, .ToText, .ToObject, .Random, .Pop, .Push, .HasOwn,
     .ReflectGet, .ReflectHas, .MapGet, .MapHas, .MapSet, .SetHas, .SetAdd, .WeakMapGet, .WeakMapHas, .WeakMapSet, .TextIndexOf, .TextIncludes, .StartsWith, .EndsWith, .TextSlice, .Substring, .TextReplace, .IndexOf, .Includes, .Slice,
-    .TextItself, .NumberText, .Lower, .Upper, .Trim,
+    .TextItself, .NumberText, .Lower, .Upper, .Trim, .Math,
 ]
 
 /// The elements: their number is behind their address, and only the second of these cells has any, 77 times `true`.

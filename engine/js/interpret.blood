@@ -120,6 +120,15 @@ priv fn seen_prop(objs: [ObjCell], slots: [Value], shapes: [Shape], lookups: [Lo
     EMPTY
 }
 
+/// The same for what an object of the page has above it, if its own shape is known to have no such name.
+fn Vm.seen_above(vm: Vm, x: Value, key: Key, getter: bool) -> Value {
+    let shape = vm.objs[x.index()].shape
+    let hit = vm.lookups[lookup_place(shape, key)]
+    let proto = vm.shapes[shape].proto
+    if hit.shape != shape || hit.key != key || hit.slot != NO_SLOT || proto.is_none() { return EMPTY }
+    seen_prop(vm.objs, vm.slots, vm.shapes, vm.lookups, proto.value(), key, getter)
+}
+
 /// `x.hasOwnProperty(k)`, if `Vm.lookups` knows it, or else `EMPTY`. The two values come first and so in registers: behind the lists they were read as
 /// one, and for what has just been written as two the processor waits.
 @inline(never)
