@@ -648,6 +648,8 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.load8(8, 11, lay.kind)
     a.cmp32_n(8, lay.function)
     a.b_if(.Equal, fresh)
+    a.cmp32_n(8, lay.bound)
+    a.b_if(.Equal, fresh)
     a.cmp32_n(8, lay.array)
     a.b_if(.NotEqual, no)
     a.tbnz(14, 31, no)
