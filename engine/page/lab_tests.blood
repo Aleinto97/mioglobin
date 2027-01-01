@@ -6984,6 +6984,16 @@ test "a page that goes answers whoever led it away in the same moment, before th
     }
 }
 
+test "what a script leaves for right after it goes out together with where it leads, as the next page may be there at once" {
+    let l = lab("<script>setTimeout(() => { location.reload(); Promise.resolve().then(() => console.log('after')) }, 10)</script>")
+    for _ in 0..500 {
+        if l.p.out.any({ m => m is .Navigate(_) }) && !l.p.goes_on() { break }
+        l.now += 1.0
+        let _ = l.p.work(l.now)
+    }
+    assert l.p.out.any({ m => m is .Navigate(_) }) && l.p.out.any({ m => m is .Console(c) && c.text == "after" })
+}
+
 test "a page that a script loads again comes from itself" {
     let l = lab_of([("https://a.example/", "<script>setTimeout(() => location.reload(), 10)</script>")], Opening { referrer: "https://b.example/", ..Opening.blank() })
     let from = ""

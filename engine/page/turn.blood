@@ -348,9 +348,11 @@ fn Page.work_own(mut p: Page, now: f64) -> Status {
     .Idle(p.wakes_at())
 }
 
-/// Whether something comes before its next task, such as the end of a change to a database. What the page says until then goes out together with that:
-/// whoever hears that a script is done may close the page at once.
-pub fn Page.goes_on(p: Page) -> bool { !p.first.is_empty() && p.vm.jobs.is_empty() && p.thrown.is_empty() && p.vm.exec.is_idle() }
+/// Whether something comes before its next task, such as the end of a change to a database, or what a script that leads elsewhere left for after it. What the page
+/// says until then goes out together with that: whoever hears that a script is done may close the page at once, and of an empty one the next comes at once.
+pub fn Page.goes_on(p: Page) -> bool {
+    p.thrown.is_empty() && p.vm.exec.is_idle() && if p.vm.jobs.is_empty() { !p.first.is_empty() } else { p.loader.leaving.is_some() && p.vm.exec.fuel > 1 }
+}
 
 /// Runs microtasks. Answers `false` when some are left for the next time, or one threw.
 fn Page.run_jobs(mut p: Page) -> bool {

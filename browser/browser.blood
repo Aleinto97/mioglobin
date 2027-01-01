@@ -1387,7 +1387,7 @@ fn Browser.hear_page(mut b: Browser, number: u32, e: std.sys.PollEvent) needs { 
 
 /// Deals with what a page sent, for as long as its turn lasts.
 priv fn Browser.obey_all(mut b: Browser, number: u32) needs { Machine } {
-    let until = std.sys.Clock.now() + PAGE_TURN
+    let (until, leads) = (std.sys.Clock.now() + PAGE_TURN, false)
     loop {
         let i = b.page(number) ?? return
         let c = std.mem.replace(mut b.pages[i].process, .None)
@@ -1395,7 +1395,15 @@ priv fn Browser.obey_all(mut b: Browser, number: u32) needs { Machine } {
         let next = try c.next()
         b.pages[i].process = .Some(c)
         match move next {
-            .Ok(.Some(x)) => b.obey_speaker(number, move x)
+            .Ok(.Some(x)) => {
+                let goes = !leads && x.message is .Navigate(_)
+                b.obey_speaker(number, move x)
+                // What it said together with that still counts, however long it took here: in the next turn another page may be in its place.
+                if goes {
+                    until = std.sys.Clock.now() + PAGE_TURN
+                    leads = true
+                }
+            }
             .Ok(.None) => {
                 b.pages[i].is_behind = false
                 let ended = b.pages[i].ended.clone()
