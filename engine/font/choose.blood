@@ -187,6 +187,8 @@ priv const NO_FACE: u32 = 0xFFFF_FFFF
 const MOST_STRAYS: u64 = 2000
 /// No page needs more, and each costs memory. After this many, one of the same font has to do.
 priv const MAX_FACES: u64 = 1000
+/// After this many, those of close weights and sizes share one: a headline that grows needs another with every picture.
+priv const MANY_FACES: u64 = 500
 
 /// The number for a `font-family` list. Equal lists share one.
 pub fn Fonts.family_list(mut f: Fonts, names: [str]) -> u32 {
@@ -750,6 +752,10 @@ fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16, nam
 
 fn Fonts.face_number(mut f: Fonts, look: Look) -> u32 {
     if f.faces.find_index({ x => x.look == look }) is .Some(i) { return i.to_u32() }
+    if f.faces.len() >= MANY_FACES {
+        let close = Look { weight: (look.weight + 5) / 10 * 10, size: (look.size + 8) / 16 * 16, ..look }
+        if close != look { return f.face_number(close) }
+    }
     if f.faces.len() >= MAX_FACES { if f.faces.find_index({ x => x.look.font == look.font }) is .Some(i) { return i.to_u32() } }
     f.faces.push(f.fonts[look.font].face(look, known_list(f.settings, look.axes)))
     (f.faces.len() - 1).to_u32()
