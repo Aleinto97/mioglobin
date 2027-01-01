@@ -22,6 +22,8 @@ struct Reply {
     from_cache: bool = false
     /// The server was asked whether that still counts.
     is_renewed: bool = false
+    /// Whoever watches made it up, before anybody was asked.
+    is_made: bool = false
 }
 
 /// An answer that is here already.

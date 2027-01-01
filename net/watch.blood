@@ -58,7 +58,7 @@ pub struct Sighting {
 }
 
 /// In which phase the request may wait now: `HOLD_SENT` and so on, or 0.
-pub fn Sighting.phase(s: Sighting) -> u32 { match s.what { .Sent => HOLD_SENT, .Answered(_) => HOLD_ANSWERED, .Login(_) => HOLD_LOGIN, _ => 0 } }
+pub fn Sighting.phase(s: Sighting) -> u32 { match s.what { .Sent => HOLD_SENT, .Answered(t) => if t.is_made { 0 } else { HOLD_ANSWERED }, .Login(_) => HOLD_LOGIN, _ => 0 } }
 
 /// The request as it goes to the server.
 pub struct Wish {
@@ -97,6 +97,8 @@ pub struct Told {
     pub headers: Vec<(str, str)>
     pub kind: str
     pub from_cache: bool = false
+    /// `Reply.is_made`: nobody is asked about it again.
+    pub is_made: bool = false
     /// `http/1.1`, `h2`, or the scheme of the address.
     pub protocol: str
     /// Bytes of the body so far, as they came and decoded.
@@ -284,13 +286,13 @@ fn Reply.change(move r: Reply, n: Net, w: Word) -> Reply needs { Outside } {
     if headers is .Some(all) { r.answer.headers = [(std.text.lower(x.0), x.1.clone()) for x in all] }
     r.keep = .None
     let .Some(bytes) = body else { return r }
-    let (answer, space) = (r.answer.clone(), r.space)
+    let (answer, space, is_made) = (r.answer.clone(), r.space, r.is_made)
     n.put_away(move r)
     // It is as long as it is, and nobody packed it.
     answer.headers.retain({ x => !(x.0 is "content-encoding" | "transfer-encoding") })
     for x in mut answer.headers { if x.0 == "content-length" { x.1 = "${bytes.len()}" } }
     answer.keeps = false
-    Reply.memory(move answer, bytes.clone(), space)
+    Reply { is_made, ..Reply.memory(move answer, bytes.clone(), space) }
 }
 
 priv fn protocol_of(c: Conn) -> str { if c.line is .Stream(_, _) { "h2" } else { "http/1.1" } }
@@ -298,15 +300,15 @@ priv fn protocol_of(c: Conn) -> str { if c.line is .Stream(_, _) { "h2" } else {
 priv fn stopped() -> Error { .Failed("Whoever watches stopped this request") }
 
 /// An answer without a server, for others to fill in. A page of this computer may reach its servers then, too.
-fn made_up(to: url.Url) -> Reply { Reply.memory(Answer { status: 200, reason: "OK", headers: [], keeps: false }, [], if is_here(to.host ?? "") { .Local } else { .Public }) }
+fn made_up(to: url.Url) -> Reply { Reply { is_made: true, ..Reply.memory(Answer { status: 200, reason: "OK", headers: [], keeps: false }, [], if is_here(to.host ?? "") { .Local } else { .Public }) } }
 
 /// The answer begins, and somebody may want it another way.
 fn Net.show_answer(n: Net, mut h: Hand, q: Quest, move r: Reply) -> Reply from {} needs { Outside } fails { Error } {
     if h.wish.is_none() { return r }
     let protocol = if r.protocol != "" { r.protocol.clone() } else if is_network(q.to) { "http/1.1" } else { q.to.scheme.clone() }
     // As in Firefox, only what came without a request counts: exp/tools/js-pw/js-ppwire.mjs cached.
-    let told = Told { from_cache: r.from_cache && !r.is_renewed, ..Told.of(q, r.answer, protocol) }
-    let word = try n.show(mut h, q, HOLD_ANSWERED, .Answered(told.clone()))
+    let told = Told { from_cache: r.from_cache && !r.is_renewed, is_made: r.is_made, ..Told.of(q, r.answer, protocol) }
+    let word = try n.show(mut h, q, if r.is_made { 0 } else { HOLD_ANSWERED }, .Answered(told.clone()))
     if word is .Err(_) | .Ok(.Fail) {
         n.put_away(move r)
         fail if word is .Err(why) { why.clone() } else { stopped() }

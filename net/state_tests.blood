@@ -856,6 +856,14 @@ test "a request that somebody holds back waits for its word" {
                 assert got.body == "other" && got.head.url == want && net.document(net.key(2) ?? 0) is .Some(d) && d.url.text() == want
             }
 
+            // Nobody is asked again about an answer that they made up.
+            net.watch(true, HOLD_SENT | HOLD_ANSWERED, 0, 0)
+            net.fetch(1, request(7, "$site/"))
+            assert is_calm(net, mut l)
+            let all = net.take_seen()
+            assert net.give_word(all[all.len() - 1].id, HOLD_SENT, .Answer { status: .None, reason: .None, headers: .None, body: .Some(std.bytes.of_str("made up")) })
+            assert finish(net, mut l, 1, 7).body == "made up" && net.take_seen().any({ s => s.what is .Answered(_) && s.phase() == 0 })
+
             // Nobody watches any more.
             net.watch(false, 0, 0, 0)
             let _ = net.take_seen()
