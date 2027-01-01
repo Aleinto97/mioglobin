@@ -402,7 +402,7 @@ priv fn SystemFonts.best(f: SystemFonts, rate: InstalledFace -> Option<u32>) -> 
 fn SystemFonts.character(f: SystemFonts, c: u32, weight: u16, italic: bool, language: u32, picture: bool) -> (Option<u64>, Vec<u32>) needs { std.os.Libc } {
     let block = c >> 8
     let helpers = f.helpers(c)
-    let candidates: Vec<(u32, str, u64, u32)> = []
+    let candidates: Vec<(u64, str, u64, u32)> = []
     for i in 0..f.files.len() {
         for k in 0..f.files[i].faces.len() {
             let x = f.files[i].faces[k]
@@ -416,7 +416,10 @@ fn SystemFonts.character(f: SystemFonts, c: u32, weight: u16, italic: bool, lang
             } else if x.monospace && !(std.os.macos() && place < helpers.len()) { rank += 10 }
             // A sign that isn't meant as a picture only is one if no other font has it.
             if x.family.contains("emoji") { rank = if picture { 0 } else { 1000 } } else if picture { rank += 1 }
-            candidates.push((rank * 100_000 + font.distance_installed(x.weight, x.italic, weight, italic, x.width), f.files[i].path.clone(), i, x.index))
+            // Noto's fonts for one script have some letters of others, too: ؟ is in that for Adlam and ப in that for Grantha. The one with most of those around it has the others of its text.
+            let lacks = if std.os.linux() && c >= 0x530 && c < 0x1D00 { 128 - f.files[i].chars_around(x.index, c).len() } else { 0 }
+            let far = (rank * 100_000 + font.distance_installed(x.weight, x.italic, weight, italic, x.width)).to_u64()
+            candidates.push((far * 256 + lacks, f.files[i].path.clone(), i, x.index))
         }
     }
     js.sort(mut candidates)
