@@ -962,7 +962,8 @@ pub fn map_text(mut p: page.Page) -> str {
         let (name, place) = (p.vm.key_text(p.vm.exec.codes[code].name), p.vm.exec.told_source(code))
         let text = "$name~$place"
         out.push("=$code~")
-        for c in text.chars() { out.push(if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '~' { "$c" } else { "-" }) }
+        let bytes: Vec<u8> = [if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '~' { c } else { 45u8 } for c in std.bytes.of_str(text)]
+        out.push(bytes.into_str() ?? "")
         out.push("_")
     }
     out
