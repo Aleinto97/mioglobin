@@ -183,16 +183,16 @@ fn Page.plan_canvas(mut p: Page) -> bool {
 
 /// A band with fonts as they are now, from an earlier one if there is one.
 priv fn Page.new_band(mut p: Page, board: Option<u32>, area: paint.Area) -> Band {
-    let (fonts, stage) = p.lent_fonts()
+    let (fonts, stage) = p.lent_fonts(true)
     Band { board, area, canvas: paint.Canvas.new(0, 0), fonts: move fonts, stage }
 }
 
-/// Fonts as they are now, for somebody who paints beside the page, and what `Fonts.stage` says of them.
-fn Page.lent_fonts(mut p: Page) -> (font.Fonts, [u64; 10]) {
+/// Fonts as they are now, for somebody who paints beside the page, which `waits` for that or goes on, and what `Fonts.stage` says of them.
+fn Page.lent_fonts(mut p: Page, waits: bool = false) -> (font.Fonts, [u64; 10]) {
     let stage = p.fonts.stage()
     // The last ones, so that the others go if this is all that is needed.
     let (fonts, known, _) = p.screen.lent.try_remove(p.screen.lent.len().saturating_sub(1)) ?? (font.Fonts.nothing(), [std.u64.MAX; 10], 0.0)
-    if known != stage { fonts = p.fonts.for_painters(move fonts) }
+    if known != stage { fonts = p.fonts.for_painters(move fonts, waits) }
     fonts.now = p.fonts.now
     (move fonts, stage)
 }
