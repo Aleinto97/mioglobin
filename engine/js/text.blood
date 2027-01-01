@@ -487,44 +487,79 @@ priv fn text_html(mut p: page.Page, f: TextHtml, this: Value, v: Value) -> Value
 /// Puts a string together from parts of others. It holds ASCII until something else comes along.
 pub struct TextBuilder {
     priv ascii: std.bytes.Bytes
-    /// Everything, once `is_wide`.
+    /// Everything, once `is_wide`: as many units of it as `filled` says, and behind them room for more.
     priv wide: Vec<u16>
+    priv filled: u64 = 0
     priv is_wide: bool
 }
 
 pub fn TextBuilder.new() -> TextBuilder { TextBuilder { ascii: std.bytes.Bytes.new(), wide: [], is_wide: false } }
 
-pub fn TextBuilder.len(b: TextBuilder) -> u64 { if b.is_wide { b.wide.len() } else { b.ascii.len() } }
+pub fn TextBuilder.len(b: TextBuilder) -> u64 { if b.is_wide { b.filled } else { b.ascii.len() } }
 
 priv fn TextBuilder.widen(mut b: TextBuilder) {
-    b.wide = [x.to_u16() for x in b.ascii.view_of()]
-    b.ascii.clear()
     b.is_wide = true
+    let n = b.ascii.len()
+    b.wide = Vec.filled<u16>(2 * n + 64, 0)
+    widen(mut b.wide.slice_mut(0, n), b.ascii.view_of())
+    b.filled = n
+    b.ascii.clear()
+}
+
+/// Room for so many units more, which the caller writes there.
+@inline(always)
+priv fn TextBuilder.more(mut b: TextBuilder, n: u64) -> [u16] from { b } {
+    let from = b.filled
+    if n > b.wide.len() - from { b.stretch(n) }
+    b.filled = from + n
+    b.wide.slice_mut(from, from + n)
+}
+
+priv fn TextBuilder.stretch(mut b: TextBuilder, n: u64) {
+    let all = Vec.filled<u16>(2 * (b.filled + n), 0)
+    let _ = std.slice.copy_from(mut all.slice_mut(0, b.filled), b.wide.view_of()[..b.filled])
+    b.wide = move all
 }
 
 pub fn TextBuilder.push_ascii(mut b: TextBuilder, text: str) {
     let bytes: [u8] = text
-    if b.is_wide { b.wide.append_move([x.to_u16() for x in bytes]) } else { b.ascii.push_bytes(bytes) }
+    if b.is_wide { widen(mut b.more(bytes.len), bytes) } else { b.ascii.push_bytes(bytes) }
 }
 
 @inline(always)
 pub fn TextBuilder.push_byte(mut b: TextBuilder, c: u8) {
-    if b.is_wide { b.wide.push(c.to_u16()) } else { b.ascii.push_byte(c) }
+    if b.is_wide {
+        if b.filled == b.wide.len() { b.stretch(1) }
+        b.wide[b.filled] = c.to_u16()
+        b.filled += 1
+    } else { b.ascii.push_byte(c) }
 }
 
 /// Adds a whole number.
 pub fn TextBuilder.push_whole(mut b: TextBuilder, x: i64) {
-    if b.is_wide { b.push_ascii("$x") } else { b.ascii.push_i64(x) }
+    if !b.is_wide { b.ascii.push_i64(x); return }
+    // From the last digit to the first.
+    let (digits, at, left) = ([0u8; 20], 20u64, x.unsigned_abs())
+    loop {
+        at -= 1
+        digits[at] = (left % 10).to_u8() + '0'
+        left /= 10
+        if left == 0 { break }
+    }
+    if x < 0 { b.push_byte('-') }
+    widen(mut b.more(20 - at), digits[at..])
 }
 
 /// Adds a name of ASCII and a colon as JSON has them, with a comma before it unless it is the `first`.
 pub fn TextBuilder.push_label(mut b: TextBuilder, name: [u8], first: bool) {
     if b.is_wide {
-        if !first { b.wide.push(',') }
-        b.wide.push('"')
-        for x in name { b.wide.push(x.to_u16()) }
-        b.wide.push('"')
-        b.wide.push(':')
+        let at = if first { 0u64 } else { 1 }
+        let to = b.more(name.len + at + 3)
+        if !first { to[0] = ',' }
+        to[at] = '"'
+        widen(mut to[at + 1..at + 1 + name.len], name)
+        to[at + name.len + 1] = '"'
+        to[at + name.len + 2] = ':'
         return
     }
     let _ = b.ascii.write_spare(name.len + 4, { mut w =>
@@ -536,6 +571,24 @@ pub fn TextBuilder.push_label(mut b: TextBuilder, name: [u8], first: bool) {
     })
 }
 
+/// Adds a text of `n` units that is in one piece, between quotes.
+fn TextBuilder.push_quoted(mut b: TextBuilder, text: Chars, n: u64) {
+    if text is .Wide(_) && !b.is_wide { b.widen() }
+    if b.is_wide {
+        let to = b.more(n + 2)
+        to[0] = '"'
+        put_units(mut to[1..n + 1], text, 0)
+        to[n + 1] = '"'
+    } else if text is .Ascii(bytes) {
+        let bytes: [u8] = bytes
+        let _ = b.ascii.write_spare(n + 2, { mut w =>
+            w.push('"')
+            w.push_bytes(bytes)
+            w.push('"')
+        })
+    }
+}
+
 pub fn TextBuilder.push(mut b: TextBuilder, mut vm: Vm, s: Str) { b.push_range(mut vm, s, 0, vm.str_len(s)) }
 
 /// Adds the units `from` up to `to` of `s`.
@@ -545,18 +598,25 @@ pub fn TextBuilder.push_range(mut b: TextBuilder, mut vm: Vm, s: Str, from: u64,
     match vm.strs[t.id].chars {
         .Ascii(text) => {
             let bytes: [u8] = text
-            if b.is_wide { b.wide.append_move([x.to_u16() for x in bytes[at + from..at + to]]) } else { b.ascii.push_bytes(bytes[at + from..at + to]) }
+            if b.is_wide { widen(mut b.more(to - from), bytes[at + from..at + to]) } else { b.ascii.push_bytes(bytes[at + from..at + to]) }
         }
         .Wide(units) => {
             if !b.is_wide { b.widen() }
-            b.wide.append_move(units.slice(at + from, at + to))
+            let _ = std.slice.copy_from(mut b.more(to - from), units.view_of()[at + from..at + to])
         }
         _ => {}
     }
 }
 
 pub fn Vm.finish_text(mut vm: Vm, move b: TextBuilder) -> Str {
-    if b.is_wide { return vm.new_wide(move b.wide) }
+    if b.is_wide {
+        // Nobody keeps more of the room than a little, and for one unit more there is some: `json_parse`.
+        let n = b.filled
+        if b.wide.len() == n { b.stretch(1) }
+        if b.wide.len() - n > n / 8 + 8 { b.wide = b.wide.slice(0, n + 1) }
+        b.wide.truncate(n)
+        return vm.new_wide(move b.wide)
+    }
     vm.new_ascii(b.ascii.into_str() ?? "")
 }
 

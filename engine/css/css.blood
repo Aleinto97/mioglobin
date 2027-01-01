@@ -678,7 +678,7 @@ pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, f
         for i in parts.from..parts.to {
             let known = match c.queries.parts[i] {
                 .Join(_) => break
-                .Class(w) => d.with_class(w, top) ?? continue
+                .Class(w) => d.with_class(w, top, if first { 256 } else { dom.MOST_OF_CLASS }) ?? continue
                 .Attr(a) => {
                     let t: view AttrTest = c.queries.attrs[a]
                     let asks = t.space == .Own && t.name == t.lower && (t.op == .Exists || t.op == .Equals && t.case == .Matters)

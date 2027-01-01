@@ -131,3 +131,29 @@ test "an object that looks like the one before it is read as if it stood alone" 
         assert json_again(mut p, "[$first,$wrong", "") == said
     }
 }
+
+test "a script that JSON runs on the way changes what comes after it" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const row = i => ({ id: i, list: [i], text: 'é' + i }), turn = on => () => { if (on) Object.prototype.toJSON = function () { return Array.isArray(this) ? 'list' : 7 }; else delete Object.prototype.toJSON; return 'turned' }
+        const out = JSON.stringify([row(1), [row(2)], { toJSON: turn(true) }, row(3), [1], { a: row(4) }, { toJSON: turn(false) }, row(5), [[row(6)]]])
+        const own = [1, 2]; own.toJSON = () => 'mine'
+        const loop = { a: [{}] }; loop.a[0].b = loop
+    "##)
+    // `eval_text` cuts what is long.
+    assert eval_text(mut p, r##"out == '[{"id":1,"list":[1],"text":"é1"},[{"id":2,"list":[2],"text":"é2"}],"turned",7,"list",7,"turned",{"id":5,"list":[5],"text":"é5"},[[{"id":6,"list":[6],"text":"é6"}]]]'"##) == "true"
+    assert eval_text(mut p, "JSON.stringify({ a: [own, [3]], b: own })") == r#"{"a":["mine",[3]],"b":"mine"}"#
+    assert eval_text(mut p, "try { JSON.stringify([loop]) } catch (e) { e.message.split('\\n')[0] }") == "Converting circular structure to JSON"
+}
+
+test "a text is the same after it was read" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const rows = n => Array.from({ length: n }, (_, i) => ({ title: '牛乳' + 'x'.repeat(i % 40) + (i % 7 ? '' : '"\n'), n: i * 1237 - 9000, f: i / 8, done: i % 3 == 0 }))
+        const same = n => { const a = rows(n), t = JSON.stringify(a), before = t.slice(0, 5) + t.length, b = JSON.parse(t), c = JSON.parse(t); return t.slice(0, 5) + t.length == before && JSON.stringify(b) == t && JSON.stringify(c) == t && a.every((x, i) => Object.keys(x).every(k => x[k] === b[i][k])) }
+        const wrong = t => { try { JSON.parse(t) } catch (e) { return e.message.replace(/^.*?JSON/, 'JSON') + t.length } }
+        const broken = JSON.stringify(rows(3)).slice(0, -1) + ';'
+    "##)
+    assert eval_text(mut p, "[0, 1, 2, 3, 30, 100, 1000].every(same)") == "true"
+    assert eval_text(mut p, "wrong(broken) == wrong(broken) && broken.endsWith('false};')") == "true"
+}
