@@ -838,6 +838,7 @@ test "setters of the browser do the same in machine code, whoever has them and w
     quick.vm.exec.machine.hot = 2
     quick.vm.exec.machine.warm = 20
     let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+    assert want[0] == "5x"
     assert want.len() == got.len() && want.len() > 15000 && quick.vm.exec.machine.made > 10
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
