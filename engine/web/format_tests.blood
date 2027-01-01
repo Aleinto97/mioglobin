@@ -116,6 +116,10 @@ test "commands about text" {
 = <p>one [two] <i>x</i> three</p>
 <p>o[ne <b>two</b> <i><u>x</u></i> <a href="#">l</a> <span style="color:red">y</span> th]ree</p> ; removeFormat
 = <p>o[ne two x <a href="#">l</a> y th]ree</p>
+<p><b style="all: unset">[ab]cd</b></p> ; fontName Arial
+= <p><b style="all: unset"><font face="Arial">[ab]</font>cd</b></p>
+<p style="all: unset">[ab]cd</p> ; bold
+= <p style="all: unset"><b>[ab]</b>cd</p>
 <p>one [two] three</p> ; createLink https://a.example/
 = <p>one <a href="https://a.example/">[two]</a> three</p>
 <p>one <a href="#">t[w]o</a> three</p> ; unlink

@@ -151,11 +151,12 @@ priv fn trait_at(p: page.Page, n: dom.NodeId, t: Trait) -> str {
 
 // --- What single elements say --------------------------------------------------------------------
 
-/// What the `style` attribute says about a property.
+/// What the `style` attribute says about a property. What `all` says can't be taken from that alone, and counts for nothing in Chrome either.
 priv fn own_css(mut p: page.Page, n: dom.NodeId, name: str) -> str {
     if !p.dom.has_attr(n, "style") { return "" }
     let prop = p.css.find_prop(name) ?? return ""
     let all = declarations(mut p, .Attribute(n))
+    all.retain { d => d.prop != .All }
     (declared_value(all, prop) ?? ("", false)).0
 }
 
