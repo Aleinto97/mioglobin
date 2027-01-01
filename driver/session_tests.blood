@@ -78,12 +78,19 @@ test "a suite hears of a window that closes before anybody looked" {
             let script = Task { socket: 1, id: "1", name: "script.evaluate", params: .Null, place: Place { tab }, page: number }
             // Only the answer of a script that closes its own window comes before the word that something is gone.
             assert !is_gone(b, script)
+            note(mut b, number, "", .Says { name: "log.entryAdded", text: "{\"type\":\"console\",\"level\":\"info\",\"text\":\"x\"}" })
             b.close_tab(tab)
             assert is_gone(b, script)
             assert b.happened.any({ e => e.what is .Goes(k) && k.place.name() == "w$tab" })
             let d = Driver { orders: std.VecDeque.new(), wants: Wants {}, greeting: "", devices: Map.new(), lost: Map.new(), normal: (Wants {}).view, talk: Talk {} }
+            d.talk.watched.push(Watched { id: "s", events: ["script.realmCreated", "log.entryAdded", "script.realmDestroyed"], tabs: [], users: [] })
+            // So nothing goes out.
+            d.talk.turns.fresh.push(("f", 0))
             d.tell_events(mut b)
             assert b.happened.is_empty() && d.talk.known.is_empty()
+            // What it still said has a realm, or suites drop it.
+            let said = [x.text.clone() for x in d.talk.turns.held]
+            assert said.len() == 3 && said[0].contains("realmCreated\",\"params\":{\"realm\":\"r$number\",\"origin\":\"https://a.example\"") && said[1].contains("entryAdded") && said[2].contains("realmDestroyed")
         }
     } }
 }

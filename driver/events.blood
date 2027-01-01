@@ -13,6 +13,8 @@ struct Event {
     /// Milliseconds since 1970.
     time: u64
     what: What
+    /// What `script.realmCreated` says of the page, if that says something: it can be gone by the time that this is told.
+    realm: str = ""
 }
 
 enum What {
@@ -73,7 +75,7 @@ pub fn note_way(mut b: hemo.Browser, number: u32, way: u32, url: str, move what:
         return
     }
     let address = if url != "" { url.clone() } else { b.url_of_page(number) }
-    b.happened.push(Event { place, user: user_at(b, place.tab), page: number, way: of, url: address, time: (std.sys.Clock.wall().ns / 1_000_000).to_u64(), what: move what })
+    b.happened.push(Event { place, user: user_at(b, place.tab), page: number, way: of, url: address, time: (std.sys.Clock.wall().ns / 1_000_000).to_u64(), realm: if what is .Says { .. } { realm_text(b, number, 0, "") } else { "" }, what: move what })
 }
 
 /// Tells what happened since the last time. `is_early`: what a page said before it went away is still to be told, and that it went away after that.
@@ -224,7 +226,15 @@ fn Driver.tell_event(mut d: Driver, b: hemo.Browser, move e: Event) needs { std.
     let about = "{\"context\":\"$name\",\"navigation\":$navigation,\"timestamp\":${e.time},\"url\":${hemo.quoted(e.url)},\"userContext\":\"$user\"}"
     let is_failed = d.talk.failed.contains(e.way)
     // The page of a new window can say something before its document counts as there, and Playwright drops what comes from a realm that it doesn't know.
-    if e.what is .Says { .. } { d.tell_realm(b, e.place, e.page, 0, "") }
+    if e.what is .Says { .. } {
+        d.tell_realm(b, e.place, e.page, 0, "")
+        // A window that closed itself right after that had one as well.
+        let id = realm_name(e.page, 0)
+        if b.tab(e.place.tab).is_none() && !d.talk.realms.any({ x => x.2 == id }) {
+            d.talk.realms.push((e.place, e.user, id.clone()))
+            d.tell(b, "script.realmCreated", e.place, e.user, e.realm)
+        }
+    }
     match move e.what {
         .Starts => d.tell(b, "browsingContext.navigationStarted", e.place, e.user, about)
         .Commits => {
