@@ -305,6 +305,16 @@ priv fn last_place(x: f32, most: f32) -> f32 { if most > 0.0 && x.abs() < most +
 /// A scroll position between 0 and where the content ends, which is below 0 if that begins at the far side.
 pub fn held_scroll(x: f32, most: f32, back: bool) -> f32 { if back { x.max(-most).min(0.0) } else { x.min(most).max(0.0) } }
 
+/// The box that `b` is in, and how far its parent is from that. One that only holds a line between blocks stands for the box that it is in itself.
+priv fn outer_of(t: Tree, b: BoxId) -> (BoxId, (f32, f32)) {
+    let (at, off) = (t.boxes[b.i].parent, (0.0f32, 0.0f32))
+    while at.is_some() && t.boxes[at.i].node.is_none() && t.boxes[at.i].parent.is_some() {
+        off = (off.0 + t.boxes[at.i].x, off.1 + t.boxes[at.i].y)
+        at = t.boxes[at.i].parent
+    }
+    (at, off)
+}
+
 /// Where `b` is when its parent is at `up`. Adds the panes that it makes. `alone`: nobody asks what cuts it off from elsewhere.
 priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat, b: BoxId, alone: bool = false) -> Seat {
     if b == PAGE { return Seat { x: 0.0, y: 0.0, left: 0.0, top: 0.0, pane: 0, inner: add_slide(mut panes, 0, .Scroll(PAGE), scrolled(t, d, PAGE)) } }
@@ -328,7 +338,9 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
         let room = if own.holds_back() { NO_AREA } else { inset(Area { left: up.x, top: up.y, right: up.x + field.width, bottom: up.y + field.height }, field.border) }
         pane = if x >= room.left && y >= room.top && x + box.width <= room.right && y + box.height <= room.bottom { up.pane } else { add_cut(mut panes, up.pane, room) }
     }
-    let around: view css.Style = c.styles[t.boxes[box.parent.i].style]
+    // shortcut: not for an eye in a box that has been scrolled, which is beside it then, take the seat of that box once a page shows it
+    let (outer, off) = outer_of(t, b)
+    let around: view css.Style = c.styles[t.boxes[outer.i].style]
     if !drawn && s.position == .Sticky {
         let (dx, dy) = stuck(t, d, c, panes, up, b, x, y)
         drift = (dx, dy)
@@ -340,7 +352,7 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
     }
     drift = if is_between(t, c, b) { (up.drift.0 + drift.0, up.drift.1 + drift.1) } else { NO_WAY }
     // Only its children are in space with a box, and not what is merely placed in it.
-    let is_child = !(s.position is .Absolute | .Fixed) || box.node.is_none() || t.boxes[holder(t, d, b).i].node == t.boxes[box.parent.i].node
+    let is_child = !(s.position is .Absolute | .Fixed) || box.node.is_none() || t.boxes[holder(t, d, b).i].node == t.boxes[outer.i].node
     let linked = is_child && keeps_depth(around) && up.linked
     if can_turn(s, box.kind) && !drawn && box.parent.is_some() {
         let deep = is_child && (keeps_depth(around) || around.perspective.is_some())
@@ -354,10 +366,10 @@ priv fn seat_in(t: Tree, d: dom.Dom, c: css.Css, mut panes: Vec<Pane>, up: Seat,
             // Where it is in space, with what is around it. One that only hands space on to its children still says from where that is seen.
             let r = turned_in(t, c, s, b, x, y)
             let way = if s.offset != 0 && !c.is_solid(s) { css.Solid.of(followed(t, d, c, s, up, box.parent, r)) } else if s.transform != 0 { c.solid(s, r.x, r.y, r.w, r.h) } else { css.STILL }
-            let parent: view Box = t.boxes[box.parent.i]
+            let parent: view Box = t.boxes[outer.i]
             if is_child && around.perspective.is_some() {
                 // The eye stays where it is when what it sees scrolls.
-                let eye = window_from(panes, up.inner, up.pane, Area { left: up.x, top: up.y, right: up.x, bottom: up.y })
+                let eye = window_from(panes, up.inner, up.pane, Area { left: up.x - off.0, top: up.y - off.1, right: up.x - off.0, bottom: up.y - off.1 })
                 way = c.seen_by(around, eye.left, eye.top, parent.width, parent.height).after(way)
             }
             if linked && panes[up.pane].depth is .Some((root, before)) {
