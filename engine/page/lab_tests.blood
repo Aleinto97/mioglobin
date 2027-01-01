@@ -6797,6 +6797,16 @@ test "a test suite waits for whatever has a then, such as the promises of Zone.j
     }
 }
 
+test "what a test suite runs as if the user had acted may do what that allows, but nobody pressed anything" {
+    let l = played("<p>x</p><script>const seen = []; new PerformanceObserver(l => { for (const e of l.getEntries()) seen.push(e.element.id) }).observe({ type: 'largest-contentful-paint' })</script>")
+    let source = "async () => { const c = new MessageChannel, log = [navigator.userActivation.isActive]; c.port1.onmessage = () => log.push('message'); c.port2.postMessage(0); await new Promise(r => requestAnimationFrame(r)); return log + ',frame' }"
+    let got = l.ask(.Drive { name: "callFunction", params: "{\"params\":{\"functionDeclaration\":\"$source\",\"awaitPromise\":true,\"userActivation\":true}}" })
+    assert (if got.contains("true,message,frame") { "" } else { got }) == ""
+    let _ = l.eval("document.body.insertAdjacentHTML('beforeend', '<p id=more>so much more text')")
+    l.run(500.0)
+    assert l.eval("seen.join('')") == "\"more\""
+}
+
 test "a page that knows which values are its own hears of those that a test suite sets, as React does" {
     let l = played(r##"<input id=a><input id=d type=date><script>
         const told = [], real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')

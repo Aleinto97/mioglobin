@@ -270,9 +270,8 @@ const thrown = (error, { resultOwnership }, box) => {
 }
 
 const settle = (run, params, box) => {
-  if (params.userActivation) $.pressed()
   let value
-  $.drives(true)
+  $.drives(true, params.userActivation)
   try { value = run() } catch (error) { return thrown(error, params, box) } finally { $.drives(false) }
   if (!params.awaitPromise || !isObject(value)) return done(value, params, box)
   // Whatever has a `then`, as in Chrome (tools/drv-thenable.mjs): Zone.js gives Angular's pages promises of its own.
