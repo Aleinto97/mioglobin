@@ -217,9 +217,25 @@ priv fn Vm.first_name(mut vm: Vm, c: Code) -> str {
     "$prefix$name"
 }
 
-/// Gives a `LAZY` function its `length`, `name` and `prototype` properties, and `arguments` theirs.
+/// Gives a `LAZY` function its `length`, `name` and `prototype` properties, and `arguments` theirs. They were there first, whatever scripts gave it meanwhile.
 priv fn fill_function(mut p: page.Page, o: Object) {
     if p.vm.objs[o.id].flags & LAZY == 0 { return }
+    let later = p.vm.take_props(o)
+    fill_first(mut p, o)
+    for (k, v) in later { p.vm.add_prop(o, k.key, v, k.flags) }
+}
+
+/// All that an object has in its shape, which has nothing then.
+priv fn Vm.take_props(mut vm: Vm, o: Object) -> Vec<(Prop, Value)> {
+    let (shape, base) = (vm.objs[o.id].shape, vm.objs[o.id].base.to_u64())
+    if vm.props_of(shape).is_empty() { return [] }
+    let out: Vec<(Prop, Value)> = []
+    for i in 0..vm.props_of(shape).len() { out.push((vm.props_of(shape)[i], vm.slots[base + i])) }
+    vm.objs[o.id].shape = vm.root_shape(vm.shapes[shape].proto)
+    out
+}
+
+priv fn fill_first(mut p: page.Page, o: Object) {
     if p.vm.objs[o.id].kind is .Arguments { callee, .. } {
         p.vm.objs[o.id].flags &= ~LAZY
         return p.vm.fill_arguments(o, callee)

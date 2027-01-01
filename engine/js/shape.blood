@@ -389,7 +389,8 @@ fn Vm.add_again(mut vm: Vm, o: Object, key: Key, v: Value) -> bool {
     let x = vm.added[added_place(shape, key)]
     if x.shape != shape || x.key != key { return false }
     if x.next != shape {
-        if x.epoch != vm.epoch || vm.objs[o.id].flags & (EXTENSIBLE | EXOTIC | USED_AS_PROTO | LAZY) != EXTENSIBLE { return false }
+        let flags = vm.objs[o.id].flags
+        if x.epoch != vm.epoch || flags & (EXTENSIBLE | USED_AS_PROTO) != EXTENSIBLE || (if flags & LAZY != 0 { is_lazy_name(key) } else { flags & EXOTIC != 0 }) { return false }
         vm.objs[o.id].shape = x.next
         vm.reserve_slots(o, x.slot.to_u64() + 1)
     }
