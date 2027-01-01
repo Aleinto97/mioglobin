@@ -836,6 +836,17 @@ test "a new line with only a comment in it shows, and takes what is typed" {
 "##) == ""
 }
 
+test "the caret never comes into a comment, nor does what is typed then" {
+    assert wrong(r##"
+<p>a<img src="data:,x">|<!--c-->b</p> ; insertParagraph ; type x
+= <p>a<img src="data:,x"></p><p><!--c-->x|b</p>
+<p>a|b</p> ; insertHTML <!--c-->
+= <p>a<!--c-->|b</p>
+<ul><li>a</li><li>|<!--c--><div></div></li></ul> ; insertParagraph ; insertParagraph ; type x
+= <ul><li>a</li></ul><!--c--><div><br></div><div>x|</div>
+"##) == ""
+}
+
 test "what comes into a paragraph of an item stays in that item" {
     assert wrong(r##"
 <ul><li><p>|<br></p></li><li>b</li></ul> ; insertHTML <p>x</p>

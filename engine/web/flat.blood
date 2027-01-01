@@ -1445,6 +1445,7 @@ priv fn split_block(mut p: page.Page, root: dom.NodeId, at: dom.Point, stays: bo
         }
         first = more
     }
+    if p.dom.kind(first) == .Comment { first = if more.is_some() { more } else { p.dom.nodes[first.i].parent } }
     if p.dom.kind(at.node) == .Text && p.dom.is_connected(at.node) && collapses(p, p.dom.parent_element(at.node)) { hold_spaces(mut p, at) }
     if p.dom.kind(first) == .Text && p.dom.nodes[first.i].text != "" {
         if collapses(p, p.dom.parent_element(first)) { hold_spaces(mut p, dom.Point { node: first, at: 0 }) }
@@ -1807,8 +1808,8 @@ priv fn drop_filler(mut p: page.Page, root: dom.NodeId, at: dom.Point) {
     if next.is_some() && p.dom.is_tag(next, .Br) && ends_block(p, next, root) { p.dom.remove(next) }
 }
 
-/// The place behind all that is in `n` or, if nothing can be in it, behind `n`.
+/// The place behind all that is in `n` or, if nobody can write in it, behind `n`.
 priv fn end_of(p: page.Page, n: dom.NodeId) -> dom.Point {
-    if p.dom.kind(n) == .Text || !is_object(p, n) && !(p.dom.nodes[n.i].tag is .Br | .Hr) { return dom.Point { node: n, at: p.dom.length(n) } }
+    if p.dom.kind(n) == .Text || p.dom.kind(n) != .Comment && !is_object(p, n) && !(p.dom.nodes[n.i].tag is .Br | .Hr) { return dom.Point { node: n, at: p.dom.length(n) } }
     dom.Point { node: p.dom.nodes[n.i].parent, at: p.dom.index_of(n) + 1 }
 }
