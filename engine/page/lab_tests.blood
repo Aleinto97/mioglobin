@@ -3414,6 +3414,18 @@ test "a log that never ends shows its lines as they come, though nobody says wha
     }
 }
 
+test "a transition that a script has begun says so before the callbacks of the next frame, and another after them" {
+    let l = played("<style>p { transition: opacity 1s }</style><p id=a>a<p id=b>b")
+    let _ = l.eval("var order = []; for (const x of [a, b]) x.ontransitionrun = () => order.push(x.id); requestAnimationFrame(() => order.push('frame')); a.style.opacity = 0; a.offsetTop; b.style.opacity = 0; 0", 500.0)
+    assert l.eval("order.join()") == "\"a,frame,b\""
+}
+
+test "an animation that another takes the place of goes before the callbacks of the next frame" {
+    let l = played("<p id=a>a")
+    let _ = l.eval("var left; (async () => { const [x, y] = [0, 0].map(() => a.animate({ opacity: 1 }, { duration: 1, fill: 'forwards' })); await x.finished; requestAnimationFrame(() => left = [a.getAnimations().length, x.replaceState, y.replaceState]) })(); 0", 500.0)
+    assert l.eval("left.join()") == "\"1,removed,active\""
+}
+
 test "a page that wants something read out finds no voices, and hears that it came to nothing" {
     let l = played(r##"<button id=b onclick="say('two')">b</button><script>
         const out = [], say = text => { const u = new SpeechSynthesisUtterance(text); u.rate = 50; u.onerror = e => out.push(e.utterance.text, e.error, e.utterance.rate); speechSynthesis.speak(u); out.push(speechSynthesis.speaking) }
