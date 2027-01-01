@@ -59,7 +59,7 @@ priv fn past_in(data: [u8]) -> Option<Vec<PastTab>> {
     .None
 }
 /// Older ones are forgotten.
-const MAX_PAST: u64 = 50
+const MAX_PAST: u64 = 200
 
 fn Tab.saved_space(t: Tab) -> u32 { if t.space != EVERYWHERE { t.space } else if t.user >= OF_SPACES { t.user - OF_SPACES } else { 0 } }
 
@@ -131,7 +131,10 @@ fn Browser.tabs_and_places(b: Browser) -> (Vec<PastTab>, Vec<u32>) {
     let stays = open.is_empty() || !b.has_begun() && !b.newer.again && b.closed.any({ x => x.0.was_open })
     let list = [(if stays { p.clone() } else { closed_one(p) }) for (p, _) in b.closed if stays || !p.visits.is_empty()]
     if stays { list.append_move([closed_one(p) for p in open if !p.visits.is_empty()]) } else { list.append_move(move open) }
-    (list, ids)
+    // Whoever never opens them again would collect the tabs of all days.
+    let (over, kept): (u64, Vec<PastTab>) = (list.count({ p => !p.was_open }).saturating_sub(MAX_PAST + b.cleared), [])
+    for p in move list { if p.was_open || over == 0 { kept.push(p) } else { over -= 1 } }
+    (kept, ids)
 }
 
 /// Nobody knows where they were in the strip, so they come at its end.
