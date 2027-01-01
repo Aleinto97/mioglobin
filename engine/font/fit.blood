@@ -3,7 +3,7 @@
 /// letters that are equally high stay so, since they go by the heights of a few letters of their font.
 /// This is for Linux. PostScript outlines say themselves how to do it, `Guides`, and on Windows all others do, too: `hint.blood`.
 ///
-/// All numbers are read from photos of Chrome 159: 75 letters of 131 web fonts, from 11 to 64 pixels. Up to 28 one in thirty of these lies on other rows here, and one in eight of larger ones.
+/// All numbers are read from photos of Chrome 159: 75 letters of 131 web fonts, from 11 to 64 pixels. Up to 28 one in thirty of these lies on other rows here, and one in ten of larger ones.
 /// Those for icons and other signs, `fit_sign`, are measured with a font of our own, tools/icons.html.
 namespace font
 
