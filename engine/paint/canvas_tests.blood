@@ -394,6 +394,18 @@ test "a picture that grows looks the same however few of its rows are drawn, and
     assert a.fading(b, 0.4).is_none()
 }
 
+test "what grows from a few pixels, as a wide blur does, has no stairs in it" {
+    let small = Bitmap { width: 2, height: 2, pixels: [0xFF64_0000, 0xFF67_0000, 0xFF65_0000, 0xFF6B_0000], opaque: true }
+    let c = Canvas.new(128, 128)
+    c.draw_bitmap(small, small.area().rect(), box(0.0, 0.0, 128.0, 128.0), 1.0, false)
+    let part: fn(u64) -> f64 = { i => (((i.to_f64() + 0.5) / 64.0) - 0.5).max(0.0).min(1.0) }
+    for y in 0..128u64 { for x in 0..128u64 {
+        let (s, t) = (part(x), part(y))
+        let exact = (100.0 + 3.0 * s) * (1.0 - t) + (101.0 + 6.0 * s) * t
+        assert "$x $y ${((at(c, x, y) >> 16 & 255).to_f64() - exact).abs() < 0.55}" == "$x $y true"
+    } }
+}
+
 test "a picture that is drawn smaller again and again is shrunk once, and looks the same" {
     let image = Bitmap { width: 90, height: 60, pixels: [], opaque: true }
     for i in 0..90u32 * 60 { image.pixels.push(0xFF00_0000 | i.wrapping_mul(2654435761) >> 8) }

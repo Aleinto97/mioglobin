@@ -23,9 +23,15 @@ priv fn selected_nodes(d: dom.Dom, state: PaintState) -> Vec<bool> {
     []
 }
 
+/// Whether `n`, whose style is `s`, shows that it is selected. What can be edited always does, as in Chrome: .work/exp/tmp/lang/frames/usedit.js
+// shortcut: not with `designMode`, when a page has that and `user-select: none`
+fn shows_choice(w: Scene, n: dom.NodeId, s: css.Style) -> bool {
+    n.i < w.selected.len() && w.selected[n.i] && (s.user_select != .None || (w.s.d.editable(n) ?? false))
+}
+
 /// The bytes of a text node with that style that are selected.
 priv fn chosen_bytes(w: Scene, n: dom.NodeId, s: css.Style) -> (u32, u32) {
-    if n.i >= w.selected.len() || !w.selected[n.i] || s.user_select == .None { return (0, 0) }
+    if !shows_choice(w, n, s) { return (0, 0) }
     (if n == w.state.from.node { w.state.from.at } else { 0 }, if n == w.state.to.node { w.state.to.at } else { std.u32.MAX })
 }
 
@@ -66,7 +72,7 @@ priv fn field_part(w: Scene, n: dom.NodeId) -> (u32, u32) {
     let d = w.s.d
     if w.state.mark is .Some((at, from, to)) && at == n.i { return (from, to) }
     if n == d.focus && w.field.0 < w.field.1 { return w.field }
-    if n.i < w.selected.len() && w.selected[n.i] && (d.is_text_field(n) || d.is_tag(n, .Select)) && w.s.c.style(n).user_select != .None { (0, std.u32.MAX) } else { (0, 0) }
+    if n.i < w.selected.len() && w.selected[n.i] && (d.is_text_field(n) || d.is_tag(n, .Select) && w.s.c.style(n).user_select != .None) { (0, std.u32.MAX) } else { (0, 0) }
 }
 
 /// Where byte `at` of the node's text is in the text of a run. The bytes of both are in step, or the
