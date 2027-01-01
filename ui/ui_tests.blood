@@ -1202,8 +1202,9 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     assert wrong_file == "" && asked_file.any({ x => x.contains("ui.import_stars") })
     // Its star is no word of its name.
     let there = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = $('offer0'); if (e) e.tabIndex = -1, e.focus() }, 200)")
-    let (_, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, there)
-    assert called.contains("\"Bring your bookmarks in a file from another browser\"")
+    let heard = there.replace("e.tabIndex = -1, e.focus()", "e.tabIndex = -1, e.focus(), run('ui.says', { text: [...e.querySelectorAll('span:not([aria-hidden=true])')].map(x => x.textContent).join('') })")
+    let (asked_one, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, heard)
+    assert called.contains("\"Bring your bookmarks in a file from another browser\"") && asked_one.any({ x => x.contains("ui.says") && x.contains("\"text\":\"\"") })
     // But not if a new tab has to be bare. What it can bring back says no names then.
     let bare = "{\"found\":[],\"last\":[\"\",\"\"],\"bare\":true}"
     let (asked_bare, wrong_bare, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.clone()), ("ui.others", "[\"Chrome\"]")], [], 1000.0, "↓\n")
@@ -1211,7 +1212,6 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     assert !interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.replace("\"\",\"\"", "")), ("ui.others", "[\"Chrome\"]")], []).0.any({ x => x.contains("ui.others") })
     // Of six it says what the first three were called, and how many more there are.
     let six = "{\"found\":[],\"last\":[\"Summer timetable for the islands\",\"Tide table\",\"Notes\",\"Stew\",\"Trains\",\"News\"]}"
-    let heard = there.replace("e.tabIndex = -1, e.focus()", "e.tabIndex = -1, e.focus(), run('ui.says', { text: [...e.querySelectorAll('span:not([aria-hidden=true])')].map(x => x.textContent).join('') })")
     let (asked_six, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", six)], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, heard)
     assert asked_six.any({ x => x.contains("ui.says") && x.contains("\"text\":\"\"") })
     assert called.contains("Reopen the last 6 tabs Summer timetable for th…, Tide table, Notes and 3 more")
