@@ -1,0 +1,1 @@
+mkdir -p lab-out; export BLOOD_TEST_TIMEOUT_MS=300000; blood check 2>&1 | tail -60; blood test processes/haste.blood engine/js/text_tests.blood engine/js/native_tests.blood engine/page/styles_tests.blood engine/page/near_tests.blood engine/page/belt_tests.blood engine/web/sheets_tests.blood 2>&1 | grep -v "^skipped" | tail -60
