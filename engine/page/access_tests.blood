@@ -183,6 +183,22 @@ test "a field that held up a form stays marked invalid until corrected" {
     assert !t.first("textbox").has(INVALID)
 }
 
+test "a link followed by a screen reader leaves the old caret for its destination" {
+    let (l, t) = told("<a href=#note>[1]</a><p id=more>Further reading</p><ol><li id=note>Chart of the lake</li></ol>")
+    let source = t.first("link").id
+    l.p.hear(.Access(.Select { item: source, from: 0, to: 0 }), l.now)
+    t.hear(mut l)
+    assert t.focus == source && t.caret == .Some((source, 0))
+    let _ = l.ask(.Press { key: "Enter" })
+    t.hear(mut l)
+    assert l.eval("location.hash") == "\"#note\"" && t.focus == 0
+    assert t.caret == .Some((t.first("listitem").id, 0)) && t.from.is_none() && t.arrivals == 1
+    // The next selection, even just a caret, counts again.
+    let _ = l.eval("getSelection().collapse(more.firstChild, 3)")
+    t.hear(mut l)
+    assert t.caret == .Some((t.first("paragraph").id, 3)) && t.arrivals == 1
+}
+
 test "a screen reader starts where the link into the page leads" {
     let l = lab_with([("https://a.example/#garden", "<a href=#hill>Walks</a><h2 id=garden>Botanical <em>garden</em></h2><p>The <span id=hill>hill</span></p><div id=forest><h3>Oak</h3><h3>Beech</h3></div>")])
     l.run(500.0)
