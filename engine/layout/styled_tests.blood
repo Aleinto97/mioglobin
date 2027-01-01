@@ -482,6 +482,14 @@ test "a picture that is missing is as large as its sign, unless both sides are g
     assert across("<img id=a src=' ' width=50><picture><img id=b width=50></picture><img id=c srcset='' width=50><img id=d width=50>") == "a 0 50, b 50 0, c 50 0, d 50 50"
 }
 
+test "a picture that is missing isn't squeezed by what is beside it, unless there are words for it or nothing was asked for" {
+    for (what, width) in [("src=x", 40u32), ("src=x alt=''", 40), ("src=''", 40), ("", 0), ("src=x alt=ab", 20)] {
+        assert across("<div style='display: flex; width: 50px'><img id=a $what style='width: 40px; height: 30px'><p style='flex: 0 0 50px'></p></div>") == "a 0 $width"
+        let high = if width == 40 { "30" } else if width == 0 { "0" } else { "23" }
+        assert down("<div style='display: flex; flex-direction: column; height: 50px'><img id=a $what style='width: 40px; height: 30px'><p style='flex: 0 0 50px'></p></div>") == "a 0 $high"
+    }
+}
+
 test "a generated picture that is missing stands in its line all the same, with its margins" {
     for (width, how, at) in [(200u32, "", "0 0"), (0, "", "0 23"), (200, "display: block", "0 23"), (200, "float: left; margin-right: 7px", "7 0"), (200, "display: inline-block; margin-right: 7px", "7 0"), (0, "display: inline-block", "0 23")] {
         let (d, c, t) = sheet_page("div::before { content: url(gone.png); $how }", "<div style='width: ${width}px'><b id=a>one</b></div>", PAGE_VIEW)
