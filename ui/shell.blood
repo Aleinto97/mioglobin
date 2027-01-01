@@ -711,7 +711,7 @@ priv fn Shell.open_face(mut s: Shell, d: Desktop, mut b: hemo.Browser, page: str
     s.by = text_by(d, b)
     let page = page.replace("{KIND}", if b.is_private() { "private" } else if b.is_visit(s.id) { "visit" } else { "" }).replace("{SIDE}", side).replace("{MARK}", hemo.MARK).replace("{VERSION}", hemo.VERSION).replace("--by: 1;", "--by: ${s.by};")
     if std.os.macos() { for (word, there) in MAC_WORDS { page = page.replace(word, there) } }
-    if std.os.windows() { page = page.replace(WINDOWS_WORDS.0, WINDOWS_WORDS.1) }
+    if std.os.windows() { for (word, there) in WINDOWS_WORDS { page = page.replace(word, there) } }
     s.face = b.open_interface(s.id, page, s.view(d))
     s.fit(d, mut b)
 }

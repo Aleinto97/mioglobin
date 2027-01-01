@@ -57,7 +57,7 @@ pub struct Profile {
     /// The folder that somebody chose for the last file: the next question begins there. Nothing before the first.
     saves_in: str = ""
     /// The graphics card unpacks films and paints WebGL, where it can.
-    uses_card: bool = true
+    uses_card: bool = false
 }
 
 /// An address in the history.
@@ -127,7 +127,8 @@ fn Profile.open(name: str, private_of: str) -> Profile needs { std.sys.Fs, std.s
     p.ask_save = (std.sys.Fs.read_text("${p.own}/ask-save") ?? "").trim() == "on"
     p.reopens = (std.sys.Fs.read_text("${p.own}/reopens") ?? "").trim() == "on"
     if p.own != "" { p.saves_in = std.sys.Fs.read_text("${p.own}/saves-in") ?? "" }
-    p.uses_card = (std.sys.Fs.read_text("${p.own}/card") ?? "").trim() != "off"
+    // On Linux that is new, and so it waits until somebody wants it.
+    p.uses_card = match (std.sys.Fs.read_text("${p.own}/card") ?? "").trim() { "on" => true, "off" => false, _ => !std.os.linux() }
     p.quiet = quiet_in(p.own)
     if p.own != "" { p.caret = match (std.sys.Fs.read_text("${p.own}/caret") ?? "").trim() { "on" => .Some(true), "off" => .Some(false), _ => .None } }
     if name == "" { return p }
