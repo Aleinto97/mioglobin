@@ -590,8 +590,14 @@ test "where the desktop puts windows the one that is there has the tabs of the f
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
             let (shells, d) = with_two_from_before(mut b, "620 520 full", "680 430")
+            if std.os.linux() {
+                let (display, w) = hemo.window.desk_over_page(false)
+                d.display = display
+                shells[0].w = w
+            }
             let _ = serve(mut shells[0], mut d, mut b, "ui.reopen", .Null)
             assert b.windows() == 2 && !shells[0].gives_way && shells[0].first == "full screen" && b.tabs.count({ t => t.window == shells[0].id }) == 1
+            if std.os.linux() { assert d.display.shape_of(shells[0].w) == (620.0, 520.0, false) }
         }
     } }
 }
