@@ -218,7 +218,9 @@ priv fn word_end(text: str, bytes: [u8], at: u64, end: u64) -> u64 {
 /// The glyph for the space at `at`.
 priv fn Fonts.space(mut f: Fonts, stack: u64, size: f32, at: u64) -> Glyph {
     let (face, id) = f.space_glyph(stack)
-    f.lone_glyph(face, id, size, at)
+    let one = f.lone_glyph(face, id, size, at)
+    if f.stacks[stack].alone is .Some(units) { one.advance = f.rounded(face, units.to_f64() * f.unit(face, size) + f.apart(face, size)) }
+    one
 }
 
 /// The box that stands for a character without a glyph.
@@ -268,6 +270,12 @@ priv fn Fonts.spaces(mut f: Fonts, stack: u64) -> Spaces {
     f.run.pieces.clear()
     let across = font.look_across(plan, space)
     let spaces: Spaces = if across != [0, 0] { .Joined(across) } else if minds { .Minded } else { .Plain }
+    if spaces != .Plain {
+        f.run.pieces.push(Piece { id: space, at: 0 })
+        font.arrange(plan, looks, mut f.run)
+        f.stacks[stack].alone = .Some(f.run.pieces.fold(0.0f32, { sum, p => sum + p.advance }))
+        f.run.pieces.clear()
+    }
     f.stacks[stack].spaces = .Some(spaces)
     spaces
 }

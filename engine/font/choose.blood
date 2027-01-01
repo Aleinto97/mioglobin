@@ -131,6 +131,8 @@ pub struct Stack {
     priv lines: Option<(u32, bool)> = .None
     /// What its font does around spaces.
     priv spaces: Option<Spaces>
+    /// How wide its rules make one that stands alone, in the units of the font, where there are any for spaces.
+    priv alone: Option<f32> = .None
     /// `Fonts.metrics` for these sizes, and `Fonts.grid` and `Fonts.fine`.
     priv metrics: Vec<(f32, (f32, bool), Metrics)> = []
     /// Something that is shown goes by it, and not only the question which fonts to ask for.
@@ -653,6 +655,7 @@ priv fn Fonts.resolve(mut f: Fonts, stack: u64) {
     f.stacks[stack].space = .None
     f.stacks[stack].lines = .None
     f.stacks[stack].spaces = .None
+    f.stacks[stack].alone = .None
     f.stacks[stack].metrics.clear()
 }
 
