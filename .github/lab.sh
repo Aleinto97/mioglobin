@@ -1,0 +1,2 @@
+mkdir -p lab-out; export BLOOD_TEST_TIMEOUT_MS=300000; blood test engine/js/native_tests.blood 2>&1 | tail -60; blood test engine/js/native_tests.blood --seeds 40 2>&1 | tail -12
+sed -i 's/^const ALL_MIMIC: bool = false/const ALL_MIMIC: bool = true/' engine/page/page.blood; sed -i 's/pub hot: u16 = 60/pub hot: u16 = 1/; s/pub hot_loop: u64 = 1000/pub hot_loop: u64 = 3/; s/pub warm: u16 = 600/pub warm: u16 = 8/' engine/jit/room.blood; export BLOOD_TEST_TIMEOUT_MS=60000; timeout 2400 blood test engine/js engine/web 2>&1 | tee lab-out/test.txt | tail -200
