@@ -4,12 +4,12 @@ namespace js
 
 /// In the order of their numbers in `jit`.
 @inline(always)
-priv fn helpers() -> [jit.Helper; 23] {
+priv fn helpers() -> [jit.Helper; 24] {
     [
         jit.Helper { go: help }, jit.Helper { go: help_call }, jit.Helper { go: help_return }, jit.Helper { go: help_getter }, jit.Helper { go: help_closure }, jit.Helper { go: help_object }, jit.Helper { go: help_scope },
         jit.Helper { go: help_array }, jit.Helper { go: help_empty }, jit.Helper { go: help_item }, jit.Helper { go: help_put_item }, jit.Helper { go: help_add }, jit.Helper { go: help_switch },
         jit.Helper { go: help_set }, jit.Helper { go: help_new }, jit.Helper { go: help_builtin }, jit.Helper { go: help_same }, jit.Helper { go: help_quickly }, jit.Helper { go: help_rise },
-        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow }, jit.Helper { go: help_prop },
+        jit.Helper { go: help_often }, jit.Helper { go: help_stock }, jit.Helper { go: help_grow }, jit.Helper { go: help_prop }, jit.Helper { go: help_look },
     ]
 }
 
@@ -124,6 +124,13 @@ priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64
 @inline(never)
 priv fn help_grow(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
     p.vm.reserve_slots(Object { id: what.to_u32() }, what >> 32)
+    0
+}
+
+/// `Vm.lookups` gets to know about the shape in the lower half and the name in the upper one.
+@inline(never)
+priv fn help_look(mut p: page.Page, _: Option<view Commons>, what: u64) -> u64 {
+    let _ = p.vm.find_slot(what.to_u32(), Key { bits: (what >> 32).to_u32() })
     0
 }
 

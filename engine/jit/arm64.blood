@@ -130,6 +130,7 @@ pub const NOTHING: u32 = 0xD503_201F
 
 /// Any number in a register, in as few instructions as it takes.
 pub fn Asm.set(mut a: Asm, r: u32, n: u64) {
+    if n < 0x1_0000 { return a.put(0xD280_0000 | n.to_u32() << 5 | r) }
     let (zeros, ones) = (0u32, 0u32)
     for i in 0..4u32 {
         let part = n >> (16 * i) & 0xFFFF

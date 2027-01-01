@@ -31,8 +31,8 @@ pub const NO_STR: Str = Str { id: 0 }
 /// Longer strings are refused, as in other engines.
 pub const MAX_STR_LEN: u64 = 0x1FFF_FFE8
 
-/// From this length on, a piece of a string can be a `.Part` of it.
-const LONG_PART: u64 = 1000
+/// From this length on, a piece of a string is a `.Part` of it. Shorter ones lie in their cell, or nearly so. The collector copies what is left of a text that nobody else has any more.
+const LONG_PART: u64 = 32
 
 /// Whoever makes `chars` writes them into the cell. To hand them over took longer than all the rest: they were just written in parts, and the
 /// processor waits when it has to read them as a whole.

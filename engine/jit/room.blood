@@ -91,7 +91,7 @@ pub const LOOK: u64 = 4
 pub fn because(why: u64, pc: u64) -> u64 { why << 32 | pc }
 
 // Which `Helper` does what: any instruction, a call, the end of one, a getter, those that make something, and those that only some values need. And how many there are.
-const HELPS: u64 = 23
+const HELPS: u64 = 24
 const ANY: u32 = 0
 const CALLS: u32 = 1
 const RETURNS: u32 = 2
@@ -119,6 +119,7 @@ const OFTEN: u32 = 19
 /// number is in the lower half has room for so many properties.
 const STOCKS: u32 = 20
 const GROWS: u32 = 21
+const LOOKS: u32 = 23
 /// A property that no slot has: what the document says of itself comes from getters of the browser.
 const HOSTS: u32 = 22
 
@@ -536,7 +537,7 @@ fn Machine.put_words(mut m: Machine, at: u32, words: [u32]) { if m.mimics { m.wr
 
 /// Runs machine code from the instruction at `Exec.pc` on, which has some. Afterwards that is the one where it stopped. Answers why.
 @inline(always)
-pub fn run(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper; 23]) -> u64 {
+pub fn run(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper; 24]) -> u64 {
     p.vm.exec.machine.globals = p.vm.exec.lexical.len()
     // Machine code looks for the place of an instruction without asking whether there is one.
     let n = p.vm.exec.code.len()

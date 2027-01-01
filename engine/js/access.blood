@@ -39,7 +39,8 @@ priv fn Vm.hides_names(vm: Vm, o: Object) -> bool {
 }
 
 /// Names that functions and `arguments` have before anyone asked for them, so that shapes don't tell.
-fn is_lazy_name(k: Key) -> bool { k == Name.Name.key() || k == Name.Length.key() || k == Name.Prototype.key() || k == Name.Callee.key() || k == WellKnown.Iterator.key() }
+pub const LAZY_NAMES: [Key; 5] = [Name.Name.key(), Name.Length.key(), Name.Prototype.key(), Name.Callee.key(), WellKnown.Iterator.key()]
+fn is_lazy_name(k: Key) -> bool { LAZY_NAMES.any({ x => x == k }) }
 
 /// `x.name` into the register `to`, for the instruction at hand when it doesn't know `x`.
 @inline(never)
