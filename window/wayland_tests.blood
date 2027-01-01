@@ -935,6 +935,14 @@ test "wayland: a keymap in words" {
     for sign in ["", "{", "[", "=", "\"", "<", "9999999999999999999999"] { assert read_keymap(SMALL_KEYMAP.replace("]", sign)).keys.len() == 256 }
 }
 
+test "wayland: the desktop opens its menu for the last press, also when a key asks for it" {
+    let d = desk()
+    let _ = hear(mut d, [mouse(d, 0, [5, d.way.tops[0].surface, 28 << 8, 112 << 8]), mouse(d, 3, [6, 10, 0x111, 1]), mouse(d, 3, [7, 11, 0x111, 0]), event(d.way.seat.keyboard, 3, [8, 100, 16, 1])])
+    let _ = said(mut d)
+    d.open_menu(window_of(d), 8.0, 9.0)
+    assert said(mut d) == [(d.way.tops[0].top, 4, [global(d, "wl_seat"), 6, 8, 9])]
+}
+
 test "wayland: keys" {
     let d = desk()
     d.keyboard.map = read_keymap(SMALL_KEYMAP)
