@@ -264,6 +264,16 @@ test "letters become one glyph across a soft hyphen, and are parted where a line
     assert !t.glyphs.any({ g => g.id == 'F' })
 }
 
+test "a line may end at a soft hyphen or a zero width space before signs that have no glyph of their own" {
+    let fonts = fonts_of(even_font(500, 900, [], []))
+    for text in ["a&#8203;&zwj;", "a&shy;&zwnj;", "a&shy;&#x301;", "a&shy;&#xfe0f;", "a&shy;<b>&zwj;</b>", "a a&shy;&zwj; a"] {
+        for width in ["1px", "min-content", "auto"] {
+            let (d, c, t) = page_in(mut fonts, "", "<p id=a style='width: $width'>$text</p>", PAGE_VIEW)
+            assert "$text $width ${named_boxes(d, c, t)[0].1.h >= 23.0}" == "$text $width true"
+        }
+    }
+}
+
 test "letters don't join across a box or a line break" {
     // Here one that joins what comes before it is the next glyph.
     let fonts = fonts_of(even_font(500, 900, [], feature_table("arab", "fina", 1, [1, 6, 1, 1, 1, 0x645])))

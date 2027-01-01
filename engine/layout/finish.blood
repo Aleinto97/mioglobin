@@ -459,7 +459,10 @@ fn Work.close_line(mut w: Work, p: Passage, to: Spot) {
     }
     if end > begin { w.free_glyph(p, item, end - 1, false) }
     if parts && end < p.words[item.words.from + item.words.len - 1].end { w.free_glyph(p, item, end, true) }
-    if over && to.item < p.items.len() && p.items[to.item].kind == .Text { w.free_glyph(p, p.items[to.item], p.items[to.item].glyphs, true) }
+    if !over || to.item >= p.items.len() { return }
+    let next = p.items[to.item]
+    // All of its letters may be joiners, which have no glyph.
+    if next.kind == .Text && next.words.len > 0 && next.glyphs < p.words[next.words.from + next.words.len - 1].end { w.free_glyph(p, next, next.glyphs, true) }
 }
 
 /// How much of the last sign of text item `i` on a line is empty and may hang there.
