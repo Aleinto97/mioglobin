@@ -35,7 +35,7 @@ SHA256 = {'x86_64': '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47e
 OLDEST = {'x86_64': (b'GLIBC_2.2.5\0', 0x09691A75), 'aarch64': (b'GLIBC_2.17\0', 0x06969197)}.get(CPU)
 # What tools/train.py found out about the program, so that clang can put what runs all the time together. An older clang than this can't read it, and Apple counts its own.
 CLANG = 17 if MAC else 20
-PROFILE = 'https://github.com/Aleinto97/Hemoglobin/releases/download/profile-a3/'
+PROFILE = 'https://github.com/Aleinto97/mioglobin/releases/download/profile-a3/'
 PROFILES = {
     'hemo-linux-x86_64.profdata.xz': '7a27700cfde9d78428fe118f04383eab11dcff270f0568c92f5fa881ba82fe13',
     'hemo-linux-x86_64.order.xz': '55a086aea3acc67106a0bbd3b59b96eeddbcb515a7dda311e516f278a7016655',
