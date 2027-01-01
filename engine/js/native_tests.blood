@@ -698,6 +698,10 @@ test "bound functions, arguments, lists of nodes, new texts and mathematics are 
             const shared = function (a, b) { a = 'new'; arguments[1] = 'set'; return [arguments[0], b, arguments.length, arguments[2], arguments[9]] }, longer = function () { arguments.length = 9; return [arguments.length, arguments[1]] }, shorter = function () { delete arguments[0]; return [arguments.length, arguments[0], 0 in arguments] }
             const odd = function () { Object.defineProperty(arguments, 'length', { get() { return 'got' } }); return arguments.length }, strictly = function (a) { 'use strict'; a = 2; return [arguments[0], arguments.length] }
             for (let i = 0; i < 12; i++) for (const f of [counts, first, at, sum, shared, longer, shorter, odd, strictly]) { ask(f); ask(f, 1); ask(f, 1, 'x'); ask(f, 2, 'x', null); ask(f, 1.5, -1) }
+            // The names of objects, which those of one shape share.
+            const named = () => [{ a: 1, b: 2 }, { b: 1, a: 2 }, {}, [1, , 3], 'text', 5, null, Object.freeze({ x: 1 }), Object.defineProperty({ p: 1, q: 2 }, 'p', { enumerable: false }), Object.create({ up: 1 }), { 2: 1, a: 1, 1: 1 }, new Proxy({ z: 1 }, {}), class { static s = 1 }, document.createElement('p')]
+            const names = o => Object.keys(o), keep = o => { const l = Object.keys(o); l.push('more'); l[0] = 'changed'; return Object.keys(o) }, grow = o => { const l = Object.keys(o); o.later = 1; const m = Object.keys(o); delete o.later; return [l, m, Object.keys(o)] }
+            for (let round = 0; round < 8; round++) for (const o of named()) for (const f of [names, keep, grow]) ask(f, o)
             // Lists of nodes, also while they change.
             const root = document.createElement('div'); root.innerHTML = '<p>1</p><p class=k>2</p>three<i name=n>4</i>'
             const lists = [root.childNodes, root.children, root.getElementsByTagName('p'), root.getElementsByClassName('k'), root.querySelectorAll('p'), document.createElement('select').options, document.createElement('form').elements, root.attributes, root.classList, document.styleSheets]

@@ -26,6 +26,8 @@ pub enum Quick {
     TextItself
     /// `toString()` of a number, and what websites call most: `toLowerCase()`, `toUpperCase()` and `trim()`
     NumberText, Lower, Upper, Trim
+    /// `Object.keys(x)`
+    Keys
     /// Any other function of `Math` for one number or two, by what the builtin says that it is: `MathFn.of`
     Math
 }
@@ -66,6 +68,7 @@ fn Quick.of(f: Native) -> Quick {
         .Core(.Math(_)) => .Math
         .Core(.IsArray) | .Array(.Static(.IsArray)) => .IsArray
         .Core(.Object(.Is)) => .Is
+        .Core(.Object(.Keys)) => .Keys
         .Core(.Global(.IsNaN)) | .Core(.Number(.IsNaN)) => .IsNaN
         .Core(.Global(.IsFinite)) | .Core(.Number(.IsFinite)) => .IsFinite
         .Core(.NewNumber) => .ToNumber
@@ -170,6 +173,15 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
             let .Core(.Math(m)) = g.call else { return EMPTY }
             if !x.is_num() || m.takes_two() && !y.is_num() { return EMPTY }
             Value.num(m.of(x.as_num(), if m.takes_two() { y.as_num() } else { 0.0 }))
+        }
+        .Keys => {
+            // Objects of one shape share the list, once somebody has asked for it: `names_of`.
+            if !x.is_obj() || vm.is_exotic(x.as_obj()) { return EMPTY }
+            let names = vm.shapes[vm.objs[x.index()].shape].names
+            if names.is_none() { return EMPTY }
+            let list = vm.take_room(vm.objs[names.id].items.len())
+            list.append_copy(vm.objs[names.id].items)
+            vm.new_array(move list).value()
         }
         .Random => Value.num(vm.random())
         .Pop => if this.is_obj() { vm.take_last(this.as_obj()) ?? EMPTY } else { EMPTY }
