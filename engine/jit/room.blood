@@ -91,7 +91,7 @@ pub const LOOK: u64 = 4
 pub fn because(why: u64, pc: u64) -> u64 { why << 32 | pc }
 
 // Which `Helper` does what: any instruction, a call, the end of one, a getter, those that make something, and those that only some values need. And how many there are.
-const HELPS: u64 = 23
+const HELPS: u64 = 24
 const ANY: u32 = 0
 const CALLS: u32 = 1
 const RETURNS: u32 = 2
