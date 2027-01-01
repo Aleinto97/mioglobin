@@ -26,8 +26,11 @@ struct Known {
     x: u8 = NO
     f: u8 = NO
     sort: Sort = .Any
-    /// Of an object: whether the collector knows already that it changes, its shape, and the register with the address of its slots.
+    /// Of an object: whether the collector knows already that it changes, whether it is an array with its elements in `ObjCell.items`, and one whose elements can be written. Its shape, and the register with the
+    /// address of its slots. Of a number that one has it as a whole number without a sign.
     noted: bool = false
+    listed: bool = false
+    open: bool = false
     slots: u8 = NO
     shape: u32 = js.NO_SHAPE
 }
@@ -116,7 +119,7 @@ priv const FREE_F: u32 = 0x000F_00F0
 
 // --- What is known ------------------------------------------------------------------------------
 
-priv fn Facts.find(f: Facts, r: u32) -> Option<u64> {
+fn Facts.find(f: Facts, r: u32) -> Option<u64> {
     for i in 0..ROWS { if f.rows[i].r == r { return .Some(i) } }
     .None
 }
@@ -164,6 +167,7 @@ priv fn Facts.meet(mut f: Facts, other: Facts) {
         let o = other.rows[j]
         f.rows[i] = Known {
             r: k.r, x: if k.x == o.x { k.x } else { NO }, f: if k.f == o.f { k.f } else { NO }, sort: if k.sort == o.sort { k.sort } else { .Any }, noted: k.noted && o.noted,
+            listed: k.listed && o.listed, open: k.open && o.open,
             slots: if k.slots == o.slots { k.slots } else { NO }, shape: if k.shape == o.shape { k.shape } else { js.NO_SHAPE },
         }
     }
@@ -175,12 +179,16 @@ priv fn Facts.reshaped(mut f: Facts, shape: u32) { for k in mut f.rows { if shap
 /// Any object may have another shape now, and its slots somewhere else.
 priv fn Facts.changed(mut f: Facts) {
     f.reshaped(js.NO_SHAPE)
-    for k in mut f.rows { if k.sort != .Scope { k.slots = NO } }
+    for k in mut f.rows {
+        if k.sort != .Scope && k.sort != .Number { k.slots = NO }
+        k.listed = false
+        k.open = false
+    }
 }
 
 /// The slots of an object of this shape may be somewhere else now, but for the ones that `slots` leads to.
 priv fn Facts.moved(mut f: Facts, shape: u32, slots: u32) {
-    for k in mut f.rows { if k.slots != NO && k.slots.to_u32() != slots && k.sort != .Scope && (k.shape == shape || k.shape == js.NO_SHAPE) { k.slots = NO } }
+    for k in mut f.rows { if k.slots != NO && k.slots.to_u32() != slots && k.sort != .Scope && k.sort != .Number && (k.shape == shape || k.shape == js.NO_SHAPE) { k.slots = NO } }
 }
 
 /// A register of the processor that is free, which the instruction at hand has then.
@@ -782,7 +790,7 @@ fn getter_in(vm: js.Vm, c: js.Cache) -> js.Value {
 }
 
 /// Notes for the collector that the object in a register of the script refers to something else now, if it doesn't know. `x`: the register of the processor that has it.
-priv fn Maker.keen_note(mut m: Maker, r: u32, x: u32) {
+fn Maker.keen_note(mut m: Maker, r: u32, x: u32) {
     let i = m.look.now.row(r)
     if m.look.now.rows[i].noted { return }
     m.a.note_of(m.lay, x)
@@ -1709,6 +1717,12 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
                 return
             }
             let next = if puts { 0 } else { element_guess(vm, m.guess(rb)) }
+            if strikes == 0 && is_list(vm, m.guess(if puts { ra } else { rb })) {
+                if puts { return m.keen_put_element(ra, rb, rc) }
+                m.keen_get_element(ra, rb, if w.kind() == .GetIndex { .None } else { .Some(rc) }, nc)
+                if next != 0 { m.guess_is(ra, next) }
+                return
+            }
             // All of them have to be there before the ways part.
             let _ = m.value(if w.kind() is .SetItem | .SetItemStrict { ra } else { rb })
             if w.kind() is .SetItem | .SetItemStrict {

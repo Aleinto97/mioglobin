@@ -16,6 +16,85 @@ fn view_guess(vm: js.Vm, x: js.Value) -> Option<js.ViewKind> {
     if v.kind is .Data | .F16 | .I64 | .U64 { .None } else { .Some(v.kind) }
 }
 
+/// Whether `x` most likely is an array with its elements in `ObjCell.items`.
+fn is_list(vm: js.Vm, x: js.Value) -> bool { x.is_obj() && x.index() < vm.objs.len() && vm.objs[x.index()].kind is .Array }
+
+/// The number in a register of the script as a whole one without a sign, in the register of the processor that this answers. Leaves if it is none. Uses 1 of the fractions.
+priv fn Maker.whole_of(mut m: Maker, r: u32) -> u32 {
+    if m.look.now.find(r) is .Some(i) && m.look.now.rows[i].sort == .Number && m.look.now.rows[i].slots != NO {
+        m.look.pins |= 1u32 << m.look.now.rows[i].slots.to_u32()
+        return m.look.now.rows[i].slots.to_u32()
+    }
+    let (out, f, w) = (m.out(), m.value_f(r), m.take())
+    m.a.whole32_unsigned(w, f)
+    m.a.f_from_whole32_unsigned(1, w)
+    m.a.cmp_f(f, 1)
+    m.a.b_if(.NotEqual, out)
+    m.sort_is(r, .Number)
+    let i = m.look.now.row(r)
+    m.look.now.rows[i].slots = w.to_u8()
+    w
+}
+
+/// The elements of the array in the registers `r` of the script and `o` of the processor: where they are in 12 and how many in 13, and its cell in 11. Leaves if it is none, or lies elsewhere. Uses 8.
+priv fn Maker.elements_of(mut m: Maker, r: u32, o: u32) {
+    let out = m.out()
+    if m.sort_of(r) != .Object {
+        m.a.cmp(o, TAG)
+        m.a.b_if(.Lower, out)
+        m.sort_is(r, .Object)
+    }
+    m.a.cell(11, o)
+    let i = m.look.now.row(r)
+    if !m.look.now.rows[i].listed {
+        m.a.load8(8, 11, m.lay.kind)
+        m.a.cmp32_n(8, m.lay.array)
+        m.a.b_if(.NotEqual, out)
+        m.look.now.rows[i].listed = true
+    }
+    m.a.load_two(12, 13, 11, m.lay.items)
+}
+
+/// to = x[i], or x[n] without `i`, for an array that has such an element.
+fn Maker.keen_get_element(mut m: Maker, to: u32, x: u32, i: Option<u32>, n: u32) {
+    let (out, o, k) = (m.out(), m.value(x), if i is .Some(r) { m.whole_of(r) } else { 10 })
+    if i.is_none() { m.a.set(10, n.to_u64()) }
+    m.elements_of(x, o)
+    m.a.cmp(k, 13)
+    m.a.b_if(.NotLower, out)
+    let v = m.take()
+    m.a.load_at(v, 12, k)
+    m.a.add_n(8, YES, 1)
+    m.a.cmp(v, 8)
+    m.a.b_if(.Equal, out)
+    m.give(to, v)
+}
+
+/// x[i] = v, for an array that has such an element, or has room for it right behind its last one.
+fn Maker.keen_put_element(mut m: Maker, x: u32, i: u32, v: u32) {
+    let (out, o, y, k) = (m.out(), m.value(x), m.value(v), m.whole_of(i))
+    let (behind, done, at) = (m.a.label(), m.a.label(), m.look.now.row(x))
+    m.elements_of(x, o)
+    m.a.mov(10, k)
+    m.a.cmp(k, 13)
+    m.a.b_if(.NotLower, behind)
+    if !m.look.now.rows[at].open {
+        m.a.load8(8, 11, m.lay.flags)
+        for flag in [js.FROZEN, js.USED_AS_PROTO] { m.a.tbnz(8, flag.trailing_zeros().to_u32(), out) }
+    }
+    // What isn't there yet may be somewhere above it.
+    m.a.load_at(14, 12, k)
+    m.a.add_n(8, YES, 1)
+    m.a.cmp(14, 8)
+    m.a.b_if(.Equal, out)
+    m.a.store_at(y, 12, k)
+    m.keen_note(x, o)
+    m.a.place(done)
+    m.asides.push(Aside { at: behind, asks: APPEND, with: .Some((15, v.to_u16())), also: .Some((9, x.to_u16())), back: done, out })
+    // Both ways have seen to that, and told the collector.
+    m.look.now.rows[at].open = true
+}
+
 /// The address of an element in 8, for the typed array in the register `x` and the index `i`, which is in `n` if it stands in the instruction. Leaves if it is another kind of thing, if it has no such element, or if
 /// it isn't all in its buffer. Uses 9 to 14, and 1 of the fractions.
 priv fn Maker.keen_element(mut m: Maker, x: u32, i: Option<u32>, n: u32, kind: js.ViewKind) {
