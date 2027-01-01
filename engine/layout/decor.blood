@@ -1114,15 +1114,17 @@ priv fn Shape.radii_at(f: Shape, by: css.Edges<f32>) -> paint.Radii {
 }
 
 /// The regions of some sides of a border, which meet the others on the lines from the outer corners
-/// through the inner ones. At round corners those lines go on for as far as the corner does. Next to a side in `below`
-/// they have all of the corner.
+/// through the inner ones. At round corners those lines go on for as far as the corner does, but not past the inner edge of the side
+/// across from it. Next to a side in `below` they have all of the corner.
 priv fn sides_path(outer: Area, inner: Area, radii: paint.Radii, group: [bool; 4], below: [bool; 4] = [false; 4]) -> paint.Path {
     let from = [(outer.left, outer.top), (outer.right, outer.top), (outer.right, outer.bottom), (outer.left, outer.bottom)]
-    let to = [(inner.left, inner.top), (inner.right, inner.top), (inner.right, inner.bottom), (inner.left, inner.bottom)]
+    let corners = [(inner.left, inner.top), (inner.right, inner.top), (inner.right, inner.bottom), (inner.left, inner.bottom)]
+    let to = corners
     for i in 0..4u32 {
         let (dx, dy) = (to[i].0 - from[i].0, to[i].1 - from[i].1)
         if dx == 0.0 && dy == 0.0 { continue }
-        let k = (radii.x[i] / dx.abs()).min(radii.y[i] / dy.abs()).max(1.0)
+        let (wide, high) = ((corners[(i + 2) % 4].0 - from[i].0).abs(), (corners[(i + 2) % 4].1 - from[i].1).abs())
+        let k = (radii.x[i].min(wide) / dx.abs()).min(radii.y[i].min(high) / dy.abs()).max(1.0)
         to[i] = (from[i].0 + dx * k, from[i].1 + dy * k)
     }
     let out = paint.Path.new()
