@@ -53,7 +53,7 @@ pub enum FormHelper {
     EncodeForm
     /// `(element)`: it, or for a form all of its controls, as far as something is wrong with them.
     InvalidIn
-    /// `(control)`: says what is wrong with it.
+    /// `(control, at)`: says what is wrong with it, below `at`.
     Complain
     ResetForm
     /// `(form)`: the button that Enter presses, null without one, or `undefined` when it is disabled.
@@ -155,7 +155,7 @@ priv fn form_help(mut p: page.Page, f: FormHelper, a: js.Args) -> js.Value fails
         }
         .Complain => {
             let problem = problem_text(p, n, validity(mut p, n))
-            complain(mut p, n, problem)
+            complain(mut p, node_of(p, p.vm.arg(a, 1)), problem)
             p.web.input.note = "The form wasn't sent, because of ${describe(p, n)}: $problem"
             js.UNDEFINED
         }
