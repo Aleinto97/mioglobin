@@ -342,6 +342,10 @@ fn Page.work_own(mut p: Page, now: f64) -> Status {
     .Idle(p.wakes_at())
 }
 
+/// Whether something comes before its next task, such as the end of a change to a database. What the page says until then goes out together with that:
+/// whoever hears that a script is done may close the page at once.
+pub fn Page.goes_on(p: Page) -> bool { !p.first.is_empty() && p.vm.jobs.is_empty() && p.thrown.is_empty() && p.vm.exec.is_idle() }
+
 /// Runs microtasks. Answers `false` when some are left for the next time, or one threw.
 fn Page.run_jobs(mut p: Page) -> bool {
     while js.run_job(mut p) is .Some(r) {
