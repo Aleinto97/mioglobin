@@ -140,6 +140,11 @@ fn Driver.talk_on(mut d: Driver, mut b: hemo.Browser) -> bool needs { hemo.Machi
             let r = try d.step_task(mut b, mut t)
             match move r {
                 .Err(e) => {
+                    // That its frame is gone says why a script broke off.
+                    if t.phase is .Asked && is_gone(b, t) {
+                        d.tell_events(mut b)
+                        d.say_ready()
+                    }
                     say(t.socket, refusal(t.id, if t.name == "input.setFiles" { e.code.clone() } else { bidi_code(e.code) }, e.message))
                     moved = true
                     break
@@ -150,7 +155,7 @@ fn Driver.talk_on(mut d: Driver, mut b: hemo.Browser) -> bool needs { hemo.Machi
                 }
                 .Ok(.Done(result)) => {
                     // A dialog can stand between a window and its end, and whoever answered it hears of that first.
-                    if t.name == "browsingContext.handleUserPrompt" { for e in move std.mem.take(mut b.happened) { d.tell_event(b, move e) } } else { d.tell_events(mut b, t.name.starts_with("script.")) }
+                    if t.name == "browsingContext.handleUserPrompt" { for e in move std.mem.take(mut b.happened) { d.tell_event(b, move e) } } else { d.tell_events(mut b, t.name.starts_with("script.") && is_gone(b, t)) }
                     // What a document did comes before the word that it is there, and nothing after the word that nobody listens any more.
                     if t.phase is .Arriving || t.name.starts_with("session.") { d.talk.turns.end() }
                     d.say_ready()

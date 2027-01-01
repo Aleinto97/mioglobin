@@ -31,6 +31,9 @@ fn page_there(b: hemo.Browser, p: Place) -> Option<u32> {
     .Some(b.pages[i].number)
 }
 
+/// Whether the document that a command asked is no longer there.
+fn is_gone(b: hemo.Browser, t: Task) -> bool { page_there(b, t.place) != .Some(t.page) }
+
 /// Fails if a context is no window.
 priv fn window_only(p: Place) -> Place fails { Failure } { if p.around == 0 { p } else { fail bad("${p.name()} is a frame, not a window") } }
 
