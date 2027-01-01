@@ -114,6 +114,29 @@ test "what was in the last window comes back in the next one, if the user wants 
     } }
 }
 
+test "the tabs of the last time wait while the user only looks at what another program opened" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            for name in ["a", "b"] { let _ = b.pretend_tab("https://a.example/$name") }
+            b.close_front(b.front())
+            b.open_from_outside(["https://b.example/letter"])
+            assert !b.has_begun() && b.last_tabs().len() == 2
+            b.close_tab(b.tabs[0].id)
+            let (letter, _) = b.pretend_tab("https://b.example/letter")
+            b.tabs[b.tab(letter) ?? 0].is_brought = true
+            // Whoever ends the browser now finds them again, and the letter among the closed ones.
+            let all = b.tabs_to_keep()
+            assert !b.has_begun() && [p.visits[0].0.clone() for p in all if p.was_open] == ["https://a.example/a", "https://a.example/b"] && all[all.len() - 1].visits[0].0 == "https://b.example/letter"
+            // An update goes on with what is there.
+            b.newer.again = true
+            assert [p.visits[0].0.clone() for p in b.tabs_to_keep() if p.was_open] == ["https://b.example/letter"]
+            b.newer.again = false
+            let _ = b.pretend_tab("https://a.example/c")
+            assert b.has_begun() && [p.visits[0].0.clone() for p in b.tabs_to_keep() if p.was_open] == ["https://b.example/letter", "https://a.example/c"]
+        }
+    } }
+}
+
 test "a browser that broke twice has an empty tab in front, and its others load when somebody clicks them" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>

@@ -102,6 +102,11 @@ fn Browser.save_tabs(mut b: Browser) needs { Machine } {
     b.keep("${b.profile.folder}/tabs", pack(PastTabs { format: PAST_FORMAT, list: b.tabs_to_keep() }))
 }
 
+priv fn closed_one(p: PastTab) -> PastTab { PastTab { was_open: false, was_shown: false, ..p.clone() } }
+
+/// Whether the user went anywhere since the start. Until then they may want the tabs of the last time, also if a link in another program led them here.
+pub fn Browser.has_begun(b: Browser) -> bool { b.tabs.any({ t => t.is_own() && !t.is_drawn() && !t.is_brought }) }
+
 /// The closed ones, and behind them those that are there.
 fn Browser.tabs_to_keep(b: Browser) -> Vec<PastTab> { b.tabs_and_places().0 }
 
@@ -122,9 +127,10 @@ fn Browser.tabs_and_places(b: Browser) -> (Vec<PastTab>, Vec<u32>) {
         if !mine.is_empty() && !open.is_empty() { open.push(PastTab { visits: [], at: 0, was_open: true }) }
         open.append_move(move mine)
     }
-    // Those of the time before stay the last ones until there are others.
-    let list = [(if open.is_empty() { p.clone() } else { PastTab { was_open: false, was_shown: false, ..p.clone() } }) for (p, _) in b.closed if open.is_empty() || !p.visits.is_empty()]
-    list.append_move(move open)
+    // Those of the time before stay the last ones until there are others. What another program opened takes their place only for an update, which goes on with what is there.
+    let stays = open.is_empty() || !b.has_begun() && !b.newer.again && b.closed.any({ x => x.0.was_open })
+    let list = [(if stays { p.clone() } else { closed_one(p) }) for (p, _) in b.closed if stays || !p.visits.is_empty()]
+    if stays { list.append_move([closed_one(p) for p in open if !p.visits.is_empty()]) } else { list.append_move(move open) }
     (list, ids)
 }
 

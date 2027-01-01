@@ -413,7 +413,7 @@ pub fn open(move options: hemo.Options, addresses: [str], move wishes: hemo.wind
             shells[0].begin(mut d, mut b, b.front())
             // An address from outside comes after them, to the front.
             if b.profile.reopens && !again && !has_agents { b.reopen_last() }
-            for a in addresses { let _ = b.open_tab(a, true) }
+            for a in addresses { b.bring(a) }
             if b.tabs.is_empty() { shells[0].act(mut d, mut b, "new tab") }
             if again { shells[0].reopen(mut b, calm) }
         }
@@ -1740,7 +1740,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
                 go = "{\"url\":${quote(address)},\"search\":$search,\"more\":${quote(more)},\"to\":${quote(to)}}"
             }
             // Only until the user goes anywhere: after that they know what they want.
-            let last = if b.tabs.all({ t => !t.is_own() || t.is_drawn() }) { [quote(if b.profile.lists_places { x } else { "" }) for x in b.last_tabs()] } else { [] }
+            let last = if !b.has_begun() { [quote(if b.profile.lists_places { x } else { "" }) for x in b.last_tabs()] } else { [] }
             return "{\"result\":{\"go\":$go,\"found\":[${std.text.join(found, ",")}],\"last\":[${std.text.join(last, ",")}],\"bare\":${!b.profile.lists_places}}}"
         }
         "ui.tabs" => return "{\"result\":[${std.text.join([describe_place(x) for x in b.open_tabs(word(p, "text"))], ",")}]}"
@@ -2457,7 +2457,7 @@ priv fn entries(b: hemo.Browser, window: u32, menu: str) -> Vec<desk.Entry> need
 
 /// The user wants something of the app while it has no window. Whatever needs one gets one.
 priv fn act_alone(mut d: Desktop, mut b: hemo.Browser, e: hemo.window.EventKind) needs { Desk } {
-    if e is .Opens(addresses) { for a in addresses { let _ = b.open_tab(a, true) } }
+    if e is .Opens(addresses) { for a in addresses { b.bring(a) } }
     let .Picked(what) = e else { return }
     let is_loading = b.downloads.any({ x => x.is_running() })
     match what {
@@ -2583,7 +2583,7 @@ priv fn Shell.take(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, e: hemo.wi
             if d.is_guest { return d.display.start_guest(b.words_for_user(addresses)) }
             if s.has_agents || b.is_private() { return b.open_for_user(addresses) }
             if b.has_small_links() { return b.open_from_outside(addresses) }
-            for a in addresses { s.open_beside(mut b, a) }
+            for a in addresses { s.open_beside(mut b, a, true) }
             d.display.raise(s.w, "")
         }
         .Right(token) => if s.little.is_some() { b.leave_little(token) } else if s.starts.try_remove(0) is .Some(x) { x.go(token) }
@@ -2791,9 +2791,9 @@ priv fn link_in_file(path: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Opens an address in a new tab, or in the place of an empty one.
-priv fn Shell.open_beside(s: Shell, mut b: hemo.Browser, address: str) needs { Desk } {
+priv fn Shell.open_beside(s: Shell, mut b: hemo.Browser, address: str, is_brought: bool = false) needs { Desk } {
     let empty = b.active_in(s.id)
-    let _ = b.open_tab(address, true, 0, 0, s.id)
+    if is_brought { b.bring(address, s.id) } else { let _ = b.open_tab(address, true, 0, 0, s.id) }
     if b.active_in(s.id) != empty && b.tabs.any({ t => t.id == empty && t.is_free() }) { b.close_tab(empty) }
 }
 
