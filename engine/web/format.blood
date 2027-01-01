@@ -255,7 +255,7 @@ priv fn unwrap(mut p: page.Page, n: dom.NodeId) {
 }
 
 /// Puts all that is in `from` at the end of `to`.
-priv fn pour(mut p: page.Page, from: dom.NodeId, to: dom.NodeId) { while p.dom.nodes[from.i].first.is_some() { p.dom.append(to, p.dom.nodes[from.i].first) } }
+priv fn pour(mut p: page.Page, from: dom.NodeId, to: dom.NodeId) { for c in p.dom.children(from) { p.dom.append(to, c) } }
 
 /// Gives an element another name. It becomes another element then.
 priv fn rename(mut p: page.Page, n: dom.NodeId, name: str) -> dom.NodeId {
