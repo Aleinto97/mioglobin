@@ -249,6 +249,25 @@ priv fn name_wait(host: str, servers: u32, seconds: u32) -> u32 {
     if servers > 1 && seconds > 1 && host.contains(".") { 1 } else { seconds }
 }
 
+/// Gives back what earlier calls left on the stack of this thread, except for a little below this one. Loading a page with secure connections takes 200 to 500 kB of it in each of 70 threads, and
+/// those wait for more to do for as long as the browser runs.
+fn rest_stack() needs { Names } {
+    if std.os.target() is .Linux {
+        // The largest `pthread_attr_t` has 64 bytes.
+        let (about, from, bytes) = ([0u64; 16], 0u64, 0u64)
+        if Names.about_thread(Names.pthread_self(), mut about) != 0 { return }
+        let (knows, here) = (Names.stack_in(about, mut from, mut bytes) == 0, Names.place_of(mut about, 0, 0))
+        let _ = Names.forget_about(mut about)
+        if !knows || here < from || here >= from + bytes { return }
+        // Calls from here go on below. Nowhere is a page of memory larger than this step.
+        let (first, end) = ((from + STACK_STEP - 1) / STACK_STEP * STACK_STEP, (here - STACK_STEP / 2) / STACK_STEP * STACK_STEP)
+        let dont_need: i32 = 4
+        if end > first { let _ = Names.madvise(first, end - first, dont_need) }
+    }
+}
+
+priv const STACK_STEP: u64 = 65536
+
 shareable extern service Names {
     fn getaddrinfo(host: std.ffi.CStr, service: u64, about: Listed, mut list: u64) -> i32 = "getaddrinfo"
     fn freeaddrinfo(list: u64) = "freeaddrinfo"
@@ -261,6 +280,19 @@ shareable extern service Names {
     fn address(@ptr mut to: [u8], from: u64, bytes: u64) -> u64 = "memcpy"
     fn pthread_create(mut thread: u64, about: u64, run: std.ffi.CFn<u64>, with: u64) -> i32 = "pthread_create"
     fn pthread_detach(thread: u64) -> i32 = "pthread_detach"
+    // For `rest_stack`. The last one moves nothing: it only says where something is.
+    @target(os: "linux")
+    fn pthread_self() -> u64 = "pthread_self"
+    @target(os: "linux")
+    fn about_thread(thread: u64, @ptr mut about: [u64]) -> i32 = "pthread_getattr_np"
+    @target(os: "linux")
+    fn stack_in(@ptr about: [u64], mut from: u64, mut bytes: u64) -> i32 = "pthread_attr_getstack"
+    @target(os: "linux")
+    fn forget_about(@ptr mut about: [u64]) -> i32 = "pthread_attr_destroy"
+    @target(os: "linux")
+    fn madvise(from: u64, bytes: u64, advice: i32) -> i32 = "madvise"
+    @target(os: "linux")
+    fn place_of(@ptr mut of: [u64], from: u64, bytes: u64) -> u64 = "memmove"
     @c_symbol("hemo_ask_four")
     fn asker() -> std.ffi.CFn<u64>
 }

@@ -401,7 +401,10 @@ pub fn Net.run(n: Net) needs { Outside, std.tasks.Tasks } {
                 .Start(key) => {
                     later = network.sample(n, wall_now())
                     if std.os.target() is .Linux { n.ask_linux(mut asked) }
-                    let task: std.tasks.Task<(), std.tasks.NoError> = fork { n.work(key) }
+                    let task: std.tasks.Task<(), std.tasks.NoError> = fork {
+                        n.work(key)
+                        rest_stack()
+                    }
                     hands.push_linear(Working { key, task: move task })
                 }
                 .Ended(key) => {
