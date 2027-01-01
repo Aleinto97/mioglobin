@@ -1836,6 +1836,13 @@ test "with the tabs above the page others stand beside it as well: with the mous
     assert wrong == "" && !asked.any({ a => a.contains("ui.beside") })
 }
 
+test "in a narrow tab the name has the room of the cross until the mouse is there" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "Tea and bread $id", session: Map.new(), told: Set.new() } for id in 1..=9u32]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => run('ui.says', { all: [...document.querySelectorAll('#tabs .tab')].map(e => e.children[1].offsetWidth > 40 ? 1 : 0).join('') }))")
+    let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}", "{\"name\":\"try\",\"data\":null}"], [], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+    assert wrong == "" && asked.any({ x => x.contains("\"all\":\"011111111\"") })
+}
+
 test "one of the tabs beside each other has room for its name, also behind another one, and the letters of the spaces differ" {
     let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => run('ui.says', { all: [...document.querySelectorAll('.part')].map(e => e.offsetWidth >= 100 && e.children[1].offsetWidth > 40 ? 1 : 0).join('') + ' ' + [...document.querySelectorAll('#dots .dot')].map(e => e.textContent).join(' ') }))")
     let spaces = [hemo.Space { id: i.to_u32(), name: name.clone(), ..hemo.Space {} } for (i, name) in [(0u64, "Home"), (1, "Studio"), (2, "my Study"), (3, "study"), (4, "Garden")]]
