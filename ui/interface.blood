@@ -3194,6 +3194,8 @@ function take(offer, apart) {
             reset_address()
         })
     }
+    // An empty tab was only the way to one that is open already.
+    if (t.fresh && !apart && !beside && (offer.tab && offer.tab !== t.id || is_pinned(offer))) run('ui.close', { tab: t.id, empty: true })
     leave_address()
 }
 

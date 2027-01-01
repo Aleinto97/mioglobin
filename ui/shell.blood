@@ -1580,7 +1580,10 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             "close" => s.leave(d, mut b)
             _ => {}
         }
-        "ui.close" => b.ask_to_close(number(p.get_view("tab")).to_u32())
+        "ui.close" => {
+            let id = number(p.get_view("tab")).to_u32()
+            if !is_on(p, "empty") || b.tabs.any({ t => t.id == id && t.is_free() }) { b.ask_to_close(id) }
+        }
         "ui.move_out" => b.move_out(number(p.get_view("tab")).to_u32())
         "ui.carry" => {
             d.carried = number(p.get_view("tab")).to_u32()
