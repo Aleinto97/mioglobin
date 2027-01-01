@@ -163,6 +163,14 @@ svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width
 }
 .tab:hover { background: var(--hover); }
 .tab[aria-selected=true] { background: var(--bar); color: var(--ink); }
+/* Those whose pages stand beside each other are one piece, also while another one is in front. */
+html:not(.side) .part { width: min(var(--most, 224px), 176px); background: color-mix(in srgb, var(--bar) 45%, transparent); }
+html:not(.side) .part:not(.first) { margin-left: -2px; border-top-left-radius: 0; }
+html:not(.side) .part:not(.last) { border-top-right-radius: 0; }
+html:not(.side) .tab.part:not(.first)::before { content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 15px; background: var(--soft); opacity: 0.4; }
+html:not(.side) .part:hover { background: var(--hover); }
+html:not(.side) .part.shows { background: var(--bar); }
+html:not(.side) .part.shows[aria-selected=true] { background: var(--this-word) var(--bar); }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab button { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: var(--corner-s); color: var(--soft); visibility: hidden; }
 .tab:hover button, .tab[aria-selected=true] button { visibility: visible; }
@@ -336,14 +344,14 @@ input::placeholder { color: var(--soft); }
 /* What is around each ends in the middle between two, or it would lie on the frame of the other one. */
 .pane { position: fixed; top: var(--top); bottom: var(--edge); border-radius: var(--corner); box-shadow: 0 0 0 1px var(--line), 0 0 0 8px var(--strip); clip-path: inset(-8px -4px); pointer-events: none; }
 .pane.at { box-shadow: 0 0 0 2px var(--dot), 0 0 0 8px var(--strip); }
-.flush .pane { border-radius: 0; }
+.flush .pane { border-radius: 0; clip-path: inset(0 -4px); }
 .flush .pane.at { box-shadow: inset 0 0 0 2px var(--dot), 0 0 0 8px var(--strip); }
 /* Where a page would stand that somebody holds there. */
 #zone { position: fixed; top: var(--top); bottom: var(--edge); border: 2px solid var(--dot); border-radius: var(--corner); background: color-mix(in srgb, var(--raised) 70%, transparent); pointer-events: none; }
 /* Above the page it keeps the place of the address, while that is in the middle of the window. */
 #slot { height: 32px; background: var(--field); }
 #row #slot { flex: 1; min-width: 0; margin: 0 6px; display: flex; border-radius: var(--corner); }
-html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
+html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
 .side #bar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--wide); display: flex; flex-direction: column; padding: 8px; background: none; border: 0;
     --hover: color-mix(in srgb, var(--raised) 45%, transparent); --press: color-mix(in srgb, var(--raised) 80%, transparent); --field: color-mix(in srgb, var(--raised) 60%, transparent); }
 .side :is(.tab, #slot) { border-radius: var(--corner); }
@@ -384,7 +392,7 @@ html:not(.side) :is(#sheet, #panes, #bar > #slot, #faves, #here, #lists, #agents
 .side #tabs .part:not(.first, [aria-selected=true])::before { display: block; content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 16px; background: var(--soft); opacity: 0.3; }
 .side .tab.shows { background: var(--raised); }
 .side .tab.shows:not([aria-selected=true]) { color: var(--soft); }
-.many.shows:not([aria-selected=true], :hover) .sign { opacity: var(--pale); }
+.side .many.shows:not([aria-selected=true], :hover) .sign { opacity: var(--pale); }
 .side .part:not(.shows):hover { background: var(--press); }
 .side .many.shows { width: 38px; }
 .side .many.shows[aria-selected=true] { width: calc(100% - 38px * (var(--parts) - 1)); }
@@ -1776,8 +1784,10 @@ pull.onkeydown = e => {
 // --- Pages beside each other ---
 
 const GAP = 8
-/// The tabs that are one row at the side with this one.
-const row_of = t => side && t?.row ? state.tabs.filter(x => x.row === t.row) : t ? [t] : []
+/// Narrow windows have no room for that, and those of agents and the small ones that pages open have only one.
+const has_rows = () => !!KEPT && innerWidth >= LEAST
+/// The tabs that are one row with this one.
+const row_of = t => has_rows() && t?.row ? state.tabs.filter(x => x.row === t.row) : t ? [t] : []
 /// Where the pages are that show, from the left to the right. The window finds the same places: `rows.blood`.
 function pages() {
     const [left, , edge] = page_at(), row = row_of(tab()), all = innerWidth - left - edge
@@ -1828,17 +1838,20 @@ function new_line() {
     }
     return e
 }
-const BESIDE = 'Side by side with this page'
+const BESIDE = 'Side by side with this page', SPLIT = 'Open something side by side'
 const is_page = t => !!t && !is_drawn(t) && !t.print
 /// Whether a tab can stand beside others.
-const can_stand = t => side && is_page(t)
+const can_stand = t => has_rows() && is_page(t)
+/// Whether two of them have the same sign-ins, or one is that of an agent, which keeps its own.
+const are_kin = (t, o) => t.user === o.user || [t, o].some(x => x.agent?.is === 'own')
 /// Whether this one can come to those that show.
-const can_join = t => can_stand(t) && can_stand(tab()) && !row_of(tab()).includes(t) && row_of(tab()).length < 4
-/// Where a tab would stand that somebody lets go of there: at the left or at the right of a page.
+const can_join = t => can_stand(t) && can_stand(tab()) && are_kin(t, tab()) && !row_of(tab()).includes(t) && row_of(tab()).length < 4
+/// Where a tab would stand that somebody lets go of there: at the left or at the right of a page. From above, one goes straight down to have it in a window of
+/// its own, so that only the edges are for this.
 function zone_at(x, y, id) {
-    const all = pages(), top = page_at()[1], p = side && y > top && all.find(p => x >= p.x && x < p.x + p.wide)
-    if (!p || p.t.id === id || !can_stand(p.t) || all.filter(p => p.t.id !== id).length > 3) return null
-    const far = Math.min(p.wide * 0.35, 260), left = x < p.x + far
+    const all = pages(), top = page_at()[1], p = y > top && all.find(p => x >= p.x && x < p.x + p.wide), t = state.tabs.find(t => t.id === id)
+    if (!p || p.t.id === id || !can_stand(p.t) || t && !are_kin(t, p.t) || all.filter(p => p.t.id !== id).length > 3) return null
+    const far = side ? Math.min(p.wide * 0.35, 260) : Math.min(p.wide * 0.2, 96), left = x < p.x + far
     return left || x > p.x + p.wide - far ? { beside: p.t.id, left, x: left ? p.x : p.x + p.wide / 2, wide: p.wide / 2 } : null
 }
 function show_zone(z) {
@@ -1849,7 +1862,7 @@ function show_zone(z) {
 // --- Tabs and buttons ---
 
 let dragged = null
-/// The tab that showed before somebody took hold of the one that they drag. That one comes back as soon as it leaves the side, to have it beside this one.
+/// The tab that showed before somebody took hold of the one that they drag. That one comes back as soon as it leaves the others, to have it beside this one.
 let was_on = 0
 /// What of a tab somebody pressed: its cross, or its sound. `first` is that of several quick clicks: a tab gets its cross with the first one, perhaps right
 /// below the mouse, and two clicks on a tab don't close it.
@@ -1878,6 +1891,7 @@ $('tabs').addEventListener('contextmenu', e => {
         ['Reload', id === state.active ? 'Ctrl+R' : '', !is_drawn(t) && (() => run('reload', { tab: id }))],
         ['Duplicate', '', is_page(t) && (() => run('ui.duplicate', { tab: id }))],
         ['Move to new window', '', state.tabs.length > 1 && (() => run('ui.move_out', { tab: id }))],
+        ...id === state.active && can_stand(t) && row_of(t).length < 4 ? [[SPLIT, '', () => ask('beside')]] : [],
         ...row_of(t).length > 1 ? [['Alone again', '', () => run('ui.alone', { tab: id })]] : can_join(t) ? [[BESIDE, '', () => run('ui.beside', { tab: id, to: state.active })]] : [],
         [t.silent ? 'Unmute' : 'Mute', '', () => run('ui.hush', { tab: id, on: !t.silent })],
         ['Put to sleep', '', can_sleep(t) && (() => put_to_sleep([t]))],
@@ -1926,7 +1940,7 @@ function lift(on) {
     if (!on) e?.classList.remove('leaves'), run('ui.put_back')
     if (!on || !e) return
     const back = state.tabs.find(t => t.id === was_on)
-    if (side && back && was_on !== id && state.active === id) run('select', { tab: was_on })
+    if (back && was_on !== id && state.active === id) run('select', { tab: was_on })
     carried = id
     // The desktop may take it from here, and says itself where it is. Until that has its picture, nothing about it changes.
     run('ui.carry', { tab: id, ...picture_of(e) }).then(taken => {
@@ -1947,7 +1961,10 @@ addEventListener('pointermove', e => { if (!e.buttons && (dragged !== null || he
 addEventListener('pointermove', e => {
     if (dragged === null) return
     const r = $(side ? 'bar' : 'strip').getBoundingClientRect(), far = Math.max(r.top - e.clientY, e.clientY - r.bottom, r.left - e.clientX, e.clientX - r.right)
+    const was = leaves
     lift(far > 25)
+    // Back among the others it is the one in front again.
+    if (was && !leaves && was_on && was_on !== dragged) run('select', { tab: dragged })
     if (leaves) show_zone(zone_at(e.clientX, e.clientY, dragged))
     else if (lifted && (lifted.goes ||= Math.abs(e.clientX - lifted.x) > 4)) follow(e.clientX)
 })
@@ -2214,7 +2231,7 @@ for (const id of ['faves', 'pins']) {
         const row = row_at(e)
         if (!row || e.target.closest('button, input')) return
         if (e.button === 1) e.preventDefault(), row.dataset.id && run('ui.close', { tab: +row.dataset.id })
-        if (e.button === 0 && !e.target.closest('.sound')) dragged = +row.dataset.id || null, hold(e, row)
+        if (e.button === 0 && !e.target.closest('.sound')) dragged = +row.dataset.id || null, was_on = 0, hold(e, row)
     })
     for (const type of ['click', 'auxclick']) box.addEventListener(type, e => {
         const row = row_at(e), tab = +row?.dataset.id
@@ -3001,7 +3018,7 @@ async function look() {
         offers = all.map(from => ({ from, url: '', title: `Bring your ${from === 'Arc' ? 'spaces and pinned tabs' : 'bookmarks'} from ${from}`, names: '' }))
         offers.push(all.length ? { url: '', title: 'Import passwords from a CSV file', act: open_passwords, sign: 'key' } : { url: '', title: 'Bring your bookmarks', names: 'in a file from another browser', act: () => run('ui.import_stars'), sign: 'star' })
     }
-    if (side) add_own(text)
+    if (side || asking === 'beside') add_own(text)
     else offers.splice(offers.filter(o => o.is_typed || o.is_whole).length, 0, ...acts_in(plugin_acts(), text)), offers = offers.filter(o => !text || o.tab !== state.active).slice(0, 10)
     chosen = r.go ? 0 : -1
     draw_offers()
@@ -3019,7 +3036,7 @@ function acts_in(all, text) {
     return text.length < 2 ? [] : all.filter(c => c?.[2] && name.split(/\s+/).every(w => `${c[0]} ${c[3] ?? OTHER_NAMES[c[0]] ?? ''}`.toLowerCase().split(' ').some(x => x.startsWith(w)))).slice(0, 3)
         .map(([title, keys, act]) => ({ url: '', title, keys, act }))
 }
-/// At the side the field also finds what is open in this window, and what the browser can do, by its name.
+/// At the side the field also finds what is open in this window, and what the browser can do, by its name. So does the one that asks what to have beside a page.
 function add_own(text) {
     const words = text.toLowerCase().split(/\s+/), first = offers.filter(o => o.is_typed || o.is_whole), is_beside = asking === 'beside'
     const others = offers.filter(o => !first.includes(o) && o.tab !== state.active && !(is_beside && o.tab && !can_join(state.tabs.find(t => t.id === o.tab)))).map(o => ({ ...o, icon: pin_of(o)?.icon || o.icon }))
@@ -3455,7 +3472,7 @@ function commands() {
     return [...entries(quiet_there), ...plugin_acts(), ['Zoom in', 'Ctrl++', press('zoom in')], ['Zoom out', 'Ctrl+-', press('zoom out')],
         ['Pin this page', '', can_pin && (() => run('ui.pin', { ...to, into: space().root }))], ['Make this page a favourite', '', can_pin && (() => run('ui.pin', { ...to, into: FAVES }))],
         [t?.silent ? 'Unmute this tab' : 'Mute this tab', '', () => run('ui.hush', { ...to, on: !t.silent })], ['Duplicate this tab', '', is_page(t) && (() => run('ui.duplicate', to))],
-        ['Open something side by side', '', can_stand(t) && row_of(t).length < 4 && (() => ask('beside'))], ['Show this page alone again', '', row_of(t).length > 1 && (() => run('ui.alone', to))],
+        [SPLIT, '', can_stand(t) && row_of(t).length < 4 && (() => ask('beside'))], ['Show this page alone again', '', row_of(t).length > 1 && (() => run('ui.alone', to))],
         ['Move this tab to a new window', '', state.tabs.length > 1 && (() => run('ui.move_out', to))], ['Close this tab', 'Ctrl+W', press('close')], ['Clear the tabs of today', '', $('tidy').onclick],
         ['Dark mode', is_dark() ? 'On' : 'Off', !is_private && (() => set('dark', 'other'))], ['Dark pages', is_dark() && state.night ? 'On' : 'Off', !is_private && darken_pages],
         ['Clear history and data', 'Ctrl+Shift+Del', open_clear], ['Search engine', '', press('settings search')], ['Plugins', '', press('settings plugins')], ['Tabs on top', '', () => put_side('top')], ['About Hemoglobin', '', press('settings about')],

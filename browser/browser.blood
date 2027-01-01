@@ -1736,9 +1736,9 @@ pub fn Browser.move_tab(mut b: Browser, id: u32, to: u64) needs { Machine } {
         let mine = [i for i in 0..b.tabs.len() if b.tabs[i].window == x.window]
         let _ = try b.tabs.insert(if to < mine.len() { mine[to] } else { b.tabs.len() }, x)
     }
-    // Away from those that it stood beside it is alone.
-    if row != 0 && b.tab(id) is .Some(t) && !(t > 0 && b.tabs[t - 1].row == row || t + 1 < b.tabs.len() && b.tabs[t + 1].row == row) { b.leave_row(id) }
-    b.sort_tabs()
+    // Away from those that it stood beside it is alone. Above the page they go along, or whoever drags one a little too far would take them apart.
+    if b.has_side && row != 0 && b.tab(id) is .Some(t) && !(t > 0 && b.tabs[t - 1].row == row || t + 1 < b.tabs.len() && b.tabs[t + 1].row == row) { b.leave_row(id) }
+    b.sort_tabs(id)
     b.news.push(.Tabs)
 }
 

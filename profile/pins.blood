@@ -246,13 +246,17 @@ fn Browser.let_go(mut b: Browser, t: u64) {
 }
 
 /// Those with a place at the side stand before all others in the strip, in the order of that, and those of a row together. So the keys go through them as somebody
-/// sees them.
-fn Browser.sort_tabs(mut b: Browser) {
+/// sees them. The row of the tab `moved` goes where that is.
+fn Browser.sort_tabs(mut b: Browser, moved: u32 = 0) {
     if b.sorts_later || !b.tabs.any({ t => t.row != 0 }) && (!b.keeps() || !b.tabs.any({ t => t.home != "" })) { return }
     let places = if b.keeps() { b.places_at_side() } else { [] }
     let ranks: Vec<(u64, u64)> = [(if b.tabs[i].home == "" { std.u64.MAX } else { places.find_index({ p => p.0 == b.tabs[i].space && p.1 == b.tabs[i].home }) ?? std.u64.MAX }, i) for i in 0..b.tabs.len()]
-    let firsts = [(if x.row == 0 { std.u64.MAX } else { b.tabs.find_index({ y => y.row == x.row && y.window == x.window }) ?? std.u64.MAX }) for x in b.tabs]
-    js.sort_by(mut ranks, { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else if std.num.min(firsts[a.1], a.1) != std.num.min(firsts[b.1], b.1) { std.num.min(firsts[a.1], a.1).cmp(std.num.min(firsts[b.1], b.1)) } else { a.1.cmp(b.1) } })
+    let firsts: Vec<u64> = []
+    for i in 0..b.tabs.len() {
+        let (row, window) = (b.tabs[i].row, b.tabs[i].window)
+        firsts.push(if row == 0 { i } else { b.tabs.find_index({ y => y.id == moved && y.row == row && y.window == window }) ?? b.tabs.find_index({ y => y.row == row && y.window == window }) ?? i })
+    }
+    js.sort_by(mut ranks, { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else if firsts[a.1] != firsts[b.1] { firsts[a.1].cmp(firsts[b.1]) } else { a.1.cmp(b.1) } })
     let old: Vec<Option<Tab>> = []
     for t in move std.mem.take(mut b.tabs) { old.push(.Some(t)) }
     for (_, i) in ranks { if move std.mem.replace(mut old[i], .None) is .Some(t) { b.tabs.push(t) } }
