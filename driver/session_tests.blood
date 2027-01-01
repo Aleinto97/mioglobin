@@ -83,3 +83,24 @@ test "a suite hears of a window that closes before anybody looked" {
         }
     } }
 }
+
+priv fn Turns.said(mut t: Turns) -> str { std.text.join(std.mem.take(mut t.ready), ", ") }
+
+test "what comes after a new frame is told once a suite has its answer about that frame, or doesn't ask" {
+    let t = Turns {}
+    for (text, frame, of) in [("a", "a", "w"), ("a commits", "", "a"), ("b", "b", "w"), ("c", "c", "a"), ("load", "", "")] { t.add(Held { text: text.clone(), frame: frame.clone(), of: of.clone() }) }
+    assert t.said() == "a, b"
+    t.go_on(FRESH - 1, [])
+    t.go_on(FRESH, ["a"])
+    assert t.said() == ""
+    t.fresh.clear()
+    t.go_on(FRESH + 1, [])
+    assert t.said() == "a commits, c"
+    t.go_on(FRESH * 2 + 1, [])
+    t.add(Held { text: "more" })
+    assert t.said() == "load, more"
+    // Nobody waits for a page that stands still.
+    for (text, frame) in [("d", "d"), ("x", "")] { t.add(Held { text: text.clone(), frame: frame.clone(), of: "w" }) }
+    t.go_on(FRESH * 3 + HOLDS, ["d"])
+    assert t.said() == "d, x"
+}

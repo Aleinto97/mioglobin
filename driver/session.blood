@@ -167,6 +167,7 @@ pub fn work(mut b: hemo.Browser) needs { hemo.Machine } {
 pub fn Driver.next_due(d: Driver) -> u64 {
     let due = if d.job is .Some(j) { j.due } else { std.u64.MAX }
     for t in d.talk.tasks { due = std.num.min(due, t.due) }
+    if !d.talk.turns.fresh.is_empty() { due = std.num.min(due, d.talk.turns.now + FRESH) }
     due
 }
 
