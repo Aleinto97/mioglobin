@@ -40,6 +40,8 @@ pub enum In {
     Font { id: u32, data: Vec<u8>, like: Option<u32>, lacks: Option<u32> }
     /// The answer to `Out.Letters`: all parts in a row, or nothing if they can't be had.
     Letters { id: u32, data: Vec<u8> }
+    /// `system-ui` is another font from now on.
+    OtherFont
     Resize(View)
     /// The tab went to the background or came back.
     Shown(bool)

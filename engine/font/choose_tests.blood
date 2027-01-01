@@ -216,6 +216,28 @@ test "a font that comes changes only what is shown with it" {
     assert f.version > before && faces_of(mut f, light, "AЖ") != box
 }
 
+test "text asks anew for a name that is another font now, and goes by what comes" {
+    let f = Fonts.new()
+    let (q, other) = (Query { families: f.family_list(["Foo"]), weight: 400, italic: false }, Query { families: f.family_list(["Bar"]), weight: 400, italic: false })
+    for (x, letters) in [(q, "AB "), (other, "ABD ")] {
+        let _ = faces_of(mut f, x, "A")
+        f.loaded(asked(f), sample_for(letters))
+    }
+    f.declare("Own", (400, 400), false, ["a"], [])
+    let (bar, before) = (fonts_of(mut f, other, "A"), f.version)
+    let _ = take_wants(mut f)
+    for name in ["none", "own"] { f.ask_anew(name) }
+    assert f.version == before && fonts_of(mut f, q, "A") == [1]
+    f.ask_anew("foo")
+    // Meanwhile the other one shows it.
+    assert f.version > before && fonts_of(mut f, q, "A") == bar && take_wants(mut f) == "0 foo 400;"
+    // Asked for already: what comes is the other one.
+    f.ask_anew("foo")
+    assert take_wants(mut f) == ""
+    f.loaded(0, sample_for("ABC "))
+    assert fonts_of(mut f, q, "A") == [3] && fonts_of(mut f, other, "A") == bar
+}
+
 test "all fonts that some text needs are asked for ahead, one after the other" {
     let f = Fonts.new()
     let q = Query { families: f.family_list(["Foo", "Rare"]), weight: 400, italic: false }

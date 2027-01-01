@@ -283,10 +283,19 @@ priv fn SystemFonts.called(f: SystemFonts, name: str) -> Option<u64> { f.files.f
 
 /// `system-ui` is the font of the desktop from now on, if that is installed. `text`: its name, and maybe more words behind that, or "" if it didn't say one. Kept
 /// for the next start: right after somebody signs in the desktop answers late.
-// shortcut: pages that are there keep what they have, tell them once somebody changes it often
 pub fn Browser.use_font(mut b: Browser, text: str) needs { Machine } {
-    if text == "" || std.mem.replace(mut b.fonts.of_desktop, std.text.lower(text)) == std.text.lower(text) || b.profile.folder == "" { return }
-    b.keep("${b.profile.folder}/font", std.bytes.of_str(text))
+    let was = b.fonts.family("system-ui", 400, false)
+    if text == "" || std.mem.replace(mut b.fonts.of_desktop, std.text.lower(text)) == std.text.lower(text) { return }
+    if b.fonts.family("system-ui", 400, false) != was {
+        for p in mut b.pages {
+            // It asks by the same numbers again, and these bring another file now.
+            p.font_files.clear()
+            p.send(.OtherFont)
+        }
+    }
+    // The text of panels can have another size.
+    b.refresh_sheets()
+    if b.profile.folder != "" { b.keep("${b.profile.folder}/font", std.bytes.of_str(text)) }
 }
 
 /// How large the text of our own window is, 1 for 13 px: as in other programs, by the points that the desktop names with its font.

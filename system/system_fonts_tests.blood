@@ -234,6 +234,35 @@ test "a page that asked before all fonts were known isn't told afterwards that i
     } }
 }
 
+test "pages that are there hear of another font of the desktop, and get its file, but not of another size" {
+    if !std.os.linux() { return }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let path = "${std.sys.temp_dir()}/hemo-font-${hex(std.sys.Random.bytes(6) ?? [])}"
+            std.sys.Fs.write(path, layout.even_font(500, 900)) ?? ()
+            // As in the first of these tests.
+            while move (try b.installed.recv()) is .Ok((_, _, is_all)) { if is_all { break } }
+            let files = fonts_called(["noto sans", "cantarell"]).files
+            for f in mut files { f.path = path.clone() }
+            let _ = b.installed.try_send((files, [], true))
+            b.take_fonts()
+            let (_, one) = b.pretend_tab("https://a.example/")
+            // What the desktop says, whether another font shows then, and which of the two files this is.
+            for (text, is_other) in [("Noto Sans 11", false), ("Cantarell 11", true), ("Cantarell 12", false), ("", false), ("Noto Sans 10", true)] {
+                let _ = b.sent(one)
+                b.say(one, .Font { id: 7, name: .Family { name: "system-ui", weight: 400, italic: false } })
+                let _ = b.sent(one)
+                b.use_font(text)
+                b.say(one, .Font { id: 7, name: .Family { name: "system-ui", weight: 400, italic: false } })
+                let got = b.sent(one)
+                assert got.any({ m => m is .OtherFont }) == is_other
+                assert got.any({ m => if m is .Font { data, like, .. } { data.is_empty() != is_other && like.is_none() == is_other } else { false } })
+            }
+            std.sys.Fs.remove(path) ?? ()
+        }
+    } }
+}
+
 test "a page gets a large font without its outlines, and then those that it asks for" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>

@@ -978,6 +978,17 @@ pub fn Fonts.ask_again(mut f: Fonts) {
     f.want_letters_again()
 }
 
+/// The system has another font by this name now. Text that shows it asks for that.
+pub fn Fonts.ask_anew(mut f: Fonts, name: str) {
+    let (family, is_there) = (f.name_number(name), false)
+    for s in mut f.sources {
+        if s.declared || s.family != family || s.state == .Asked { continue }
+        s.state = .New
+        is_there = true
+    }
+    if is_there { f.changed() }
+}
+
 /// Remembers that `c` depends on a source; one character of those that a font has together is enough.
 fn Fonts.wait(mut f: Fonts, stack: u64, source: u32, c: u32, need: Need = .Letter) {
     let group = match need { .Letter | .Plain => neighbours(c), .Lines => std.u32.MAX, .Style => std.u32.MAX - 1 }
