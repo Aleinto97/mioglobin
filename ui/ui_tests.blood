@@ -1509,10 +1509,12 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
 test "the settings ask where to import bookmarks from, as the list of bookmarks does" {
     let (state, answers) = settings_shown()
     answers.push(("ui.others", "[\"Firefox\"]"))
-    // The menu bar of a Mac leads there, too.
+    // The menu bar of a Mac leads there, too, and nothing lies over the heading.
+    let html = INTERFACE.replace("if (part === 'to-bring')", "run('ui.says', { top: $('of-others').getBoundingClientRect().top > $('in-settings').getBoundingClientRect().bottom }); if (part === 'to-bring')")
     for (news, keys) in [("null", "⌕import book\t\n↓\n"), ("\"to-bring\"", "↓\n")] {
-        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"settings\",\"data\":$news}"], answers, [], 1000.0, keys)
+        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"settings\",\"data\":$news}"], answers, [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert "$wrong ${here.contains("Import bookmarks")} ${asked.any({ x => x.contains("ui.import_stars") && x.contains("\"from\":\"Firefox\"") })}" == " true true"
+        assert news == "null" || asked.any({ x => x.contains("\"top\":true") })
     }
 }
 

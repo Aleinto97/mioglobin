@@ -5132,7 +5132,7 @@ hemo.on('settings', async part => {
     if (!part) return
     in_settings.value = ''
     await draw_settings()
-    $(part).scrollIntoView()
+    $(part).closest('section').scrollIntoView()
     $(part).focus({ preventScroll: true })
     // From the menu bar of a Mac.
     if (part === 'to-bring') bring_stars($(part))
