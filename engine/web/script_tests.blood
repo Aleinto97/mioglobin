@@ -559,7 +559,9 @@ test "history and location" {
         location.hash = 'y'
         history.replaceState(1, '', '')
         console.log(location.hash)
-    "##) == "(push https://a.example/dir/page?q#x)\n(push https://a.example/dir/page?q#)\n true\n(push https://a.example/dir/page?q#y)\n(replace https://a.example/dir/page?q#y)\n#y"
+        location.hash = '#'
+        console.log(location.hash === '')
+    "##) == "(push https://a.example/dir/page?q#x)\n(push https://a.example/dir/page?q#)\n true\n(push https://a.example/dir/page?q#y)\n(replace https://a.example/dir/page?q#y)\n#y\n(push https://a.example/dir/page?q#)\ntrue"
 }
 
 test "what a click leads to goes before a step back to another page that the same script wants, and after one in the page" {
