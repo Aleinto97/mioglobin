@@ -33,6 +33,8 @@ struct Watch {
     /// How long all of these may be together.
     room: u64 = 0
     seen: Vec<Sighting> = []
+    /// The requests of pages that began, and nobody saw them yet.
+    line: Vec<u64> = []
     /// By request, and whether it is what the page sent.
     bodies: Vec<(u64, bool, Vec<u8>)> = []
 }
@@ -132,7 +134,33 @@ pub fn Net.watch(n: Net, is_on: bool, holds: u32, keeps_sent: u64, keeps_answers
     })
 }
 
-pub fn Net.take_seen(n: Net) -> Vec<Sighting> { std.sync.Shared.with_mutex(n.state, { mut s => std.mem.take(mut s.watch.seen) }) }
+pub fn Net.take_seen(n: Net) -> Vec<Sighting> {
+    std.sync.Shared.with_mutex(n.state, { mut s =>
+        let line = std.mem.take(mut s.watch.line)
+        line.retain({ k => s.job(k).is_some() })
+        s.watch.line = line
+        s.watch.take()
+    })
+}
+
+/// What happened so far. Each request has a thread of its own, and these get here in any order, but suites compare lists of what a page asked for. So one that
+/// begins waits for those that the page wanted before it: of 200 times six `fetch` at once 144 came otherwise, and none in Firefox (exp/tools/js-pw/js-ppwire.mjs order).
+fn Watch.take(mut w: Watch) -> Vec<Sighting> {
+    let (out, late): (Vec<Sighting>, Vec<Sighting>) = ([], [])
+    for x in move std.mem.take(mut w.seen) {
+        if late.any({ y => y.id == x.id }) || x.begins() && w.line.any({ k => k < x.id }) { late.push(x) } else { out.push(x) }
+    }
+    w.seen = late
+    out
+}
+
+fn Watch.add(mut w: Watch, key: u64, move x: Sighting) {
+    w.line.retain({ k => k != key })
+    let at = if x.begins() { w.seen.find_index({ y => y.begins() && y.id > x.id }) } else { Option<u64>.None }
+    w.seen.insert(at ?? w.seen.len(), x) ?? ()
+}
+
+fn Sighting.begins(s: Sighting) -> bool { s.what is .Sent && s.wish.hop == 0 && !s.wish.is_preflight }
 
 /// Lets a request go on that waits in `phase`: `HOLD_SENT` and so on. Answers false when none with this number does.
 pub fn Net.give_word(n: Net, id: u64, phase: u32, move w: Word) -> bool {
@@ -170,7 +198,7 @@ fn Net.show(n: Net, mut h: Hand, q: Quest, hold: u32, move what: Sight) -> Word 
     let id = if wish.is_preflight { h.other } else { h.key }
     let seen = Sighting { page: q.page, id, time, begun: h.wished, linked: h.steps.sent, wish: wish.clone(), what: move what }
     let waits = std.sync.Shared.with_mutex(n.state, { mut s =>
-        s.watch.seen.push(move seen)
+        s.watch.add(h.key, move seen)
         let waits = s.watch.holds & hold != 0
         if waits && s.job(h.key) is .Some(i) {
             s.jobs[i].holding = hold
