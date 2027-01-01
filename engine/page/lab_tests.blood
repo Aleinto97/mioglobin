@@ -2892,8 +2892,8 @@ test "deferred scripts and DOMContentLoaded come before what others put in meanw
     assert l.log() == "one\ntwo\nDOMContentLoaded\nany\nnext"
 }
 
-test "scripts that waited for the end of the document run in one go, and no message or timer comes in between" {
-    let page = "<script>var said = [], { port1, port2 } = new MessageChannel; port1.onmessage = () => said.push('message'); addEventListener('DOMContentLoaded', () => said.push('ready')); port2.postMessage(1); setTimeout(() => said.push('early'))</script>"
+test "scripts that waited for the end of the document run in one go, then comes `load`, and no message or timer in between" {
+    let page = "<script>var said = [], { port1, port2 } = new MessageChannel; port1.onmessage = () => said.push('message'); for (const t of ['DOMContentLoaded', 'load']) addEventListener(t, () => { said.push(t); port2.postMessage(1); setTimeout(() => said.push('timer')) }); port2.postMessage(1); setTimeout(() => said.push('early'))</script>"
     let files: Vec<(str, str)> = [("https://a.example/", "")]
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
         page.push("<script defer src=$name.js></script>")
@@ -2903,7 +2903,7 @@ test "scripts that waited for the end of the document run in one go, and no mess
     let l = lab_with(files)
     l.run(1000.0)
     let said = l.eval("said.join(' ')")
-    assert said.contains("a b c d e f g h ready") && said.ends_with("timer\"")
+    assert said.contains("a b c d e f g h DOMContentLoaded load") && said.ends_with("timer\"")
 }
 
 test "open in the handler of a button is about a window if it has three arguments" {
