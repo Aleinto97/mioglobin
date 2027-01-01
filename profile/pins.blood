@@ -48,11 +48,11 @@ priv fn folder_named(line: str) -> Option<str> {
     .Some(std.text.join(parts.slice(0, std.num.min(parts.len(), MOST_DEPTH)), "/"))
 }
 
-/// Only what is in folders that `wants` takes. With thousands of bookmarks those at the side are still few, and every draw asks for them.
-priv fn shelve_those(lines: [str], wants: fn(str) -> bool) -> Vec<Shelved> {
-    let (own, is_wanted): (Vec<str>, bool) = ([], wants(OTHERS))
+/// Only what is in these folders, which are in no other. With thousands of bookmarks those at the side are still few, and every draw asks for them.
+priv fn shelve_those(lines: [str], roots: Vec<str>) -> Vec<Shelved> {
+    let (own, is_wanted): (Vec<str>, bool) = ([], roots.contains(OTHERS))
     for x in lines {
-        if folder_named(x) is .Some(name) { is_wanted = wants(name) }
+        if folder_named(x) is .Some(name) { is_wanted = roots.contains(root_in(name)) }
         if is_wanted { own.push(x.clone()) }
     }
     shelve(own)
@@ -169,7 +169,9 @@ priv fn Browser.may_keep(b: Browser) -> bool { b.options.window && !b.is_driven 
 fn Browser.keeps(b: Browser) -> bool { b.has_side && b.may_keep() }
 
 /// Whether the window has a place for what is in this folder.
-priv fn Browser.shows_in(b: Browser, folder: str) -> bool { b.may_keep() && if b.has_side { b.stays_in(folder) } else { root_in(folder) == BAR } }
+priv fn Browser.shows_in(b: Browser, folder: str) -> bool { b.shown_roots().contains(root_in(folder)) }
+
+priv fn Browser.shown_roots(b: Browser) -> Vec<str> { if !b.may_keep() { [] } else if b.has_side { b.side_roots() } else { [BAR.clone()] } }
 
 /// The windows have their tabs at the side now, or above the page.
 pub fn Browser.show_side(mut b: Browser, on: bool) needs { Machine } {
@@ -180,14 +182,20 @@ pub fn Browser.show_side(mut b: Browser, on: bool) needs { Machine } {
 }
 
 /// Whether what is in this folder stays at the side: it belongs to a space, or to all of them.
-priv fn Browser.stays_in(b: Browser, folder: str) -> bool { let root = root_in(folder); root == FAVOURITES || b.profile.spaces.any({ s => s.root() == root }) }
+priv fn Browser.stays_in(b: Browser, folder: str) -> bool { b.side_roots().contains(root_in(folder)) }
+
+priv fn Browser.side_roots(b: Browser) -> Vec<str> {
+    let out: Vec<str> = [s.root() for s in b.profile.spaces]
+    out.push(FAVOURITES.clone())
+    out
+}
 
 /// The space with these pinned tabs. Favourites are `EVERYWHERE`.
 fn Browser.space_with(b: Browser, folder: str) -> u32 { let root = root_in(folder); if b.profile.spaces.find_index({ s => s.root() == root }) is .Some(i) { b.profile.spaces[i].id } else { EVERYWHERE } }
 
 pub fn Browser.kept(b: Browser) -> Vec<Pin> needs { std.sys.Fs } {
     let out: Vec<Pin> = []
-    for x in shelve_those(b.profile.stars, { f => b.shows_in(f) }) {
+    for x in shelve_those(b.profile.stars, b.shown_roots()) {
         let url = if x.is_folder { "" } else { address_in(x.line) }
         if !x.is_folder && !can_star(url) { continue }
         let icon = if x.is_folder { "" } else { b.profile.icon(url) }
@@ -199,12 +207,12 @@ pub fn Browser.kept(b: Browser) -> Vec<Pin> needs { std.sys.Fs } {
 
 /// Whether this file is the picture of something that the window shows there.
 fn Browser.shows_icon(b: Browser, file: str) -> bool {
-    file.starts_with("${b.profile.own}/icons/") && shelve_those(b.profile.stars, { f => b.shows_in(f) }).any({ x => !x.is_folder && [address_in(x.line), site_of(address_in(x.line))].any({ of => b.profile.icon_file(of) == file }) })
+    file.starts_with("${b.profile.own}/icons/") && shelve_those(b.profile.stars, b.shown_roots()).any({ x => !x.is_folder && [address_in(x.line), site_of(address_in(x.line))].any({ of => b.profile.icon_file(of) == file }) })
 }
 
 /// What stays, from the top down: in which space, its address, and what it is called there.
 fn Browser.places_at_side(b: Browser) -> Vec<(u32, str, str)> {
-    [(b.space_with(x.folder), address_in(x.line), x.line[address_in(x.line).len()..].clone().trim()) for x in shelve_those(b.profile.stars, { f => b.stays_in(f) }) if !x.is_folder]
+    [(b.space_with(x.folder), address_in(x.line), x.line[address_in(x.line).len()..].clone().trim()) for x in shelve_those(b.profile.stars, b.side_roots()) if !x.is_folder]
 }
 
 /// All bookmarks, each behind the folder that it is in: its address, or nothing for a folder, what it is called, and how many folders are around it. Those that
@@ -453,9 +461,8 @@ test "bookmarks have folders in their file, and versions without folders can sti
     let written = unshelve(all)
     assert written == ["[Favourites]", "https://f.example/f F", "[Pinned/Soups]", "[Pinned/Soups/Cold]", "https://a.example/a A", "[Pinned/Soups]", "https://c.example/c C", "[Pinned]", "https://b.example/b B", "[Bookmarks]", "https://z.example/z Z"]
     assert unshelve(shelve(written)) == written
-    for wants in [PINNED, FAVOURITES, OTHERS, "Nowhere"] {
-        let own: fn(Vec<Shelved>) -> Vec<(str, str)> = { of => [(x.folder.clone(), x.line.clone()) for x in of if root_in(x.folder) == wants] }
-        for from in [lines.clone(), written.clone()] { assert own(shelve_those(from, { f => root_in(f) == wants })) == own(shelve(from)) && shelve_those(from, { f => root_in(f) == wants }).len() == own(shelve(from)).len() }
+    for root in [PINNED, FAVOURITES, OTHERS, "Nowhere"] {
+        for from in [lines.clone(), written.clone()] { assert unshelve(shelve_those(from, [root.clone()])) == unshelve([x.clone() for x in shelve(from) if root_in(x.folder) == root]) }
     }
     // What another version adds at the end is a bookmark like any other, also where there was none.
     let alone = unshelve(shelve(["[Pinned]", "https://a.example/a A"]))

@@ -1645,7 +1645,7 @@ test "whoever holds a tab sees where the first one goes that stays, and nothing 
 test "the tab that shows is in view once the spaces came, its held row loads no longer than its page, and all pictures come at once" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=40u32]
     let state_of: fn(Vec<hemo.Tab>) -> str = { of => "{\"name\":\"state\",\"data\":${describe(0, of, [], 40, false, false, false, [])}}" }
-    let pins = [hemo.Pin { folder: "Pinned", is_folder: false, url: "https://p.example/", title: "", icon: "", is_shut: false }]
+    let pins: Vec<hemo.Pin> = [hemo.Pin { folder: "Pinned", is_folder: false, url: "https://p.example/", title: "", icon: "", is_shut: false }]
     let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", state_of(tabs), "{\"name\":\"kept\",\"data\":${describe_kept(pins, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"]
     let look = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = document.querySelector('.tab[aria-selected=true]'); if (e) run('ui.says', { cut: e.getBoundingClientRect().bottom > $('lists').getBoundingClientRect().bottom }) }, 400)")
     let (asked, wrong, _) = interface_told(news, [], [], 1500.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
