@@ -855,7 +855,7 @@ priv fn named_fields(d: dom.Dom) -> Vec<(dom.NodeId, str)> {
 priv fn reset_control(mut p: page.Page, n: dom.NodeId) {
     if p.dom.is_tag(n, .Output) {
         let text = output_default(p.dom, n)
-        p.dom.replace_children_with_text(n, move text)
+        put_output(mut p, n, text)
     }
     let parts = if p.dom.is_tag(n, .Select) { p.dom.options(n) } else { [] }
     parts.push(n)
