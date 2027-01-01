@@ -965,6 +965,17 @@ out
 "##) == ""
 }
 
+test "what a component shows no more isn't copied, and rules that it had for that are not asked" {
+    assert play(r##"
+<div id=w><section><p>ab</p></section>cd</div>
+> const host = by('w').firstChild, root = host.attachShadow({ mode: 'open' }); root.innerHTML = '<style>::slotted(p) { color: red }</style><slot></slot>'
+  const shown = host.innerText; root.innerHTML = ''; host.offsetHeight; getSelection().selectAllChildren(by('w')); document.execCommand('copy'); shown
+= ab
+out
+= something else, copy cd ; <section></section>cd
+"##) == ""
+}
+
 test "copying to the start of one line keeps the bold words but not a paragraph break" {
     assert play(r##"
 <div id=e contenteditable><div>one</div><div><b>two</b></div></div>
