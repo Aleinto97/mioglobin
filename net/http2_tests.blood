@@ -174,17 +174,18 @@ test "long bodies go both ways on a shared connection" {
     }
 }
 
-test "the length on a stream must match what comes before its end" {
-    for size in [0u64, 2, 4] {
-        for text in ["", "ok"] {
-            let b = Body.of(answered(200, [("content-length", "$size")]), "GET", true)?
-            let (rx, out) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
-            rx.push_str(text)
-            assert (try b.take(mut rx, mut out)).is_ok() == (text.len() <= size)
-            assert !b.done
-            if text.len() <= size { assert (try b.end()).is_ok() == (text.len() == size) }
-        }
+test "on HTTP/2 the end of the stream matters, not the length promised" {
+    for size in ["0", "1", "2", "3", "2, 1"] {
+        let b = Body.of(answered(200, [("content-length", size.clone())]), "GET", true)?
+        let (rx, out) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
+        rx.push_str("ok")
+        b.take(mut rx, mut out)?
+        assert !b.done && out.view_of() == b"ok"
+        b.end()?
+        assert b.done
     }
+    let two = answered(200, [("content-length", "2"), ("content-length", "1")])
+    assert (try Body.of(two, "GET", true)).is_err()
 }
 
 test "what a server refused goes out again, and what it may have done does not" {
