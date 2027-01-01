@@ -1044,7 +1044,8 @@ priv fn insert_lines(mut p: page.Page, root: dom.NodeId, at: dom.Point, data: st
         }
     }
     for line in data.replace("\r\n", "\n").replace("\r", "\n").split("\n") {
-        if !is_first { place = if plain || is_phrase(p.dom, root) && block_of(p, place.node, root) == root { break_line(mut p, root, place) } else { split_block(mut p, root, place, false) } }
+        let block = block_of(p, place.node, root)
+        if !is_first { place = if plain || is_phrase(p.dom, root) && block == root || p.dom.nodes[block.i].tag is .Td | .Th { break_line(mut p, root, place) } else { split_block(mut p, root, place, false) } }
         is_first = false
         if line != "" { place = insert_text(mut p, root, place, line) }
     }
