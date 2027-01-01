@@ -855,8 +855,10 @@ test "a request that somebody holds back waits for its word" {
                 net.fetch(1, request(10 + hold, "$site${say([("login", "secret")])}"))
                 assert hears(net, mut l, seen, before + 1)
                 let all = net.take_seen()
-                assert net.give_word(all[all.len() - 1].id, hold, .Answer { status: .Some(200), reason: .None, headers: .Some([("set-cookie", "made$hold=1")]), body: .Some([]) })
-                assert finish(net, mut l, 1, 10 + hold).head.status == 200 && net.cookies().any({ c => c.name == "made$hold" })
+                assert net.give_word(all[all.len() - 1].id, hold, .Answer { status: .Some(200), reason: .None, headers: .Some([("set-cookie", "made$hold=1"), ("content-length", "9")]), body: .Some([]) })
+                let got = finish(net, mut l, 1, 10 + hold)
+                // That it is longer than it is doesn't count.
+                assert got.head.status == 200 && header(got.head.headers, "content-length") == .Some("0") && net.cookies().any({ c => c.name == "made$hold" })
             }
             // A page that they made up for an address on this computer gets to its servers.
             net.watch(true, HOLD_SENT, 0, 0)

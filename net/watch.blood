@@ -259,7 +259,8 @@ fn Reply.change(move r: Reply, n: Net, w: Word) -> Reply needs { Outside } {
     let (answer, space) = (r.answer.clone(), r.space)
     n.put_away(move r)
     // It is as long as it is, and nobody packed it.
-    answer.headers.retain({ x => !(x.0 is "content-encoding" | "content-length" | "transfer-encoding") })
+    answer.headers.retain({ x => !(x.0 is "content-encoding" | "transfer-encoding") })
+    for x in mut answer.headers { if x.0 == "content-length" { x.1 = "${bytes.len()}" } }
     answer.keeps = false
     Reply.memory(move answer, bytes.clone(), space)
 }
