@@ -122,6 +122,17 @@ test "the tags of a PDF give reading order to speech, find and copy" {
     assert t.first("cell").cell == .Some(ItemCell { row: 1, column: 1, high: 1, wide: 1 }) && t.first("cell").name == "Thirteen"
 }
 
+test "empty paragraphs between list items do not change the count" {
+    let (_, t) = told("<ul><p></p><p></p><li>One</li><p></p><p></p><li>Two</li><p></p><p></p><li>Three</li><p></p><p></p></ul>")
+    let list = t.first("list")
+    assert list.inside.len() == 3 && list.inside.all({ id => t.at(id).role == "listitem" })
+    let (_, more) = told("<ol><p>First</p><p tabindex=0></p><li>One</li></ol>")
+    let children = more.first("list").inside
+    assert children.len() == 3 && more.at(children[0]).text == "First" && more.at(children[1]).has(FOCUSABLE)
+    let (_, words) = told("<ul>One<p></p>Two</ul>")
+    assert words.first("list").text == "One Two"
+}
+
 test "each of the radio buttons that belong together knows which one it is" {
     let (_, t) = told("<body><input type=radio name=s><label><input type=radio name=s> Two</label><input type=radio name=other><input type=radio name=s aria-posinset=9 aria-setsize=9><input type=radio name=s aria-setsize=7>")
     let all = [t.at(id) for id in t.items.keys() if t.at(id).role == "radio"]
