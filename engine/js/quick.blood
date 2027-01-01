@@ -30,6 +30,8 @@ pub enum Quick {
     Keys
     /// Any other function of `Math` for one number or two, by what the builtin says that it is: `MathFn.of`
     Math
+    /// `test` and `exec` of a RegExp, what only reads a date, `concat` of an array, and `Object.create(x)`
+    Test, Exec, DatePart, Concat, Create
 }
 
 fn Quick.of(f: Native) -> Quick {
@@ -69,6 +71,11 @@ fn Quick.of(f: Native) -> Quick {
         .Core(.IsArray) | .Array(.Static(.IsArray)) => .IsArray
         .Core(.Object(.Is)) => .Is
         .Core(.Object(.Keys)) => .Keys
+        .Core(.Object(.Create)) => .Create
+        .Text(.Regexp(.Method(.Test))) => .Test
+        .Text(.Regexp(.Method(.Exec))) => .Exec
+        .Intl(.DateMethod(m)) if m.only_reads() => .DatePart
+        .Array(.Method(.Concat)) => .Concat
         .Core(.Global(.IsNaN)) | .Core(.Number(.IsNaN)) => .IsNaN
         .Core(.Global(.IsFinite)) | .Core(.Number(.IsFinite)) => .IsFinite
         .Core(.NewNumber) => .ToNumber
@@ -183,6 +190,18 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
             list.append_copy(vm.objs[names.id].items)
             vm.new_array(move list).value()
         }
+        // What these make is of the realm that they are from.
+        .Exec | .Concat | .Create if vm.objs[vm.exec.stack[at].index()].realm != vm.realm => EMPTY
+        .Test | .Exec => if count > 0 { vm.try_regexp(this, x, f == .Exec) } else { EMPTY }
+        .DatePart => {
+            let .Native(g) = vm.objs[vm.exec.stack[at].index()].kind else { return EMPTY }
+            if g.call is .Intl(.DateMethod(m)) && vm.objs[this.obj_or_none().id].kind is .Date(t) { vm.read_date(m, t) } else { EMPTY }
+        }
+        .Concat => {
+            if !this.is_obj() || !(vm.objs[this.index()].kind is .Array) { return EMPTY }
+            if vm.concat_plain(this.as_obj(), Args { base: at.to_u32() + FIRST_PARAMETER, len: count.to_u32(), new_target: UNDEFINED, data: UNDEFINED }) is .Some(o) { o.value() } else { EMPTY }
+        }
+        .Create => if count == 1 && (x.is_obj() || x == NULL) { vm.add_obj(x.obj_or_none(), .Plain, EXTENSIBLE).value() } else { EMPTY }
         .Random => Value.num(vm.random())
         .Pop => if this.is_obj() { vm.take_last(this.as_obj()) ?? EMPTY } else { EMPTY }
         .Push => if count == 1 && this.is_obj() && vm.append(this.as_obj(), x) { Value.int(vm.array_length(this.as_obj())) } else { EMPTY }
