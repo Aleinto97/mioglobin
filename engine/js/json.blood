@@ -263,21 +263,19 @@ pub fn json_parse(mut p: page.Page, s: Str, noted: bool) -> Value fails { Throw 
     let r = JsonReader { at: 0, values: [], names: [], top: JsonOpen { kind: .Array, base: 0, shape: 0, names: 0, again: NO_SLOT }, open: [], noted, notes: [] }
     let bytes: Vec<u8> = if p.vm.strs[s.id].chars is .Ascii(text) { std.bytes.of_str(text) } else { [] }
     let has_room = if p.vm.strs[s.id].chars is .Wide(units) { units.cap() > units.len() } else { false }
-    let done = if has_room {
-        // The text itself is read, and not a copy. Nothing in it can be the same text as all of it, so nobody misses that meanwhile.
-        let units: Vec<u16> = if move std.mem.replace(mut p.vm.strs[s.id].chars, Chars.Ascii("")) is .Wide(u) { u } else { [] }
-        units.push(0)
-        let done = try json_read(mut r, mut p.vm, units)
-        let _ = units.try_pop()
-        p.vm.strs[s.id].chars = .Wide(move units)
-        done
-    } else if bytes.len() == p.vm.str_len(s) {
+    let done = if bytes.len() == p.vm.str_len(s) {
         bytes.push(0)
         try json_read(mut r, mut p.vm, bytes)
     } else {
-        let units = p.vm.units(s)
+        // With room for the 0 the text itself is read, and not a copy. Nothing in it can be the same text as all of it, so nobody misses that meanwhile.
+        let units: Vec<u16> = if !has_room { p.vm.units(s) } else if move std.mem.replace(mut p.vm.strs[s.id].chars, Chars.Ascii("")) is .Wide(u) { u } else { [] }
         units.push(0)
-        try json_read(mut r, mut p.vm, units)
+        let done = try json_read(mut r, mut p.vm, units)
+        if has_room {
+            let _ = units.try_pop()
+            p.vm.strs[s.id].chars = .Wide(move units)
+        }
+        done
     }
     match done {
         .Ok(v) => v
@@ -958,6 +956,10 @@ priv fn Vm.json_plain_end(vm: Vm, s: Str, from: u64) -> u64 {
                         i += if stops == 0 { 16 } else { stops.trailing_zeros().to_u64() }
                         continue
                     }
+                } else {
+                    let stops = 0u16
+                    for u in units.view_of()[i..] { stops |= if u < ' ' || u == '"' || u == '\\' || u & 0xF800 == 0xD800 { 1 } else { 0 } }
+                    if stops == 0 { return units.len() }
                 }
                 if units[i] >= 0xD800 && units[i] < 0xE000 {
                     // Only whole pairs can be printed.
