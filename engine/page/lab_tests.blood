@@ -3027,6 +3027,23 @@ test "a layout waits a moment for the fonts that it wants itself, also while one
     assert l.p.screen.placed > placed
 }
 
+test "a page asks again for the font of the desktop once that is another, and for no other" {
+    let l = lab_with([("https://a.example/", "<p style='font: 20px system-ui'>one <b>two</b></p><p style='font: 20px Georgia'>three</p>")])
+    l.keeps_fonts = true
+    l.run(1000.0)
+    for id in std.mem.take(mut l.kept_fonts) { l.p.hear(.Font { id, data: layout.even_font(500, 900), like: .None, lacks: .None }, l.now) }
+    l.run(1000.0)
+    let wide = "document.querySelector('b').getBoundingClientRect().width"
+    assert l.kept_fonts.is_empty() && l.eval(wide) == "30"
+    l.p.hear(.OtherFont, l.now)
+    l.run(1000.0)
+    // One for each weight.
+    assert l.kept_fonts.len() == 2
+    for id in std.mem.take(mut l.kept_fonts) { l.p.hear(.Font { id, data: layout.even_font(1000, 900), like: .None, lacks: .None }, l.now) }
+    l.run(1000.0)
+    assert l.kept_fonts.is_empty() && l.eval(wide) == "60"
+}
+
 test "between two callbacks for frames there is a whole one, also when it has to wait for fonts" {
     let l = lab_with([("https://a.example/", "<p id=t style='font: 20px One'>text</p><script>const heard = []; new ResizeObserver(() => heard.push('size')).observe(t); requestAnimationFrame(() => { heard.push(1); requestAnimationFrame(() => heard.push(2)) })</script>")])
     l.keeps_fonts = true
