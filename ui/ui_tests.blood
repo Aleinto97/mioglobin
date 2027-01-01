@@ -1152,6 +1152,10 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     let (asked_bare, wrong_bare, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.clone()), ("ui.others", "[\"Chrome\"]")], [], 1000.0, "↓\n")
     assert wrong_bare == "" && asked_bare.any({ x => x.contains("ui.reopen") })
     assert !interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.replace("\"\",\"\"", "")), ("ui.others", "[\"Chrome\"]")], []).0.any({ x => x.contains("ui.others") })
+    // Of six it says what the first three were called, and how many more there are.
+    let six = "{\"found\":[],\"last\":[\"Summer timetable for the islands\",\"Tide table\",\"Notes\",\"Stew\",\"Trains\",\"News\"]}"
+    let (_, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", six)], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, there)
+    assert called.contains("Reopen the last 6 tabs Summer timetable for th…, Tide table, Notes and 3 more")
     // Room for the bar and the strip of tabs above the page.
     let tops = [std.json.Value.parse(x)?.get("params")?.get("top")?.as_f64() ?? 0.0 for x in asked if x.contains("ui.cover")]
     assert asked.any({ x => x.contains("ui.ready") }) && tops.any({ top => top >= 70.0 })

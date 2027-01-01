@@ -665,6 +665,9 @@ html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-righ
 .row .end ~ kbd, .row kbd ~ .end { margin-left: 0; }
 .row:hover kbd, .row:not(:hover, .on) kbd ~ .forget { display: none; }
 .row kbd svg { width: 18px; height: 18px; padding: 3px; border-radius: var(--corner-s); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+/* Several names need a line of their own. */
+#suggest .tall { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; padding: 6px 12px; }
+#suggest .tall > .soft { grid-area: 2 / 2 / auto / 4; max-width: none; }
 /* Beside each other the name would be cut to nothing. */
 @media (max-width: 400px) {
     #suggest .row:has(> .sign):has(> .soft) { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; padding: 6px 12px; }
@@ -3040,7 +3043,7 @@ async function look() {
         offers = [{ ...known, url: r.go.to, title: whole, names: known?.title, is_whole: true }, ...offers.filter(o => o !== known)]
         complete()
     }
-    if (n) offers.unshift({ is_last: true, url: '', title: n === 1 ? 'Reopen the last tab' : `Reopen the last ${n} tabs`, names: r.last.filter(x => x).join(', ') })
+    if (n) offers.unshift({ is_last: true, url: '', title: n === 1 ? 'Reopen the last tab' : `Reopen the last ${n} tabs`, names: names_of(r.last.filter(x => x)) })
     // Whoever is new here has nothing to go to yet, but maybe in another browser.
     if (!text && !offers.length && tab()?.fresh && !is_private && !r.bare) {
         const all = await run('ui.others')
@@ -3053,6 +3056,8 @@ async function look() {
     chosen = r.go ? 0 : -1
     draw_offers()
 }
+/// Of each only the beginning, so that a long one leaves room for the others.
+const names_of = all => all.slice(0, 3).map(x => [...x].length > 24 ? [...x].slice(0, 23).join('').trimEnd() + '…' : x).join(', ') + (all.length > 3 ? ` and ${all.length - 3} more` : '')
 /// What people call some of these who come from elsewhere.
 const OTHER_NAMES = {
     'New private window': 'incognito', 'Put the side away': 'hide sidebar', 'Keep the side here': 'show sidebar', 'Tabs on top': 'sidebar vertical horizontal',
@@ -3112,6 +3117,7 @@ function draw_offers() {
         e.id = `offer${i}`
         e.classList.toggle('on', i === chosen)
         e.classList.toggle('typed', !!o.is_typed)
+        e.classList.toggle('tall', !!o.is_last)
         // Enter does what was typed. The first of somebody's own things below that says how to get there.
         if (i === 1 && chosen < 2 && asking !== 'tab' && (offers[0].is_typed || offers[0].is_whole) && (o.tab || o.starred || o.act && !o.keys || is_pinned(o))) e.insertAdjacentHTML('beforeend', `<kbd aria-hidden="true">${chosen ? '' : DOWN}${ENTER}</kbd>`)
         if (o.starred) e.insertAdjacentHTML('beforeend', SIGNS.star)
