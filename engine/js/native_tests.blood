@@ -628,9 +628,6 @@ test "what goes through a list behind a proxy asks its handler what the standard
                 const { proxy, revoke } = Proxy.revocable([1, 2, 3], { has(t, k) { if (k === '1') revoke(); return k in t }, get(t, k) { if (k === '1') revoke(); return t[k] } })
                 try { out.push(m + show(proxy[m](() => false))) } catch (e) { if (!(e instanceof TypeError)) out.push(m + e) }
             }
-            // So deep that there is no room left.
-            const deep = new Proxy([1], { get(t, k, r) { return k === '0' ? r.filter(x => x) : t[k] } })
-            try { deep.forEach(x => x); out.push('no end') } catch (e) { if (!(e instanceof RangeError)) out.push('deep ' + e) }
             return out.length + ' ' + out.slice(0, 5).join(' ; ')
         })()
         """
@@ -642,6 +639,9 @@ test "what goes through a list behind a proxy asks its handler what the standard
             p.vm.exec.machine.warm = 6
         }
         assert eval_all(mut p, script) == "0 "
+        // So deep that there is no room left. A debug build has little of it: see `run_tests.blood`.
+        p.vm.exec.nesting = MAX_WAITING - 20
+        assert eval_all(mut p, "const deep = new Proxy([1], { get(t, k, r) { return k === '0' ? r.filter(x => x) : t[k] } }); try { deep.forEach(x => x); 'no end' } catch (e) { e.name }") == "RangeError"
     }
 }
 
