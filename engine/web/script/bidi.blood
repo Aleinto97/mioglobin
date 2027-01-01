@@ -11,7 +11,7 @@ pub const SOURCE_BIDI: str = r##"
 const window = globalThis
 const { List, Map, Object, isObject, resolved, then, define } = $.use('base')
 const { fire } = $.use('events')
-const { refuse, setHere, where, nameOf } = $.use('refs')
+const { refuse, setHere, where, nameOf, numbered } = $.use('refs')
 const { Array: RealArray, Date: RealDate, Map: RealMap, Set: RealSet, RegExp: RealRegExp, BigInt } = window
 const { set } = RealMap.prototype, { add } = RealSet.prototype, { toUpperCase } = window.String.prototype
 const REAL = { Array: RealArray, Date: RealDate, Map: RealMap, Set: RealSet, RegExp: RealRegExp, Object: window.Object }
@@ -112,7 +112,7 @@ const describe = (value, box, options, isOwned, seen, depth = 0) => {
   }
   const kind = $.kindOf(value)
   out.type = kind === 'platform' ? 'object' : kind
-  if (kind === 'node') out.sharedId = nameOf(value)
+  if (kind === 'node') out.sharedId = $.refsOf(value).nameOf(value)
   if (kind === 'date') out.text = $.quote($.insideOf(value)[0])
   if (kind === 'regexp') {
     const [pattern, flags] = $.insideOf(value)
@@ -246,8 +246,14 @@ const read = (v, box) => {
 
 // Unlike classic WebDriver, BiDi knows any node, also one that isn't on the page.
 const nodeNamed = name => {
-  const parts = $.readName(name), [here, page] = where()
-  return (parts && parts[0] === here && parts[1] === page && $.numbered(parts[2])) || refuse('no such node', `There is no node ${name} here`)
+  const parts = $.readName(name)
+  return (parts && (numbered(parts[0], parts[1], parts[2]) || window.top && search(window.top, parts))) || refuse('no such node', `There is no node ${name} here`)
+}
+const search = (w, parts) => {
+  let found
+  try { found = $.refsOf(w.document).numbered(parts[0], parts[1], parts[2]) } catch {}
+  for (let i = 0; !found && i < w.length; i++) found = search(w[i], parts)
+  return found
 }
 
 const channel = ({ channel, serializationOptions, ownership }, box) => message => {
