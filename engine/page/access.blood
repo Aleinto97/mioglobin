@@ -18,6 +18,8 @@ pub struct Access {
     /// Where the element named by the address begins in that text, and which one it is as long as whoever listens stands there.
     target: Option<(u64, u32)> = .None
     arrived: dom.NodeId = dom.NONE
+    /// The selection and the starting point for Tab when the reader last put down the caret.
+    read_at: Option<(u64, dom.NodeId)> = .None
     announcements: Vec<(u64, str, bool)> = []
 }
 
@@ -177,6 +179,8 @@ priv struct Teller {
     lines: Vec<u32>
     /// What the live regions around say, the innermost last: its `aria-live`, `-atomic`, `-relevant` and `-busy`.
     live: Vec<[str; 4]>
+    /// Dialogs that come behind what they are in: see `go`.
+    late: Vec<dom.NodeId> = []
     /// Depth in the tree people hear, without counting wrappers between items.
     list_depth: u64 = 0
     tree_depth: u64 = 0
@@ -267,6 +271,9 @@ priv fn Teller.go(mut t: Teller, p: Page, n: dom.NodeId, mut o: Open, level: u64
         }
     }
     if role == "" { return t.go_into(p, n, mut o, level) }
+    // NVDA on Windows says again at each Tab what a dialog asks if something is around it: `Access.facts_windows`. While a modal one is there nothing else counts, so it comes right into
+    // the page, behind what it is in.
+    if role is "dialog" | "alertdialog" && p.view.windows && !p.opening.trusted && o.item.role != "page" && p.dom.attr_or_empty(n, "aria-modal").eq_ignore_ascii_case("true") { return t.late.push(n) }
     // A space beside a button or a field says nothing.
     if o.item.text.ends_with("\u{FFFC} ") && (is_control(role) || is_control(t.items[t.items.len() - 1].role)) {
         o.item.text = o.item.text[..o.item.text.len() - 1].clone()
@@ -341,6 +348,7 @@ priv fn Teller.go(mut t: Teller, p: Page, n: dom.NodeId, mut o: Open, level: u64
         o.item.inside.push(id | CONTROL_PART)
         o.put("\u{FFFC}")
     }
+    if o.item.role == "page" { for d in move std.mem.take(mut t.late) { t.go(p, d, mut o, level + 1) } }
 }
 
 /// The parts of a date or a time, each with the letter that it begins at, its name, and what it says unless it is empty: `0 Month 01|3 Day|6 Year 2026`.
@@ -838,10 +846,10 @@ priv fn Page.access_selection(p: Page) -> (Option<(u64, u32)>, Option<(u64, u32)
         let (first, last) = if c.backward { (to, from) } else { (from, to) }
         return (if first == last { .None } else { .Some((item_of(p.dom, n), first)) }, .Some((item_of(p.dom, n), last)))
     }
-    let .Some(s) = web.selected(p) else {
-        // A link into the page puts the reader where Tab goes on, without changing the selection.
-        return (.None, if n.is_none() && p.dom.start == p.dom.target && !p.dom.start_gone { p.access.target } else { .None })
-    }
+    let target: Option<(u64, u32)> = if n.is_none() && p.dom.start == p.dom.target && !p.dom.start_gone { p.access.target } else { .None }
+    let .Some(s) = web.selected(p) else { return (.None, target) }
+    // A link into the page moves the reader but leaves its old caret in the selection that scripts see.
+    if target.is_some() && s.from == s.to && p.access.read_at is .Some((version, start)) && version == p.web.chosen.version && start != p.dom.start { return (.None, target) }
     // A script may choose whole elements. Then it is the text in there that shows.
     let texts = p.dom.texts_in(s)
     if texts.find_index({ x => p.access.pieces.any({ y => y.node == x.0 }) }) is .Some(i) {
@@ -949,6 +957,7 @@ fn Page.access_ask(mut p: Page, ask: AccessAsk) {
             if from == to { p.access_act("read", item, "") }
             if !field {
                 web.select_span(mut p, a, b)
+                if from == to { p.access.read_at = .Some((p.web.chosen.version, p.dom.start)) }
                 p.show_item(item, .Some((to, to)))
             }
             p.access.stale = true
