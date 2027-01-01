@@ -331,11 +331,13 @@ priv fn Teller.go(mut t: Teller, p: Page, n: dom.NodeId, mut o: Open, level: u64
     if role == "treeitem" { t.tree_depth -= 1 }
     if role == "listitem" { t.list_depth -= 1 }
     if own != "" { t.live.truncate(t.live.len() - 1) }
+    o.last = .None
+    if !p.css.style(n).display.is_inline() { o.line = NO_LINE }
+    // Orca can count the empty paragraphs between list items instead of the items themselves.
+    if o.item.role == "list" && tag == .P && x.item.text == "" && p.dom.nodes[n.i].attrs.is_empty() && x.item.states & (FOCUSABLE | EDITABLE) == 0 { return }
     if role is "table" | "grid" | "treegrid" { t.count_cells(p, x.item) }
     o.item.inside.push(id)
     o.put("\u{FFFC}")
-    o.last = .None
-    if !p.css.style(n).display.is_inline() { o.line = NO_LINE }
     // The suggestions are beside the field: none of them is part of the text in it yet.
     let list = if tag == .Input && web.open_list(p).0 == n { web.open_list(p).2 } else { dom.NONE }
     if list.is_some() { x.item.ties.push((3, item_of(p.dom, list))) }

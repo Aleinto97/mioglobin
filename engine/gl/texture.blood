@@ -40,6 +40,8 @@ struct Texture {
     rules: Rules
     base: u32
     last: u32
+    /// Counts what changes in it, for a graphics card.
+    version: u64 = 0
 }
 
 impl std.Default for Texture {
