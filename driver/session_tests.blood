@@ -88,6 +88,23 @@ test "a suite hears of a window that closes before anybody looked" {
     } }
 }
 
+test "a suite hears that a window which a script opened to fill it itself is there, and nothing of the kind about its own" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (first, number) = b.pretend_tab("about:blank", 0, 1)
+            let (second, _) = b.pretend_tab("about:blank", 0, 1)
+            b.tabs[b.tab(second) ?? 0].opened_by = number
+            let d = Driver { orders: std.VecDeque.new(), wants: Wants {}, greeting: "", devices: Map.new(), lost: Map.new(), normal: (Wants {}).view, talk: Talk {} }
+            d.talk.watched.push(Watched { id: "s", events: ["browsingContext.domContentLoaded", "browsingContext.load"], tabs: [], users: [] })
+            // So nothing goes out.
+            d.talk.turns.fresh.push(("f", 0))
+            d.tell_events(mut b)
+            assert [x.text.contains("\"method\":\"browsingContext.load\",\"params\":{\"context\":\"w$second\",\"navigation\":null") for x in d.talk.turns.held] == [false, true]
+            assert first != second
+        }
+    } }
+}
+
 priv fn Turns.said(mut t: Turns) -> str { std.text.join(std.mem.take(mut t.ready), ", ") }
 
 test "what comes after a new frame is told once a suite has its answer about that frame, or doesn't ask" {
