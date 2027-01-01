@@ -20,12 +20,22 @@ struct Clamp {
     most: u32 = 1024
 }
 
-/// Of the first thread of a process, or of the one that calls it for 0. Those that it starts are for themselves. A kernel that doesn't know this leaves it as it was.
-pub fn hurry(pid: i32, on: bool) needs { Pairs } {
+priv const MOST_THREADS: u64 = 64
+
+/// Of all threads that a process has now, as others paint what its first one made, or for 0 of the one that calls this. What a page starts while it hurries does so too, until it no longer does. Threads and
+/// programs that come from the browser are for themselves. A kernel that doesn't know this leaves it as it was.
+pub fn hurry(pid: i32, on: bool) needs { Pairs, std.sys.Fs } {
     if !(std.os.target() is .Linux) { return }
-    // `sched_setattr`, for an ordinary thread as it is: only what it counts as at least, and not for the threads that come from it. The kernel minds the last of these only if it hears what sort of thread that is.
+    if pid == 0 { return count_as(0, on, true) }
+    let all = std.sys.Fs.list("/proc/$pid/task") ?? []
+    // One that went mad can have any number of them.
+    for e in all[..std.num.min(all.len(), MOST_THREADS)] { count_as(std.num.parse_i64(e.name) ?? continue, on, false) }
+}
+
+/// `sched_setattr`, for an ordinary thread as it is: only what it counts as at least. `alone`: threads that come from it don't have that. The kernel minds this only if it hears what sort of thread it is.
+priv fn count_as(thread: i64, on: bool, alone: bool) needs { Pairs } {
     let (call, own, keeps, least) = (if std.os.host_cpu() is .Aarch64 { 274i64 } else { 314 }, 0x01u64, 0x10u64, 0x20u64)
-    let _ = try Pairs.syscall(call, pid.to_i64(), Clamp { flags: own | keeps | least, least: if on { 1024u32 } else { 0 } }, 0)
+    let _ = try Pairs.syscall(call, thread, Clamp { flags: if alone { own } else { 0u64 } | keeps | least, least: if on { 1024u32 } else { 0 } }, 0)
 }
 
 /// Work without a pause that is longer than this, in nanoseconds, is more than a moment: a third of the time that a frame has.
