@@ -1436,6 +1436,12 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
+            let puts = w.kind() is .SetItem | .SetItemStrict
+            if strikes == 0 && view_guess(vm, m.guess(if puts { ra } else { rb })) is .Some(kind) && !(puts && kind == .U8Clamped) {
+                if puts { m.keen_view_put(ra, rb, rc, kind) } else if w.kind() == .GetIndex { m.keen_view(ra, rb, .None, nc, kind) } else { m.keen_view(ra, rb, .Some(rc), 0, kind) }
+                return
+            }
+            let next = if puts { 0 } else { element_guess(vm, m.guess(rb)) }
             // All of them have to be there before the ways part.
             let _ = m.value(if w.kind() is .SetItem | .SetItemStrict { ra } else { rb })
             if w.kind() is .SetItem | .SetItemStrict {
@@ -1451,6 +1457,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
                 if m.asides[i].also is .Some((to, r)) { m.asides[i].also = .Some((to, r + m.look.shift.to_u16())) }
             }
             if strikes == 1 { m.look.now.changed() }
+            if next != 0 { m.guess_is(ra, next) }
         }
         .GetLength | .GetLengthLess if strikes == 0 => {
             // Of an array or a text.
@@ -1585,9 +1592,9 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
         let _ = try vm.exec.machine.keens.swap_remove(i)
     }
     let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
-    // The scope around the function, as the call has it that is under way, and its arguments, if it has only begun.
+    // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
     let base = (if code == vm.exec.called().code { vm.exec.base } else { vm.exec.frames[vm.exec.depth - 1].base }).to_u64()
-    let count = if pc == c.start { std.num.min(js.FIRST_PARAMETER + c.params, 20) } else { 1 }
+    let count = if pc == c.start { std.num.min(js.FIRST_PARAMETER + c.params, 20) } else { std.num.min(c.registers, 200) }
     maker.make_keen(vm, code, c.start, to, vm.exec.stack.view_of()[base..base + count.to_u64()], vm.exec.machine.strikes)
     if !vm.exec.machine.install(mut maker, code, to, times + 1, leaves) { vm.exec.machine.refused += 1 }
     vm.exec.machine.maker = move maker

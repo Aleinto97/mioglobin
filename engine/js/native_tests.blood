@@ -728,6 +728,51 @@ test "bound functions, arguments, lists of nodes, new texts and mathematics are 
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 
+test "typed arrays are read and written in machine code as without it, whatever they turn into" {
+    let script = """
+        (() => {
+            const out = [], show = v => Object.is(v, -0) ? '-0' : String(v), ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const kinds = [Float32Array, Float64Array, Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, BigInt64Array, Float16Array]
+            const values = [0, -0, 1, -1, 0.5, 127, 128, 255, 256, 65535, 65536, 2147483647, 2147483648, 4294967295, 4294967296, -2147483649, 1e300, 1 / 0, -1 / 0, NaN, '7', null, undefined, {}, 3n, true]
+            // One pair of functions for each kind, which sees only that for a while, and one that sees them all.
+            const pair = () => [eval('(a, i) => { let s = 0; for (let k = 0; k < 3; k++) s = a[i]; return s }'), eval('(a, i, v) => { for (let k = 0; k < 3; k++) a[i] = v; return a[i] }'), eval('a => { let s = 0; for (let k = 0; k < a.length; k++) s += Number(a[k]); return s }'), eval('a => a[1]'), eval('(a, n) => { const l = a; let s = 0; for (let k = 0; k < n; k++) { l[k] = k + 0.5; s += Number(l[k]) } return s }')]
+            const all = pair()
+            for (const Kind of kinds) {
+                const own = pair(), make = n => new Kind(n), big = Kind === BigInt64Array
+                for (const [read, write, sum, second, fill] of [own, all]) {
+                    const a = make(6)
+                    for (let i = 0; i < 30; i++) ask(write, a, i % 6, big ? BigInt(i) : i * 1.25)
+                    for (let round = 0; round < 3; round++) for (const v of values) { ask(write, a, 2, v); ask(read, a, 2); ask(second, a) }
+                    for (const i of [0, 5, 6, -1, 1.5, '1', 'length', 2 ** 32, NaN]) { ask(read, a, i); ask(write, a, i, big ? 1n : 9); ask(read, a, i) }
+                    ask(sum, a); ask(sum, new Kind(0)); ask(fill, big ? a : make(20), 20); ask(fill, make(3), 5)
+                    // In the middle of a buffer, one that gets shorter and longer, and one that is gone.
+                    const buffer = new ArrayBuffer(64, { maxByteLength: 128 }), part = new Kind(buffer, 8, 2), rest = new Kind(buffer, 8)
+                    for (let i = 0; i < 8; i++) { ask(write, rest, i, big ? 5n : i); ask(read, part, i); ask(sum, rest) }
+                    buffer.resize(16); ask(sum, part); ask(sum, rest); ask(read, part, 1); ask(write, rest, 1, big ? 6n : 6); ask(read, rest, 0)
+                    buffer.resize(128); ask(sum, part); ask(sum, rest); ask(read, rest, 9); buffer.transfer(); ask(read, part, 0); ask(read, rest, 0); ask(write, rest, 0, big ? 7n : 7); ask(sum, rest)
+                    // Another kind of thing, for a function that took it for this one.
+                    for (const o of [[1, 2, 3], [], 'text', { 1: 'one' }, null, 5, new Proxy([1, 2], {}), new DataView(new ArrayBuffer(8)), new Int8Array(3), new Float64Array([NaN, 1])]) for (let i = 0; i < 3; i++) { ask(read, o, 1); ask(second, o); if (o && typeof o == 'object') ask(write, o, 1, 4); ask(read, o, 1) }
+                }
+            }
+            // A NaN is a NaN, whatever its bits are.
+            const bits = new Uint32Array([0xFFFD0001, 0xFFFD0001, 1, 0xFFFD0000]), f64 = new Float64Array(bits.buffer), f32 = new Float32Array(new Uint32Array([0xFFC00001, 0x7F800001]).buffer)
+            for (const [read] of [pair(), all]) for (let i = 0; i < 12; i++) { ask(read, f64, i % 2); ask(read, f32, i % 2); ask(() => typeof read(f64, 1)) }
+            // Lists of lists, in a loop that begins in the middle.
+            const table = Array.from({ length: 12 }, (_, i) => Float32Array.from({ length: 5 }, (_, k) => i * k)), walk = t => { let s = 0; for (let n = 0; n < 9; n++) for (let i = 0; i < t.length; i++) for (let k = 0; k < 5; k++) { s += t[i][k]; t[i][k] = s % 7 } return s }
+            for (let i = 0; i < 4; i++) ask(walk, table); table[3] = [1, 2, 3, 4, 5]; ask(walk, table); table[4] = new Uint8Array(5); ask(walk, table); table[5] = null; ask(walk, table)
+            return out.join('|')
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 2
+    quick.vm.exec.machine.hot_loop = 6
+    quick.vm.exec.machine.warm = 12
+    let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+    assert want.len() == got.len() && want.len() > 5000 && quick.vm.exec.machine.keen_made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "a large function gets machine code, too, and one that uses variables far behind the others" {
     let steps = std.text.join(["if (x % ${i + 3} === 1) x = y[$i & 7] + x * 2 % 1000; else if (typeof x !== 'number') return x;" for i in 0..700], "\n")
     let names = std.text.join(["v$i = $i" for i in 0..5000], ", ")
