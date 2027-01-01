@@ -1,22 +1,26 @@
 [Desktop Entry]
 Type=Application
-Name=Hemoglobin
+Name=Mioglobin
 GenericName=Web Browser
-Comment=A web browser written from scratch
-Exec=hemo %U
-Icon=hemoglobin
+GenericName[it]=Browser web
+Comment=A web browser for this computer
+Comment[it]=Il browser di questo computer
+Exec=mio %U
+Icon=mioglobin
 Terminal=false
 Categories=Network;WebBrowser;
 Keywords=web;internet;browser;html;pdf;
 MimeType=text/html;application/xhtml+xml;application/pdf;x-scheme-handler/http;x-scheme-handler/https;
 StartupNotify=true
-StartupWMClass=Hemoglobin
+StartupWMClass=Mioglobin
 Actions=new-window;private;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=hemo --new-window
+Name[it]=Nuova finestra
+Exec=mio --new-window
 
 [Desktop Action private]
 Name=New Private Window
-Exec=hemo --private
+Name[it]=Nuova finestra privata
+Exec=mio --private

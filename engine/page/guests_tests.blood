@@ -60,7 +60,7 @@ test "what a plugin shows lies apart from the page, loads nothing and leads nowh
     // The policy of the page says nothing about it, and neither does the page see what is in it.
     assert l.guest("read", "{\"part\":1,\"what\":\"b\",\"of\":[\"text\",\"box\"]}").contains("\"text\":\"Note\"") && l.guest("read", "{\"part\":1,\"what\":\"b\",\"of\":[\"box\"]}").contains(",50,20]")
 
-    assert l.eval("const x = document.querySelector('h1').nextSibling; [x.localName, x.shadowRoot, x.outerHTML, document.body.innerText.includes('Note'), document.querySelector('b')].join()") == "\"hemo,,<hemo></hemo>,false,\""
+    assert l.eval("const x = document.querySelector('h1').nextSibling; [x.localName, x.shadowRoot, x.outerHTML, document.body.innerText.includes('Note'), document.querySelector('b')].join()") == "\"mio,,<mio></mio>,false,\""
     l.holds = true
     let refused = [
         ("<img src=https://evil.example/?x>", "https://evil.example/?x"), ("<input type=image src=//evil.example>", "//evil.example"), ("<b style='background: url(https://evil.example/)'>", "url(https://evil.example/)"), ("<style>@import 'https://evil.example/'</style>", "@import"),
@@ -69,12 +69,12 @@ test "what a plugin shows lies apart from the page, loads nothing and leads nowh
         ("<img src=data:image/png, srcset=//evil.example>", "\"srcset\" in <img>"), ("<template><img src=//evil.example></template>", "<template>"), ("<math><mi href=//evil.example>x</math>", "<math>"),
     ]
     for (bad, why) in refused { assert "$bad ${l.guest("put", "{\"part\":2,\"html\":\"$bad\",\"where\":\"\"}").contains("What a plugin shows can't have $why")}" == "$bad true" }
-    assert l.waiting.is_empty() && l.eval("document.querySelectorAll('hemo').length") == "1"
+    assert l.waiting.is_empty() && l.eval("document.querySelectorAll('mio').length") == "1"
     let _ = l.heard()
     // Clicks on it are for the plugin, and so are its fields.
     assert l.guest("on", "{\"id\":4,\"kind\":\"click\",\"name\":\"b\",\"part\":1}") == "null" && l.guest("on", "{\"id\":5,\"kind\":\"click\",\"name\":\"b\"}") == "null"
     // It has to stand still for a moment, in sight, or the page could push it under the mouse.
-    let _ = l.eval("const h = document.querySelector('hemo'); h.style.position = 'relative'")
+    let _ = l.eval("const h = document.querySelector('mio'); h.style.position = 'relative'")
     l.pass(600.0)
     for (does, ms, counts) in [("", 0.0f64, true), ("h.style.left = '9px'", 300.0, false), ("", 300.0, true), ("h.style.opacity = 0.01", 900.0, false), ("h.style.opacity = 1", 30.0, true), ("scrollTo(0, 9)", 30.0, false)] {
         let _ = l.eval(does, 0.0)
@@ -86,13 +86,13 @@ test "what a plugin shows lies apart from the page, loads nothing and leads nowh
     let _ = l.guest("fill", "{\"part\":1,\"what\":\"#i\",\"text\":\"mine\"}")
     assert l.guest("read", "{\"part\":1,\"what\":\"#i\",\"of\":[\"value\"]}").contains("\"value\":\"mine\"") && l.heard() == ""
     // Other HTML in its place, also after the page took it away, and nothing in the end.
-    assert l.eval("document.querySelector('hemo').remove()") != "no answer" && l.guest("put", "{\"part\":1,\"html\":\"<b>New</b>\",\"where\":\"before\",\"what\":\"p\"}") == "null"
-    assert l.guest("read", "{\"part\":1,\"what\":\"b\",\"of\":[\"text\"]}").contains("\"New\"") && l.eval("document.querySelectorAll('hemo').length") == "1"
-    assert l.guest("put", "{\"part\":3,\"html\":\"<b>Over</b>\",\"where\":\"\"}") == "null" && l.eval("document.documentElement.lastChild.localName") == "\"hemo\""
+    assert l.eval("document.querySelector('mio').remove()") != "no answer" && l.guest("put", "{\"part\":1,\"html\":\"<b>New</b>\",\"where\":\"before\",\"what\":\"p\"}") == "null"
+    assert l.guest("read", "{\"part\":1,\"what\":\"b\",\"of\":[\"text\"]}").contains("\"New\"") && l.eval("document.querySelectorAll('mio').length") == "1"
+    assert l.guest("put", "{\"part\":3,\"html\":\"<b>Over</b>\",\"where\":\"\"}") == "null" && l.eval("document.documentElement.lastChild.localName") == "\"mio\""
     assert l.guest("put", "{\"part\":1,\"html\":\"\",\"where\":\"\"}") == "null" && l.guest("read", "{\"part\":1,\"what\":\"b\",\"of\":[]}").contains("isn't there")
     // One plugin has nothing of another, and leaves nothing behind.
-    assert l.guest("read", "{\"part\":3,\"what\":\"b\",\"of\":[]}", 8).contains("isn't there") && l.guest("leave", "{}", 8) == "null" && l.eval("document.querySelectorAll('hemo').length") == "1"
-    assert l.guest("leave", "{}") == "null" && l.eval("document.querySelectorAll('hemo').length") == "0"
+    assert l.guest("read", "{\"part\":3,\"what\":\"b\",\"of\":[]}", 8).contains("isn't there") && l.guest("leave", "{}", 8) == "null" && l.eval("document.querySelectorAll('mio').length") == "1"
+    assert l.guest("leave", "{}") == "null" && l.eval("document.querySelectorAll('mio').length") == "0"
 }
 
 test "what a plugin shows over the page is above its heads, and its buttons in a line hear clicks" {
@@ -178,7 +178,7 @@ test "a page's iterator can't make a moved plugin button still" {
     let l = played("<style>* { margin: 0 } h1 { height: 20px }</style><h1>Title</h1>")
     assert l.guest("put", "{\"part\":1,\"html\":\"<style>b { display: block; width: 50px; height: 20px }</style><b>Note</b>\",\"where\":\"after\",\"what\":\"h1\"}") == "null"
     assert l.guest("on", "{\"id\":4,\"kind\":\"click\",\"name\":\"b\",\"part\":1}") == "null"
-    let _ = l.eval("const h = document.querySelector('hemo'); h.style.position = 'relative'", 0.0)
+    let _ = l.eval("const h = document.querySelector('mio'); h.style.position = 'relative'", 0.0)
     l.pass(600.0)
     let _ = l.eval("Array.prototype[Symbol.iterator] = function* () { yield 0; yield 0; yield 0; yield 0 }", 0.0)
     let _ = l.eval("h.style.left = '9px'", 0.0)

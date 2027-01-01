@@ -276,7 +276,7 @@ priv fn Net.settle(n: Net, mut l: Loop) needs { std.sys.Poll, std.sys.Clock } { 
 test "answers outlast the browser" {
     provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, tls.Unaudited, std.tasks.PoolTasks } {
         assert online { net, mut l, site, seen =>
-            let folder = "${std.sys.temp_dir()}/hemo-answers-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
+            let folder = "${std.sys.temp_dir()}/mio-answers-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
             std.sys.Fs.make_dir_all(folder) ?? ()
             // Every answer had a file of its own once.
             std.sys.Fs.write("$folder/0123abcd", b"old".to_vec()) ?? ()
@@ -414,10 +414,10 @@ priv fn names_in(folder: str) -> Vec<str> needs { std.sys.Fs } {
 
 test "what is kept looks the same on the disk, whichever Blood built the browser" {
     provide { std.sys.Host } {
-        let folder = "${std.sys.temp_dir()}/hemo-kept-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
+        let folder = "${std.sys.temp_dir()}/mio-kept-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
         std.sys.Fs.make_dir_all(folder) ?? ()
         let lines = std.bytes.Bytes.new()
-        lines.push_str("What Hemoglobin keeps, version 2        ")
+        lines.push_str("What Mioglobin keeps, version 2        ")
         // The sum is the one that the standard has for these three letters.
         push_line(mut lines, 1, Place { origin: 2, box: 1, size: 3, at: 0, sum: 0x44BC2CF5AD770999 })
         std.sys.Fs.write("$folder/list", lines.into_vec()) ?? ()
@@ -432,7 +432,7 @@ test "what is kept looks the same on the disk, whichever Blood built the browser
 
 test "a box with the last number does not trap" {
     provide { std.sys.Host } {
-        let folder = "${std.sys.temp_dir()}/hemo-lastbox-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
+        let folder = "${std.sys.temp_dir()}/mio-lastbox-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
         std.sys.Fs.make_dir_all(folder) ?? ()
         std.sys.Fs.write("$folder/list", std.bytes.of_str(VERSION)) ?? ()
         std.sys.Fs.write("$folder/4294967295.box", Vec.filled<u8>(BOX, 1)) ?? ()
@@ -447,7 +447,7 @@ test "a box with the last number does not trap" {
 
 test "the oldest box goes, and what is still in use comes into a newer one" {
     provide { std.sys.Host } {
-        let folder = "${std.sys.temp_dir()}/hemo-boxes-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
+        let folder = "${std.sys.temp_dir()}/mio-boxes-${std.sync.next_unique_id()}-${std.sys.Clock.now()}"
         std.sys.Fs.make_dir_all(folder) ?? ()
         let (b, most, half) = (Boxes {}, 4 * BOX, Vec.filled<u8>(BOX / 2, 7))
         b.be_in(folder)

@@ -37,7 +37,7 @@ pub fn Browser.print_of(b: Browser, id: u32) -> Option<Print> {
 pub fn Browser.preview(mut b: Browser, move p: Print, data: Vec<u8>) -> u32 needs { Machine } {
     let known: Option<u64> = if p.path == "" { .None } else { b.tabs.find_index({ t => t.print is .Some(x) && x.path == p.path }) }
     if known.is_none() {
-        let folder = "${std.sys.temp_dir()}/hemo-${hex(std.sys.Random.bytes(8) ?? [])}"
+        let folder = "${std.sys.temp_dir()}/mio-${hex(std.sys.Random.bytes(8) ?? [])}"
         make_private(folder)
         p.path = "$folder/${safe_name(page.file_name(p.title))}"
         // The usual printer comes first.

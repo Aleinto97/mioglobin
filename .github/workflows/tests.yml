@@ -1,0 +1,28 @@
+# Tests, started by hand for some folders: `gh workflow run tests.yml -f folders="browser agent"`. The engine has its tests behind it where it comes from; here they show that nothing broke
+# with the new name.
+name: tests
+on:
+  workflow_dispatch:
+    inputs:
+      folders:
+        description: What to test
+        default: browser profile adblock agent driver ui window desk
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      # So many files at a time. With more the compiler alone can take all of the memory.
+      BLOOD_JOBS: 1
+      FOLDERS: ${{ inputs.folders }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The compiler and the tests can take more than these machines have at one moment.
+      - run: (sudo fallocate -l 16G /mnt/room || sudo fallocate -l 10G /mnt/room) && sudo chmod 600 /mnt/room && sudo mkswap -q /mnt/room && sudo swapon /mnt/room && free -m
+      - run: sh .github/blood.sh
+      - run: blood pkg fetch
+      - run: blood test $FOLDERS --timeout 300

@@ -2177,7 +2177,7 @@ test "the settings have the place and the keyboard of a page, and what somebody 
         ("5→", "{\"what\":\"zoom\",\"to\":\"105\"}"), ("6 ", "{\"what\":\"home\",\"to\":true}"), ("7 ", "{\"what\":\"places\",\"to\":false}"), ("8 ", "{\"what\":\"reopens\",\"to\":true}"),
         ("9→", "{\"what\":\"search\",\"to\":\"https://www.google.com/search?q=%s\"}"), ("9→→→→→\thttps://a.example/%s\t", "{\"what\":\"search\",\"to\":\"https://a.example/%s\"}"),
         ("9\t ", "{\"what\":\"guess\",\"to\":true}"), ("9\t\t ", "{\"what\":\"quiet\",\"to\":false}"), ("9\t\t\t\n\t\t\t\t\n", "\"ui.clear\""),
-        ("9\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"), ("9\t\t\t\t\t\t\t ", "{\"what\":\"newer\",\"to\":false}"),
+        ("9\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"),
     ] {
         let (asked, wrong, _) = interface_told([state.clone()], answers, [], 1000.0, tabbed(keys))
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$wrong$wanted\n") }

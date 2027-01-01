@@ -117,7 +117,7 @@ priv fn put_guest(mut p: page.Page, host: dom.NodeId, html: str, place: str, by:
     if unfit_in(p.dom, made) is .Some(what) { fail js.type_error(mut p, "What a plugin shows can't have ${page.cut(what, 200)}") }
     let n = host
     if n.is_none() {
-        n = p.dom.new_element("hemo")
+        n = p.dom.new_element("mio")
         let _ = p.dom.attach_shadow(n, dom.CLOSED)
         let (into, next) = match place {
             "before" => (p.dom.nodes[by.i].parent, by)

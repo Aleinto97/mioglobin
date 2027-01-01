@@ -8,7 +8,7 @@ priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(pat
 
 /// Waits until all is on the disk that came so far. The thread does one thing after the other, and this is the last.
 priv fn Browser.let_write(mut b: Browser) needs { Machine } {
-    let mark = "${std.sys.temp_dir()}/hemo-mark-${hex(std.sys.Random.bytes(6) ?? [])}"
+    let mark = "${std.sys.temp_dir()}/mio-mark-${hex(std.sys.Random.bytes(6) ?? [])}"
     let _ = b.writer.jobs.send(.More { id: 0, path: mark.clone(), at: 0, data: [], done: true, from: .Some("") })
     while !is_there(mark) { std.sys.Clock.sleep(std.time.millis(1)) }
     std.sys.Fs.remove(mark) ?? ()

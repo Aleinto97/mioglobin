@@ -57,7 +57,7 @@ pub fn Dom.is_shadow(d: Dom, n: NodeId) -> bool {
 pub fn Dom.is_closed(d: Dom, n: NodeId) -> bool { d.is_shadow(n) && d.nodes[n.i].flags & CLOSED != 0 }
 
 /// Whether `n` is the shadow root with the HTML of a plugin. Scripts can give a `<hemo>` none, nor define one: its name has no dash.
-pub fn Dom.is_guest(d: Dom, n: NodeId) -> bool { d.is_closed(n) && d.tag_name(d.nodes[n.i].host) == "hemo" }
+pub fn Dom.is_guest(d: Dom, n: NodeId) -> bool { d.is_closed(n) && d.tag_name(d.nodes[n.i].host) == "mio" }
 
 // --- Slots --------------------------------------------------------------------------------------
 

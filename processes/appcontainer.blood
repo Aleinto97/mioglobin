@@ -110,7 +110,7 @@ priv fn present_name() -> Option<str> needs { Win32 } {
 /// This program for whom has the windows: the one without a console, if that lies beside, as `install.ps1` leaves it. The task bar goes by it.
 fn program_for_windows() -> str needs { Win32, std.sys.Fs } {
     let own = present_name() ?? return "hemo.exe"
-    let other = "${around(own)}\\Hemoglobin.exe"
+    let other = "${around(own)}\\Mioglobin.exe"
     if std.sys.Fs.exists(other) ?? false { other } else { own }
 }
 
@@ -147,7 +147,7 @@ priv fn launch(program: str, how: str, env: [str], theirs: [u64], job: u64, is_l
     let wants: Vec<(u64, u64, u64)> = [(0x2_0002, at_words(handles), handles.len() * 8), (0x2_000D, at_words(jobs), 8)]
     // Nobody else has this name. The system wants to know it as a user's, with a folder and all, but only until the process is there.
     // shortcut: a browser that dies just then leaves an empty folder in %LOCALAPPDATA%\Packages, look for old ones at the start once somebody sees that
-    let name = std.sys.utf8_to_utf16_nul("hemo-${random_name()?}")
+    let name = std.sys.utf8_to_utf16_nul("mio-${random_name()?}")
     let token = 0u64
     if is_locked {
         let who = 0u64
@@ -182,7 +182,7 @@ priv fn launch(program: str, how: str, env: [str], theirs: [u64], job: u64, is_l
     about[7] = (has_handles | no_ring) << 32
     for i in 0..3u64 { about[10 + i] = handles[i] }
     about[13] = at_words(list)
-    let (path, words, made) = (std.sys.utf8_to_utf16_nul(program), std.sys.utf8_to_utf16_nul("hemo $how"), Vec.filled<u64>(3, 0))
+    let (path, words, made) = (std.sys.utf8_to_utf16_nul(program), std.sys.utf8_to_utf16_nul("mio $how"), Vec.filled<u64>(3, 0))
     // An AppContainer can't start without this name, and gets a folder in there that doesn't exist.
     let env = env.to_vec()
     if is_locked { env.push("LOCALAPPDATA=C:\\") }
