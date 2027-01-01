@@ -773,6 +773,48 @@ test "typed arrays are read and written in machine code as without it, whatever 
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 
+test "what an object gets that it only inherited is its own, unless something above says otherwise, by every way to write it" {
+    let script = """
+        (() => {
+            'use strict'
+            const out = [], show = o => Reflect.ownKeys(o).map(k => { const d = Object.getOwnPropertyDescriptor(o, k); return String(k) + (d.get || d.set ? 'acc' : d.value) + (d.writable ? 'w' : '') + (d.enumerable ? 'e' : '') + (d.configurable ? 'c' : '') }).join(' ')
+            let heard = 0
+            // What can be above: each way to have `a`, in the first or the second place, and then another one before or behind it.
+            const has = { nothing: {}, value: { a: { value: 1, writable: true } }, shown: { a: { value: 1, writable: true, enumerable: true, configurable: true } }, fixed: { a: { value: 1 } }, got: { a: { get() { return 5 } } }, both: { a: { get() { return 5 }, set(v) { heard += v } } }, set: { a: { set(v) { heard += v } } } }
+            const ways = {
+                dot: (o, v) => { o.a = v }, item: (o, v, k = 'a') => { o[k] = v }, made: (o, v) => { o['' + String.fromCharCode(97)] = v }, assign: (o, v) => { Object.assign(o, { a: v, b: 2 }) }, later: (o, v) => { Object.assign(o, { b: 2, a: v }) }, from: (o, v) => { Object.assign(o, Object.create({ b: 1 }, { a: { value: v, enumerable: true } })) },
+                add: (o, v) => { o.a += v }, one: (o, v) => { for (const k of ['a']) o[k] = v }, taken: (o, v) => { ({ x: o.a } = { x: v }) },
+            }
+            const refer = (o, v, more) => { const all = more ? more : [['a', v]]; for (const [k, x] of all) if (!Reflect.set(o, k, x)) throw new TypeError }
+            for (let round = 0; round < 3; round++) for (const one in has) for (const two in has) for (const w in ways) {
+                const made = () => Object.create(Object.create(Object.create(null, has[two]), has[one]))
+                const results = [ways[w], (o, v) => w === 'assign' ? refer(o, v, [['a', v], ['b', 2]]) : w === 'later' ? refer(o, v, [['b', 2], ['a', v]]) : refer(o, w === 'add' ? o.a + v : v)].map(write => {
+                    heard = 0
+                    const o = made(), said = []
+                    for (let i = 0; i < 3; i++) { try { write(o, i + 1); said.push('ok') } catch (e) { said.push(e.name) } }
+                    return said.join() + ' ' + show(o) + ' ' + heard
+                })
+                if (results[0] !== results[1]) out.push(w + ' ' + one + ' ' + two + ': ' + results.join(' | '))
+            }
+            // What is above changes, once everybody knows how it was.
+            const above = { a: 1 }, write = ways.dot, put = ways.item, copy = ways.assign
+            const tell = name => { for (const f of [write, put, copy]) { const o = Object.create(above); let said = 'ok'; try { f(o, 7) } catch (e) { said = e.name } const r = Object.create(above); let want = 'ok'; if (!Reflect.set(r, 'a', 7)) want = 'TypeError'; if (said !== want || show(r).split(' ')[0] !== show(o).split(' ')[0]) out.push(name + ': ' + said + show(o) + ' | ' + want + show(r)) } }
+            for (let i = 0; i < 20; i++) tell('before')
+            for (const [name, change] of Object.entries({ fixed: () => Object.defineProperty(above, 'a', { writable: false }), writable: () => Object.defineProperty(above, 'a', { writable: true }), getter: () => Object.defineProperty(above, 'a', { get() { return 3 }, configurable: true }), gone: () => { delete above.a }, farther: () => Object.setPrototypeOf(above, { get a() { return 1 } }), plain: () => Object.setPrototypeOf(above, null), back: () => { above.a = 2 }, frozen: () => Object.freeze(above) })) { change(); for (let i = 0; i < 20; i++) tell(name) }
+            return out.length + ' ' + out.slice(0, 4).join(' ; ')
+        })()
+        """
+    for quick in [false, true] {
+        let p = page.Page.new()
+        if quick {
+            jit.open_mimic(mut p)
+            p.vm.exec.machine.hot = 2
+            p.vm.exec.machine.warm = 12
+        }
+        assert eval_all(mut p, script) == "0 "
+    }
+}
+
 test "a large function gets machine code, too, and one that uses variables far behind the others" {
     let steps = std.text.join(["if (x % ${i + 3} === 1) x = y[$i & 7] + x * 2 % 1000; else if (typeof x !== 'number') return x;" for i in 0..700], "\n")
     let names = std.text.join(["v$i = $i" for i in 0..5000], ", ")

@@ -279,7 +279,13 @@ fn Vm.write_direct(mut vm: Vm, o: Object, key: Key, v: Value, learns: bool) -> b
     let up = vm.shapes[shape].proto
     while up.is_some() {
         if vm.hides_names(up) || vm.objs[up.id].flags & LAZY != 0 { return false }
-        if vm.find_slot(vm.objs[up.id].shape, key) != NO_SLOT { return false }
+        // One that can be written there is only hidden by the new one.
+        let above = vm.objs[up.id].shape
+        let slot = vm.find_slot(above, key)
+        if slot != NO_SLOT {
+            if vm.props_of(above)[slot].flags & (WRITABLE | ACCESSOR) != WRITABLE { return false }
+            break
+        }
         up = vm.proto_of(up)
     }
     if learns {
