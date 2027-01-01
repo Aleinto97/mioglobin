@@ -23,7 +23,7 @@ priv fn homes() -> Vec<(str, str)> {
         ("Chromium", "snap/chromium/common/chromium"), ("Chromium", ".var/app/org.chromium.Chromium/config/chromium"), ("Brave", ".config/BraveSoftware/Brave-Browser"),
         ("Brave", ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"), ("Edge", ".config/microsoft-edge"), ("Vivaldi", ".config/vivaldi"), ("Opera", ".config/opera"),
         ("Firefox", ".mozilla/firefox"), ("Firefox", ".config/mozilla/firefox"), ("Firefox", "snap/firefox/common/.mozilla/firefox"),
-        ("Firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox"),
+        ("Firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox"), ("Firefox", ".var/app/org.mozilla.firefox/config/mozilla/firefox"),
     ]
 }
 

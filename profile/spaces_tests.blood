@@ -241,14 +241,16 @@ test "what somebody brings along from another side has its place at ours, and co
 }
 
 test "the result from Arc counts unpinned tabs once and only pairs that became two pins" {
+    let spaces = r##""a",{"id":"a","title":"Home","containerIDs":["unpinned","#day","pinned","#pins"]},
+        "b",{"id":"b","title":"Work","newContainerIDs":[{"unpinned":{}},"#day"]}"##
+    let items = as_arc(["#pins - |pair |other", "|pair - a b", "a - https://a.example/", "b - https://b.example/", "|other - c d", "c - https://a.example/", "d - https://d.example/",
+        "#day - x |today x #day", "x - https://x.example/", "|today - y z", "y - https://y.example/", "z - https://z.example/"])
+    let file = "{\"sidebar\":{\"containers\":[{\"global\":{}},{\"spaces\":[$spaces],\"items\":[$items]}]}}"
+    let .Some((_, all, loose)) = side_of_arc(std.bytes.of_str(file)) else { assert false; return }
+    assert loose == .Some(3) && all[0].pairs == [0, 2]
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
             let path = "${b.profile.folder}/StorableSidebar.json"
-            let spaces = r##""a",{"id":"a","title":"Home","containerIDs":["unpinned","#day","pinned","#pins"]},
-                "b",{"id":"b","title":"Work","newContainerIDs":[{"unpinned":{}},"#day"]}"##
-            let items = as_arc(["#pins - |pair |other", "|pair - a b", "a - https://a.example/", "b - https://b.example/", "|other - c d", "c - https://a.example/", "d - https://d.example/",
-                "#day - x |today x #day", "x - https://x.example/", "|today - y z", "y - https://y.example/", "z - https://z.example/"])
-            let file = "{\"sidebar\":{\"containers\":[{\"global\":{}},{\"spaces\":[$spaces],\"items\":[$items]}]}}"
             std.sys.Fs.write(path, std.bytes.of_str(file)) ?? ()
             assert b.import_stars("", path) == ("From Arc: 2 spaces, 3 pinned tabs. 3 unpinned tabs and your sign-ins stayed in Arc; the pair came as two pins.", true)
             assert b.import_stars("Arc", path) == ("Nothing new from Arc. 3 unpinned tabs and your sign-ins stayed in Arc.", true)
@@ -374,6 +376,24 @@ test "before the first backup, Hemoglobin tells how to bring bookmarks from Fire
             // Of two people's copies the older one counts, and names that somebody else made say nothing.
             assert day_of_copies(["/a/bookmarks-2026-12-29_400_x-y==.jsonlz4", "/b/bookmarks-2026-03-05.jsonlz4"]) == "5 March"
             for bad in ["/a/bookmarks-é.jsonlz4", "/a/bookmarks-2026-13-01_1_x.jsonlz4", "/a/mine.jsonlz4", "bookmarks-1-2-3-4"] { assert day_of_copies([bad.clone()]) == "" }
+        }
+    } }
+}
+
+test "Firefox from Flathub has kept its profiles in two places" {
+    let base = ".var/app/org.mozilla.firefox"
+    assert homes().any({ x => x.0 == "Firefox" && x.1.starts_with(base) }) == std.os.linux()
+    if !std.os.linux() { return }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            for (place, name) in [("config/mozilla/firefox", "north"), ("config/mozilla/firefox", "south"), (".mozilla/firefox", "old")] {
+                let folder = "${home()}/$base/$place/user.$name/bookmarkbackups"
+                std.sys.Fs.make_dir_all(folder) ?? ()
+                assert other_browsers() == ["Firefox"]
+                std.sys.Fs.write("$folder/bookmarks-2027-01-01_1_x.jsonlz4", std.bytes.of_str("{\"children\":[{\"uri\":\"https://$name.example/\"}]}")) ?? ()
+            }
+            assert b.import_stars("Firefox", "").0.starts_with("3 bookmarks from Firefox as of 1 January.")
+            for name in ["north", "south", "old"] { assert b.profile.is_starred("https://$name.example/") }
         }
     } }
 }
