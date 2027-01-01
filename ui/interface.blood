@@ -3371,8 +3371,8 @@ function open_menu(items, x, y, from, name = from === $('more') ? 'Hemoglobin' :
     else open_sheet('menu', from)
     box.scrollTop = 0
     const r = box.getBoundingClientRect(), b = from?.getBoundingClientRect(), low = innerHeight - r.height - 4
-    // Above its button, where there is no room below that, or else beside it. Over it a second click would hit an entry.
-    const above = !parent && y > low && b ? b.top - r.height - 4 : 0
+    // Above its button or the mouse, where there is no room below that, or else beside it. Over it a second click would hit an entry.
+    const above = !parent && y > low ? (b ? b.top - 4 : y) - r.height : 0
     if (parent) {
         const p = parent.getBoundingClientRect(), left = p.left - 4, right = innerWidth - p.right - 4
         box.leftwards = parent.leftwards && left >= r.width || right < r.width && left > right
