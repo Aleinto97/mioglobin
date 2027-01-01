@@ -236,12 +236,11 @@ priv fn drive_help(mut p: page.Page, f: DriveHelper, a: js.Args) -> js.Value fai
         }
         .IsPicked => {
             let kind = p.dom.input_type(n)
-            js.Value.bool(p.dom.is_tag(n, .Input) && (kind is .Color | .Range || kind.is_moment() && dom.to_number(kind, text_arg(mut p, a, 1)?).is_some()))
+            js.Value.bool(p.dom.is_tag(n, .Input) && (kind == .Color || kind.is_moment() && dom.to_number(kind, text_arg(mut p, a, 1)?).is_some()))
         }
         .PutValue => {
             let text = text_arg(mut p, a, 1)?
-            if p.dom.input_type(n) != .Range { p.dom.set_value(n, text.trim(), false) }
-            else if dom.to_number(.Range, text.trim()) is .Some(x) { set_number(mut p, n, x) }
+            p.dom.set_value(n, text.trim(), false)
             js.UNDEFINED
         }
         .GiveFiles => {

@@ -6970,6 +6970,13 @@ test "a list with several choices changes when a test suite takes one back" {
     assert l.log() == "1\n0"
 }
 
+test "a slider goes by the keys that a test suite sends, and not by their digits" {
+    let l = played("<input id=r type=range>")
+    let name = l.ask(.Drive { name: "find", params: "{\"using\":\"css selector\",\"value\":\"#r\",\"all\":true}" }).split("\":\"")[1].split("\"")[0].clone()
+    let _ = l.ask(.Drive { name: "sendKeys", params: "{\"ref\":\"$name\",\"text\":\"72\\uE014\"}" })
+    assert l.eval("r.value") == "\"51\""
+}
+
 test "a test suite finds by role and name only what isn't hidden" {
     let l = played("<button id=a style='display: none'>OK</button><div hidden><button id=b aria-label=OK></button></div><button id=c>OK</button>")
     for by in ["\"role\":\"button\"", "\"name\":\"OK\""] {
