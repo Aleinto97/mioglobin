@@ -1058,7 +1058,8 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <p class="soft" id="there"></p>
     <div class="ends"><button class="choice" type="button" id="skip">Not now</button><button class="choice main" type="button" id="help">Show</button></div>
 </section>
-<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title plugin-can plugin-may" aria-describedby="plugin-from" hidden>
+<!-- What a sheet says anew each time is all in its name. What describes it Orca 48 may say as it was the last time, and Narrator not at all. -->
+<section class="sheet" id="plugin" role="dialog" aria-labelledby="plugin-title plugin-can plugin-may plugin-from" hidden>
     <header><i class="tile" id="plugin-tile" aria-hidden="true"></i><div><b id="plugin-title"></b><p class="soft" id="plugin-from"></p></div></header>
     <p id="plugin-can"></p>
     <ul class="may" id="plugin-may"></ul>
@@ -1067,7 +1068,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <textarea id="plugin-files" readonly spellcheck="false" aria-label="Its files" hidden></textarea>
     <div class="ends"><button class="choice" type="button" id="no-plugin">No</button><button class="choice main" type="button" id="add-plugin"></button></div>
 </section>
-<section class="sheet" id="told" role="dialog" aria-labelledby="told-by" aria-describedby="told-text" hidden>
+<section class="sheet" id="told" role="dialog" aria-labelledby="told-by told-text" hidden>
     <b id="told-by"></b>
     <pre id="told-text"></pre>
     <div class="ends"><button class="choice" type="button" id="copy-told">Copy</button><button class="choice main" type="button" id="end-told">Close</button></div>
@@ -1145,7 +1146,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <b id="many-title"></b>
     <div class="ends"><button class="choice" id="no-many">Cancel</button><button class="choice main" id="open-many">Open</button></div>
 </section>
-<section class="sheet" id="restart" role="dialog" aria-labelledby="restart-title" aria-describedby="restart-help" hidden>
+<section class="sheet" id="restart" role="dialog" aria-labelledby="restart-title restart-help" hidden>
     <b id="restart-title"></b>
     <p id="restart-help"></p>
     <div class="ends"><button class="choice" id="not-now">Cancel</button><button class="choice" id="after-downloads" aria-label="Restart after downloads" hidden>After downloads</button><button class="choice main" id="go-on">Restart</button></div>
