@@ -502,6 +502,18 @@ test "XML with an empty processing instruction or an unclosed entity quote is an
     }
 }
 
+test "XML of which any stretch is missing is read or refused" {
+    let all = "<?xml version='1.0'?><!DOCTYPE a PUBLIC \"x\" 'y' [<!-- c --><!ENTITY b \"x\"><!ENTITY % c 'd'>]><?p q?><a b='&b;' xmlns:c=\"d\"><![CDATA[x]]><!-- y --><c:e/>&b;&#65;</a>"
+    let good = 0u32
+    for i in 0..all.len() {
+        for j in i..all.len() + 1 {
+            let d = Dom.new()
+            if (try d.parse_xml(DOCUMENT, "${all[..i]}${all[j..]}")) is .Ok(_) { good += 1 }
+        }
+    }
+    assert good > 200
+}
+
 test "an element has no more room for attributes than it needs" {
     let d = Dom.new()
     let n = d.new_element("p")
