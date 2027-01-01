@@ -1193,7 +1193,7 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     let (asked, wrong) = interface_with(states, [])
     assert wrong == ""
     // The line after the bookmarks opens Passwords, not the file picker.
-    let new = describe(0, [plain.clone()], [], 1, false, false, false, []).replace("\"fresh\":false", "\"fresh\":true")
+    let new = describe(0, [hemo.Tab { url: "about:blank", title: "", ..plain }], [], 1, false, false, false, []).replace("\"fresh\":false", "\"fresh\":true")
     let answers = [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[\"Chrome\"]"), ("ui.logins", "{\"is_open\":true,\"about\":\"\",\"keys\":[],\"all\":[]}")]
     let (asked_new, wrong_new, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], answers, [], 1000.0, "↓↓\n")
     assert wrong_new == "" && asked_new.any({ x => x.contains("ui.others") }) && asked_new.any({ x => x.contains("ui.logins") }) && !asked_new.any({ x => x.contains("ui.import") })
@@ -1202,9 +1202,10 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     assert wrong_file == "" && asked_file.any({ x => x.contains("ui.import_stars") })
     // Its star is no word of its name.
     let there = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = $('offer0'); if (e) e.tabIndex = -1, e.focus() }, 200)")
-    let heard = there.replace("e.tabIndex = -1, e.focus()", "e.tabIndex = -1, e.focus(), run('ui.says', { text: [...e.querySelectorAll('span:not([aria-hidden=true])')].map(x => x.textContent).join('') })")
+    let heard = there.replace("e.tabIndex = -1, e.focus()", "e.tabIndex = -1, e.focus(), run('ui.says', { hint: $('address').ariaDescription, text: [...e.querySelectorAll('span:not([aria-hidden=true])')].map(x => x.textContent).join('') })")
     let (asked_one, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, heard)
     assert called.contains("\"Bring your bookmarks in a file from another browser\"") && asked_one.any({ x => x.contains("ui.says") && x.contains("\"text\":\"\"") })
+    assert asked_one.any({ x => x.contains("\"hint\":\"Down arrow: Bring your bookmarks in a file from another browser\"") })
     // But not if a new tab has to be bare. What it can bring back says no names then.
     let bare = "{\"found\":[],\"last\":[\"\",\"\"],\"bare\":true}"
     let (asked_bare, wrong_bare, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.clone()), ("ui.others", "[\"Chrome\"]")], [], 1000.0, "↓\n")
@@ -1215,6 +1216,8 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     let (asked_six, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", six)], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, heard)
     assert asked_six.any({ x => x.contains("ui.says") && x.contains("\"text\":\"\"") })
     assert called.contains("Reopen the last 6 tabs Summer timetable for th…, Tide table, Notes and 3 more")
+    // At the address, only how to reach it. The names come on the row itself.
+    assert asked_six.any({ x => x.contains("\"hint\":\"Down arrow: Reopen the last 6 tabs\"") })
     // Room for the bar and the strip of tabs above the page.
     let tops = [std.json.Value.parse(x)?.get("params")?.get("top")?.as_f64() ?? 0.0 for x in asked if x.contains("ui.cover")]
     assert asked.any({ x => x.contains("ui.ready") }) && tops.any({ top => top >= 70.0 })
