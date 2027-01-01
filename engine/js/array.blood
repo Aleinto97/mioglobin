@@ -447,7 +447,7 @@ priv fn Vm.joins_plainly(mut vm: Vm, o: Object) -> bool {
 }
 
 /// `concat` of such arrays and of values that are no objects.
-priv fn Vm.concat_plain(mut vm: Vm, o: Object, a: Args) -> Option<Object> {
+fn Vm.concat_plain(mut vm: Vm, o: Object, a: Args) -> Option<Object> {
     let n = vm.objs[o.id].items.len()
     if !vm.joins_plainly(o) || !vm.is_plain(o, .Array) { return .None }
     for i in 0..a.len {

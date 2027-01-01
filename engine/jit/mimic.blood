@@ -496,9 +496,9 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
             match (i % 56, size) { (24, 4) => p.vm.shapes[i / 56].proto.id.to_u64(), (28, 4) => p.vm.shapes[i / 56].names.id.to_u64(), _ => nothing_there(at) }
         }
         IN_LOOKUPS => {
-            let i = place_in(at, size, p.vm.lookups.len() * 12)
-            let l = p.vm.lookups[i / 12]
-            match (i % 12, size) { (0, 4) => l.shape.to_u64(), (4, 4) => l.key.bits.to_u64(), (8, 4) => l.slot.to_u64(), _ => nothing_there(at) }
+            let i = place_in(at, size, p.vm.lookups.len() * 16)
+            let l = p.vm.lookups[i / 16]
+            match (i % 16, size) { (0, 8) => l.shape.to_u64() | l.key.bits.to_u64() << 32, (8, 4) => l.slot.to_u64(), (12, 4) => l.calls.to_u64(), _ => nothing_there(at) }
         }
         IN_KEPT => p.vm.kept.changed.words[only(place_in(at, size, p.vm.kept.changed.words.len() * 8), size, 8, at)]
         IN_ADDED => {

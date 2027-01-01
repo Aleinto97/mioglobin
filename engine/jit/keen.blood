@@ -1044,9 +1044,11 @@ priv fn Maker.keen_number(mut m: Maker, r: u32, f: u32, sure: bool, from: [u32])
     m.give_f(r, f)
 }
 
-/// Jumps if a comparison of two numbers says so. `yes` and `no`: what it says then, and what it says otherwise, where a NaN is neither less nor more than anything.
-priv fn Maker.keen_ordered(mut m: Maker, vm: js.Vm, w: js.Word, two: Two, yes: When, no: When, from: [u32]) {
+/// Jumps if a comparison of two numbers says so. After a strike `undefined` may come as well. `y`: as for `go_ordered`.
+priv fn Maker.keen_ordered(mut m: Maker, vm: js.Vm, w: js.Word, two: Two, from: [u32], y: Result<u16, f64>, strikes: u8) {
+    let (yes, no) = orders(w.kind())
     m.a.cmp_f(two.x, two.y)
+    if !two.sure && strikes != 0 { return m.go_ordered(vm.exec, w, yes, no, y) }
     if !two.sure {
         let out = m.out()
         m.a.b_if(.Unordered, out)
@@ -1318,10 +1320,187 @@ priv fn callee(vm: js.Vm, f: js.Value) -> Option<u32> {
     if c.flags & (js.CODE_CLASS | js.CODE_UNUSED | js.CODE_READER | js.CODE_TABLE) != 0 || c.filled > 40 { .None } else { .Some(g.code) }
 }
 
+/// What `f` is, if it is a builtin that calls know.
+priv fn native_at(vm: js.Vm, f: js.Value) -> js.Quick {
+    if f.is_obj() && f.index() < vm.objs.len() && vm.objs[f.index()].kind is .Native(_) { vm.objs[f.index()].quick } else { .None }
+}
+
+/// Leaves unless a register still has the function that it had the last time. Its number can become that of another one: see `Keen.holds`.
+priv fn Maker.must_be_it(mut m: Maker, r: u32) {
+    let (out, guess, f) = (m.out(), m.guess(r), m.value(r))
+    m.a.set(8, guess.bits)
+    m.a.cmp(f, 8)
+    m.look.holds.push((guess.index(), m.a.len()))
+    m.a.b_if(.NotEqual, out)
+}
+
+/// Calls a builtin that takes no more than a few instructions right here, also by way of `f.call(..)`, so that everything that is known stays so. `first`: where the call has the function, and behind it `this` and
+/// so many arguments. Answers whether it is such a one.
+priv fn Maker.keen_builtin(mut m: Maker, vm: js.Vm, to: u32, first: u32, count: u32) -> bool {
+    let (q, by) = (native_at(vm, m.guess(first)), 0u32)
+    if q == .Call && count != 0 {
+        q = native_at(vm, m.guess(first + 1))
+        by = 1
+    }
+    let (x, n) = (first + 2 + by, count - by)
+    if !(match q { .Abs | .Ceil | .Floor | .Trunc | .Sqrt | .Round | .HasOwn | .IsArray | .CharCodeAt | .CharAt => n != 0, .Push => n == 1, .Is => n > 1, .Max | .Min => n > 1 && n < 5, _ => false }) { return false }
+    for i in 0..by + 1 { m.must_be_it(first + i) }
+    match q {
+        .Is => {
+            let (out, done, a, b) = (m.out(), m.a.label(), m.value(x), m.value(x + 1))
+            m.a.cmp(a, b)
+            m.a.is(8, .Equal)
+            m.a.b_if(.Equal, done)
+            // Two texts can say the same, and so can two BigInts.
+            m.a.right(9, a, 48)
+            m.a.right(10, b, 48)
+            m.a.cmp32(9, 10)
+            m.a.b_if(.NotEqual, done)
+            m.a.set(10, js.SPECIAL >> 48)
+            m.a.cmp32(9, 10)
+            m.a.b_if(.LowerOrSame, done)
+            m.a.mov(9, a)
+            m.a.mov(10, b)
+            m.a.ask(SAME)
+            m.a.cmp32_n(8, 2)
+            m.a.b_if(.Equal, out)
+            m.a.place(done)
+            m.give_truth(to)
+        }
+        .HasOwn => {
+            let (out, late, known, a, b) = (m.out(), m.out_quietly(), m.a.label(), m.value(x - 1), m.value(x))
+            m.a.mov(9, a)
+            m.a.mov(15, b)
+            m.a.ask(HAS)
+            m.know_or(known, out, late)
+            m.give_truth(to)
+        }
+        .CharCodeAt => {
+            let (out, late, known, s, f) = (m.out(), m.out_quietly(), m.a.label(), m.value(x - 1), m.value_f(x))
+            m.a.mov(9, s)
+            m.a.mov_f(0, f)
+            m.a.ask(UNIT)
+            m.know_or(known, out, late)
+            let (r, there) = (m.room_f(to), m.a.label())
+            m.a.f_from_whole32(r, 16)
+            m.a.tbz(16, 31, there)
+            m.a.set(8, js.NAN.bits)
+            m.a.f_from_bits(r, 8)
+            m.a.place(there)
+            m.give_f(to, r)
+        }
+        .CharAt => {
+            let (out, late, known, s, f) = (m.out(), m.out_quietly(), m.a.label(), m.value(x - 1), m.value_f(x))
+            m.a.mov(9, s)
+            m.a.mov_f(0, f)
+            m.a.ask(UNIT)
+            m.know_or(known, out, late)
+            // The others are made one by one, and behind the end there is the empty text.
+            m.a.cmp32_n(16, 128)
+            m.a.b_if(.NotLower, late)
+            let r = m.take()
+            m.a.set(9, js.STRING | m.lay.singles.to_u64())
+            m.a.add(r, 9, 16)
+            m.give(to, r)
+        }
+        .Push => {
+            let (out, late, known, l, v) = (m.out(), m.out_quietly(), m.a.label(), m.value(x - 1), m.value(x))
+            m.a.mov(9, l)
+            m.a.mov(15, v)
+            m.a.ask(PUSH)
+            m.know_or(known, out, late)
+            let r = m.room_f(to)
+            m.a.mov_f(r, 0)
+            m.give_f(to, r)
+        }
+        .IsArray => {
+            let (out, done, a) = (m.out(), m.a.label(), m.value(x))
+            m.a.mov(8, ZERO)
+            m.a.cmp(a, TAG)
+            m.a.b_if(.Lower, done)
+            m.a.cell(9, a)
+            m.a.load8(9, 9, m.lay.kind)
+            m.a.cmp32_n(9, m.lay.array)
+            m.a.is(8, .Equal)
+            m.a.b_if(.Equal, done)
+            // A proxy may stand for one, and some lie elsewhere.
+            m.a.cmp32_n(9, m.lay.plain)
+            m.a.b_if(.Equal, done)
+            m.a.cmp32_n(9, m.lay.function)
+            m.a.b_if(.NotEqual, out)
+            m.a.place(done)
+            m.give_truth(to)
+        }
+        .Max | .Min => {
+            let f = m.sure_number(x)
+            for i in 1..n {
+                let g = m.sure_number(x + i)
+                if q == .Max { m.a.max_f(0, f, g) } else { m.a.min_f(0, f, g) }
+                f = 0
+            }
+            let r = m.room_f(to)
+            m.a.mov_f(r, 0)
+            m.give_f(to, r)
+        }
+        .Round => {
+            let (f, low) = (m.sure_number(x), m.a.label())
+            m.a.floor_f(1, f)
+            m.a.sub_f(2, f, 1)
+            m.a.set_f(3, 0.5, 8)
+            m.a.cmp_f(2, 3)
+            m.a.b_if(.Minus, low)
+            m.a.set_f(3, 1.0, 8)
+            m.a.add_f(1, 1, 3)
+            m.a.place(low)
+            // What is rounded up to 0 from below is -0. A NaN stays one.
+            m.a.bits_from_f(8, f)
+            m.a.right(8, 8, 63)
+            m.a.bits_from_f(9, 1)
+            let r = m.take()
+            m.a.or(r, 9, 8, 63)
+            m.give(to, r, .Number)
+        }
+        _ => {
+            let (f, r) = (m.sure_number(x), m.room_f(to))
+            match q { .Abs => m.a.abs_f(r, f), .Ceil => m.a.ceil_f(r, f), .Floor => m.a.floor_f(r, f), .Trunc => m.a.trunc_f(r, f), _ => m.a.sqrt_f(r, f) }
+            m.give_f(to, r)
+        }
+    }
+    true
+}
+
+/// Goes on if a shared piece knew. Otherwise it leaves, and says so if there is no 0 in 8.
+priv fn Maker.know_or(mut m: Maker, known: Label, out: Label, late: Label) {
+    m.a.b_if(.Equal, known)
+    m.a.cbnz32(8, out)
+    m.a.b(late)
+    m.a.place(known)
+}
+
+/// A register of the script as a fraction. Leaves if it is no number.
+priv fn Maker.sure_number(mut m: Maker, r: u32) -> u32 {
+    let f = m.value_f(r)
+    if m.sort_of(r) != .Number {
+        let out = m.out()
+        m.a.cmp_f(f, f)
+        m.a.b_if(.Unordered, out)
+        m.sort_is(r, .Number)
+    }
+    f
+}
+
+/// 1 or 0 in 8 is a truth value for the script.
+priv fn Maker.give_truth(mut m: Maker, to: u32) {
+    m.bool_from()
+    let x = m.take()
+    m.a.mov(x, 9)
+    m.give(to, x, .Truth)
+}
+
 // --- One after the other ------------------------------------------------------------------------
 
 /// `Maker.one` for the second look.
-priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_strikes: Map<u32, u8>) {
+priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, all_strikes: Map<u32, u8>) {
     // As registers, and the last two as plain numbers.
     let (ra, rb, rc, nb, nc, strikes) = (m.reg(w.a), m.reg(w.b), m.reg(w.c), w.b.to_u32(), w.c.to_u32(), all_strikes.get_cloned(m.pc) ?? 0)
     match w.kind() {
@@ -1378,6 +1557,20 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
             match w.kind() { .Add => m.a.add_f(f, t.x, t.y), .Sub => m.a.sub_f(f, t.x, t.y), .Mul => m.a.mul_f(f, t.x, t.y), _ => m.a.div_f(f, t.x, t.y) }
             m.keen_number(ra, f, t.sure, [rb, rc])
         }
+        .Sub | .Mul | .Div if strikes == 1 => {
+            let t = m.two(rb, rc)
+            let f = m.room_f(ra)
+            match w.kind() { .Sub => m.a.sub_f(f, t.x, t.y), .Mul => m.a.mul_f(f, t.x, t.y), _ => m.a.div_f(f, t.x, t.y) }
+            if !t.sure {
+                // `undefined` gives a NaN as well.
+                let (at, back, out) = (m.a.label(), m.a.label(), m.out())
+                m.a.cmp_f(f, f)
+                m.a.b_if(.Unordered, at)
+                m.asides.push(Aside { fraction: f, ..m.odd(at, w.b, .Ok(w.c), back, out) })
+                m.a.place(back)
+            }
+            m.give_f(ra, f)
+        }
         .AddInt | .SubInt | .MulInt | .Inc | .Dec if strikes == 0 => {
             let t = m.with_number(rb, if w.kind() is .Inc | .Dec { 1.0 } else { signed(w.c) })
             let f = m.room_f(ra)
@@ -1425,15 +1618,13 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
             }
             m.one(vm.exec, w, more)
         }
-        .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq if strikes == 0 => {
+        .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq if strikes < 2 => {
             let t = m.two(ra, rb)
-            let (yes, no): (When, When) = match w.kind() { .JumpLess => (.Minus, .Plus), .JumpLessEq => (.LowerOrSame, .Higher), .JumpGreater => (.Greater, .LessOrSame), _ => (.NotLess, .Less) }
-            m.keen_ordered(vm, w, t, yes, no, [ra, rb])
+            m.keen_ordered(vm, w, t, [ra, rb], .Ok(w.b), strikes)
         }
-        .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt if strikes == 0 => {
+        .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt if strikes < 2 => {
             let t = m.with_number(ra, signed(w.b))
-            let (yes, no): (When, When) = match w.kind() { .JumpLessInt => (.Minus, .Plus), .JumpLessEqInt => (.LowerOrSame, .Higher), .JumpGreaterInt => (.Greater, .LessOrSame), .JumpGreaterEqInt => (.NotLess, .Less), _ => (.Equal, .NotEqual) }
-            m.keen_ordered(vm, w, t, yes, no, [ra])
+            m.keen_ordered(vm, w, t, [ra], .Err(signed(w.b)), strikes)
         }
 
         // --- Properties
@@ -1511,6 +1702,13 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
                     m.pass_on(rb + 2 + i, from[i].to_u32())
                     m.look.pins = 0
                 } }
+            }
+            if strikes == 0 && m.keen_builtin(vm, ra, rb, w.c.to_u32()) { return }
+            // `f.call(this, x)`: everything is in place already, one further.
+            if strikes == 0 && w.c != 0 && native_at(vm, m.guess(rb)) == .Call && callee(vm, m.guess(rb + 1)).is_some() {
+                m.must_be_it(rb)
+                rb += 1
+                w = js.Word { b: w.b + 1, c: w.c - 1, ..w }
             }
             if strikes == 0 && callee(vm, m.guess(rb)) is .Some(code) {
                 if code != m.code && m.look.words < MOST_OF_THEM && rb + vm.exec.codes[code].registers < 1000 && can_be_inner(vm, code, all_strikes) { return m.keen_inner(vm, w, code, all_strikes) }

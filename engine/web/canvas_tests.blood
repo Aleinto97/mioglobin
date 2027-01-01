@@ -53,11 +53,11 @@ test "colours mix the way the standard says" {
 
 test "arcs go the right way round" {
     let path = paint.Path.new()
-    add_arc(mut path, paint.IDENTITY, (0.0, 0.0), (10.0, 10.0), 0.0, 0.0, TURN / 4.0, false)
+    add_arc(mut path, paint.IDENTITY, (0.0, 0.0), (10.0, 10.0), 0.0, 0.0, TURN / 4.0, false, mut Bow {})
     let n = path.points.len()
     assert path.commands.len() == 2 && path.points[n - 2].abs() < 0.001 && (path.points[n - 1] - 10.0).abs() < 0.001
     let back = paint.Path.new()
-    add_arc(mut back, paint.IDENTITY, (0.0, 0.0), (10.0, 10.0), 0.0, 0.0, TURN / 4.0, true)
+    add_arc(mut back, paint.IDENTITY, (0.0, 0.0), (10.0, 10.0), 0.0, 0.0, TURN / 4.0, true, mut Bow {})
     // Three quarters of the circle.
     assert back.commands.len() == 4
 }

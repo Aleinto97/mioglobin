@@ -1530,7 +1530,7 @@ test "whoever closes the settings and opens them again begins at the top, and wh
     t.arrive(.Push, "about:blank", .None, 1)
     let both = [move t, hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }]
     let states = ["{\"name\":\"state\",\"data\":${describe(0, both[from..], [], active, false, false, false, ["null"], "on")}}" for (from, active) in [(0u64, 1u32), (0, 2), (1, 2)]]
-    for (other, heard) in [(1u64, "Block ads and trackers"), (2, "Settings")] {
+    for (other, heard) in [(1u64, "Blocker"), (2, "Settings")] {
         let (_, wrong, here) = interface_told([states[0].clone(), "{\"name\":\"try\",\"data\":null}", states[other].clone(), states[0].clone()], answers, [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert "$wrong$heard ${here.contains(heard)}" == "$heard true"
     }

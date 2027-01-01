@@ -134,3 +134,24 @@ test "setters carry over and can lose the date" {
     assert date_do(mut p, std.f64.NAN, "setFullYear", [Value.int(2026)])? == "1767243600000"
     assert date_do(mut p, 0.0, "setUTCFullYear", [Value.num(1.0e300)])? == "NaN"
 }
+
+test "local time is the same however often somebody asks, in any order and after the zone became another one" {
+    let (vm, r) = (Vm.new(), std.rand.seeded(7))
+    for name in ["Europe/Rome", "America/New_York", "Australia/Lord_Howe", "Pacific/Chatham", "Asia/Kolkata", "America/Caracas", "UTC", "Europe/Rome", "Africa/Casablanca", "America/Vancouver"] {
+        vm.zone_name = name.clone()
+        let some: Vec<f64> = []
+        let zone = zone_named(name, zone_table()) ?? Zone.fixed(0)
+        for _ in 0..60 {
+            let t = (r.below(4_102_444_800) * 1000 + r.below(1000)).to_f64() - 1_500_000_000_000.0
+            some.push(t)
+            // Around each change of the clocks.
+            for next in [true, false] { if zone.change(t, next) is .Some(at) { for by in [-1.0f64, 0.0, 1.0, -900_000.0, 899_999.0, 900_000.0, -3_600_000.0, 3_600_000.0] { some.push(at + by) } } }
+        }
+        for _ in 0..4000 {
+            let t = some[r.below(some.len())]
+            assert vm.local_time(t) == t + zone.offset_at(t).0.to_f64() * 1000.0
+            let c = vm.civil_of(t)
+            assert c.year == civil(t).year && c.month == civil(t).month && c.day == civil(t).day && c.ms == civil(t).ms && c.weekday == civil(t).weekday
+        }
+    }
+}

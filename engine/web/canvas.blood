@@ -116,6 +116,8 @@ pub struct Drawing {
     pub bitmaps: js.Pool<paint.Bitmap>
     /// The one of these that was a passing picture last, and how many builtins waited for scripts then.
     passing: Option<(u32, u32)> = .None
+    /// The last arc that a script drew: `add_arc`.
+    bow: Bow = Bow {}
     /// The colours of ImageBitmaps that a script wants without their alpha in them, by the numbers above.
     pub plain: Map<u32, Vec<u32>>
     /// WebGL contexts, one in each or none: `gl.blood`.
@@ -699,17 +701,17 @@ priv fn board_set(mut p: page.Page, x: BoardProp, this: js.Value, v: js.Value) f
     }
 }
 
-/// The first `count` arguments as numbers. `None` if one of them isn't finite: then a call does nothing.
-priv fn finite_args(mut p: page.Page, a: js.Args, count: u32) -> Option<Vec<f32>> fails { js.Throw } {
+/// The first `count` arguments as numbers, which are no more than `Numbers` has room for. `None` if one of them isn't finite: then a call does nothing.
+priv fn finite_args(mut p: page.Page, a: js.Args, count: u32) -> Option<[f32; 8]> fails { js.Throw } {
     need(mut p, a, count.to_u64())?
-    let out: Vec<f32> = []
+    let out = [0.0f32; 8]
     let is_finite = true
     for i in 0..count {
         let n = js.to_number(mut p, p.vm.arg(a, i))?
         if !n.is_finite() { is_finite = false }
-        out.push(n.clamp(-1.0e30, 1.0e30).to_f32())
+        out[i] = n.clamp(-1.0e30, 1.0e30).to_f32()
     }
-    if is_finite { .Some(move out) } else { .None }
+    if is_finite { .Some(out) } else { .None }
 }
 
 priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js.Value fails { js.Throw } {
@@ -745,7 +747,7 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
             let path = rect_path(v, p.web.api.drawing.boards.cells[id].pen.matrix)
             draw_path(mut p, id, move path, .NonZero, x is .StrokeRect)
         }
-        .BeginPath => { p.web.api.drawing.boards.cells[id].path = paint.Path.new() }
+        .BeginPath => p.web.api.drawing.boards.cells[id].path.clear()
         .Fill | .Stroke => {
             let (path, rule) = path_args(mut p, id, a, 0)?
             draw_path(mut p, id, move path, rule, x is .Stroke)
@@ -787,7 +789,7 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
             let v = finite_args(mut p, a, count)? ?? fail js.type_error(mut p, "The provided double value is non-finite.")
             if x is .CreateRadialGradient && (v[2] < 0.0 || v[5] < 0.0) { fail dom_error(mut p, "IndexSizeError", "The radius provided is less than 0.") }
             let items: Vec<js.Value> = [js.Value.int(BoardDo.index(x) - BoardDo.index(.CreateLinearGradient))]
-            for i in 0..6 { items.push(js.Value.num((v.get_cloned(i) ?? 0.0).to_f64())) }
+            for i in 0..6 { items.push(js.Value.num(v[i].to_f64())) }
             let o = p.vm.add_obj(part_proto(mut p, "canvas", "CanvasGradient"), .Host { class: GRADIENT, id: 0 }, js.EXTENSIBLE)
             p.vm.objs[o.id].items = move items
             return o.value()
@@ -922,7 +924,7 @@ priv fn pruned(path: paint.Path) -> paint.Path {
     out
 }
 
-priv fn rect_path(v: Vec<f32>, m: paint.Matrix) -> paint.Path {
+priv fn rect_path(v: [f32; 8], m: paint.Matrix) -> paint.Path {
     let out = paint.Path.new()
     add_rect(mut out, m, v[0], v[1], v[2], v[3])
     out
@@ -948,17 +950,19 @@ priv fn path_do(mut p: page.Page, x: PathDo, this: js.Value, a: js.Args) -> js.V
     }
     let back = p.vm.to_bool(p.vm.arg(a, count))
     let radii = if x is .RoundRect { radii_arg(mut p, p.vm.arg(a, 4))? ?? return js.UNDEFINED } else { [] }
+    let bow = std.mem.replace(mut p.web.api.drawing.bow, Bow {})
     if own.is_some() {
-        add_to_path(mut p.web.api.drawing.paths.cells[id], paint.IDENTITY, x, v, back, radii)
+        add_to_path(mut p.web.api.drawing.paths.cells[id], paint.IDENTITY, x, v, back, radii, mut bow)
     } else {
         let m = p.web.api.drawing.boards.cells[id].pen.matrix
-        add_to_path(mut p.web.api.drawing.boards.cells[id].path, m, x, v, back, radii)
+        add_to_path(mut p.web.api.drawing.boards.cells[id].path, m, x, v, back, radii, mut bow)
     }
+    p.web.api.drawing.bow = move bow
     js.UNDEFINED
 }
 
 /// Adds what a method says to `out`, whose points are moved by `m`.
-priv fn add_to_path(mut out: paint.Path, m: paint.Matrix, x: PathDo, v: Vec<f32>, back: bool, radii: Vec<(f32, f32)>) {
+priv fn add_to_path(mut out: paint.Path, m: paint.Matrix, x: PathDo, v: [f32; 8], back: bool, radii: Vec<(f32, f32)>, mut bow: Bow) {
     if x is .ClosePath {
         if !out.commands.is_empty() { out.close() }
         return
@@ -978,9 +982,9 @@ priv fn add_to_path(mut out: paint.Path, m: paint.Matrix, x: PathDo, v: Vec<f32>
             if is_new { out.move_to(ax, ay) }
             out.cubic_to(ax, ay, bx, by, cx, cy)
         }
-        .ArcTo => arc_to(mut out, m, v)
-        .Arc => add_arc(mut out, m, (v[0], v[1]), (v[2], v[2]), 0.0, v[3], v[4], back)
-        .Ellipse => add_arc(mut out, m, (v[0], v[1]), (v[2], v[3]), v[4], v[5], v[6], back)
+        .ArcTo => arc_to(mut out, m, v, mut bow)
+        .Arc => add_arc(mut out, m, (v[0], v[1]), (v[2], v[2]), 0.0, v[3], v[4], back, mut bow)
+        .Ellipse => add_arc(mut out, m, (v[0], v[1]), (v[2], v[3]), v[4], v[5], v[6], back, mut bow)
         .Rect => {
             add_rect(mut out, m, v[0], v[1], v[2], v[3])
             out.move_to(ax, ay)
@@ -994,34 +998,49 @@ priv fn add_to_path(mut out: paint.Path, m: paint.Matrix, x: PathDo, v: Vec<f32>
 
 const TURN: f32 = 6.2831855
 
-/// Part of an ellipse, clockwise from the angle `from` to the angle `to`, or the other way round.
-priv fn add_arc(mut out: paint.Path, m: paint.Matrix, center: (f32, f32), r: (f32, f32), tilt: f32, from: f32, to: f32, back: bool) {
+/// An arc around 0 whose radius is 1: its angles and whether it goes back, where it begins, and the three points of each of its curves. Charts have thousands of circles, which are alike but for their places.
+priv struct Bow { from: f32 = 0.0, to: f32 = 0.0, back: bool = false, x: f32 = 1.0, y: f32 = 0.0, curves: Vec<[f32; 6]> = [] }
+
+priv fn Bow.be(mut t: Bow, from: f32, to: f32, back: bool) {
+    if (t.from, t.to, t.back) == (from, to, back) { return }
+    t.from = from
+    t.to = to
+    t.back = back
+    t.curves.clear()
     let sweep = if back { from - to } else { to - from }
     // The other way round, a whole turn stays one: many pages draw circles from 0 to 2 pi, whatever the direction.
     if sweep >= TURN { sweep = TURN } else if sweep < 0.0 { sweep = TURN - (-sweep).rem_euclid(TURN) }
     if back { sweep = -sweep }
     let from = from.rem_euclid(TURN)
-    let (sin, cos) = (tilt.sin(), tilt.cos())
-    let place = m.after(paint.Matrix { a: cos * r.0, b: sin * r.0, c: -sin * r.1, d: cos * r.1, e: center.0, f: center.1 })
+    t.x = from.cos()
+    t.y = from.sin()
+    if sweep == 0.0 { return }
     let steps = (sweep.abs() / (TURN / 4.0)).ceil().max(1.0)
     let step = sweep / steps
     // How far the control points of a cubic curve lie along the tangents.
     let k = 4.0 / 3.0 * (step / 4.0).tan()
-    let (x, y) = place.apply(from.cos(), from.sin())
-    if out.commands.is_empty() { out.move_to(x, y) } else { out.line_to(x, y) }
-    if sweep == 0.0 { return }
     for i in 0..steps.to_u64() {
         let a = from + step * i.to_f32()
         let b = a + step
-        let (ax, ay) = place.apply(a.cos() - k * a.sin(), a.sin() + k * a.cos())
-        let (bx, by) = place.apply(b.cos() + k * b.sin(), b.sin() - k * b.cos())
-        let (cx, cy) = place.apply(b.cos(), b.sin())
+        t.curves.push([a.cos() - k * a.sin(), a.sin() + k * a.cos(), b.cos() + k * b.sin(), b.sin() - k * b.cos(), b.cos(), b.sin()])
+    }
+}
+
+/// Part of an ellipse, clockwise from the angle `from` to the angle `to`, or the other way round.
+priv fn add_arc(mut out: paint.Path, m: paint.Matrix, center: (f32, f32), r: (f32, f32), tilt: f32, from: f32, to: f32, back: bool, mut bow: Bow) {
+    bow.be(from, to, back)
+    let (sin, cos) = if tilt == 0.0 { (0.0f32, 1.0f32) } else { (tilt.sin(), tilt.cos()) }
+    let place = m.after(paint.Matrix { a: cos * r.0, b: sin * r.0, c: -sin * r.1, d: cos * r.1, e: center.0, f: center.1 })
+    let (x, y) = place.apply(bow.x, bow.y)
+    if out.commands.is_empty() { out.move_to(x, y) } else { out.line_to(x, y) }
+    for c in bow.curves {
+        let ((ax, ay), (bx, by), (cx, cy)) = (place.apply(c[0], c[1]), place.apply(c[2], c[3]), place.apply(c[4], c[5]))
         out.cubic_to(ax, ay, bx, by, cx, cy)
     }
 }
 
 /// A line towards the first point that bends into the direction of the second.
-priv fn arc_to(mut out: paint.Path, m: paint.Matrix, v: Vec<f32>) {
+priv fn arc_to(mut out: paint.Path, m: paint.Matrix, v: [f32; 8], mut bow: Bow) {
     let (x1, y1, x2, y2, r) = (v[0], v[1], v[2], v[3], v[4])
     let (cx, cy) = m.apply(x1, y1)
     let n = out.points.len()
@@ -1045,7 +1064,7 @@ priv fn arc_to(mut out: paint.Path, m: paint.Matrix, v: Vec<f32>) {
     let side: f32 = if cross > 0.0 { 1.0 } else { -1.0 }
     let (ox, oy) = (tx - ay / la * r * side, ty + ax / la * r * side)
     let (ex, ey) = (x1 + bx / lb * away, y1 + by / lb * away)
-    add_arc(mut out, m, (ox, oy), (r, r), 0.0, (ty - oy).atan2(tx - ox), (ey - oy).atan2(ex - ox), side > 0.0)
+    add_arc(mut out, m, (ox, oy), (r, r), 0.0, (ty - oy).atan2(tx - ox), (ey - oy).atan2(ex - ox), side > 0.0, mut bow)
 }
 
 /// The radii of the corners, clockwise from the top left: a number, a point, or up to four of them. `None` if
@@ -1076,7 +1095,7 @@ priv fn radii_arg(mut p: page.Page, v: js.Value) -> Option<Vec<(f32, f32)>> fail
     })
 }
 
-priv fn add_round_rect(mut out: paint.Path, m: paint.Matrix, v: Vec<f32>, r: Vec<(f32, f32)>) {
+priv fn add_round_rect(mut out: paint.Path, m: paint.Matrix, v: [f32; 8], r: Vec<(f32, f32)>) {
     let (x, y, w, h) = (v[0], v[1], v[2].abs(), v[3].abs())
     let fit: f32 = 1.0
     for (sum, room) in [(r[0].0 + r[1].0, w), (r[2].0 + r[3].0, w), (r[0].1 + r[3].1, h), (r[1].1 + r[2].1, h)] {
@@ -1446,7 +1465,7 @@ priv fn clear_rect(mut p: page.Page, id: u32, r: paint.Rect) {
 }
 
 priv fn Board.clear(mut b: Board, r: paint.Rect) {
-    b.canvas.fill_path(rect_path([r.x, r.y, r.w, r.h], b.pen.matrix), .NonZero, if b.opaque { .Color(css.BLACK) } else { .Nothing })
+    b.canvas.fill_path(rect_path([r.x, r.y, r.w, r.h, 0.0, 0.0, 0.0, 0.0], b.pen.matrix), .NonZero, if b.opaque { .Color(css.BLACK) } else { .Nothing })
     let part = b.canvas.take_drawn()
     b.note(part)
 }
@@ -1783,17 +1802,21 @@ priv fn measure_text(mut p: page.Page, id: u32, text: str, at_once: bool) -> Vec
     let drop = baseline_drop(p, pen.baseline, m, pen.size)
     let is_end = pen.align == 1 && !back || pen.align == 0 && back
     let left = if pen.align == 4 { width / 2.0 } else if pen.align == 3 || is_end { width } else { 0.0 }
-    let path = paint.Path.new()
+    // How far the ink of all letters reaches: left, up, right and down.
+    let ink: Option<(f32, f32, f32, f32)> = .None
     let at: f32 = 0.0
     for g in glyphs {
-        if paint.colored_box(mut p.fonts, g, pen.size) is .Some(b) { path.add_rect(paint.Rect { x: b.x + at + g.x, y: b.y + g.y, ..b }) } else {
-            append_path(mut path, moved_path(p.fonts.outline(g.face, g.id, pen.size), paint.Matrix { e: at + g.x, f: g.y, ..paint.IDENTITY }))
+        let b = paint.colored_box(mut p.fonts, g, pen.size) ?? p.fonts.outline_box(g.face, g.id, pen.size, .None)
+        if b.w > 0.0 || b.h > 0.0 {
+            let (x, y) = (b.x + at + g.x, b.y + g.y)
+            let (x0, y0, x1, y1) = ink ?? (x, y, x, y)
+            ink = .Some((x0.min(x), y0.min(y), x1.max(x + b.w), y1.max(y + b.h)))
         }
         at += g.advance
     }
-    let r = path.bounds()
+    let (x0, y0, x1, y1) = ink ?? (0.0, 0.0, 0.0, 0.0)
     [
-        width, left - r.x, r.x + r.w - left, -r.y - drop, r.y + r.h + drop, m.ascent - drop, m.descent + drop,
+        width, left - x0, x1 - left, -y0 - drop, y1 + drop, m.ascent - drop, m.descent + drop,
         m.em.0 - drop, m.em.1 + drop,
         baseline_drop(p, 2, m, pen.size) - drop, -drop, baseline_drop(p, 4, m, pen.size) - drop,
     ]
