@@ -1629,6 +1629,27 @@ test "bookmarks below the address open with a click, what doesn't fit is behind 
     assert said.any({ x => x.contains("Hide the bar") }) && said[said.len() - 1].contains("Show the bar")
 }
 
+test "with the tabs at the side the bookmarks of the bar are behind one row, if there are any, and the keys hide it" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let there = [("${hemo.BAR}/Work", ""), ("${hemo.BAR}/Work", "https://a.example/"), (hemo.BAR, "https://b.example/")]
+    let all = [hemo.Pin { folder: folder.clone(), is_folder: url == "", url: url.clone(), title: "", icon: "", is_shut: false } for (folder, url) in there]
+    let (some, none) = ("{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}", "{\"name\":\"kept\",\"data\":${describe_kept([], [hemo.Space {}])}}")
+    let (keys, tries) = ("{\"name\":\"bar\",\"data\":null}", "{\"name\":\"try\",\"data\":null}")
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => { run('ui.says', { row: $('books').offsetHeight > 0 }); $('books').click() })")
+    let cases: Vec<(str, Vec<str>, str, str, str)> = [
+        ("side 240 bar", [some.clone(), tries.clone()], "\"row\":true", "↓", "Work"), ("side 240 bar", [some.clone(), tries.clone()], "\"row\":true", "↓→", "a.example"),
+        ("side 240 bar", [some.clone(), keys.clone(), tries.clone()], "\"row\":false", "", ""), ("side 240", [some, keys.clone(), tries.clone()], "\"row\":true", "↓↓", "b.example"),
+        ("side 240 bar", [none.clone(), tries.clone()], "\"row\":false", "", ""), ("side 240", [none, tries, keys], "\"row\":false", "", "Nothing is in your bookmark bar yet."),
+    ]
+    for (side, news, row, typed, heard) in cases {
+        let told: Vec<str> = [state.clone()]
+        for x in news { told.push(x.clone()) }
+        let (asked, wrong, here) = interface_told(told, [], [], 1000.0, typed, 1, .None, 0, side, 600.0, 1.0, false, html)
+        assert "$wrong${asked.any({ x => x.contains("ui.says") && x.contains(row) })} ${here.contains(heard)} $side$typed" == "true true $side$typed"
+    }
+}
+
 test "whoever holds a tab sees where the first one goes that stays, and nothing moves for that" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
     let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"

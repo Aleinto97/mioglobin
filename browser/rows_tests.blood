@@ -91,7 +91,7 @@ test "tabs beside each other are one row, show together, and share the width" {
             b.pin(five, "", PINNED, "")
             assert rows_of(b, window) == "*five [two one] four three | 1008"
             // One that is pinned goes to rest where it was, and its page is in the row.
-            assert b.put_beside(five, two, true) && rows_of(b, window) == "[*five two one] four three | 330 330 332" && b.kept().len() == 1 && !b.tabs.any({ t => t.home != "" })
+            assert b.put_beside(five, two, true) && rows_of(b, window) == "[*five two one] four three | 330 330 332" && b.kept().count({ k => k.folder == PINNED }) == 1 && !b.tabs.any({ t => t.home != "" })
             // In a smaller window those that are wider give some of that, until all have the same.
             b.pull_row(five, 420.0)
             let small: Vec<str> = []

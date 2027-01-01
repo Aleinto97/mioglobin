@@ -353,7 +353,7 @@ input::placeholder { color: var(--soft); }
 /* Above the page it keeps the place of the address, while that is in the middle of the window. */
 #slot { height: 32px; background: var(--field); }
 #row #slot { flex: 1; min-width: 0; margin: 0 6px; display: flex; border-radius: var(--corner); }
-html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
+html:not(.side) :is(#sheet, #bar > #slot, #books, #faves, #here, #lists, #agents, #foot, #pull, #verge) { display: none; }
 .side #bar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--wide); display: flex; flex-direction: column; padding: 8px; background: none; border: 0;
     --hover: color-mix(in srgb, var(--raised) 45%, transparent); --press: color-mix(in srgb, var(--raised) 80%, transparent); --field: color-mix(in srgb, var(--raised) 60%, transparent); }
 .side :is(.tab, #slot) { border-radius: var(--corner); }
@@ -409,6 +409,9 @@ html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot,
 .side #new { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0 auto; padding: 0 8px; color: var(--soft); }
 .side #new::after { content: 'New tab'; }
 .side #new:hover { color: var(--ink); }
+/* What is in the bar below the address when the tabs are above the page. */
+#books { flex: none; max-width: none; height: 28px; margin: -2px 0 6px; padding: 0 8px; border-radius: var(--corner); color: var(--soft); text-align: left; }
+#books:is(:hover, [aria-expanded=true]) { color: var(--ink); }
 /* What stays: favourites, of which only the pictures show, and pinned tabs. Those that rest are paler. */
 #faves { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-bottom: 8px; }
 #faves:empty, #pins:empty { display: none; }
@@ -948,7 +951,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
             <label><input type="radio" name="side" value="top">Above the page</label>
             <label><input type="radio" name="side" value="side">At the side</label>
         </div></div>
-        <label class="tick"><input type="checkbox" name="bar"><span>Bookmarks in a bar below the address</span></label>
+        <label class="tick"><input type="checkbox" name="bar"><span>Bookmarks in a bar below the address<small>With your tabs at the side they are in one row there.</small></span></label>
         <div class="pair"><label for="default-zoom">Default zoom for websites</label><div>
             <input id="default-zoom" type="range" name="zoom" min="50" max="200" step="5"><output id="zoom-value" for="default-zoom" aria-hidden="true"></output>
         </div></div>
@@ -1038,6 +1041,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
     <div id="shelf" role="toolbar" aria-label="Bookmark bar" hidden><button type="button" id="beyond" title="More bookmarks" aria-label="More bookmarks" aria-haspopup="menu" tabindex="-1">»</button></div>
     <div id="busy"></div>
     <div id="slot"></div>
+    <button type="button" class="book" id="books" aria-haspopup="menu" aria-expanded="false" hidden><i class="sign"></i><span>Bookmarks</span></button>
     <div id="faves" role="tablist" aria-label="Favourites"></div>
     <button type="button" id="here" title="Its name and colour" aria-haspopup="dialog" hidden><i class="dot"></i><span></span></button>
     <div id="lists">
@@ -1210,7 +1214,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
 <section class="sheet" id="history" role="dialog" aria-label="History" hidden>
     <div id="seek">
         <input id="past" aria-label="Search the history" placeholder="Search" spellcheck="false" autocomplete="off">
-        <button class="choice" type="button" id="barred" title="Bookmarks below the address (Ctrl+Shift+B)"></button>
+        <button class="choice" type="button" id="barred" title="Ctrl+Shift+B"></button>
         <button class="choice" type="button" id="wipe">Clear history and data</button>
     </div>
     <div id="visits"></div>
@@ -1710,7 +1714,7 @@ function arrange() {
     if (tab()?.settings && in_settings.value) filter_settings()
     draw_spaces()
     $('tabs').setAttribute('aria-orientation', side ? 'vertical' : 'horizontal')
-    if (side) put('ways', 'back', 'forward', 'reload', 'home', 'panel-buttons', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
+    if (side) put('ways', 'back', 'forward', 'reload', 'home', 'panel-buttons', 'more'), put('row', 'front', 'ways'), put('slot', 'field', 'busy'), put('foot', 'private', 'capture', 'loads', 'dots', 'zoom'), put('lists', 'tabs'), put('bar', 'row', 'slot', 'books', 'faves', 'here', 'lists', 'new', 'agents', 'foot', 'tail', 'agent')
     else put('row', 'back', 'forward', 'reload', 'home', 'field', 'agent', 'private', 'capture', 'zoom', 'others', 'loads', 'settle', 'new', 'panel-buttons', 'more'), put('strip', 'tabs', 'find-tab'), put('bar', 'strip', 'front', 'tail', 'row', 'shelf', 'busy')
     make_room()
     draw_shelf()
@@ -2380,7 +2384,7 @@ $('bar').addEventListener('wheel', e => {
 
 // --- The bar of bookmarks ---
 
-/// The folder of the bookmarks that shows there. With the tabs at the side there is none, since favourites and pinned tabs are that.
+/// The folder of the bookmarks that shows there. With the tabs at the side it is behind one row, if anything is in there.
 const BAR = 'Bookmark bar'
 /// Not in a narrow window whose tabs belong at the side either: what is told of the bookmarks then is only what stays there.
 const shows_bar = () => !!bar && how === 'top' && !is_private
@@ -2393,7 +2397,8 @@ let shelf_drawn = ''
 function draw_shelf() {
     const all = shows_bar() ? books_in(BAR) : [], now = JSON.stringify(all)
     show('shelf', shows_bar())
-    $('barred').textContent = bar ? 'Hide the bar' : 'Show the bar'
+    show('books', side && !!bar && !is_private && books_in(BAR).length)
+    $('barred').textContent = `${bar ? 'Hide' : 'Show'} ${side ? 'at the side' : 'the bar'}`
     // Nobody loses the field that they type a name into.
     if (now === shelf_drawn && all.length || $('shelf').querySelector('.names')) return fit_shelf()
     shelf_drawn = now
@@ -2430,8 +2435,9 @@ function put_bar(on) {
 hemo.on('bar', on => {
     if (!KEPT) return
     if (on !== null) return bar = on, draw_shelf(), cover()
-    if (how !== 'top' || is_private) return notify(how !== 'top' ? 'With your tabs at the side, favourites and pinned tabs are your bookmark bar.' : 'A private window has no bookmark bar.')
+    if (is_private) return notify('A private window has no bookmark bar.')
     put_bar(!bar)
+    if (bar && !shows_bar() && $('books').hidden) notify(books_in(BAR).length ? 'Your bookmarks are at the side once the window is wider.' : 'Nothing is in your bookmark bar yet.')
 })
 
 const direct_books = k => books_in(k.folder).filter(b => b.url)
@@ -2509,7 +2515,7 @@ function rest_on(row, across = 0) {
 }
 /// A move can change even which folders fit on the bar. Follow the path through the new rows.
 function book_row(key, folder) {
-    if (!shows_bar()) return
+    if (!shows_bar() && $('books').hidden) return
     // After a rename or a deletion the old key can be gone. Take the same place, or the last one.
     if (typeof key === 'number') {
         const all = books_in(folder)
@@ -2519,8 +2525,8 @@ function book_row(key, folder) {
     for (let f = folder; f && f !== BAR; f = above(f)) path.unshift(f)
     let box = $('shelf')
     const find = id => [...box.children].find(e => !e.hidden && e.key === id)
-    if (!find(path[0] ?? key) && !$('beyond').hidden) {
-        open_books(unseen(), $('beyond'))
+    if (side || !find(path[0] ?? key) && !$('beyond').hidden) {
+        $(side ? 'books' : 'beyond').onclick()
         box = $('menu')
     }
     for (const f of path) {
@@ -2571,10 +2577,12 @@ function book_menu(k, x, y, from) {
             if (k.url) notify(`“${book_name(k)}” is deleted.`, 'Undo', () => run('ui.pin', { what, into: around, before: book_key(all[at + 1]), name: k.title }))
         }], ...k.url ? [] : [with_all(k.folder)]] : [],
         null,
-        ['Hide the bookmark bar', 'Ctrl+Shift+B', () => put_bar(false)],
+        [side ? 'Hide them here' : 'Hide the bookmark bar', 'Ctrl+Shift+B', () => put_bar(false)],
     ], x, y, from)
 }
 $('beyond').onclick = () => open_books(unseen(), $('beyond'))
+Object.assign($('books'), { k: { folder: BAR }, key: BAR, onclick: () => open_books(books_in(BAR), $('books'), 'Bookmarks'), oncontextmenu: e => book_menu(null, e.clientX, e.clientY) })
+$('books').firstChild.innerHTML = FOLDER
 for (const id of ['shelf', 'menu']) $(id).addEventListener('mousedown', e => {
     const row = e.target.closest('.book, .row')
     if (!row?.k || e.target.closest('input')) return
@@ -2712,7 +2720,7 @@ function put_down() {
         if (id && k?.folder !== FAVES) to_space(id, aim.space)
         else run('ui.pin', { what: key, into: aim.space.root, from: k.folder })
     } else if (into && k) {
-        const again = open === 'menu' && (into !== BAR || return_to === $('beyond'))
+        const again = open === 'menu' && (into !== BAR || [$('beyond'), $('books')].includes(return_to))
         move_book(k, into, before, again)
         if (again) return
     } else if (into) run('ui.pin', { tab: id, into, before })
@@ -2739,6 +2747,9 @@ function aim_at(x, y) {
     const { row, k } = held, rect = e => e.getBoundingClientRect(), rows = [...$('pins').children].filter(e => e !== row), faves = [...$('faves').children].filter(e => e !== row)
     const is_folder = k && !k.url, over = (r, y) => [r.x, y - 2, r.width, 2], stars = rect($('faves')), pinned = rect($('pins')), today = rect($('tabs'))
     const is_none = $('pins').matches(':empty'), ends = is_none ? pinned.bottom + 4 : $('line').hidden ? today.top : rect($('line')).top + 13
+    // Behind the others in the bar.
+    const books = rect($('books'))
+    if (!is_private && y >= books.y && y < books.bottom) return { into: BAR, before: '', dot: $('books') }
     // A dot at the bottom is another space.
     const dot = [...$('dots').querySelectorAll('[role=tab]')].find(e => x >= rect(e).x && x < rect(e).right && y >= rect(e).y)
     if (dot) return !is_folder && dot.space !== space() ? { space: dot.space, dot } : null
@@ -3509,7 +3520,7 @@ const of_side = () => side ? [[how === 'away' ? 'Keep the side here' : 'Put the 
     : KEPT && how === 'top' && innerWidth >= LEAST ? [['Tabs at the side', 'Ctrl+Shift+S', press('side')]] : []
 /// The menu of the bar: its tabs, where they are, and the window. That of the desktop has more for this one, such as another workspace.
 function bar_menu(x, y) {
-    const can = frame?.can ?? '', places = [...KEPT && how === 'top' && !is_private ? [[bar ? 'Hide the bookmark bar' : 'Show the bookmark bar', 'Ctrl+Shift+B', () => put_bar(!bar)]] : [],
+    const can = frame?.can ?? '', places = [...KEPT && !is_private && (how === 'top' || books_in(BAR).length) ? [[`${bar ? 'Hide' : 'Show'} ${how === 'top' ? 'the bookmark bar' : 'bookmarks at the side'}`, 'Ctrl+Shift+B', () => put_bar(!bar)]] : [],
         ...of_side(), ...side ? [['Tabs on top', '', () => put_side('top')]] : []]
     open_menu([
         ['New tab', 'Ctrl+T', press('new tab')],
@@ -4841,7 +4852,7 @@ function open_places(stars) {
     $('history').setAttribute('aria-label', stars ? 'Bookmarks' : 'History')
     $('past').setAttribute('aria-label', stars ? 'Search bookmarks' : 'Search the history')
     $('wipe').textContent = stars ? 'Import' : 'Clear history and data'
-    show('barred', stars && how === 'top' && !is_private && KEPT)
+    show('barred', stars && !is_private && KEPT && (how === 'top' || books_in(BAR).length))
     $('past').value = ''
     open_sheet('history', null, $('past'))
     seek()
