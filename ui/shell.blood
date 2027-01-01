@@ -585,6 +585,7 @@ priv fn open_shell(mut d: Desktop, has_agents: bool, size: Option<(f32, f32)>, i
     let (across, down) = if size.is_none() && d.last.is_some() { (1.0f32, 1.0f32) } else { (0.95f32, 0.85f32) }
     let width = (wide.max(MIN_WIDTH) * scale).min(most_width.to_f32() * across).round().to_u32()
     let height = (high.max(MIN_HEIGHT) * scale).min(most_height.to_f32() * down).round().to_u32()
+    d.display.has_side = d.side.how == .Side
     let w = d.display.new_window("Hemoglobin", width, height, size.is_none() && !is_apart && d.last is .Some(x) && x.is_large)
     d.display.set_min_size(w, (MIN_WIDTH * scale).to_u32(), (MIN_HEIGHT * scale).to_u32())
     d.display.set_icon(w, icon())
