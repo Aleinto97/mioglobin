@@ -229,7 +229,10 @@ fn Net.wish(n: Net, q: Quest, sent: [(str, str)], is_preflight: bool) -> Wish ne
 /// Does to a request what somebody wants of it. Answers the headers that go out.
 fn Quest.change(mut q: Quest, w: Word, sent: [(str, str)]) -> Vec<(str, str)> fails { Error } {
     let .Change { url: to, method, headers, cookies, body } = w else { return sent.to_vec() }
-    if to is .Some(address) { q.to = url.parse(address, .None) catch { url.BadUrl { .. } => fail .Failed("This is not an address: ${short(address)}") } }
+    if to is .Some(address) {
+        if q.shown.is_none() { q.shown = .Some(q.to.clone()) }
+        q.to = url.parse(address, .None) catch { url.BadUrl { .. } => fail .Failed("This is not an address: ${short(address)}") }
+    }
     if method is .Some(m) { q.method = m.clone() }
     if body is .Some(b) { q.body = Load { bytes: b.clone() } }
     let out: Vec<(str, str)> = if headers is .Some(all) { all.filter { x => !(std.text.lower(x.0) is "host" | "content-length" | "connection") } } else { sent.to_vec() }

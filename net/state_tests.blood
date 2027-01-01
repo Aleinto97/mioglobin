@@ -817,6 +817,17 @@ test "a request that somebody holds back waits for its word" {
             let id = all[all.len() - 1].id
             assert net.give_word(id, HOLD_SENT, .Change { url: .None, method: .Some("POST"), headers: .None, cookies: .None, body: .Some(std.bytes.of_str("new")) })
             assert finish(net, mut l, 1, 5).body == "ok" && net.body_of(id, true) is .Some(b) && b == std.bytes.of_str("new")
+            // Where somebody leads a request instead is nothing that the page sees, until the server there leads on.
+            for (to, want) in [(say([("body", "other")]), "$site/"), (say([("status", "302"), ("location", "$site${say([("body", "other")])}")]), "$site${say([("body", "other")])}")] {
+                net.navigate(2, .None, trip("$site/"))
+                assert is_calm(net, mut l)
+                let all = net.take_seen()
+                assert net.give_word(all[all.len() - 1].id, HOLD_SENT, .Change { url: .Some("$site$to"), method: .None, headers: .None, cookies: .None, body: .None })
+                let _ = is_calm(net, mut l)
+                for s in net.take_seen() { if s.what is .Sent && s.wish.hop > 0 { let _ = net.give_word(s.id, HOLD_SENT, .Go) } }
+                let got = finish(net, mut l, 2, 0)
+                assert got.body == "other" && got.head.url == want && net.document(net.key(2) ?? 0) is .Some(d) && d.url.text() == want
+            }
 
             // Nobody watches any more.
             net.watch(false, 0, 0, 0)
