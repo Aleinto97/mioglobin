@@ -101,6 +101,18 @@ test "a request says whether it is of an XMLHttpRequest" {
     }
 }
 
+test "a suite gets a picture of an element by the name that the page has for it" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (tab, _) = b.pretend_tab("https://a.example/", 0, 1)
+            let t = Task { socket: 1, id: "1", name: "browsingContext.captureScreenshot", params: .Null, place: Place { tab } }
+            let name = "${page.MARK}4.0${page.MARK}"
+            let all = said("{\"tab\":1${(try shot_text(b, t, name)).ok() ?? ""}}") ?? std.json.Value.Null
+            assert text_at(all, "target") == name
+        }
+    } }
+}
+
 test "a suite hears of a window that closes before anybody looked" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
