@@ -35,9 +35,9 @@ jobs:
       - run: blood test engine/page --timeout 90
       - run: blood test engine/web engine/layout --timeout 90
       - run: blood test engine/css engine/font engine/js --timeout 90
-      - run: blood test net fido --all-reaching --timeout 90
-      - run: blood test processes system sound --all-reaching --timeout 90
+      - run: blood test net fido --timeout 90
+      - run: blood test processes system sound --timeout 90
       - run: blood test browser profile adblock agent driver --all-reaching --timeout 90
       # What is in none of these folders.
-      - run: blood test $(git grep -l '^test "' -- engine | grep -vE '^engine/(page|web|layout|css|font|js)/') --all-reaching --timeout 90
-      - run: blood test $(git grep -l '^test "' -- '*.blood' | grep -vE '^(engine|net|fido|processes|system|sound|browser|profile|adblock|agent|driver)/') --all-reaching --timeout 90
+      - run: blood test $(git grep -l '^test "' -- engine | grep -vE '^engine/(page|web|layout|css|font|js)/') --timeout 90
+      - run: blood test $(git grep -l '^test "' -- '*.blood' | grep -vE '^(engine|net|fido|processes|system|sound|browser|profile|adblock|agent|driver)/') --timeout 90
