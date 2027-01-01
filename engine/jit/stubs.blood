@@ -728,7 +728,7 @@ priv fn Asm.with_all_kept(mut a: Asm, x: InVm, how: u32, asks: fn(mut Asm)) {
     a.store_two(10, 12, SP, KEPT + 64)
     a.store_two(14, 16, SP, KEPT + 80)
     a.store_two(LINK, 15, SP, KEPT + 96)
-    for i in 0..20u32 { a.store_f(fractions[i], SP, KEPT + 112 + 8 * i) }
+    for i in 0..10u32 { a.store_f_two(fractions[2 * i], fractions[2 * i + 1], SP, KEPT + 112 + 16 * i) }
     asks(mut a)
     a.save_depth(x)
     a.store(FRAME, SP, THIS_FRAME)
@@ -745,7 +745,7 @@ priv fn Asm.with_all_kept(mut a: Asm, x: InVm, how: u32, asks: fn(mut Asm)) {
     a.load_two(10, 12, SP, KEPT + 64)
     a.load_two(14, 16, SP, KEPT + 80)
     a.load_two(LINK, 15, SP, KEPT + 96)
-    for i in 0..20u32 { a.load_f(fractions[i], SP, KEPT + 112 + 8 * i) }
+    for i in 0..10u32 { a.load_f_two(fractions[2 * i], fractions[2 * i + 1], SP, KEPT + 112 + 16 * i) }
     a.cmp(17, SLOTS)
 }
 

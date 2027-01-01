@@ -18,6 +18,7 @@ priv fn one_of_each() -> Asm {
     a.load_f(1, 2, 8); a.store_f(1, 2, 8); a.load_f_at(1, 2, 3); a.add_f(1, 2, 3); a.sub_f(1, 2, 3); a.mul_f(1, 2, 3); a.div_f(1, 2, 3); a.neg_f(1, 2); a.mov_f(1, 2); a.cmp_f(1, 2); a.cmp_f_zero(1)
     a.bits_from_f(1, 2); a.f_from_bits(1, 2); a.whole32(1, 2); a.whole32_unsigned(1, 2); a.whole32_js(1, 2); a.f_from_whole32(1, 2); a.f_from_whole32_unsigned(1, 2)
     a.set_f(1, 1.0, 9); a.set_f(1, -31.0, 9); a.set_f(1, 0.125, 9); a.set_f(1, 0.0, 9); a.set_f(1, 0.1, 9); a.set_f(1, 32.0, 9)
+    a.load_f_two(1, 3, 2, 16); a.store_f_two(1, 3, 2, 504)
     a.place(m)
     a.ret()
     assert a.finish()
@@ -25,9 +26,9 @@ priv fn one_of_each() -> Asm {
 }
 
 /// What the assembler of LLVM makes of the same.
-const AS_LLVM_HAS_IT: [u32; 113] = [
-    0x14000070, 0x97ffffff, 0x54000dc3, 0xb4ffffa3, 0xb5000d84, 0x34ffff65, 0x35000d46, 0xb647ff27, 
-    0x37180d08, 0xd61f0200, 0xd65f03c0, 0xd4200000, 0xd2800009, 0xd2ffffe9, 0xd29bde09, 0xf2b35789, 
+const AS_LLVM_HAS_IT: [u32; 115] = [
+    0x14000072, 0x97ffffff, 0x54000e03, 0xb4ffffa3, 0xb5000dc4, 0x34ffff65, 0x35000d86, 0xb647ff27, 
+    0x37180d48, 0xd61f0200, 0xd65f03c0, 0xd4200000, 0xd2800009, 0xd2ffffe9, 0xd29bde09, 0xf2b35789, 
     0xf2cacf09, 0xf2e24689, 0x929db969, 0x92800009, 0xd28000e9, 0xaa0203e1, 0x2a0203e1, 0x91000c41, 
     0xd13ffc41, 0x11000c41, 0x51000c41, 0x91448c41, 0x91115821, 0x91002021, 0xf100083f, 0x7100083f, 
     0x8b030041, 0x8b031841, 0xcb030041, 0x0b030041, 0x4b030041, 0x8b234c41, 0xeb02003f, 0x6b02003f, 
@@ -40,7 +41,7 @@ const AS_LLVM_HAS_IT: [u32; 113] = [
     0x1e630841, 0x1e631841, 0x1e614041, 0x1e604041, 0x1e622020, 0x1e602028, 0x9e660041, 0x9e670041, 
     0x1e780041, 0x1e790041, 0x1e7e0041, 0x1e620041, 0x1e630041, 0x1e6e1001, 0x1e77f001, 0x1e681001, 
     0x9e6703e1, 0xd2933349, 0xf2b33329, 0xf2d33329, 0xf2e7f729, 0x9e670121, 0xd2e80809, 0x9e670121, 
-    0xd65f03c0, 
+    0x6d410c41, 0x6d1f8c41, 0xd65f03c0, 
 ]
 
 test "each instruction is the one that it is called" {

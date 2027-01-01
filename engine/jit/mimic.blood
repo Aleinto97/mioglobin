@@ -268,6 +268,16 @@ priv fn Chip.step(mut c: Chip, mut p: page.Page, w: u32, at: u64) {
         if w >> 13 & 7 != 2 && w >> 13 & 7 != 3 { wrong("unknown instruction", w.to_u64()) }
         let i = if w >> 13 & 7 == 2 { c.get(m) & 0xFFFF_FFFF } else { c.get(m) }
         c.memory(mut p, w, to, c.get_sp(n) + if w >> 12 & 1 != 0 { i * size } else { i }, size)
+    } else if w & 0xFF80_0000 == 0x6D00_0000 {
+        // Two fractions.
+        let (other, from) = (w >> 10 & 31, c.get_sp(n) + (((w << 10).to_i32() >> 25).to_i64() * 8).to_u64())
+        if w >> 22 & 1 != 0 {
+            c.f[to] = std.f64.from_bits(c.load(p, from, 8))
+            c.f[other] = std.f64.from_bits(c.load(p, from + 8, 8))
+        } else {
+            c.store(mut p, from, 8, c.f[to].to_bits())
+            c.store(mut p, from + 8, 8, c.f[other].to_bits())
+        }
     } else if w & 0x3F80_0000 == 0x2900_0000 {
         let (size, other) = (if w >> 31 != 0 { 8u64 } else { 4 }, w >> 10 & 31)
         let from = c.get_sp(n) + (((w << 10).to_i32() >> 25).to_i64() * size.to_i64()).to_u64()
