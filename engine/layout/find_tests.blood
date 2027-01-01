@@ -42,6 +42,8 @@ test "accents, quotes and what else people can't type easily don't keep a word f
     ] {
         assert finds("<html><div w>$text</div></html>", styles, wanted).starts_with("$count")
     }
+    // What is seen last can come first in the text.
+    assert finds("<html><div w>\u{202E}'bc</div></html>", styles, "c") == "1 c"
 }
 
 test "text in drawings is found, each by itself" {

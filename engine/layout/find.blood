@@ -293,14 +293,22 @@ priv fn Seen.folded(s: Seen, mut vm: js.Vm, mut forms: Forms) -> Seen {
             out.letters.push(of)
         }
         let last = out.letters.len()
-        if from == to && last > 0 && out.letters[last - 1].node == of.node { out.letters[last - 1].to = of.to }
+        if from == to && last > 0 && out.letters[last - 1].node == of.node { out.letters[last - 1].to = std.num.max(out.letters[last - 1].to, of.to) }
     }
     out
 }
 
+/// Where letters of one text begin and end there. They come in the order that one sees them in, so with two directions in a line the last can be
+/// in front of the first.
+priv fn reach(part: [Letter]) -> (u32, u32) {
+    let (first, last) = (part[0], part[part.len() - 1])
+    if last.to < first.from { (last.from, first.to) } else { (first.from, last.to) }
+}
+
 priv fn note_find(mut out: Found, part: [Letter]) {
     let (first, last) = (part[0], part[part.len() - 1])
-    out.places.push((Place { node: first.node, at: first.from }, Place { node: last.node, at: last.to }))
+    let (begin, end) = if first.node == last.node { reach(part) } else { (first.from, last.to) }
+    out.places.push((Place { node: first.node, at: begin }, Place { node: last.node, at: end }))
     let i: u64 = 0
     while i < part.len() {
         let from = i
@@ -308,6 +316,6 @@ priv fn note_find(mut out: Found, part: [Letter]) {
         let n = part[from].node.i
         if n == 0 { continue }
         let k = out.marks.ensure(n, [])
-        out.marks.push_at(k, (part[from].from, part[i - 1].to))
+        out.marks.push_at(k, reach(part[from..i]))
     }
 }
