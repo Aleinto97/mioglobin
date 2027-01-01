@@ -21,7 +21,7 @@ struct Clamp {
 }
 
 /// Of the first thread of a process, or of the one that calls it for 0. Those that it starts are for themselves. A kernel that doesn't know this leaves it as it was.
-fn hurry(pid: i32, on: bool) needs { Pairs } {
+pub fn hurry(pid: i32, on: bool) needs { Pairs } {
     if !(std.os.target() is .Linux) { return }
     // `sched_setattr`. Only what it counts as at least, and not for the threads that come from it.
     let (call, own, keeps, least) = (if std.os.host_cpu() is .Aarch64 { 274i64 } else { 314 }, 0x01u64, 0x18u64, 0x20u64)
@@ -33,10 +33,10 @@ priv const A_MOMENT: u64 = 5_000_000
 
 /// Since when a page works without a pause, and how long it counts as one that has much to do.
 @derive(Copy)
-struct Haste { from: u64 = 0, until: u64 = 0, on: bool = false }
+pub struct Haste { pub from: u64 = 0, pub until: u64 = 0, pub on: bool = false }
 
 /// After some work, or before some that will be more. Whether there is something to say.
-fn Haste.turns(mut h: Haste, now: u64, is_wanted: bool) -> bool {
+pub fn Haste.turns(mut h: Haste, now: u64, is_wanted: bool) -> bool {
     if is_wanted && now - std.num.min(h.from, now) > A_MOMENT { h.until = now + SECOND }
     let on = is_wanted && now < h.until
     std.mem.replace(mut h.on, on) != on
