@@ -2978,14 +2978,14 @@ test "the fonts are ready once they came, though the page still waits for a pict
     if l.waiting.find_index({ r => r.url.ends_with("a.woff2") }) is .Some(i) && l.waiting.try_remove(i) is .Some(r) { l.answer(r) }
     l.run(100.0)
     assert l.log() == "ready interactive loaded" && l.waiting.len() == 1
-    // Whoever needs none waits for the page.
-    let l = lab(at_once("<p>text$script"))
+    // Who needs none waits for the document and its style sheets.
+    let l = lab_with([("https://a.example/", at_once("<p>text$script<link rel=stylesheet href=a.css>")), ("https://a.example/a.css", "p { color: red }")])
     l.holds = true
     l.run(100.0)
     assert l.log() == "asked loading loaded"
-    l.answer(l.waiting.remove(0)?)
+    if l.waiting.find_index({ r => r.url.ends_with("a.css") }) is .Some(i) && l.waiting.try_remove(i) is .Some(r) { l.answer(r) }
     l.run(100.0)
-    assert l.log().ends_with("load complete loaded\nready complete loaded")
+    assert l.log() == "ready interactive loaded" && l.waiting.len() == 1
 }
 
 test "a font that only the last layout of a frame wants comes too" {

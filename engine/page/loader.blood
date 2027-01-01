@@ -1329,6 +1329,9 @@ priv fn Page.is_all_here(p: Page) -> bool {
         && p.loader.any_order.is_empty() && p.loader.imports.is_empty() && !p.loader.roots.any({ r => r.who is .Script(_) })
 }
 
+/// Whether the document is through, and no style sheet is on its way.
+pub fn Page.has_sheets(p: Page) -> bool { p.loader.stage is .Parsed | .Loaded && !p.loader.loads.any({ l => l.what is .Sheet(_) }) }
+
 /// Whether the empty document that a window begins with isn't complete yet. That takes a moment and no more.
 fn Page.begins_empty(p: Page) -> bool {
     p.opening.url == "about:blank" && p.loader.stage != .Loaded && !p.loader.is_open && p.loader.loads.all({ l => l.what is .Document }) && (p.loader.stage != .Parsed || p.is_all_here())
