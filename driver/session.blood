@@ -431,7 +431,7 @@ fn Driver.start(mut d: Driver, mut b: hemo.Browser, mut j: Job) -> Next needs { 
         .GetWindows => return .Done(windows_text(b))
         .SwitchToWindow => {
             let handle = text_of(j, "handle")?
-            let t = b.tabs.find_index({ x => "w${x.id}" == handle }) ?? fail Failure { code: "no such window", message: "There is no window $handle" }
+            let t = b.tabs.find_index({ x => "w${x.id}" == handle }) ?? fail Failure { code: "no such window", message: "There is no such window: $handle" }
             d.tab = b.tabs[t].id
             d.frames = []
             b.select(d.tab)

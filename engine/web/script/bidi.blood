@@ -253,9 +253,10 @@ const read = (v, box) => {
 }
 
 // Unlike classic WebDriver, BiDi knows any node, also one that isn't on the page, or is on another one that scripts of this one reach.
+// Suites look for these words to find a node again that is gone: `isStaleElementError` of WebdriverIO.
 const nodeNamed = name => {
   const parts = $.readName(name)
-  return (parts && (numbered(parts[0], parts[1], parts[2]) || window.top && search(window.top, parts))) || refuse('no such node', `There is no node ${name} here`)
+  return (parts && (numbered(parts[0], parts[1], parts[2]) || window.top && search(window.top, parts))) || refuse('no such node', `The node with the reference ${name} is not here`)
 }
 const search = (w, parts) => {
   let found

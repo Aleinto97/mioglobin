@@ -2030,7 +2030,7 @@ test "a test suite gets a node in a frame of the same origin, and may hand it to
         let got = l.ask(.Drive { name: "evaluate", params: "{\"here\":\"w1\",\"page\":21,\"params\":{\"expression\":\"$expression\"}}" })
         assert (if got.contains("\"type\":\"node\",\"sharedId\":\"$name\"") { "" } else { got }) == ""
     }
-    for (name, want) in [("f21-1.28.0", "\"value\":\"B\""), ("w1.21.0", "\"value\":\"IFRAME\""), ("f21-1.27.0", "no such node"), ("w1.20.0", "no such node"), ("w2.21.0", "no such node")] {
+    for (name, want) in [("f21-1.28.0", "\"value\":\"B\""), ("w1.21.0", "\"value\":\"IFRAME\""), ("f21-1.27.0", "no such node"), ("w1.20.0", "The node with the reference w1.20.0"), ("w2.21.0", "no such node")] {
         let got = l.ask(.Drive { name: "callFunction", params: "{\"here\":\"w1\",\"page\":21,\"params\":{\"functionDeclaration\":\"n => (n.firstElementChild ?? n).tagName\",\"arguments\":[{\"sharedId\":\"$name\"}]}}" })
         assert (if got.contains(want) { "" } else { "$name: $got" }) == ""
     }
