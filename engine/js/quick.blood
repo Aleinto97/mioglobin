@@ -32,6 +32,8 @@ pub enum Quick {
     Math
     /// `test` and `exec` of a RegExp, what only reads a date, `concat` of an array, and `Object.create(x)`
     Test, Exec, DatePart, Concat, Create
+    /// `shift()` of an array, `delete` of a Map and of a Set, and `toString.call(x)`, by which libraries tell what something is
+    Shift, MapDelete, SetDelete, ObjectText
 }
 
 fn Quick.of(f: Native) -> Quick {
@@ -86,6 +88,10 @@ fn Quick.of(f: Native) -> Quick {
         .Core(.Reflect(.Has)) => .ReflectHas
         .Array(.Method(.Pop)) => .Pop
         .Array(.Method(.Push)) => .Push
+        .Array(.Method(.Shift)) => .Shift
+        .Core(.ObjectMethod(.ToString)) => .ObjectText
+        .Data(.Map(.Delete)) => .MapDelete
+        .Data(.Set(.Delete)) => .SetDelete
         .Data(.Map(.Get)) => .MapGet
         .Data(.Map(.Has)) => .MapHas
         .Data(.Map(.Set)) => .MapSet
@@ -205,6 +211,12 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
         .Random => Value.num(vm.random())
         .Pop => if this.is_obj() { vm.take_last(this.as_obj()) ?? EMPTY } else { EMPTY }
         .Push => if count == 1 && this.is_obj() && vm.append(this.as_obj(), x) { Value.int(vm.array_length(this.as_obj())) } else { EMPTY }
+        .Shift => if this.is_obj() { vm.take_first(this.as_obj()) ?? EMPTY } else { EMPTY }
+        .ObjectText => {
+            if this.is_nullish() { return vm.key_str((if this == NULL { Name.NullText } else { Name.UndefinedText }).key()).value() }
+            if !this.is_obj() || vm.objs[this.index()].kind is .Proxy { .. } || vm.look(this.as_obj(), WellKnown.ToStringTag.key(), false) != UNDEFINED { return EMPTY }
+            vm.key_str(vm.kind_text(this.as_obj()).key()).value()
+        }
         .HasOwn => {
             if !this.is_obj() || !x.is_str() || vm.is_exotic(this.as_obj()) { return EMPTY }
             let k = vm.key_of(x.as_str())
@@ -221,6 +233,8 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
         .WeakMapSet => if vm.objs[this.obj_or_none().id].kind is .WeakMap(id) && count == 2 && vm.can_be_weak(x) && vm.table_set(id, x, vm.exec.stack[at + 3]) { this } else { EMPTY }
         .SetAdd => if vm.objs[this.obj_or_none().id].kind is .Set(id) && vm.table_set(id, x, table_key(x)) { this } else { EMPTY }
         .SetHas => if vm.objs[this.obj_or_none().id].kind is .Set(id) { Value.bool(vm.table_find(id, x) != NO_ENTRY) } else { EMPTY }
+        .MapDelete => if vm.objs[this.obj_or_none().id].kind is .Map(id) { Value.bool(vm.table_delete(id, x)) } else { EMPTY }
+        .SetDelete => if vm.objs[this.obj_or_none().id].kind is .Set(id) { Value.bool(vm.table_delete(id, x)) } else { EMPTY }
         .WeakMapGet => if vm.objs[this.obj_or_none().id].kind is .WeakMap(id) { vm.table_get(id, x) } else { EMPTY }
         .WeakMapHas => if vm.objs[this.obj_or_none().id].kind is .WeakMap(id) { Value.bool(vm.table_find(id, x) != NO_ENTRY) } else { EMPTY }
         .TextIndexOf | .TextIncludes | .StartsWith | .EndsWith => {

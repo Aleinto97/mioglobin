@@ -584,6 +584,12 @@ priv fn with_holder(mut p: page.Page, holder: Value, key: Key) -> Option<Object>
 priv fn read_super(mut p: page.Page, home: Value, k: Value, this: Value, to: u32) fails { Throw } {
     let start = super_base(mut p, home, k)?
     let key = to_key(mut p, k)?
+    // Mostly a method.
+    let v = p.vm.look(start, key, false)
+    if v != EMPTY {
+        p.vm.exec.stack[p.vm.exec.base + to] = v
+        return
+    }
     read_key(mut p, this, start, key, to)?
 }
 
@@ -742,6 +748,11 @@ priv fn put_prop(mut p: page.Page, x: Value, v: Value) fails { Throw } {
 priv fn put_item(mut p: page.Page, o: Object, k: Value, v: Value) fails { Throw } {
     if index_of(k) is .Some(i) { if p.vm.objs[o.id].kind is .Array && p.vm.put_element(o, i.to_u64(), v) { return } }
     let key = to_key(mut p, k)?
+    // A literal, or what is made like one.
+    if p.vm.objs[o.id].kind is .Plain && p.vm.objs[o.id].flags & (EXOTIC | LAZY | EXTENSIBLE) == EXTENSIBLE && p.vm.find_slot(p.vm.objs[o.id].shape, key) == NO_SLOT {
+        p.vm.add_prop(o, key, v, OPEN)
+        return
+    }
     put_key(mut p, o, key, v)?
 }
 

@@ -396,6 +396,19 @@ fn Vm.look(mut vm: Vm, o: Object, k: Key, has: bool) -> Value {
     EMPTY
 }
 
+/// Whether neither `o`, which may be a list of the page, nor anything above it has such a property beside its shape or in it.
+fn Vm.lacks(mut vm: Vm, o: Object, k: Key) -> bool {
+    let at = o
+    for _ in 0..8u32 {
+        let shape = vm.objs[at.id].shape
+        if vm.find_slot(shape, k) != NO_SLOT { return false }
+        at = vm.shapes[shape].proto
+        if at.is_none() { return true }
+        if vm.is_exotic(at) { return false }
+    }
+    false
+}
+
 /// `o[s]` like `look`, for a text that was never the name of anything until now. If no other text like it was either, no object has it, and the engine needn't take it for a name.
 fn Vm.look_text(mut vm: Vm, o: Object, s: Str) -> Value {
     if vm.known_key(s) != NO_KEY { return vm.look(o, vm.key_of(s), false) }

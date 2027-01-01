@@ -246,26 +246,27 @@ priv fn object_method(mut p: page.Page, f: ObjectMethod, this: Value, a: Args) -
     }
 }
 
+/// What `toString.call(o)` says of something without a `Symbol.toStringTag`.
+fn Vm.kind_text(vm: Vm, o: Object) -> Name {
+    if vm.objs[o.id].kind.is_array() { return .ArrayText }
+    if vm.is_callable(o.value()) { return .FunctionText }
+    match vm.objs[o.id].kind {
+        .Arguments { .. } => .ArgumentsText
+        .Error => .ErrorText
+        .Boolean(_) => .BooleanText
+        .Number(_) => .NumberText
+        .String(_) => .StringText
+        .Date(_) => .DateText
+        .RegExp(_) => .RegExpText
+        _ => .ObjectText
+    }
+}
+
 /// `Object.prototype.toString.call(v)`
 priv fn object_text(mut p: page.Page, v: Value) -> Value fails { Throw } {
     if v.is_nullish() { return p.vm.key_str((if v == NULL { Name.NullText } else { Name.UndefinedText }).key()).value() }
     let o = to_object(mut p, v)?
-    let text = if is_array(mut p, o.value())? {
-        Name.ArrayText
-    } else if p.vm.is_callable(o.value()) {
-        Name.FunctionText
-    } else {
-        match p.vm.objs[o.id].kind {
-            .Arguments { .. } => Name.ArgumentsText
-            .Error => Name.ErrorText
-            .Boolean(_) => Name.BooleanText
-            .Number(_) => Name.NumberText
-            .String(_) => Name.StringText
-            .Date(_) => Name.DateText
-            .RegExp(_) => Name.RegExpText
-            _ => Name.ObjectText
-        }
-    }
+    let text = if is_array(mut p, o.value())? { Name.ArrayText } else { p.vm.kind_text(o) }
     let tag = get(mut p, o, WellKnown.ToStringTag.key())?
     if tag.is_str() { p.vm.new_str("[object ${p.vm.text(tag.as_str())}]").value() } else { p.vm.key_str(text.key()).value() }
 }

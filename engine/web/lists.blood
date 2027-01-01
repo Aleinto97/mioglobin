@@ -153,6 +153,15 @@ pub fn peek_list(p: page.Page, list: js.Value, i: Option<u32>) -> js.Value {
     if known == 0 { js.EMPTY } else { js.Value.obj(js.Object { id: known }) }
 }
 
+/// The same for a list that has to be made anew, and for a node that has no object yet: only for lists of the page at work.
+pub fn take_from_list(mut p: page.Page, list: js.Value, i: u32) -> js.Value {
+    let .Host { class: LIST, id } = p.vm.objs[list.index()].kind else { return js.EMPTY }
+    if p.realm != p.vm.realm || p.vm.objs[list.index()].realm != p.realm { return js.EMPTY }
+    refresh_list(mut p, id)
+    if i.to_u64() >= p.web.lists.cells[id].nodes.len() { return js.UNDEFINED }
+    wrap(mut p, p.web.lists.cells[id].nodes[i])
+}
+
 /// Finds the nodes of a list again if the document changed in a way that matters to it.
 priv fn refresh_list(mut p: page.Page, id: u32) {
     let kind = p.web.lists.cells[id].kind

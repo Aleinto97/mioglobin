@@ -211,7 +211,18 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
         // Lists of nodes have things beside their shapes, and so nobody remembers what is above them.
         if w.kind() is .GetLength | .GetLengthLess && web.peek_list(p, x, .None) != EMPTY { get = p.vm.seen_above(x, Name.Length.key(), true) }
         // One that saw many kinds of objects, as the `nodeType` that jQuery asks each element for.
-        if get == EMPTY && p.vm.exec.site_here() is .Some(i) && p.vm.exec.sites[i].misses >= MANY { get = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, p.vm.exec.sites[i].key, true) }
+        if get == EMPTY && p.vm.exec.site_here() is .Some(i) && p.vm.exec.sites[i].misses >= MANY {
+            let key = p.vm.exec.sites[i].key
+            get = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, key, true)
+            // Or each of them looks as none did before, as where somebody asks all that it goes through for its `hasOwnProperty`.
+            if get == EMPTY && w.kind() == .GetProp {
+                let v = p.vm.look(x.as_obj(), key, false)
+                if v != EMPTY {
+                    p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
+                    return at + 2
+                }
+            }
+        }
         if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
             if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
                 let v = web.peek_node(p, f, g.data, x)
@@ -240,6 +251,10 @@ priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) ->
     if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
 }
 
+/// The name that `x[undefined]` and its kin ask for. Nobody means to, and some do it all the time.
+@inline(always)
+priv fn easy_name(k: Value) -> Option<Name> { if k.is_undefined() { .Some(.Undefined) } else if k == NULL { .Some(.Null) } else if k == TRUE { .Some(.True) } else if k == FALSE { .Some(.False) } else { .None } }
+
 /// `x[k]` and `x[5]`: not an element that is there of a real array, and nothing that `Vm.lookups` knows by its name.
 @inline(never)
 @overflow(wrap)
@@ -267,13 +282,14 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
                 .Arguments { id, .. } => { if id == 0 && i < cell.items.len() { v = cell.items[i] } }
                 .Host { .. } if i < 0x8000_0000 => {
                     v = web.peek_list(p, x, .Some(i))
+                    if v == EMPTY && !is_late(p.vm) { v = web.take_from_list(mut p, x, i) }
                     // Behind the end of a list of nodes somebody may have put something all the same, there or above it.
-                    if v.is_undefined() { v = p.vm.seen_above(x, Key.from_index(i), false) }
+                    if v.is_undefined() && !p.vm.lacks(x.as_obj(), Key.from_index(i)) { v = EMPTY }
                 }
                 _ => {}
             }
-        } else if k.is_str() && p.vm.strs[k.as_str().id].key == NO_KEY { v = p.vm.look_text(x.as_obj(), k.as_str()) }
-    } else {
+        } else if k.is_str() && p.vm.strs[k.as_str().id].key == NO_KEY { v = p.vm.look_text(x.as_obj(), k.as_str()) } else if easy_name(k) is .Some(name) { v = p.vm.look(x.as_obj(), name.key(), false) }
+    } else if x.is_num() && easy_name(k) is .Some(name) { v = p.vm.look(p.vm.proto(.Number), name.key(), false) } else {
         let u = unit_at(p.vm.strs, x, k)
         if u < 128 { v = p.vm.ascii_strs[u].value() }
     }
