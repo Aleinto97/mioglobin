@@ -449,6 +449,8 @@ pub enum Out {
     Coast(Coast)
     /// After that: the next picture is ready, and goes where this one lies, once the browser doesn't move that any more.
     WantsSheet
+    /// This process has much to do that somebody waits for, from now on, or no longer: `haste.blood`.
+    Hurry(bool)
     /// These rows beyond the view are painted ahead: as many from `y` on, which counts from the upper edge of the view. Then there are so many of them above
     /// and below it.
     Beyond { y: i32, rows: u32, above: u32, below: u32 }

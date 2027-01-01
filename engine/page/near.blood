@@ -54,6 +54,8 @@ pub struct Near {
     /// The page that was at work last stays when there is nothing more to do, as the next thing is most likely for that. Whoever runs all of them does so and asks for the first one where it
     /// means that.
     pub stays: bool = false
+    /// Somebody waits for what comes now: the process behind this one says so. Linux only.
+    pub hastens: bool = false
     /// Whether another thread unpacks films, what goes there, and how many rounds that has seen: `aside.blood`.
     pub has_hands: bool = false
     /// How many threads can paint at once: `bands.blood`. And how many processors there are, 16 at the most.

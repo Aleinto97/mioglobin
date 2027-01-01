@@ -1,0 +1,59 @@
+namespace hemo
+
+/// Processors with fast cores and slow ones: Linux chooses for a thread, and how fast that core runs, by how much the thread had to do in the last tenth of a second. One that waited for a
+/// click counts as one with little to do, so that what follows begins on a slow core, or on a fast one at a fifth of its speed: on an M1 a script took 800 ns for what takes 280 a moment later,
+/// and in half of all starts it took that for 40 ms. So a page that somebody sees says when it has more to do than a moment, and the browser, which may still ask for such things, has the kernel
+/// take it for one with much to do. Once that is over it is a thread like any other: what moves a little at each frame does so where that takes the least power.
+@repr(C)
+@derive(Copy)
+struct Clamp {
+    size: u32 = 56
+    policy: u32 = 0
+    flags: u64 = 0
+    nice: i32 = 0
+    priority: u32 = 0
+    runtime: u64 = 0
+    deadline: u64 = 0
+    period: u64 = 0
+    /// Of 1024, which is all that the fastest core can do: what it counts as at least, and at most.
+    least: u32 = 0
+    most: u32 = 1024
+}
+
+/// Of the first thread of a process, or of the one that calls it for 0. Those that it starts are for themselves. A kernel that doesn't know this leaves it as it was.
+fn hurry(pid: i32, on: bool) needs { Pairs } {
+    if !(std.os.target() is .Linux) { return }
+    // `sched_setattr`. Only what it counts as at least, and not for the threads that come from it.
+    let (call, own, keeps, least) = (if std.os.host_cpu() is .Aarch64 { 274i64 } else { 314 }, 0x01u64, 0x18u64, 0x20u64)
+    let _ = try Pairs.syscall(call, pid.to_i64(), Clamp { flags: own | keeps | least, least: if on { 1024u32 } else { 0 } }, 0)
+}
+
+/// Work without a pause that is longer than this, in nanoseconds, is more than a moment: a third of the time that a frame has.
+priv const A_MOMENT: u64 = 5_000_000
+
+/// Since when a page works without a pause, and how long it counts as one that has much to do.
+@derive(Copy)
+struct Haste { from: u64 = 0, until: u64 = 0, on: bool = false }
+
+/// After some work, or before some that will be more. Whether there is something to say.
+fn Haste.turns(mut h: Haste, now: u64, is_wanted: bool) -> bool {
+    if is_wanted && now - std.num.min(h.from, now) > A_MOMENT { h.until = now + SECOND }
+    let on = is_wanted && now < h.until
+    std.mem.replace(mut h.on, on) != on
+}
+
+test "a page hurries while it has much to do, and for a second after that" {
+    let (h, ms) = (Haste {}, 1_000_000u64)
+    h.from = 5_000 * ms
+    assert !h.turns(5_002 * ms, true) && !h.on
+    assert h.turns(5_006 * ms, true) && h.on
+    assert !h.turns(5_400 * ms, true) && h.on
+    // A pause, and little after it.
+    h.from = 6_300 * ms
+    assert !h.turns(6_301 * ms, true) && h.on
+    h.from = 6_500 * ms
+    assert h.turns(6_501 * ms, true) && !h.on
+    // Nobody sees it any more.
+    h.until = 9_000 * ms
+    assert h.turns(6_600 * ms, true) && h.on && h.turns(6_601 * ms, false) && !h.on && !h.turns(6_700 * ms, false)
+}

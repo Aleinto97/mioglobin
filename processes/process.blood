@@ -30,6 +30,9 @@ pub bundle Sockets = { Pairs, Win32, hemo.sound.CoreAudio, hemo.net.Names, tls.U
 /// `std.sys.Unix` can't go where other threads run, as the network's do.
 shareable extern service Pairs {
     fn socketpair(domain: i32, kind: i32, protocol: i32, mut ends: std.sys.PipePair) -> i32 fails { std.os.Errno } = "socketpair"
+    /// For `hurry` alone, as the C library has no name for that one everywhere.
+    @target(os: "linux")
+    fn syscall(call: i64, pid: i64, clamp: Clamp, flags: u64) -> i64 fails { std.os.Errno } = "syscall"
     /// A process that starts with this is responsible for itself, and not whoever started it, when macOS asks the user whether they may.
     @target(os: "macos")
     fn responsibility_spawnattrs_setdisclaim(mut attrs: std.sys.SpawnAttrs, on: i32) -> i32 = "responsibility_spawnattrs_setdisclaim"

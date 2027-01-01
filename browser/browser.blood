@@ -1150,6 +1150,7 @@ fn Browser.give_process(mut b: Browser, number: u32, picture: page.Picture) -> b
             return false
         }
     }
+    if !(b.pages[i].role is .Spare) { hurry(c.pid, true) }
     let token = std.sys.Token { raw: PAGES + number.to_u64() }
     if (try std.sys.Poll.register(mut b.poll, c.fd, token, std.sys.Interest.of(.Readable))).is_err() {
         c.stop()
@@ -1185,6 +1186,7 @@ priv fn Browser.take_page(mut b: Browser, role: Role, view: page.View) -> Option
     let number = if ready is .Some(i) { b.pages[i].number } else { b.start_page(role, view, picture)? }
     let i = b.page(number)?
     b.pages[i].role = role
+    if b.pages[i].process is .Some(c) { hurry(c.pid, true) }
     b.pages[i].see(picture)
     b.pages[i].begun = std.sys.Clock.now()
     b.pages[i].fit(view)
