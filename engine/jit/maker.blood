@@ -364,12 +364,12 @@ priv fn Maker.go_true(mut m: Maker, yes: bool, to: u32) {
 
 // --- Numbers ------------------------------------------------------------------------------------
 
-/// The fraction in 0, which came of these two. If it is NaN and something was neither a number nor `undefined`, it leaves.
-priv fn Maker.give_number(mut m: Maker, r: u16, x: u16, y: Result<u16, f64>) {
+/// The fraction in 0, which came of these two. If it is NaN and something was neither a number nor `undefined`, it leaves, unless the piece that `asks` names knows what comes of them.
+priv fn Maker.give_number(mut m: Maker, r: u16, x: u16, y: Result<u16, f64>, asks: u32 = ODD) {
     let (at, back, out) = (m.a.label(), m.a.label(), m.out())
     m.a.cmp_f(0, 0)
     m.a.b_if(.Unordered, at)
-    m.asides.push(m.odd(at, x, y, back, out))
+    m.asides.push(Aside { asks, ..m.odd(at, x, y, back, out) })
     m.a.place(back)
     m.put_f(0, r)
 }
@@ -640,7 +640,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.get_f(0, w.b)
             m.get_f(1, w.c)
             match w.kind() { .Add => m.a.add_f(0, 0, 1), .Sub => m.a.sub_f(0, 0, 1), .Mul => m.a.mul_f(0, 0, 1), _ => m.a.div_f(0, 0, 1) }
-            m.give_number(w.a, w.b, .Ok(w.c))
+            m.give_number(w.a, w.b, .Ok(w.c), if w.kind() == .Add { JOIN } else { ODD })
         }
         .AddInt | .SubInt | .MulInt | .Inc | .Dec => {
             if w.kind() == .AddInt { m.who = ADDS }

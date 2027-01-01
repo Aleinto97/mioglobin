@@ -339,6 +339,41 @@ test "functions that scripts give names keep their own ones, and numbers are nam
     }
 }
 
+test "texts are put together in machine code as without it, whatever stands beside them" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v === 'string' ? v.length + ':' + (v.length > 60 ? v.slice(0, 20) + '..' + v.slice(-20) : v).replaceAll(',', ';') : typeof v + String(v)
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const long = 'a text that is long enough to be one of two', wide = 'größer als früher \\u4e2d\\u6587', texts = () => ['', 'a', 'ab cd', long, long + long, wide, '\\ud83d', '\\ude00 behind', long.slice(3), long.repeat(9).slice(7, 99)]
+            const others = [1, -0, 1.5, NaN, 1e21, 77, undefined, null, true, [1, 2], {}, { toString: () => 'mine' }, { valueOf: () => 5 }, Symbol.iterator, 10n, () => 1]
+            const make = () => [
+                (a, b) => a + b, (a, b) => a + b + a + b, (a, b) => '<li class="' + a + '" data-id="' + b + '">' + a + '</li>', (a, b) => { let s = a; for (let i = 0; i < 9; i++) s += b; return s }, (a, b) => { let s = ''; for (let i = 0; i < 9; i++) s = a + s + b; return s },
+                (a, b) => [1, 2, 3].map(i => a + i + b).join('|'), (a, b) => 'x-y-z'.replace(/[a-z]/g, c => a + c + b), (a, b) => { const s = a + b; return s + s === (a + b) + (a + b) }, (a, b) => { const o = {}; o[a + b] = 1; o[a + b] += 1; return JSON.stringify(o) },
+                (a, b) => (a + b).charCodeAt(0) + (a + b).indexOf(b) + (a + b).slice(1, 9), (a, b) => [b + a, a + b, a + a].sort().join(), (a, b) => { let s = a + b, n = 0; while (s.length < 400) { s = s + a + n; n++; if (n > 40) break } return s },
+            ]
+            for (const f of make()) {
+                for (let i = 0; i < 40; i++) ask(f, i, i % 3 ? long : i)
+                for (const a of texts()) for (const b of texts()) ask(f, a, b)
+                for (const a of texts()) for (const b of others) { ask(f, a, b); ask(f, b, a) }
+                for (const a of others) ask(f, a, a)
+            }
+            return out.join()
+        })()
+        """
+    for warm in [3u16, 30] { for limit in [0u64, 200_000] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.hot_loop = 20
+        quick.vm.exec.machine.warm = warm
+        // With a collection now and then, and as it is.
+        if limit != 0 { quick.vm.debt_limit = limit }
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 4000
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    } }
+}
+
 test "names that a function gets come behind its own ones" {
     let p = page.Page.new()
     let names = "const own = f => Reflect.ownKeys(f).map(String).join();"

@@ -1100,7 +1100,19 @@ pub fn Dom.with_class(d: Dom, class: Word, root: NodeId) -> Option<Vec<NodeId>> 
         if n.is_none() { return .None }
         if d.has_class(n, class) && d.is_inside(n, root) && !out.contains(n) { out.push(n) }
     }
-    if out.len() > 1 { out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } } }
+    // Most came one after the other.
+    let (i, last): (u64, Vec<NodeId>) = (1, if out.len() > 1 { d.path(out[0]) } else { [] })
+    while i < out.len() {
+        let next = d.path(out[i])
+        if !d.parts_before(last, next) { break }
+        last = move next
+        i += 1
+    }
+    if i < out.len() {
+        // Whoever goes through all of the tree has them as soon.
+        if out.len() > MOST_SORTED { return .None }
+        out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } }
+    }
     .Some(out)
 }
 
@@ -1203,8 +1215,11 @@ priv fn Dom.stir_named(mut d: Dom, name: str) {
 /// Whether `a` comes before `b` in document order. Both must be in the same tree.
 pub fn Dom.is_before(d: Dom, a: NodeId, b: NodeId) -> bool {
     if a == b { return false }
-    let up_a = d.path(a)
-    let up_b = d.path(b)
+    d.parts_before(d.path(a), d.path(b))
+}
+
+/// The same for the ways down to both of them.
+priv fn Dom.parts_before(d: Dom, up_a: [NodeId], up_b: [NodeId]) -> bool {
     let i: u64 = 0
     while i < up_a.len() && i < up_b.len() && up_a[i] == up_b[i] { i += 1 }
     if i == up_a.len() { return true }
@@ -1941,7 +1956,8 @@ pub fn Dom.index_id(mut d: Dom, n: NodeId) {
 }
 
 /// With more elements than this in one class, or half of that once some are gone, looking at each in the document is as quick.
-const FEW_OF_CLASS: u64 = 32
+const FEW_OF_CLASS: u64 = 256
+const MOST_SORTED: u64 = 48
 
 /// How many names of fields that scripts asked for stay at the most.
 const MOST_PAST_NAMES: u64 = 10_000

@@ -191,6 +191,8 @@ pub struct Layout {
     ascii: u32 = 0
     wide: u32 = 0
     part: u32 = 0
+    rope: u32 = 0
+    text_hash: u32 = 0
     /// The text of the letter with the number 0. Those of all other ASCII letters follow.
     singles: u32 = 0
     /// Of a shape: the prototype, and the list of names.
@@ -251,7 +253,10 @@ struct InVm {
     used_objs: u32 = 0
     waits: u32 = 0
     ahead: u32 = 0
-    /// The list of what came while a builtin waits: `js.Fresh.made`. How long it is and how long it can be come behind that.
+    /// The same for texts.
+    free_strs: u32 = 0
+    used_strs: u32 = 0
+    /// The list of what came while a builtin waits: `js.Fresh.made`, and that of texts behind it. How long it is and how long it can be come behind that.
     made: u32 = 0
     /// `Vm.added`
     added: u32 = 0
@@ -638,6 +643,8 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     p.vm.stock_for_machine()
     let made = p.vm.fresh.made[0].len()
     p.vm.fresh.made[0].push(0)
+    let more = p.vm.fresh.made[1].len()
+    p.vm.fresh.made[1].push(0)
     let bytes = bytes_of_vm(d, p.vm)
     p.vm.realm = 0x5B
     let again = bytes_of_vm(d, p.vm)
@@ -663,17 +670,18 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     p.vm.exec.new_target = target
     let (of_values, of_words, of_lookups, of_numbers, of_places, of_vm, of_page) = (d.values, d.words, d.lookups, d.numbers, d.places, d.vm, d.page)
     let (of_cells, of_texts, of_shapes, of_frames, of_codes, of_sites, of_buffers, of_ids, of_lists, of_added) = (d.cells, d.texts, d.shapes, d.frames, d.codes, d.sites, d.buffers, d.ids, d.lists, d.added)
-    let found: [Option<u32>; 34] = [
+    let found: [Option<u32>; 36] = [
         find64(bytes, of_cells(p.vm.objs)), find64(bytes, of_values(p.vm.slots)), find64(bytes, of_texts(p.vm.strs)), find64(bytes, of_shapes(p.vm.shapes)), find64(bytes, of_lookups(p.vm.lookups)),
         find64(bytes, of_numbers(p.vm.kept.changed.words)), find64(bytes, of_values(p.vm.exec.stack)), find64(bytes, of_frames(p.vm.exec.frames)), find64(bytes, of_words(p.vm.exec.code)),
         find64(bytes, of_codes(p.vm.exec.codes)), find64(bytes, of_sites(p.vm.exec.sites)), find64(bytes, of_places(p.vm.exec.machine.places)),
         find32(bytes, 0x1617_1801), find32(bytes, 0x1617_1802), find32(bytes, 0x1617_1803), find32(bytes, 0x1617_1804), find64(bytes, 0x1617_1805_1617_1806), find64(bytes, 0x1617_1807_1617_1808),
         find64(bytes, 0x1617_1809_1617_180A), find64(bytes, 0x1617_180B_1617_180C), find64(bytes, 0x1617_180D_1617_180E), find64(bytes, of_buffers(p.vm.buffers.cells)),
         find32(bytes, 0x1617_180F), find32(bytes, 0x1617_1810), find32(bytes, 0x1617_1811), find32(bytes, 0x1617_1812), find64(bytes, 0x1617_1813_1617_1814), find64(bytes, of_numbers(p.vm.exec.machine.left)), find32(bytes, 0x1617_1815),
-        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)),
+        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)),
     ]
-    let made_room = p.vm.fresh.made[0].cap()
+    let (made_room, more_room, more_at) = (p.vm.fresh.made[0].cap(), p.vm.fresh.made[1].cap(), of_ids(p.vm.fresh.made[1]))
     p.vm.fresh.made[0].truncate(made)
+    p.vm.fresh.made[1].truncate(more)
     p.vm.buffers.cells.truncate(buffers)
     p.vm.exec.code.truncate(words)
     p.vm.exec.codes.truncate(codes)
@@ -684,7 +692,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
         objs: at[0], slots: at[1], strs: at[2], shapes: at[3], lookups: at[4], kept: at[5], stack: at[6], frames: at[7], words: at[8], codes: at[9], sites: at[10], places: at[11],
         pc: at[12], base: at[13], top: at[14], epoch: at[15], depth: at[16], fuel: at[17], debt: at[18], limit: at[19], globals: at[20], buffers: at[21], bare_proto: at[22], bare_epoch: at[23],
         silent_proto: at[24], silent_epoch: at[25], new_target: at[26], left: at[27], leaving: at[28],
-        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33],
+        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35],
         code_len: at[8] + 8,
         itself: (of_vm(p.vm) - of_page(p)).to_u32(),
     }
@@ -703,6 +711,8 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     let (lists, peek) = (of_lists(p.vm.free_slots), d.peek)
     if std.bytes.load_u64_le(bytes, x.free_objs.to_u64() + 8) != p.vm.free_objs.len() || std.mem.size_of<Vec<u32>>() != 24 || p.vm.free_slots.len() < 5 { return false }
     if std.bytes.load_u64_le(bytes, x.made.to_u64() + 8) != made + 1 || std.bytes.load_u64_le(bytes, x.made.to_u64() + 16) != made_room { return false }
+    if std.bytes.load_u64_le(bytes, x.made.to_u64() + 24) != more_at || std.bytes.load_u64_le(bytes, x.made.to_u64() + 32) != more + 1 || std.bytes.load_u64_le(bytes, x.made.to_u64() + 40) != more_room { return false }
+    if std.bytes.load_u64_le(bytes, x.free_strs.to_u64() + 8) != p.vm.free_strs.len() { return false }
     for k in 1..5u64 { if peek(lists + k * 24) != of_ids(p.vm.free_slots[k]) || peek(lists + k * 24 + 8) != p.vm.free_slots[k].len() { return false } }
     if std.bytes.load_u64_le(bytes, x.code_len.to_u64()) != words + 1 { return false }
     is_found && bytes.len() <= 16_384 && x.itself < 1 << 24 && std.bytes.load_u64_le(bytes, x.places.to_u64() + 8) == p.vm.exec.machine.places.len()
@@ -809,6 +819,7 @@ priv fn look_others(d: Door, mut lay: Layout) -> bool {
     let text = bytes_of(d, texts, of_texts, lay.text.to_u64())
     lay.text_len = find32(text, 0x1212_1212) ?? return false
     lay.text_key = find32(text, 0x1313_1313) ?? return false
+    lay.text_hash = find32(text, 0x1414_1414) ?? return false
     let forms: Vec<js.Shape> = [js.Shape.about(js.Object { id: 0x1515_1515 }), js.Shape.about(js.Object { id: 1 })]
     forms[0].names = js.Object { id: 0x1616_1616 }
     let of_shapes = d.shapes
@@ -829,7 +840,7 @@ priv fn letters(n: u32) -> str {
 /// Where the letters of a text are, as far as `Asm.unit` wants to know that. Short ones without a place of their own are in the cell itself.
 priv fn look_letters(d: Door, vm: js.Vm, mut lay: Layout) -> bool {
     let (of, parts): (js.Str, u32) = (js.Str { id: 0x2323_2323 }, 0x2424_2424)
-    let all: Vec<js.Chars> = [.Free, .Ascii(letters(90)), .Wide([0x1111, 0x2222, 0x3333, 0x4444, 0x5555]), .Rope { left: of, right: of }, .Part { of, from: parts }, .Ascii(letters(5)), .Ascii(letters(23)), .Ascii("this one stands in the program")]
+    let all: Vec<js.Chars> = [.Free, .Ascii(letters(90)), .Wide([0x1111, 0x2222, 0x3333, 0x4444, 0x5555]), .Rope { left: of, right: js.Str { id: 0x2525_2525 } }, .Part { of, from: parts }, .Ascii(letters(5)), .Ascii(letters(23)), .Ascii("this one stands in the program")]
     let texts = [js.StrCell { chars, len: 7, key: js.Key { bits: 0 }, hash: 0, here: [0] } for chars in move all]
     let (place, peek, size): (fn([js.StrCell]) -> u64, fn(u64) -> u64, u64) = (d.texts, d.peek, lay.text.to_u64())
     let cells = [bytes_of(d, texts, place, size, i * size) for i in 0..texts.len()]
@@ -857,6 +868,7 @@ priv fn look_letters(d: Door, vm: js.Vm, mut lay: Layout) -> bool {
     // The highest bit of the last byte says whether they are in the cell, and the others how many there are then.
     if cells[1][at + 23] >= 0x80 || cells[7][at + 23] >= 0x80 || cells[5][at + 23] != 0x85 || cells[6][at + 23] != 0x97 { return false }
     for k in 0..23u64 { if k < 5 && cells[5][at + k] != text.byte(k) || cells[6][at + k] != text.byte(k) { return false } }
+    if std.bytes.load_u32_le(cells[3], at) != of.id || std.bytes.load_u32_le(cells[3], at + 4) != 0x2525_2525 { return false }
     if std.bytes.load_u32_le(cells[4], at) != of.id || std.bytes.load_u32_le(cells[4], at + 4) != parts { return false }
     for i in 0..vm.ascii_strs.len() { if vm.ascii_strs[i].id != vm.ascii_strs[0].id + i.to_u32() { return false } }
     lay.chars = which.to_u32()
@@ -864,6 +876,7 @@ priv fn look_letters(d: Door, vm: js.Vm, mut lay: Layout) -> bool {
     lay.ascii = cells[1][which].to_u32()
     lay.wide = cells[2][which].to_u32()
     lay.part = cells[4][which].to_u32()
+    lay.rope = cells[3][which].to_u32()
     lay.singles = vm.ascii_strs[0].id
     lay.types = names_of_types(vm)
     // They have to be there until here: some were looked at by their addresses.
