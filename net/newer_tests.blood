@@ -418,7 +418,7 @@ test "the short TLS hello says goodbye without sending a cancelled upload" {
         let server = tls.Tls.open_server(tls.ServerConfig { identities }) catch { _ => { assert false } }
         for cancelled in [false, true] {
             let (a, b): (Vec<u8>, Vec<u8>) = ([], [])
-            let .Ok(ours) = move try tls.Tls.open_client(.Dns { name: "one.test" }, roots, [], [], [3; 32], now) else { assert false }
+            let .Ok(ours) = move try tls.Tls.open_client(.Dns { name: "one.test" }, roots, [], [], [], [3; 32], now) else { assert false }
             let .Ok(theirs) = move try tls.Tls.accept(server, [4; 32]) else { assert false }
             assert (try tls.Tls.step(ours, mut a, mut b)) is .Ok(.NeedMore)
             assert (try tls.Tls.step(theirs, mut b, mut a)) is .Ok(.NeedMore)
