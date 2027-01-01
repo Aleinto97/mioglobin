@@ -88,10 +88,10 @@ priv fn lead(function: u64, to: u64) -> bool needs { Paper, std.Unsafe, std.sys.
     false
 }
 
-test "on Linux with a processor of ARM there is machine code for scripts" {
+test "on Linux with a processor of ARM everything lies where machine code for scripts looks for it" {
     if !(std.os.target() is .Linux) || !(std.os.host_cpu() is .Aarch64) { return }
     let p = page.Page.new()
     provide { std.Unsafe } { provide { std.sys.Host, std.os.Libc, Jail, Paper } { open_code_room(mut p, "1") } }
-    // Otherwise something lies elsewhere than it has to for that, or `jit.QUICKS` isn't in the order of `js.Quick`.
-    assert p.vm.exec.machine.lacks == "" && p.vm.exec.machine.is_on()
+    // Otherwise something lies elsewhere than it has to for that, or `jit.QUICKS` isn't in the order of `js.Quick`. In a build for tests the code itself can't be called.
+    assert p.vm.exec.machine.lacks == ""
 }
