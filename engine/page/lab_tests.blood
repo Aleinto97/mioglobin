@@ -5449,14 +5449,16 @@ test "what the styles of HTML in a picture bring along shows, and nothing from e
     let boxed = svg_link("<$svg viewBox='0 0 9 9'>$red")
     let inner = svg_link("<$svg width='9' height='9'><foreignObject width='9' height='9'>${line_with("background: $sized")}</foreignObject></svg>")
     let blue = "url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC)"
+    // One with a shape stays in the middle of an `<img>` of another.
+    let image = "<img xmlns='http://www.w3.org/1999/xhtml' src='${boxed[4..boxed.len() - 1]}' style='display: block; width: 9px; height: 27px'/>"
     let lines = ""
     for x in [sized.clone(), boxed, blue, inner, "url(https://a.example/red.svg)"] { lines.push(line_with("background: $x")) }
     let dark = "<style>@media (prefers-color-scheme: dark) { .b { background: $sized } }</style>${line_with("", "b")}"
     let l = lab_with([("https://a.example/", "<!doctype html><style>body { margin: 0 } img { display: block }</style><img src=red.svg><img src=all.svg><img src=all.svg style='color-scheme: dark'>"),
-        ("https://a.example/red.svg", "<$svg width='9' height='9'>$red"), ("https://a.example/all.svg", "<$svg width='9' height='54'><foreignObject width='9' height='54'>$lines$dark</foreignObject></svg>")])
+        ("https://a.example/red.svg", "<$svg width='9' height='9'>$red"), ("https://a.example/all.svg", "<$svg width='9' height='81'><foreignObject width='9' height='81'>$lines$dark$image</foreignObject></svg>")])
     l.put_on_screen()
     let (r, b, no) = (0xFF_0000u32, 0xFFu32, 0xFF_FFFFu32)
-    assert [l.picture.pixels[(i * 9 + 4) * 800 + 4] & 0xFF_FFFF for i in 0..13u64] == [r, r, r, b, r, no, no, r, r, b, r, no, r]
+    assert [l.picture.pixels[(i * 9 + 4) * 800 + 4] & 0xFF_FFFF for i in 0..19u64] == [r, r, r, b, r, no, no, no, r, no, r, r, b, r, no, r, no, r, no]
 }
 
 test "what has no box of its own is painted again too" {

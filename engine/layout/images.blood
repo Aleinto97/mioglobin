@@ -430,8 +430,6 @@ priv fn dom.Dom.show_part(mut d: dom.Dom, root: dom.NodeId, part: str) -> Natura
     let natural = svg_size(d, root, 16.0, .Some(0.0))
     // What may be stretched either way has no shape, and no size unless it says both. Within a page that is otherwise, as in Chrome.
     if d.attr_or_empty(root, "preserveAspectRatio").trim().starts_with("none") && !["width", "height"].all({ x => svg_length(d.attr_or_empty(root, x), 16.0) > SPECK }) { natural = Natural { width: 0.0, height: 0.0, ratio: 0.0 } }
-    // Without a `viewBox` its own size is what gets scaled.
-    if paint.view_box(d, root).is_none() && natural.width > SPECK && natural.height > SPECK { d.set_attr(root, "viewBox", "0 0 ${natural.width} ${natural.height}") }
     natural
 }
 
@@ -478,6 +476,9 @@ pub fn Drawing.pixels(d: Drawing, mut fonts: font.Fonts, density: f32) -> paint.
 /// Draws it in this size and stretches that into `box`: what isn't scaled by a `viewBox` depends on the size.
 pub fn Drawing.draw_as(d: Drawing, mut canvas: paint.Canvas, mut fonts: font.Fonts, size: (f32, f32), box: paint.Rect, dark: bool = false) {
     if !(size.0 > 0.0 && size.1 > 0.0) { return }
+    // Without a `viewBox` it is the sides that the file names that get stretched, each by itself.
+    let n = d.natural
+    let size = if paint.view_box(d.d, d.root).is_some() { size } else { (if n.width > SPECK { n.width } else { size.0 }, if n.height > SPECK { n.height } else { size.1 }) }
     canvas.transform(paint.Matrix { a: box.w / size.0, d: box.h / size.1, e: box.x, f: box.y, ..paint.IDENTITY })
     let style: view Drawing = if dark && !d.on_dark.is_empty() { d.on_dark[0] } else { d }
     style.draw(mut canvas, mut fonts, d.images, paint.Rect { x: 0.0, y: 0.0, w: size.0, h: size.1 })

@@ -557,11 +557,17 @@ priv fn layout.Drawing.fill(mut d: layout.Drawing, mut fonts: font.Fonts, depth:
             if is_named { d.images.urls.insert(link, b) } else { d.images.nodes.insert(n, b) }
             continue
         }
-        // One that a style names is drawn anew for each of its boxes.
-        if depth > if is_named { 1 } else { 3 } { continue }
+        // HTML draws it anew wherever it shows, and an `<image>` has its pixels.
+        let is_drawn = is_named || d.d.is_tag(dom.NodeId { i: n }, .Img)
+        if depth > if is_drawn { 1 } else { 3 } { continue }
         let x = layout.Drawing.parse(htm.decode(data, charset_in(type)), mut fonts) ?? continue
         has_text = x.fill(mut fonts, depth + 1) || has_text
-        if is_named { d.images.drawings.insert(link, x) } else { d.images.nodes.insert(n, x.pixels(mut fonts, 2.0)) }
+        if !is_drawn {
+            d.images.nodes.insert(n, x.pixels(mut fonts, 2.0))
+            continue
+        }
+        d.images.drawings.insert(link.clone(), x)
+        if !is_named { d.images.drawn.insert(n, link) }
     }
     has_text
 }
