@@ -5,7 +5,7 @@ namespace vulkan
 priv const HIGH: u32 = 100
 
 /// `StdVideoH264SequenceParameterSet`, with this number.
-fn Notes.describe_sps(mut n: Notes, s: media.Sps, number: u32) -> u64 needs { Kit } {
+fn Notes.describe_sps(mut n: Notes, s: media.Sps, number: u32) -> u64 needs { Kit, std.Unsafe } {
     let flags: Vec<bool> = [s.limits >> 7 - i & 1 != 0 for i in 0..6u32]
     let (is_whole, has_matrix) = (true, false)
     flags.append_copy([s.infers_8x8, false, is_whole, s.always_zero, false, s.has_gaps, s.is_exact, false, has_matrix])
@@ -20,7 +20,7 @@ fn Notes.describe_sps(mut n: Notes, s: media.Sps, number: u32) -> u64 needs { Ki
 fn level(x: u32) -> u32 { if x < 10 { 0 } else { std.num.min((x / 10 - 1) * 3 + x % 10 + (if x >= 20 { 1 } else { 0 }), 18) } }
 
 /// `StdVideoH264PictureParameterSet`, with this number. It says all lists by itself, also those that it has from the other set.
-fn Notes.describe_pps(mut n: Notes, p: media.Pps, number: u32) -> u64 needs { Kit } {
+fn Notes.describe_pps(mut n: Notes, p: media.Pps, number: u32) -> u64 needs { Kit, std.Unsafe } {
     let lists: Vec<Part> = [.H(if p.big { 0xFF } else { 0x3F }), .H(0)]
     for x in p.lists.small { for b in x { lists.push(.B(b)) } }
     for x in p.lists.large { for b in x { lists.push(.B(b)) } }
@@ -31,7 +31,7 @@ fn Notes.describe_pps(mut n: Notes, p: media.Pps, number: u32) -> u64 needs { Ki
 }
 
 /// `VkVideoDecodeH264PictureInfoKHR`
-fn Notes.describe_h264(mut n: Notes, s: media.H264Start) -> u64 needs { Kit } {
+fn Notes.describe_h264(mut n: Notes, s: media.H264Start) -> u64 needs { Kit, std.Unsafe } {
     let picture = n.put([
         .W(bits([false, !s.is_made, s.is_idr, false, s.is_ref])), .B(s.pps.sps.to_u8()), .B(s.number.to_u8()), .B(0), .B(0), .H((s.frame_num & 0xFFFF).to_u16()), .H((s.idr_id & 0xFFFF).to_u16()),
         .W(s.into.fields.0.cast_unsigned()), .W(s.into.fields.1.cast_unsigned()),
@@ -41,6 +41,6 @@ fn Notes.describe_h264(mut n: Notes, s: media.H264Start) -> u64 needs { Kit } {
 }
 
 /// `VkVideoDecodeH264DpbSlotInfoKHR`, for a whole frame.
-fn Notes.describe_ref(mut n: Notes, r: media.H264Ref) -> u64 needs { Kit } {
+fn Notes.describe_ref(mut n: Notes, r: media.H264Ref) -> u64 needs { Kit, std.Unsafe } {
     n.about(1000040006, 0, [.L(n.put([.W(bits([false, false, r.is_long])), .H((r.number & 0xFFFF).to_u16()), .H(0), .W(r.fields.0.cast_unsigned()), .W(r.fields.1.cast_unsigned())]))])
 }

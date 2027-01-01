@@ -12,6 +12,7 @@ pub fn main() -> u8 {
         provide { std.Unsafe } { provide { std.sys.Host, std.os.Libc, Jail, Seatbelt, Win32, Com, Paper, std.sys.Threads.Live, std.tasks.PoolTasks } { return page_main(std.sys.Env.var(SHEET_IS) ?? "", std.sys.Env.var(TRAYS_ARE) ?? "") } }
     }
     if std.os.target() is .Linux && first == FILMS { provide { std.Unsafe } { provide { std.sys.Host, std.os.Libc, Paper, Jail, cocoa.Kit, cocoa.Pointer, vulkan.Kit, vulkan.Pointer } { provide { vulkan.Driver.Library } { return unpack_by_card() } } } }
+    if std.os.target() is .Linux && first == EASEL { provide { std.Unsafe } { provide { std.sys.Host, std.os.Libc, Paper, Jail, vulkan.Kit, vulkan.Pointer } { provide { vulkan.Driver.Library } { return paint_by_card() } } } }
     if std.os.target() is .Linux && first == "--key" { provide { std.sys.Host, std.os.Libc, Jail, Seatbelt, std.Unsafe } { return fido.run() } }
     if std.os.target() is .Linux && first == "--files" { provide { std.sys.Host, std.os.Libc, Jail, std.Unsafe } { return window.choose_alone() } }
     if std.os.target() is .Linux && first == "--share" { provide { std.sys.Host, std.os.Libc, window.Memory, Paper, Jail, std.Unsafe } { return window.share_alone() } }

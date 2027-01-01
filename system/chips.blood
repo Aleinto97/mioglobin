@@ -167,7 +167,13 @@ priv fn Browser.note_chip(mut b: Browser, has: bool) needs { Machine } {
     if b.profile.folder != "" { b.keep("${b.profile.folder}/$CHIP_FILE", std.bytes.of_str(if has { chip_mark() } else { "" })) }
 }
 
-/// A page that sleeps or goes needs none of these. The next thing that opens can have the same descriptor.
+/// A page that sleeps or goes needs none of the processes with the card.
+fn Browser.leave_card(mut b: Browser, number: u32) needs { Machine } {
+    b.rest_chip(number)
+    if b.page(number) is .Some(i) { b.end_easel(i) }
+}
+
+/// Its films need no chip any more. The next thing that opens can have the same descriptor.
 fn Browser.rest_chip(mut b: Browser, number: u32) needs { Machine } {
     let i = b.page(number) ?? return
     if b.pages[i].chip_is_tried { return b.try_later(i) }

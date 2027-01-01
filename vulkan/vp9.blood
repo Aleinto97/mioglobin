@@ -2,7 +2,7 @@
 namespace vulkan
 
 /// `VkVideoDecodeVP9PictureInfoKHR`. `refs`: the layers of the three pictures that it is made from, if it is.
-fn Notes.describe_vp9(mut n: Notes, s: media.Vp9Start, refs: [u64]) -> u64 needs { Kit } {
+fn Notes.describe_vp9(mut n: Notes, s: media.Vp9Start, refs: [u64]) -> u64 needs { Kit, std.Unsafe } {
     let colours = n.put([.W(0), .B(s.look.depth.to_u8()), .B(s.look.sub_x.to_u8()), .B(s.look.sub_y.to_u8()), .B(0), .W(0)])
     // Changes that a picture doesn't say are those from before.
     let filter: Vec<Part> = [.W(bits([s.has_changes, s.says_changes])), .B(s.level.to_u8()), .B(s.sharpness), .B(bits(s.new_changes[..4]).to_u8())]

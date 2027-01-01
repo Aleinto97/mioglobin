@@ -56,7 +56,7 @@ pub struct Profile {
     reopens: bool = false
     /// The folder that somebody chose for the last file: the next question begins there. Nothing before the first.
     saves_in: str = ""
-    /// The graphics card unpacks films, where it can.
+    /// The graphics card unpacks films and paints WebGL, where it can.
     uses_card: bool = true
 }
 

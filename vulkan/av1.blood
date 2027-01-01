@@ -2,7 +2,7 @@
 namespace vulkan
 
 /// `StdVideoAV1SequenceHeader`
-fn Notes.describe_series(mut n: Notes, q: media.Av1Series) -> u64 needs { Kit } {
+fn Notes.describe_series(mut n: Notes, q: media.Av1Series) -> u64 needs { Kit, std.Unsafe } {
     let is_said = q.primaries != 2 || q.transfer != 2 || q.matrix != 2
     let colours = n.put([.W(bits([q.planes == 1, q.is_full, q.separate_uv, is_said])), .B(q.depth.to_u8()), .B(q.sub_x.to_u8()), .B(q.sub_y.to_u8()), .B(0), .W(q.primaries.to_u32()), .W(q.transfer.to_u32()), .W(q.matrix.to_u32()), .W(0)])
     let has_ids = q.id_bits > 0
@@ -15,7 +15,7 @@ fn Notes.describe_series(mut n: Notes, q: media.Av1Series) -> u64 needs { Kit } 
 }
 
 /// `VkVideoDecodeAV1PictureInfoKHR`. `refs`: the layers of the seven pictures that it is made from, if it is, and `ids` the numbers of those.
-fn Notes.describe_av1(mut n: Notes, s: media.Av1Start, refs: [u64], ids: [u32]) -> u64 needs { Kit } {
+fn Notes.describe_av1(mut n: Notes, s: media.Av1Start, refs: [u64], ids: [u32]) -> u64 needs { Kit, std.Unsafe } {
     let (h, across, down, square) = (s.h, s.col_starts.len() - 1, s.row_starts.len() - 1, if s.q.has_big_blocks { 32u64 } else { 16 })
     // Where tiles begin, in blocks of 4x4, and how many squares each has, less one.
     let starts: Vec<u64> = []
@@ -69,7 +69,7 @@ fn Notes.describe_av1(mut n: Notes, s: media.Av1Start, refs: [u64], ids: [u32]) 
 }
 
 /// `VkVideoDecodeAV1DpbSlotInfoKHR`, for a picture that others are made from, by its head.
-fn Notes.describe_kept(mut n: Notes, h: media.Av1Head) -> u64 needs { Kit } {
+fn Notes.describe_kept(mut n: Notes, h: media.Av1Head) -> u64 needs { Kit, std.Unsafe } {
     let parts: Vec<Part> = [.W(bits([h.is_final, h.has_segments])), .B(h.kind), .B(bits(h.after[..]).to_u8()), .B((h.order & 255).to_u8())]
     for x in h.orders { parts.push(.B((x & 255).to_u8())) }
     n.about(1000512005, 0, [.L(n.put(parts))])

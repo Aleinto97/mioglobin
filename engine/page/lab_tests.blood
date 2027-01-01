@@ -594,6 +594,7 @@ fn Lab.hear(mut l: Lab) {
                 if !l.keeps_chipped { l.end_chipped() }
             }
             .Chip(.End(_)) => l.said.push("the chip ends")
+            .Easel(true) => l.said.push("asks for a card")
             .Chip(.Took(_)) => l.returned += 1
             .Media(m) => {
                 let (now, last) = (if m is .Some(x) { "media ${x.plays} ${x.title} by ${x.artist} from ${x.album} ${x.has_previous} ${x.has_next}" } else { "media none" }, "")

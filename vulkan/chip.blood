@@ -245,7 +245,7 @@ priv fn Chip.lend(mut c: Chip, size: u64, usage: u32, profiles: u64, has: u32) -
 }
 
 /// `VK_WHOLE_SIZE`, and `VK_QUEUE_FAMILY_IGNORED`
-priv const WHOLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
+const WHOLE: u64 = 0xFFFF_FFFF_FFFF_FFFF
 const NOBODY: u32 = 0xFFFF_FFFF
 
 /// A list of orders for a queue of this family, which is written anew each time.
@@ -272,14 +272,14 @@ priv fn Chip.carry_out(mut c: Chip, orders: u64, queue: u64) -> bool needs { Car
 
 /// `VkPipelineStageFlags2` and `VkAccessFlags2`
 priv const DECODES: u64 = 0x0400_0000
-priv const COPIES: u64 = 0x1_0000_0000
-priv const ANY_STAGE: u64 = 0x1_0000
+const COPIES: u64 = 0x1_0000_0000
+const ANY_STAGE: u64 = 0x1_0000
 priv const UNPACK_READS: u64 = 0x8_0000_0000
 priv const UNPACK_WRITES: u64 = 0x10_0000_0000
 priv const COPY_READS: u64 = 0x800
-priv const COPY_WRITES: u64 = 0x1000
-priv const HOST_READS: u64 = 0x2000
-priv const HOST: u64 = 0x4000
+const COPY_WRITES: u64 = 0x1000
+const HOST_READS: u64 = 0x2000
+const HOST: u64 = 0x4000
 
 /// Pictures go from one layout to another once `before` is over, and before anything of `after` begins, each a stage and what it does there.
 priv fn Chip.relay(mut c: Chip, orders: u64, shots: [Shot], from: u32, to: u32, before: (u64, u64), after: (u64, u64)) needs { Card.Way } {
