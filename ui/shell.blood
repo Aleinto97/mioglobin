@@ -711,7 +711,7 @@ priv fn Shell.open_face(mut s: Shell, d: Desktop, mut b: hemo.Browser, page: str
     s.by = text_by(d, b)
     let page = page.replace("{KIND}", if b.is_private() { "private" } else if b.is_visit(s.id) { "visit" } else { "" }).replace("{SIDE}", side).replace("{MARK}", hemo.MARK).replace("{VERSION}", hemo.VERSION).replace("--by: 1;", "--by: ${s.by};")
     if std.os.macos() { for (word, there) in MAC_WORDS { page = page.replace(word, there) } }
-    if std.os.windows() { page = page.replace(WINDOWS_WORDS.0, WINDOWS_WORDS.1) }
+    if std.os.windows() { for (word, there) in WINDOWS_WORDS { page = page.replace(word, there) } }
     s.face = b.open_interface(s.id, page, s.view(d))
     s.fit(d, mut b)
 }
@@ -1909,7 +1909,7 @@ priv fn describe_settings(d: Desktop, b: hemo.Browser) -> str needs { Desk } {
     if !b.is_private() && b.profile.own != "" {
         out.push("\"zoom\":${(b.profile.default_zoom * 100.0).round().to_u32()}")
         out.push("\"ask-save\":${b.profile.ask_save}")
-        if std.os.windows() { out.push("\"card\":${b.profile.uses_card}") }
+        if std.os.windows() || std.os.linux() && !hemo.card_of_desktop().is_empty() { out.push("\"card\":${b.profile.uses_card}") }
         out.push("\"reopens\":${b.profile.reopens},\"places\":${b.profile.lists_places},\"small\":${b.has_small_links()},\"newer\":${b.looks_for_newer()}")
         if can_guess { out.push("\"guess\":$guesses") }
         let plugins: Vec<str> = []
