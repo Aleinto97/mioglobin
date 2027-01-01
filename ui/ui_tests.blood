@@ -917,6 +917,12 @@ test "Settings ask about a plugin by its address, and say beside that what is wr
         let (asked, wrong, here) = interface_told([state.clone()], [("\"ui.settings\"", is.clone()), answers[1].clone(), ("\"ui.plugin\"", answer.clone())], [], 2500.0, "⌕plugin.json\tyou/x\n")
         assert "$wrong${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("\"look\"") && x.contains("\"at\":\"you/x\"") })} ${here.split(shows).len()}" == "true 2"
     }
+    // Whoever has none yet can look at one of ours, of this version.
+    let some = is.replace("\"plugins\":[]", "\"plugins\":[{\"plugin\":\"a\",\"name\":\"A\",\"at\":\"\",\"source\":\"\",\"on\":true,\"may\":[]}]")
+    for (is, keys, shows) in [(is, "⌕try notes\t\n", true), (some, "⌕plugins", false)] {
+        let (asked, wrong, here) = interface_told([state.clone()], [("\"ui.settings\"", is.clone()), answers[1].clone(), ("\"ui.plugin\"", "null")], [], 1000.0, keys)
+        assert "$wrong${here.contains("Try Notes")} ${asked.any({ x => x.contains("\"look\"") && x.contains("/tree/v{VERSION}/plugin/examples/notes\"") })}" == "$shows $shows"
+    }
 }
 
 test "the menu of a field has only what can be done there" {

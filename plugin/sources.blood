@@ -8,7 +8,7 @@ struct PluginSource {
     about: str
     /// Where git says which commit is the newest, if it is on GitHub: all files are of that one, also when somebody changes them meanwhile.
     refs: str = ""
-    /// Of this branch, or of the one that people see first.
+    /// Of this branch or tag, or of the branch that people see first.
     branch: str = "HEAD"
     pinned: str = ""
 }
@@ -62,14 +62,16 @@ priv fn is_commit(text: str) -> bool {
     bytes.len() == 40 && bytes.all({ b => b >= '0' && b <= '9' || b >= 'a' && b <= 'f' })
 }
 
-/// The commit of the branch in what git says of a repository: lines such as `003f3f2a…c1 refs/heads/main`, of which the first is `HEAD` with a word on what git can do.
+/// The commit of the branch or the tag in what git says of a repository: lines such as `003f3f2a…c1 refs/heads/main`, of which the first is `HEAD` with a word on what git can do.
 fn PluginSource.commit_in(s: PluginSource, refs: str) -> Option<str> {
-    let name = if s.branch == "HEAD" { " HEAD\0" } else { " refs/heads/${s.branch}\n" }
-    let at = refs.find(name) ?? return .None
-    if at < 40 { return .None }
+    let names: Vec<str> = if s.branch == "HEAD" { [" HEAD\0"] } else { [" refs/heads/${s.branch}\n", " refs/tags/${s.branch}^{}\n", " refs/tags/${s.branch}\n"] }
     let bytes: [u8] = refs
-    let found = std.text.from_utf8_lossy(bytes[at - 40..at])
-    if is_commit(found) { .Some(found) } else { .None }
+    for name in names {
+        let at = refs.find(name) ?? continue
+        let found = std.text.from_utf8_lossy(bytes[if at < 40 { 0 } else { at - 40 }..at])
+        if is_commit(found) { return .Some(found) }
+    }
+    .None
 }
 
 /// The address of one of its files, once the commit is known.
@@ -149,7 +151,9 @@ test "a plugin is at an address, and on GitHub all of its files are of one commi
     let refs = "001e# service=git-upload-pack\n00000155$sum HEAD\0multi_ack symref=HEAD:refs/heads/main\n003d${"a".repeat(40)} refs/heads/main\n0000"
     assert PluginSource.read("wss://a.example/plugin.json").is_none() && PluginSource.read("https://a.example/plugin.json#part").is_none()
     for (text, said, want) in [
-        ("you/link-keys", refs.clone(), sum.clone()), ("https://github.com/you/x/tree/main/y", refs.clone(), "a".repeat(40)), ("https://github.com/you/x/tree/other/y", refs, ""), ("you/link-keys", "HEAD\0", ""), ("you/link-keys", " HEAD\0", ""),
+        ("you/link-keys", refs.clone(), sum.clone()), ("https://github.com/you/x/tree/main/y", refs.clone(), "a".repeat(40)), ("https://github.com/you/x/tree/other/y", refs.clone(), ""),
+        // A tag is a commit, or has its own, which stands behind it.
+        ("https://github.com/you/x/tree/v1/y", "$refs${"b".repeat(40)} refs/tags/v1\n", "b".repeat(40)), ("https://github.com/you/x/tree/v1/y", "$refs${"b".repeat(40)} refs/tags/v1\n${"c".repeat(40)} refs/tags/v1^{}\n", "c".repeat(40)), ("you/link-keys", "HEAD\0", ""), ("you/link-keys", " HEAD\0", ""),
     ] {
         let s = PluginSource.read(text) ?? { assert false; return }
         assert (s.commit_in(said) ?? "") == want

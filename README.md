@@ -212,7 +212,7 @@ Commands answer with what an agent, or a person at a terminal, wants to know nex
 
 [Write a plugin in ten minutes](docs/plugins.md): a style, a key, a command or a panel, in up to four small files. Others add it by its address. Before that they read what it may do, which stands in its `plugin.json`.
 
-[Six to use and to learn from](plugin/examples): notes to write, search and copy, the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+[Six to use and to learn from](plugin/examples): notes to write, search and copy, the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin is for. You see what it may do before you add it. If you have none yet, Settings offers you the first of them under Plugins.
 
 A plugin with a panel gets a button beside the menu, or at the side if your tabs are there. If there isn't room, look in the menu itself. When you open the panel, the plugin learns the address of the website in front of you. `Escape` closes it.
 

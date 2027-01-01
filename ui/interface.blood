@@ -606,8 +606,8 @@ html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-righ
 #added summary { width: fit-content; color: var(--soft); font: var(--note); }
 #settings .sites .choice { flex: none; margin: 4px 0; }
 #settings .what .soft { white-space: normal; }
-#more-plugins { display: block; margin-top: 4px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; border-radius: 2px; }
-#more-plugins:focus-visible { outline-offset: 2px; }
+:is(#try-notes, #more-plugins) { display: block; margin-top: 4px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; border-radius: 2px; }
+:is(#try-notes, #more-plugins):focus-visible { outline-offset: 2px; }
 #own-engine, #own-home { display: block; padding: 0 0 12px; color: var(--soft); }
 #bring { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px 0; }
 #bring > :is(label, #plugin-trouble) { grid-column: 1 / -1; justify-self: start; }
@@ -983,7 +983,7 @@ body:has(#notice:not([hidden], .high)) :is(#history, #passwords) { max-height: c
         <label class="tick"><input type="checkbox" name="newer"><span>Say when there is a newer version<small>Asks GitHub now and then, without cookies.</small></span></label>
     </section>
     <section id="plugins" data-names="extensions add-ons" aria-labelledby="of-plugins" tabindex="-1" hidden><h2 id="of-plugins">Plugins</h2>
-        <p class="soft">Small extensions that add something to Hemoglobin. You see what one may do before you add it.<button type="button" id="more-plugins">Look for some on GitHub</button></p>
+        <p class="soft">Small extensions that add something to Hemoglobin. You see what one may do before you add it.<button type="button" id="try-notes">Try Notes, a place to write things down</button><button type="button" id="more-plugins">Look for some on GitHub</button></p>
         <div class="sites" id="added" hidden><p id="added-of">You added these:</p><div role="list" aria-labelledby="added-of"></div></div>
         <form id="bring"><label for="plugin-at">Add one: <code>you/name</code> on GitHub, or the address of a <code>plugin.json</code></label><input id="plugin-at" spellcheck="false" autocomplete="off"><button class="choice">Look at it</button><span id="plugin-trouble" role="status" hidden></span></form>
     </section>
@@ -4176,16 +4176,20 @@ const no_plugin = why => { brings ? beside_plugin(why) : notify(why); brings = f
 hemo.on('no_plugin', no_plugin)
 /// Asks about the plugin at this address.
 const look_at = at => run('ui.plugin', { do: 'look', at }).catch(e => no_plugin(e.message))
-$('bring').onsubmit = e => {
-    e.preventDefault()
-    const at = $('plugin-at').value.trim()
-    if (!at) return
+function bring(at) {
     brings = true
     beside_plugin('')
     // Mostly the answer is there at once, and a screen reader said this after it.
     setTimeout(() => { if (brings) beside_plugin('Looking…') }, 1000)
     look_at(at)
 }
+$('bring').onsubmit = e => {
+    e.preventDefault()
+    const at = $('plugin-at').value.trim()
+    if (at) bring(at)
+}
+// Of the version that runs, so that the two fit together.
+$('try-notes').onclick = () => bring('https://github.com/G-man3207/Hemoglobin/tree/v{VERSION}/plugin/examples/notes')
 /// A plugin's name is for people. Two with the same name still have different keys. `added`: what somebody just added, and `highs`: how high each panel was the last time.
 let panels = [], panel = null, added = ''
 const highs = new Map()
@@ -5099,6 +5103,7 @@ async function draw_settings() {
     show('to-passwords', !is_private)
     show('to-csv', !is_private)
     show('plugins', is.plugins)
+    show('try-notes', !is.plugins?.length)
     const unfolded = [...$('added').querySelectorAll('details[open]')].map(e => e.dataset.of)
     list_sites('added', (is.plugins ?? []).map(p => [p.name + (p.on ? '' : ' (off)'), `${p.newer ? 'There is a newer one. ' : ''}${p.source && `From ${p.source}`}`, !p.at && !p.panel ? '' : make('button', { className: 'choice', textContent: p.newer ? 'Update…' : 'Change', ariaLabel: `Change ${p.name}${p.on ? '' : ' (off)'}`, onclick({ target: b }) {
         const r = b.getBoundingClientRect()
