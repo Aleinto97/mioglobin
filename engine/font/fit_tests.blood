@@ -79,7 +79,7 @@ test "large round letters stick out of the flat ones by half a row or a whole on
         assert "$size ${rows_of(flat, size)} ${rows.starts_with(foot)} ${rows.ends_with(top)}" == "$size $row true true"
     }
     // An n has both, and a dot that is further than half a pixel from the height of tall letters goes to a row of its own.
-    assert rows_of("0 0 0 528 90 528 90 0|200 0 200 520 250 538 300 520 300 0", 64.0).ends_with(" 3400 3450")
+    assert rows_of("0 0 0 528 90 528 90 0|200 0 200 530 250 538 300 530 300 0", 64.0) == "0 3400 3410 3450"
     assert rows_of("0 0 0 528 90 528 90 0|0 600 0 715 90 715 90 600", 64.0) == "0 3400 3900 4650"
 }
 
