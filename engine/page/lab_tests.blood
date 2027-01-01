@@ -1811,12 +1811,12 @@ test "pictures with `loading=lazy` come 625 pixels from the side and 1250 from a
     let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10'/>"
     let (rows, files): (str, Vec<(str, str)>) = ("", [("https://a.example/", ""), ("https://a.example/x.svg?0", svg.clone())])
     for (style, places) in all {
-        rows += "<div class=r style='$style'><div class=s>"
+        rows.push("<div class=r style='$style'><div class=s>")
         for (left, top, comes) in places {
-            rows += "<img loading=lazy alt='$comes' title='$style, $left $top' src='x.svg?${files.len()}' style='left: ${left}px; top: ${top}px'>"
+            rows.push("<img loading=lazy alt='$comes' title='$style, $left $top' src='x.svg?${files.len()}' style='left: ${left}px; top: ${top}px'>")
             files.push(("https://a.example/x.svg?${files.len()}", svg.clone()))
         }
-        rows += "</div></div>"
+        rows.push("</div></div>")
     }
     files[0].1 = """
         <!doctype html><style>body { margin: 0; height: 9000px } .r { position: relative; width: 200px; height: 40px; scrollbar-width: none } .s { position: relative; width: 3000px; height: 3000px }
@@ -7647,11 +7647,12 @@ test "`scrollMargin` is around the root of an observer as well, if that scrolls,
 
 test "what shows in an `overflow-clip-margin` is in sight for an observer" {
     // As Chrome 159 has it: where the margin begins, how wide it is, and which share of an element 20 pixels wide that leaves.
-    let l = played("<body>")
-    for (style, left, share) in [
+    let all: Vec<(str, i32, str)> = [
         ("overflow: clip; overflow-clip-margin: 30px", 120, "0.5"), ("overflow: clip; overflow-clip-margin: 30px", 131, "-1"), ("overflow: clip; overflow-clip-margin: content-box 30px; padding: 10px", 125, "0.75"),
         ("overflow: clip; overflow-clip-margin: border-box 5px; border: 20px solid", 120, "0.25"), ("overflow: hidden; overflow-clip-margin: 30px", 120, "-1"), ("contain: paint; overflow-clip-margin: 30px", 120, "0.5"),
-    ] {
+    ]
+    let l = played("<body>")
+    for (style, left, share) in all {
         let _ = l.eval("document.body.innerHTML = '<div style=\"position: relative; width: 100px; height: 20px; $style\"><i style=\"position: absolute; left: ${left}px; width: 20px; height: 10px\"></i></div>'")
         assert l.eval("await new Promise(done => new IntersectionObserver(([x], me) => { me.disconnect(); done(x.isIntersecting ? x.intersectionRatio : -1) }).observe(document.querySelector('i')))") == share
     }
