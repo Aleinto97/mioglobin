@@ -1790,6 +1790,8 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             } else {
                 s.reopen(mut b)
                 s.first = begins_with(b, s.id)
+                // Elsewhere this one becomes the first of them.
+                if places.len() > 1 && b.shape_of(s.id) is .Some(x) { d.display.take_shape(s.w, x.width, x.height, x.is_large) }
             }
         }
         "ui.file" => s.do_file(mut d, mut b, number(p.get_view("id")).to_u32(), word(p, "do"))
