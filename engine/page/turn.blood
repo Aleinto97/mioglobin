@@ -492,7 +492,9 @@ priv fn Page.next_thing(mut p: Page) -> bool {
     // The next script may take long, and until it is over these rows are all there is to show. Fingers go on every few milliseconds, and once the page has heard
     // of that it has to paint the view first.
     if p.lacks_rows() && p.paint_beyond() { return true }
-    if !is_deaf && p.next_deed() is .Some(m) {
+    // Test suites know it only as complete.
+    let is_early = p.begins_empty() && p.inbox.get(0) is .Some(.Do { .. })
+    if !is_deaf && !is_early && p.next_deed() is .Some(m) {
         if m is .Key(k) && k.ask != 0 {
             if k.ask == p.web.input.over { return true }
             // The browser hears that before scripts begin with it, and then waits for them.

@@ -1329,6 +1329,11 @@ priv fn Page.is_all_here(p: Page) -> bool {
         && p.loader.any_order.is_empty() && p.loader.imports.is_empty() && !p.loader.roots.any({ r => r.who is .Script(_) })
 }
 
+/// Whether the empty document that a window begins with isn't complete yet. That takes a moment and no more.
+fn Page.begins_empty(p: Page) -> bool {
+    p.opening.url == "about:blank" && p.loader.stage != .Loaded && !p.loader.is_open && p.loader.loads.all({ l => l.what is .Document }) && (p.loader.stage != .Parsed || p.is_all_here())
+}
+
 /// Whether all that waits goes before `load`, as in Chrome after a script, and with films.
 priv fn Page.takes_time(p: Page) -> bool { p.loader.by_script || !p.web.hooks[web.Hook.index(.Film)].is_undefined() }
 
@@ -1367,8 +1372,9 @@ priv fn Page.next_phase(mut p: Page) -> bool {
             if !p.is_all_here() { return false }
             // Within `document.close()` nothing else gets a turn.
             let has_time = p.vm.exec.is_idle()
-            // What the page draws first counts as part of it.
-            if p.screen.seen.dom == std.u64.MAX && !p.hidden && !p.is_unsized() && has_time {
+            // What the page draws first counts as part of it. In the empty one that a window begins with there is nothing to draw, and it is complete at once.
+            let is_empty = p.opening.url == "about:blank" && p.dom.first_element(p.dom.body()).is_none()
+            if p.screen.seen.dom == std.u64.MAX && !p.hidden && !p.is_unsized() && has_time && !is_empty {
                 if p.awaits_fonts() { return false }
                 // Advertisements bring many frames, and not each of them is worth a look at all the others.
                 if p.screen.step == .Rest { let _ = p.begin_frame(p.around.is_some()) }
