@@ -967,7 +967,7 @@ priv fn up_from(d: dom.Dom, n: dom.NodeId) -> dom.NodeId { if d.nodes[n.i].paren
 
 /// What memory goes to, for whoever wants to know.
 pub fn Css.weigh(c: Css) -> Vec<(str, u64)> {
-    let k: view Cascade = c.cascade
+    let k: view Cascade = c.cascade[0]
     let (lists, texts, tokens, decls, rules) = (k.lists.cap() * std.mem.size_of<Matched>() + k.ranks.cap() * 8, 0u64, 0u64, 0u64, 0u64)
     for s in k.sheets {
         for t in s.texts { texts += t.len() }
