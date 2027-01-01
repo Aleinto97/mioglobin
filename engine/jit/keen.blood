@@ -574,8 +574,9 @@ priv fn seen_by(x: js.Exec, w: js.Word, more: js.Word) -> Seen {
     Seen { first: s.last, second: s.before, many: s.misses >= js.MANY }
 }
 
-/// Whether that is still so, and about an object with a property that is a value.
-priv fn holds(vm: js.Vm, c: js.Cache) -> bool { c.shape & js.GETTER_SHAPE == 0 && c.slot < 4096 && (c.holder.is_none() || c.epoch == vm.epoch) }
+/// Whether that is still so, and about an object with a property that is a value. What another one has for it can be anywhere among the slots, and its own only as far behind the first as an instruction
+/// reaches.
+priv fn holds(vm: js.Vm, c: js.Cache) -> bool { c.shape & js.GETTER_SHAPE == 0 && (if c.holder.is_none() { c.slot < 4096 } else { c.epoch == vm.epoch }) }
 
 /// Leaves unless a number of 32 bits is that. Uses 8.
 priv fn Maker.must_be(mut m: Maker, x: u32, n: u32) {
@@ -642,7 +643,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
     let (is_one, is_other) = (holds(vm, s.first), holds(vm, s.second))
     let guess = js.Value { bits: 0 }
     let x: u32 = 0
-    if strikes == 0 && !s.many && s.first.shape == js.PRIMITIVE_SHAPES + js.STRING_INDEX && s.second.shape == js.NO_SHAPE && s.first.slot < 4096 && s.first.epoch == vm.epoch {
+    if strikes == 0 && !s.many && s.first.shape == js.PRIMITIVE_SHAPES + js.STRING_INDEX && s.second.shape == js.NO_SHAPE && s.first.epoch == vm.epoch {
         // Of texts.
         let (out, o) = (m.out(), m.value(of))
         m.a.right(8, o, 48)
@@ -651,7 +652,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
         m.a.b_if(.NotEqual, out)
         m.same_epoch(vm)
         x = m.take()
-        m.a.load(x, SLOTS, s.first.slot * 8)
+        m.found(x, s.first)
         guess = vm.slots[s.first.slot]
     } else if known != js.NO_SHAPE && (is_one && s.first.shape == known || is_other && s.second.shape == known) || strikes == 0 && !s.many && is_one && s.second.shape == js.NO_SHAPE && known == js.NO_SHAPE {
         // It is an object of one shape.
@@ -671,7 +672,7 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
             } else { let _ = m.value(of) }
             m.same_epoch(vm)
             x = m.take()
-            if c.slot < 4096 { m.a.load(x, SLOTS, c.slot * 8) }
+            m.found(x, c)
             guess = vm.slots[c.slot]
         }
     } else if strikes == 0 && !s.many && is_one && is_other && known == js.NO_SHAPE {
@@ -738,7 +739,8 @@ priv fn Maker.keen_set_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, 
         m.a.set(x, signed(w.b).to_bits())
         x
     } else { m.value(m.reg(w.b)) }
-    let (is_one, is_other) = (holds(vm, s.first), holds(vm, s.second))
+    // For a new property the holder is the next shape, and the slot its own.
+    let (is_one, is_other) = (holds(vm, s.first) && s.first.slot < 4096, holds(vm, s.second) && s.second.slot < 4096)
     if known != js.NO_SHAPE && (is_one && s.first.shape == known || is_other && s.second.shape == known) || strikes == 0 && !s.many && is_one && s.second.shape == js.NO_SHAPE && known == js.NO_SHAPE {
         let c = if is_other && s.second.shape == known { s.second } else { s.first }
         if c.holder.is_none() {
