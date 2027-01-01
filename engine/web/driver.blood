@@ -72,7 +72,7 @@ pub enum DriveHelper {
     TakesFiles
     /// `(element)`: whether it is a disabled control, or a choice of one.
     CannotUse
-    /// `(select, option)`: chooses it, or toggles it where there can be several. Answers whether it wasn't chosen before.
+    /// `(select, option)`: chooses it, or toggles it where there can be several. Answers whether that changed anything.
     PickOption
     /// `(element)`: `field`, `editable`, `done` if there is nothing in it, or nothing if it can't be cleared.
     ClearKind
@@ -214,8 +214,9 @@ priv fn drive_help(mut p: page.Page, f: DriveHelper, a: js.Args) -> js.Value fai
         .PickOption => {
             let option = node_of(p, p.vm.arg(a, 1))
             let was = p.dom.is_selected(option)
-            p.dom.set_selected(option, !(was && p.dom.has_attr(n, "multiple")))
-            js.Value.bool(!was)
+            let is_toggled = p.dom.has_attr(n, "multiple")
+            p.dom.set_selected(option, !was || !is_toggled)
+            js.Value.bool(!was || is_toggled)
         }
         .ClearKind => text_value(mut p, clear_kind(p, n))
         .Empty => {
