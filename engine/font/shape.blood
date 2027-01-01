@@ -153,7 +153,7 @@ pub fn Fonts.shape(mut f: Fonts, q: Query, size: f32, text: str, from: u64, to: 
             }
             // An accent has no width, and stays over its letter, which the pen has passed unless it goes from right to left.
             let (wide, x) = if g.advance == 0.0 { (0.0f64, g.x.to_f64() * unit - if back { 0.0 } else { apart }) } else { (g.advance.to_f64() * unit + apart, g.x.to_f64() * unit) }
-            out.push(Glyph { face: shown, id: g.id, at: start.to_u32() + g.at, advance: f.rounded(wide), x: x.to_f32(), y: (g.y.to_f64() * unit).to_f32() + low })
+            out.push(Glyph { face: shown, id: g.id, at: start.to_u32() + g.at, advance: f.rounded(face, wide), x: x.to_f32(), y: (g.y.to_f64() * unit).to_f32() + low })
         }
         at = stop
     }
@@ -182,7 +182,8 @@ fn Fonts.unit(f: Fonts, face: u32, size: f32) -> f64 {
     (if std.os.linux() { (own.to_f64() * 64.0 * 65536.0 / units.to_f64()).round() / 64.0 / 65536.0 } else { (own / units).to_f64() }) / f.grid.to_f64()
 }
 
-priv fn Fonts.rounded(f: Fonts, wide: f64) -> f32 {
+priv fn Fonts.rounded(f: Fonts, face: u32, wide: f64) -> f32 {
+    if f.faces[face].look.whole { return ((wide * f.grid.to_f64()).round() / f.grid.to_f64()).to_f32() }
     let fine = 65536.0 * f.grid.to_f64()
     let steps = if std.os.linux() { wide * fine + 0.5 } else { (wide * f.grid.to_f64()).to_f32().to_f64() * 65536.0 }
     (steps.floor() / fine).to_f32()
@@ -230,7 +231,7 @@ priv fn Fonts.unknown(mut f: Fonts, stack: u64, size: f32, at: u64) -> Glyph {
 @inline
 fn Fonts.lone_glyph(f: Fonts, face: u32, id: u32, size: f32, at: u64) -> Glyph {
     let wide = f.fonts[f.faces[face].look.font].advance(f.faces[face], id).to_f64() * f.unit(face, size) + f.apart(face, size)
-    Glyph { face, id, at: at.to_u32(), advance: f.rounded(wide), x: 0.0, y: 0.0 }
+    Glyph { face, id, at: at.to_u32(), advance: f.rounded(face, wide), x: 0.0, y: 0.0 }
 }
 
 @inline

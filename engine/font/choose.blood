@@ -112,6 +112,9 @@ pub struct Look {
     priv exact: bool = false
     /// It stands in for a font that is on its way, and isn't painted: `Fonts.is_unseen`.
     priv unseen: bool = false
+    /// Its letters are as wide as whole pixels of the screen. That is so in Chrome on Linux with a font of pictures that the page names, as Tailwind's lists do,
+    /// and not with the same one where nobody does.
+    priv whole: bool = false
 }
 
 /// What a query comes down to: the faces to try, in order.
@@ -682,15 +685,15 @@ priv fn Fonts.pick_family(mut f: Fonts, name: u32, q: Query, size: u16, mut pick
         for id in ids {
             let state = f.sources[id].state
             if f.sources[id].far_from(q) != wanted { continue }
-            let face = if state is .Here(n) && !f.sources[id].is_late { f.face_for(n, id, q, size) } else { NO_FACE }
+            let face = if state is .Here(n) && !f.sources[id].is_late { f.face_for(n, id, q, size, !declared) } else { NO_FACE }
             picks.push(Pick { source: id.to_u32(), face, stand_in: wanted != least })
         }
         if least == nearest_here || declared { break }
     }
 }
 
-/// The face that shows a font as a query wants it, given the source it came from.
-fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16) -> u32 {
+/// The face that shows a font as a query wants it, given the source it came from. `named`: the page names this font of the system.
+fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16, named: bool = false) -> u32 {
     let own = f.sources[source].fitting.clone()
     // What a page says of the axes is for its own fonts there.
     let is_placed = !f.sources[source].declared && !own.axes.is_empty()
@@ -729,6 +732,7 @@ fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16) -> 
     }
     if x.axis("opsz") is .Some(_) && q.without & NO_OPTICAL == 0 { look.size = (size.to_f32() * look.adjust * 1000.0 / q.zoom.to_f32().max(1.0) + 0.5).min(4000.0).to_u16() }
     look.exact = q.without & EXACT != 0
+    look.whole = named && std.os.linux() && x.colors == .Strikes
     if q.palette != 0 && x.colors == .Layers { look.paints = f.paints_for(q.palette, f.sources[source].family, font) }
     f.face_number(look)
 }
