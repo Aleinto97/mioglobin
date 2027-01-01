@@ -1,0 +1,1 @@
+mkdir -p lab-out; export BLOOD_TEST_TIMEOUT_MS=600000; blood test engine/js/native_tests.blood 2>&1 | grep -v "^skipped" | tail -60; HEMO_TEST_CODE=1 blood test engine/js 2>&1 | grep -v "^skipped" | tail -30
