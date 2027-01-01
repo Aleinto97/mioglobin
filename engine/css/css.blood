@@ -709,9 +709,18 @@ pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, f
     out
 }
 
+/// The parts of a selector that only asks for a name, ids, classes and attributes: `Selectors.could_fit` knows all about that.
+priv fn Css.glance(c: Css, list: u32) -> Option<Span> {
+    let l = c.queries.lists[list]
+    if l.to != l.from + 1 || c.queries.chains[l.from].pseudo != .None { return .None }
+    let parts = c.queries.chains[l.from].parts
+    if c.queries.simple_to(parts) == .Some(parts.to) { .Some(parts) } else { .None }
+}
+
 /// Whether `n` matches a selector.
 pub fn Css.matches(mut c: Css, mut d: dom.Dom, n: dom.NodeId, selector: str) -> bool fails { BadSelector } {
     let list = c.query(mut d, selector)?
+    if c.glance(list) is .Some(parts) { return d.is_element(n) && c.queries.could_fit(d, parts, n) }
     let m = Matcher.new()
     m.host = d.nodes[d.root(n).i].host
     m.scope = n
@@ -738,6 +747,11 @@ pub fn color_in(text: str, current: Color, dark: bool) -> Option<Color> {
 /// The nearest one that fits, from `n` on outwards, which is `:scope` for all of them.
 pub fn Css.closest(mut c: Css, mut d: dom.Dom, n: dom.NodeId, selector: str) -> dom.NodeId fails { BadSelector } {
     let list = c.query(mut d, selector)?
+    if c.glance(list) is .Some(parts) {
+        let at = n
+        while at.is_some() && !(d.is_element(at) && c.queries.could_fit(d, parts, at)) { at = d.parent_element(at) }
+        return at
+    }
     let m = Matcher.new()
     m.host = d.nodes[d.root(n).i].host
     m.scope = n
