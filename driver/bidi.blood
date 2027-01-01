@@ -160,7 +160,11 @@ fn Driver.talk_on(mut d: Driver, mut b: hemo.Browser) -> bool needs { hemo.Machi
                     if t.phase is .Arriving || t.name.starts_with("session.") { d.talk.turns.end() }
                     d.say_ready()
                     d.is_over = t.name is "session.end" | "browser.close"
-                    answer(t.socket, 0, success(t.id, result), d.is_over)
+                    // Whoever has the answer of a script has heard of all that it waited for, such as of the document in a frame that it made: exp/tools/js-pw/js-ppwire.mjs.
+                    if t.name.starts_with("script.") {
+                        d.talk.turns.add(Held { text: success(t.id, result), socket: t.socket })
+                        d.say_ready()
+                    } else { answer(t.socket, 0, success(t.id, result), d.is_over) }
                     d.talk.turns.fresh.retain({ x => x.0 != asked_frame(t) })
                     if d.is_over { d.end(mut b) }
                     moved = true

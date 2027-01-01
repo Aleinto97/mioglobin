@@ -112,7 +112,7 @@ test "a suite hears that a window which a script opened to fill it itself is the
     } }
 }
 
-priv fn Turns.said(mut t: Turns) -> str { std.text.join(std.mem.take(mut t.ready), ", ") }
+priv fn Turns.said(mut t: Turns) -> str { std.text.join([if x.0 == 0 { x.1.clone() } else { "${x.0}: ${x.1}" } for x in std.mem.take(mut t.ready)], ", ") }
 
 test "what comes after a new frame is told once a suite has its answer about that frame, or doesn't ask" {
     let t = Turns {}
@@ -127,8 +127,13 @@ test "what comes after a new frame is told once a suite has its answer about tha
     t.go_on(FRESH * 2 + 1, [])
     t.add(Held { text: "more" })
     assert t.said() == "load, more"
+    // The answer of a script comes behind what it waited for.
+    for (text, frame, socket) in [("s", "s", 0u32), ("s loads", "", 0), ("answer", "", 7)] { t.add(Held { text: text.clone(), frame: frame.clone(), of: "w", socket }) }
+    assert t.said() == "s"
+    t.go_on(FRESH * 3 + 1, [])
+    assert t.said() == "s loads, 7: answer"
     // Nobody waits for a page that stands still.
     for (text, frame) in [("d", "d"), ("x", "")] { t.add(Held { text: text.clone(), frame: frame.clone(), of: "w" }) }
-    t.go_on(FRESH * 3 + HOLDS, ["d"])
+    t.go_on(FRESH * 4 + HOLDS, ["d"])
     assert t.said() == "d, x"
 }
