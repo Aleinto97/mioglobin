@@ -351,7 +351,7 @@ priv fn Driver.awaited(d: Driver, b: hemo.Browser) -> u32 {
 
 priv fn Driver.give_up(mut d: Driver, b: hemo.Browser) -> Failure {
     d.given_up = d.awaited(b)
-    Failure { code: "timeout", message: "The page took too long to load" }
+    Failure { code: "timeout", message: "Navigation timed out after ${d.wants.load ?? 0} ms: the page took too long to load" }
 }
 
 /// Whether the document that commands are about has come as far as they want.
