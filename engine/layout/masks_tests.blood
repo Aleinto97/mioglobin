@@ -491,6 +491,25 @@ test "in space a box has its place among those in it" {
     assert looks("$outer; transform: rotateX(90deg); will-change: transform'><div style='width: 50px; height: 50px; background: #f00; transform: rotateX(90deg)'></div></div>", [(20, 20)]) == "r"
 }
 
+test "what is before or behind others in space stays that in whatever hands space on" {
+    let box = "position: absolute; width: 50px; height: 50px; transform-style: preserve-3d"
+    for (inner, want) in [
+        // The back of a card that turns: what lies above it is behind the front.
+        ("<div style='$box; transform: rotateY(180deg)'><div style='$box; background: red; transform: translateZ(9px)'></div></div>", "b"),
+        ("<div style='$box'><div style='$box; background: red; transform: translateZ(9px)'></div></div><div style='$box; background: green; transform: translateZ(5px)'></div>", "r"),
+        ("<div style='$box'><div style='$box; background: red; transform: translateZ(5px)'></div></div><div style='$box; background: green; transform: translateZ(9px)'></div>", "g"),
+        ("<div style='$box; transform: translateZ(-9px)'><div style='$box; background: red; transform: translateZ(5px)'></div></div>", "b"),
+        ("<div style='$box; transform: translateZ(-9px)'><div style='$box; background: red; transform: translateZ(9px)'></div></div>", "r"),
+        ("<div style='$box; transform-style: flat'><div style='$box; background: red; transform: translateZ(9px)'></div></div><div style='$box; background: green; transform: translateZ(5px)'></div>", "g"),
+        // In the same plane they go by their place in the document, as far away as their middles are.
+        ("<div style='$box; transform: rotateX(20deg) translateZ(20px)'><div style='$box; background: red'></div><div style='$box; top: -9px; background: green'></div></div>", "g"),
+        ("<div style='$box; transform: rotateX(20deg)'><div style='$box; background: red; transform: translateZ(20px)'></div><div style='$box; top: -9px; background: green; transform: translateZ(20px)'></div></div>", "g"),
+        // A large one that goes through the plane of a small one beside that is wholly before it there.
+        ("<div style='$box; left: 10px; width: 20px; background: green; transform: translateZ(10px)'></div><div style='$box; left: -20px; width: 200px; background: red; transform: rotateY(45deg)'></div>", "r"),
+        ("<div style='$box; left: -20px; width: 200px; background: red; transform: rotateY(-45deg)'></div><div style='$box; left: 10px; width: 20px; background: green; transform: translateZ(10px)'></div>", "g"),
+    ] { assert looks("<div style='$box; background: blue'>$inner</div>", [(20, 20)]) == want }
+}
+
 test "what is cut off casts its shadow, and a float fades with the text it is in" {
     let icon = "<div style='width: 50px; height: 50px; position: relative; left: -50px; background: #f00; filter: drop-shadow(50px 0 0 #00f)'></div>"
     assert looks("<div style='width: 50px; height: 50px; overflow: hidden'>$icon</div>", [(20, 20), (60, 20)]) == "b-"
