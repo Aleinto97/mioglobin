@@ -104,6 +104,14 @@ priv fn shape_of(a: Area, radii: paint.Radii, border: css.Edges<f32>, m: paint.M
     } else {
         border
     }
+    if m.is_upright() && a.bottom - a.top < border.top + border.bottom + 0.01 {
+        let (top, bottom) = meeting(on_pixels.top, on_pixels.bottom, outer.bottom - outer.top, m.d)
+        on_pixels = css.Edges { top, bottom, ..on_pixels }
+    }
+    if m.is_upright() && a.right - a.left < border.left + border.right + 0.01 {
+        let (left, right) = meeting(on_pixels.left, on_pixels.right, outer.right - outer.left, m.a)
+        on_pixels = css.Edges { left, right, ..on_pixels }
+    }
     let inner = inset(outer, on_pixels)
     // Chrome has soft lines there, which are as strong as that.
     let (faint, thin) = (1.0f32, 1.0f32)
@@ -113,6 +121,14 @@ priv fn shape_of(a: Area, radii: paint.Radii, border: css.Edges<f32>, m: paint.M
         thin = faintness((a.right - a.left) * before, across).min(faintness((a.bottom - a.top) * before, down))
     }
     Shape { outer, radii, border: on_pixels, inner, inner_radii: inner_radii(radii, on_pixels), content: inner, exact: .Some(a), faint, thin }
+}
+
+/// Two lines with nothing between them, which meet however their widths were rounded: dots and triangles are made of that.
+priv fn meeting(a: f32, b: f32, room: f32, scale: f32) -> (f32, f32) {
+    let more = room - a - b
+    if !(a > 0.0 && b > 0.0 && more > 0.0) { return (a, b) }
+    let half = (more * 0.5 * scale.abs()).floor() / scale.abs()
+    (a + more - half, b + half)
 }
 
 /// How strong a line is, so many pixels wide, that a transform makes `k` times as wide.
