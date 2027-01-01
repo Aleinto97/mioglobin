@@ -3414,6 +3414,14 @@ test "a log that never ends shows its lines as they come, though nobody says wha
     }
 }
 
+test "Escape empties the search field that heard it, and not the one that got the focus meanwhile" {
+    let l = played("<input id=a type=search value=north onkeydown='b.focus()'><input id=b type=search value=south><script>const said = []; for (const type of ['input', 'search']) document.addEventListener(type, e => said.push(type + ' ' + e.target.id), true)</script>")
+    let _ = (l.click("#a"), l.ask(.Press { key: "Escape" }))
+    assert l.eval("[a.value, b.value, document.activeElement.id, ...said].join()") == "\",south,b,search a\""
+    let _ = l.ask(.Press { key: "Escape" })
+    assert l.eval("[b.value, ...said].join()") == "\",search a,input b,search b\""
+}
+
 test "a transition that a script has begun says so before the callbacks of the next frame, and another after them" {
     let l = played("<style>p { transition: opacity 1s }</style><p id=a>a<p id=b>b")
     let _ = l.eval("var order = []; for (const x of [a, b]) x.ontransitionrun = () => order.push(x.id); requestAnimationFrame(() => order.push('frame')); a.style.opacity = 0; a.offsetTop; b.style.opacity = 0; 0", 500.0)
