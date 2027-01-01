@@ -30,7 +30,7 @@ pub fn Painter.mask(mut p: Painter, w: Scene, mut fonts: font.Fonts, b: BoxId, s
             p.canvas.draw_mask_for(w.s.d, w.s.c, mut fonts, w.images.nodes, near[k], place.rect(), s.zoom)
         } else if mask_file(w, layer) is .Some(file) {
             bright = bright || usual && paint.is_bright(file.c, file.d.target)
-            p.canvas.draw_mask_for(file.d, file.c, mut fonts, file.pictures, file.d.target, place.rect(), s.zoom)
+            p.canvas.draw_mask_for(file.d, file.c, mut fonts, file.images.nodes, file.d.target, place.rect(), s.zoom)
         } else {
             let (area, radii) = p.ground_area(w, b, f, layer.clip)
             p.background_image(w.s.c, w.images, mut fonts, layer, place, exact_place(w.s.t.boxes[b.i], f, layer.origin, place), area, radii, s)

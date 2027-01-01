@@ -5438,6 +5438,27 @@ test "letters behind a picture with HTML in it look like those before" {
     assert rows[..30 * 800].any({ x => x >> 16 & 255 != x & 255 }) && rows[60 * 800..90 * 800] == rows[..30 * 800]
 }
 
+/// An SVG file in an address, and a line of HTML for one.
+priv fn svg_link(text: str) -> str { "url(data:image/svg+xml;base64,${std.enc.base64_str(std.bytes.of_str(text), .Standard)})" }
+priv fn line_with(look: str, name: str = "a") -> str { "<div xmlns='http://www.w3.org/1999/xhtml' class='$name' style='height: 9px; $look'></div>" }
+
+test "what the styles of HTML in a picture bring along shows, and nothing from elsewhere does" {
+    let svg = "svg xmlns='http://www.w3.org/2000/svg'"
+    let red = "<path fill='red' d='M0 0h9v9H0z'/></svg>"
+    let sized = svg_link("<$svg width='9' height='9'>$red")
+    let boxed = svg_link("<$svg viewBox='0 0 9 9'>$red")
+    let inner = svg_link("<$svg width='9' height='9'><foreignObject width='9' height='9'>${line_with("background: $sized")}</foreignObject></svg>")
+    let blue = "url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC)"
+    let lines = ""
+    for x in [sized.clone(), boxed, blue, inner, "url(https://a.example/red.svg)"] { lines.push(line_with("background: $x")) }
+    let dark = "<style>@media (prefers-color-scheme: dark) { .b { background: $sized } }</style>${line_with("", "b")}"
+    let l = lab_with([("https://a.example/", "<!doctype html><style>body { margin: 0 } img { display: block }</style><img src=red.svg><img src=all.svg><img src=all.svg style='color-scheme: dark'>"),
+        ("https://a.example/red.svg", "<$svg width='9' height='9'>$red"), ("https://a.example/all.svg", "<$svg width='9' height='54'><foreignObject width='9' height='54'>$lines$dark</foreignObject></svg>")])
+    l.put_on_screen()
+    let (r, b, no) = (0xFF_0000u32, 0xFFu32, 0xFF_FFFFu32)
+    assert [l.picture.pixels[(i * 9 + 4) * 800 + 4] & 0xFF_FFFF for i in 0..13u64] == [r, r, r, b, r, no, no, r, r, b, r, no, r]
+}
+
 test "what has no box of its own is painted again too" {
     let l = played("""
         <!DOCTYPE html><style>body { margin: 0 } path:hover { fill: red } .c { display: contents } .c:hover { color: red }</style>
