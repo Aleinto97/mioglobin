@@ -645,6 +645,41 @@ test "what goes through a list behind a proxy asks its handler what the standard
     }
 }
 
+test "names and numbers are found or not in machine code as without it, and literals get what stands behind something else in them" {
+    let script = """
+        (() => {
+            const out = [], show = v => Object.is(v, -0) ? '-0' : typeof v === 'object' && v ? '{' + Reflect.ownKeys(v).map(k => String(k) + ':' + (Object.getOwnPropertyDescriptor(v, k).get ? 'get' : typeof v[k] === 'object' ? 'o' : String(v[k])).slice(0, 9)).join(' ') + '}' : String(v)
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + (e instanceof Error ? e.name : e)) } }
+            const has = (k, o) => k in o, hole = [1, , 3], far = []; far[5000000] = 1
+            const things = [hole, [], [[]], far, Object.freeze([1, 2]), new (class extends Array {})(3), Object.setPrototypeOf([1], { 2: 'above', length: 7 }), Object.create([7, 8]), { 0: 1, length: 2, x: 1 }, Object.create({ 1: 1 }), Object.create(null), 'text', 5, null, () => 1, new Uint8Array(2), new Proxy([1], {}), new Proxy({}, { has: (t, k) => { out.push(String(k)); return true } }), new String('ab'), document, (function () { return arguments })(1, 2), new Map, /x/]
+            const keys = [0, 1, 2, -0, 1.5, -1, NaN, 2 ** 31, 2 ** 32 - 2, 2 ** 32, '0', '1', '01', 'length', 'x', 'push', 'toString', Symbol.iterator, null, undefined, true, {}, 1n]
+            for (let round = 0; round < 4; round++) for (const o of things) for (const k of keys) ask(has, k, o)
+            Array.prototype[1] = 'set'; for (const o of things) for (const k of keys) ask(has, k, o); delete Array.prototype[1]
+            // Literals that don't begin with names, and fields.
+            const inner = { b: 2 }, makes = [v => ({ ...inner, a: v }), v => ({ ...inner, b: v, c: v }), v => ({ [v]: 1, a: v, b: v }), v => ({ get x() { return 1 }, a: v, x: v }), v => ({ ...v, a: 1, length: 2, name: 3 }), v => ({ __proto__: v, a: 1, b: 2 }),
+                v => new (class { a = v; b = this.a; 'c d' = 1; 5 = 1 }), v => new (class extends Array { a = v; length = 2 })(5), v => new (class extends (class { constructor() { return v } }) { a = 1; b = 2 }), v => ({ ...v, toString: v, constructor: 1, valueOf: 2 })]
+            Object.defineProperty(Object.prototype, 'c', { set(v) { out.push('never') }, configurable: true })
+            for (let round = 0; round < 6; round++) for (const make of makes) for (const v of [1, 'k', null, { z: 1 }, [1, 2], Object.freeze({ a: 0 }), () => 1, new Proxy({}, {})]) ask(make, v)
+            delete Object.prototype.c
+            // Methods of whatever it is.
+            const text = [x => x.toString(), x => x.toString(2), x => x.toFixed, x => x.missing, x => x.toHTML && x.toHTML(), x => x.constructor.name, x => x.length]
+            const values = [5, 0.1, -0, NaN, 1 / 0, 'text', '', true, false, 7n, Symbol('s'), null, undefined, [1], { a: 1 }, 2 ** 53, -1]
+            for (let round = 0; round < 12; round++) for (const f of text) for (const v of values) ask(f, v)
+            Number.prototype.missing = 'here'; for (const f of text) for (const v of values) ask(f, v)
+            Object.defineProperty(Number.prototype, 'missing', { get() { return typeof this }, configurable: true }); for (const f of text) for (const v of values) ask(f, v)
+            delete Number.prototype.missing; for (const f of text) for (const v of values) ask(f, v)
+            return out.join('|')
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 2
+    quick.vm.exec.machine.warm = 40
+    let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+    assert want.len() == got.len() && want.len() > 4000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "a large function gets machine code, too, and one that uses variables far behind the others" {
     let steps = std.text.join(["if (x % ${i + 3} === 1) x = y[$i & 7] + x * 2 % 1000; else if (typeof x !== 'number') return x;" for i in 0..700], "\n")
     let names = std.text.join(["v$i = $i" for i in 0..5000], ", ")

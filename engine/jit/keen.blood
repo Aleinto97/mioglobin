@@ -1430,7 +1430,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_s
         // --- Properties
         .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn if strikes < 2 => m.keen_prop(vm, w, more, false, strikes)
         .GetMethod | .GetMethodCall if strikes < 2 => m.keen_prop(vm, w, more, true, strikes)
-        .SetProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
+        .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {

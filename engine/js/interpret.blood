@@ -137,13 +137,23 @@ priv fn item_key(strs: [StrCell], k: Value) -> Key { if k.is_str() { strs[k.as_s
 /// `k in x`, if `Vm.lookups` knows it, or else `EMPTY`.
 @inline(never)
 fn seen_in(objs: [ObjCell], strs: [StrCell], shapes: [Shape], lookups: [Lookup], k: Value, x: Value) -> Value {
-    let key = item_key(strs, k)
+    let key = if index_of(k) is .Some(i) { Key.from_index(i) } else { item_key(strs, k) }
     if !x.is_obj() || key == NO_KEY { return EMPTY }
     let o = x.index()
     for _ in 0..8u32 {
         let shape = objs[o].shape
+        if objs[o].flags & EXOTIC != 0 {
+            // An array has its elements and its length beside its shape.
+            if !(objs[o].kind is .Array) { return EMPTY }
+            if key == Name.Length.key() || key.is_index() && key.index() < objs[o].items.len() && objs[o].items[key.index()] != EMPTY { return TRUE }
+            if key.is_index() {
+                o = shapes[shape].proto.id
+                if o == NO_OBJECT.id { return FALSE }
+                continue
+            }
+        }
         let hit = lookups[lookup_place(shape, key)]
-        if objs[o].flags & EXOTIC != 0 || hit.shape != shape || hit.key != key { return EMPTY }
+        if hit.shape != shape || hit.key != key { return EMPTY }
         if hit.slot != NO_SLOT { return TRUE }
         o = shapes[shape].proto.id
         if o == NO_OBJECT.id { return FALSE }

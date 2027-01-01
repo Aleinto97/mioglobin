@@ -816,7 +816,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.prop(w, false)
         }
         .GetMethod | .GetMethodCall => m.prop(w, true)
-        .SetProp => m.set_prop(w)
+        .SetProp | .PutProp => m.set_prop(w)
         .GetPrivate | .SetPrivate => {
             // What the last object had whose shape it was, if that is the same name.
             let (out, reads) = (m.out(), w.kind() == .GetPrivate)
