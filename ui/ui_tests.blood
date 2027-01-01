@@ -3147,6 +3147,12 @@ test "the right button beside a menu closes that and opens the one of the page a
     } }
 }
 
+test "the interface hears where a link of a page is held over the bar of bookmarks, and over all of their row at the side" {
+    for (start_at, top, x, y, wanted) in [(0.0f32, 80.0f32, 400.0f32, 100.0f32, true), (0.0, 80.0, 400.0, 300.0, false), (240.0, 8.0, 120.0, 104.0, true), (240.0, 8.0, 250.0, 104.0, true), (240.0, 8.0, 500.0, 104.0, false)] {
+        assert is_near_books(Shell { start_at, top, ..plain_shell(1) }, x, y) == wanted
+    }
+}
+
 test "the bar for finding begins with what the user looked for in another program" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
