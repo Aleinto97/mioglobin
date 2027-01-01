@@ -142,6 +142,29 @@ test "the tabs of the last time wait while the user only looks at what another p
     } }
 }
 
+test "after a new start each tab has the picture of its page, also where one site has several" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            for (name, icon) in [("text", "AAAA"), ("table", "BBBB")] {
+                let _ = b.pretend_tab("https://a.example/$name")
+                b.keep_icon("https://a.example/$name", "data:image/png;base64,$icon")
+            }
+            // That of the other one is there for the whole site.
+            assert [p.icon.clone() for p in b.tabs_to_keep()] == ["data:image/png;base64,AAAA", ""]
+            b.close_front(b.front())
+            b.save()
+            b.let_keep()
+            b.closed = b.profile.past_tabs()
+            b.reopen_last()
+            assert [t.kept_icon.clone() for t in b.tabs] == ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]
+            // Until now the site had the picture of the second one.
+            let _ = b.pretend_tab("https://a.example/slides")
+            b.keep_icon("https://a.example/slides", "data:image/png;base64,CCCC")
+            assert [p.icon.clone() for p in b.tabs_to_keep()] == ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB", ""]
+        }
+    } }
+}
+
 test "a browser that broke twice has an empty tab in front, and its others load when somebody clicks them" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>

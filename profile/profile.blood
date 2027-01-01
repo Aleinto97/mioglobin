@@ -379,14 +379,16 @@ fn Profile.forget_since(mut p: Profile, since: i64) -> Set<str> needs { std.sys.
 /// never what the server sent: a file that brings the interface down must not do that again at every start.
 fn Profile.takes_icon(p: Profile, address: str, icon: str, alone: bool = false) -> Option<str> needs { std.sys.Fs } {
     let site = if alone { address.clone() } else { site_of(address) }
-    if p.folder == "" || !site.starts_with("http") || !icon.starts_with("data:image/png;base64,") || icon.len() > MAX_SITE_ICON || p.icon(site) == icon { return .None }
+    if p.folder == "" || !site.starts_with("http") || !is_drawn_icon(icon) || p.icon(site) == icon { return .None }
     .Some(p.icon_file(site))
 }
+
+fn is_drawn_icon(icon: str) -> bool { icon.len() <= MAX_SITE_ICON && icon.starts_with("data:image/png;base64,") }
 
 fn Profile.icon(p: Profile, site: str) -> str needs { std.sys.Fs } {
     if p.own == "" { return "" }
     let icon = std.sys.Fs.read_text(p.icon_file(site)) ?? return ""
-    if icon.len() > MAX_SITE_ICON || !icon.starts_with("data:image/png;base64,") { return "" }
+    if !is_drawn_icon(icon) { return "" }
     icon
 }
 

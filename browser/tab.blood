@@ -144,6 +144,9 @@ pub struct Tab {
     icon_url: str = ""
     /// What came of it so far.
     icon_data: Vec<u8> = []
+    /// The icon as our interface drew it. A site can have several, such as one for documents and one for tables: whether this is another one than `Profile.icon` has.
+    kept_icon: str = ""
+    is_odd: bool = false
 }
 
 /// How a tab is for its pages, when that is another than the browser itself: because the script that opened it wanted a size, or

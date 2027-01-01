@@ -19,13 +19,22 @@ struct PastTab {
     from: Vec<net.Initiator> = []
     row: u32 = 0
     part: u32 = PART
+    /// `Tab.kept_icon`, where that is another one than that of its site.
+    icon: str = ""
 }
 
 @derive(bind.Pack)
 priv struct PastTabs { format: u32, list: Vec<PastTab> }
 
 /// Another one when that changes. Then `past_in` also has to read what the version before wrote, or whoever updates loses their tabs.
-priv const PAST_FORMAT: u32 = 4
+priv const PAST_FORMAT: u32 = 5
+
+/// As 0.9.1 wrote it.
+@derive(bind.Pack)
+priv struct FourthTab { visits: Vec<(str, str, f32)>, at: u64, was_open: bool = false, was_shown: bool = false, home: str = "", space: u32 = 0, from: Vec<net.Initiator> = [], row: u32 = 0, part: u32 = PART }
+
+@derive(bind.Pack)
+priv struct FourthTabs { format: u32, list: Vec<FourthTab> }
 
 /// As 0.7.1 wrote it.
 @derive(bind.Pack)
@@ -53,6 +62,7 @@ priv struct FirstTabs { format: u32, list: Vec<FirstTab> }
 
 priv fn past_in(data: [u8]) -> Option<Vec<PastTab>> {
     if (try unpack<PastTabs>(data)) is .Ok(x) && x.format == PAST_FORMAT { return .Some(x.list.clone()) }
+    if (try unpack<FourthTabs>(data)) is .Ok(x) && x.format == 4 { return .Some([PastTab { visits: t.visits.clone(), at: t.at, was_open: t.was_open, was_shown: t.was_shown, home: t.home.clone(), space: t.space, from: t.from.clone(), row: t.row, part: t.part } for t in x.list]) }
     if (try unpack<ThirdTabs>(data)) is .Ok(x) && (x.format == 3 || x.format == 2) { return .Some([PastTab { visits: t.visits.clone(), at: t.at, was_open: t.was_open, was_shown: t.was_shown, home: t.home.clone(), space: t.space, row: t.row, part: t.part } for t in x.list]) }
     if (try unpack<SecondTabs>(data)) is .Ok(x) && x.format == 2 { return .Some([PastTab { visits: t.visits.clone(), at: t.at, was_open: t.was_open, was_shown: t.was_shown, home: t.home.clone(), space: t.space } for t in x.list]) }
     if (try unpack<FirstTabs>(data)) is .Ok(x) && x.format == 1 { return .Some([PastTab { visits: t.visits.clone(), at: t.at, was_open: t.was_open, was_shown: t.was_shown } for t in x.list]) }
@@ -67,7 +77,7 @@ fn Tab.saved_space(t: Tab) -> u32 { if t.space != EVERYWHERE { t.space } else if
 fn Tab.past(t: Tab, to: Option<u64> = .None) -> Option<PastTab> {
     if t.print.is_some() || to is .Some(i) && i >= t.visits.len() { return .None }
     let at = to ?? t.at
-    let out = PastTab { visits: [], at: 0, home: t.home.clone(), space: t.saved_space(), row: t.row, part: t.part }
+    let out = PastTab { visits: [], at: 0, home: t.home.clone(), space: t.saved_space(), row: t.row, part: t.part, icon: if t.is_odd && at == t.at { t.kept_icon.clone() } else { "" } }
     for i in 0..t.visits.len() {
         let v = t.visits[i]
         if v.source.is_none() && v.step.is_none() && (v.url.starts_with("http") || v.url.starts_with("file:")) {
@@ -254,7 +264,9 @@ fn Browser.open_past(mut b: Browser, p: PastTab, select: bool, from: u32 = 0, wi
     b.tabs[t].url = p.visits[p.at].0.clone()
     b.tabs[t].title = p.visits[p.at].1.clone()
     b.tabs[t].safety = safety_of(b.tabs[t].url)
-    let icon = b.profile.icon(site_of(b.tabs[t].url))
+    b.tabs[t].is_odd = is_drawn_icon(p.icon)
+    let icon = if b.tabs[t].is_odd { p.icon.clone() } else { b.profile.icon(site_of(b.tabs[t].url)) }
+    b.tabs[t].kept_icon = icon.clone()
     let at = icon.find(",") ?? icon.len()
     if at < icon.len() {
         b.tabs[t].icon = std.enc.base64_decode_vec(icon[at + 1..], .Standard) ?? []
