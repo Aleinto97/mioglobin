@@ -38,7 +38,7 @@ fn Page.took_link(mut p: Page, n: dom.NodeId, on: bool, by_parser: bool) {
     let was = p.loader.links.get_cloned(n.i) ?? ""
     if was == mark {
         // It may stand elsewhere now, which counts.
-        if is_sheet { p.css.cascade.changed = true }
+        if is_sheet { p.css.cascade[0].changed = true }
         return
     }
     // The sheet that it has stays until the next one is there: pages change all their colours that way.
@@ -228,7 +228,7 @@ fn Page.sheet_came(mut p: Page, n: dom.NodeId, l: Load) {
         p.note_sheet(l)
         web.set_sheet(mut p, n, if fits { htm.decode_sheet(l.data, charset_in(l.type()), p.encoding_for(n)) } else { "" }, l.url, secret)
         p.web.sheets.addresses.insert(n.i, move address)
-        if fits && l.head is .Some(h) && h.lasts > 0 { p.css.cascade.keep(n, l.ask, p.now, p.now + h.lasts.to_f64() * 1000.0, secret) }
+        if fits && l.head is .Some(h) && h.lasts > 0 { p.css.cascade[0].keep(n, l.ask, p.now, p.now + h.lasts.to_f64() * 1000.0, secret) }
         p.fetch_imports()
     } else { web.drop_sheet(mut p, n) }
     p.sheet_done(n, fits)
@@ -951,7 +951,7 @@ fn Page.note_schemes(mut p: Page) {
         n = p.dom.following(n, dom.DOCUMENT)
     }
     all.reverse()
-    p.css.cascade.set_schemes(move all)
+    p.css.cascade[0].set_schemes(move all)
 }
 
 /// Goes where `plan_refresh` wants it.

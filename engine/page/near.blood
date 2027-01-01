@@ -54,6 +54,8 @@ pub struct Near {
     /// The page that was at work last stays when there is nothing more to do, as the next thing is most likely for that. Whoever runs all of them does so and asks for the first one where it
     /// means that.
     pub stays: bool = false
+    /// Somebody waits for what comes now: the process behind this one says so. Linux only.
+    pub hastens: bool = false
     /// Whether another thread unpacks films, what goes there, and how many rounds that has seen: `aside.blood`.
     pub has_hands: bool = false
     /// How many threads can paint at once: `bands.blood`. And how many processors there are, 16 at the most.
@@ -251,7 +253,8 @@ priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.loader, mut q.loader)
     std.mem.swap(mut p.children, mut q.children)
     std.mem.swap(mut p.films, mut q.films)
-    std.mem.swap(mut p.sheets, mut q.sheets)
+    // Few pages are made of sheets.
+    if p.sheets.is_some() || q.sheets.is_some() { std.mem.swap(mut p.sheets, mut q.sheets) }
     std.mem.swap(mut p.locked, mut q.locked)
     std.mem.swap(mut p.loader_parses, mut q.loader_parses)
     std.mem.swap(mut p.screen, mut q.screen)
@@ -1006,7 +1009,7 @@ priv fn Page.drop_view(mut p: Page) {
     p.fonts.let_go()
     p.images.rest(std.f64.INFINITY, Set.new())
     // What the styles were worked out to stays in the sheets; a page that shows works it out again.
-    if !p.css.cascade.sheets.is_empty() { p.css.start_over() }
+    if !p.css.cascade[0].sheets.is_empty() { p.css.start_over() }
 }
 
 /// A page that goes out of sight tidies once more after it has settled, even when it has nothing left to do.

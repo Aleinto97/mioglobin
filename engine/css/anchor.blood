@@ -461,7 +461,7 @@ fn Css.anchoring_text(c: Css, s: Style, p: Prop) -> str {
 /// These properties in the words that scripts read back from a declaration. `None` for others, and for what isn't valid.
 fn Css.written_anchoring(mut c: Css, p: Prop, v: [Token]) -> Option<str> {
     if !(p is .PositionArea | .PositionTryFallbacks | .PositionVisibility) { return .None }
-    let r = Reader.new(Cx.new(Style.initial(), c.cascade.scratch.view), p, v)
+    let r = Reader.new(Cx.new(Style.initial(), c.cascade[0].scratch.view), p, v)
     if r.word(c) == "none" { return .None }
     match p {
         .PositionArea => if (try r.position_area(c)) is .Ok(area) { .Some(area_text(area, false)) } else { .None }

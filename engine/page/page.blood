@@ -282,9 +282,9 @@ fn Page.take_styles(mut p: Page) {
     p.tick_styles()
     web.hold_near(mut p)
     web.check_patterns(mut p)
-    if p.styled == p.dom.version && !p.css.cascade.changed && !p.css.is_due() && !p.css.cascade.minds_fonts(p.fonts) { return }
+    if p.styled == p.dom.version && !p.css.cascade[0].changed && !p.css.is_due() && !p.css.cascade[0].minds_fonts(p.fonts) { return }
     p.look_up_names()
-    if p.web.cast.shows && (p.styled != p.dom.version || p.css.cascade.changed || p.laid_out.1 != p.fonts.version || p.css.moves_under(p.dom)) { p.web.cast.is_old = true }
+    if p.web.cast.shows && (p.styled != p.dom.version || p.css.cascade[0].changed || p.laid_out.1 != p.fonts.version || p.css.moves_under(p.dom)) { p.web.cast.is_old = true }
     p.css.base = web.base_address(p)
     let own = web.page_address(p)
     p.css.page = own[..own.find("#") ?? own.len()].clone()
@@ -296,7 +296,7 @@ fn Page.take_styles(mut p: Page) {
     p.effect = std.num.max(p.effect, p.css.update(mut p.dom, mut p.fonts, p.viewport()))
     p.styled = p.dom.version
     p.dom.body_scrolls = p.dom.quirks && web.scrolls_itself(p, p.dom.body())
-    if p.css.cascade.turns.is_some() && p.opening.kind == .Page { web.mind_end(mut p) }
+    if p.css.cascade[0].turns.is_some() && p.opening.kind == .Page { web.mind_end(mut p) }
     p.screen.lit_at = .None
 }
 
@@ -406,7 +406,7 @@ pub fn Page.waits_for_fonts(mut p: Page) -> bool {
 
 /// Whether nothing changed since the last layout.
 fn Page.is_laid_out(p: Page) -> bool {
-    p.laid_out == (p.dom.version, p.fonts.version) && !p.css.cascade.changed && p.effect == .None && !p.css.is_due() && !(p.adrift && !p.tree.anchored.is_empty())
+    p.laid_out == (p.dom.version, p.fonts.version) && !p.css.cascade[0].changed && p.effect == .None && !p.css.is_due() && !(p.adrift && !p.tree.anchored.is_empty())
 }
 
 /// The next layout works out all styles anew, and what scripts left behind while they moved something is gone.
@@ -429,8 +429,8 @@ priv fn Page.place_boxes(mut p: Page, is_new: bool) {
     } else if p.effect == .Paint {
         p.restyle()
         p.adrift = true
-        p.screen.moved = p.screen.moved || p.css.cascade.finds_other
-        if p.css.cascade.shows_more {
+        p.screen.moved = p.screen.moved || p.css.cascade[0].finds_other
+        if p.css.cascade[0].shows_more {
             p.screen.fresh = true
             // Without a picture nobody notes what looks different: `restyle`.
             p.screen.changed = p.screen.changed || p.screen.picture == .None
@@ -438,8 +438,8 @@ priv fn Page.place_boxes(mut p: Page, is_new: bool) {
         p.screen.marks.are_old = true
     }
     p.effect = .None
-    p.css.cascade.finds_other = false
-    p.css.cascade.shows_more = false
+    p.css.cascade[0].finds_other = false
+    p.css.cascade[0].shows_more = false
     p.css.catch_up()
     p.laid_out = (p.dom.version, p.fonts.version)
 }

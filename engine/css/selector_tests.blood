@@ -118,7 +118,7 @@ test "an element excluded by nth-child needs no count of its siblings" {
     let _ = p.sheet(".pick:nth-child(2 of .a) { color: red } .pick:nth-last-child(2 of .a) { opacity: .5 }")
     p.update()
     assert p.style("b").color != RED && p.style("b").opacity == 1.0
-    assert p.c.cascade.m.places.len() == 2
+    assert p.c.cascade[0].m.places.len() == 2
     p.d.set_attr(p.id("b"), "class", "pick a")
     p.update()
     assert p.style("b").color == RED && p.style("b").opacity == 0.5
@@ -394,7 +394,7 @@ test "a rule for what is inside of one of several asks first for the names that 
     let _ = p.sheet(":is(x-card x-old, x-old, b x-old) * { width: 5px } :is(.a .b, .b .a) i { height: 6px }")
     p.update()
     // All the way up from each element would be more than two thousand steps for each of the rules.
-    assert p.c.style(at).width == .Auto && p.c.cascade.m.steps < 1000
+    assert p.c.style(at).width == .Auto && p.c.cascade[0].m.steps < 1000
     p.c.add_sheet(mut p.d, p.id("card"), ":is(.a, .b) i { z-index: 7 }", "")
     let old = p.d.new_element("x-old")
     p.d.append(all[30], old)

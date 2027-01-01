@@ -170,7 +170,7 @@ test "fonts are declared once" {
     p.update()
     let _ = p.sheet("p { color: red }")
     p.update()
-    assert p.c.cascade.faces.len() == 2 && p.c.cascade.faces.contains(Face {
+    assert p.c.cascade[0].faces.len() == 2 && p.c.cascade[0].faces.contains(Face {
         family: "My Font", weights: (100, 900), stretches: (300, 480), italic: true, urls: ["local:x", "https://example.com/css/f.woff2", "https://example.com/g.ttf"],
         ranges: [(0, 0xFF)], display: .Swap, fitting: font.Fitting {
             leans: .None, size: 905_044, lines: (1_200_001, 0, 1), axes: [one_feature("wght", 650)], features: [one_feature("calt", 0), one_feature("ss02", 3)],
@@ -198,15 +198,15 @@ test "of two such fonts that of the later sheet counts, whichever came first" {
     let _ = p.sheet(face.replace("FILE", "a"))
     p.update()
     // One in front of both, which only brings what is new.
-    let (made, whole) = (p.d.new_element("style"), p.c.cascade.whole)
+    let (made, whole) = (p.d.new_element("style"), p.c.cascade[0].whole)
     p.d.insert(p.d.html(), made, p.d.nodes[p.d.html().i].first)
     p.c.add_sheet(mut p.d, made, face.replace("FILE", "b"), "https://example.com/css/main.css")
     p.update()
     let found = p.fonts.declared_for(q, 10.0, "A")
-    assert found.len() == 2 && found[0] < found[1] && p.c.cascade.whole == whole
+    assert found.len() == 2 && found[0] < found[1] && p.c.cascade[0].whole == whole
     let _ = p.sheet(face.replace("FILE", "b"))
     p.update()
-    assert p.fonts.declared_for(q, 10.0, "A") == [found[1], found[0]] && p.c.cascade.whole == whole
+    assert p.fonts.declared_for(q, 10.0, "A") == [found[1], found[0]] && p.c.cascade[0].whole == whole
 }
 
 test "descriptors of a font that are wrong change nothing" {
@@ -276,8 +276,8 @@ test "a page describes palettes" {
         font.PaletteRule { name: "--Two", family: "${font.NAMED}serif", base: .Dark, colors: [] },
     ]
     assert p.fonts.palette_at(p.style("a").font().palette) == .Own("--One")
-    let s = p.c.cascade.sheets.len() - 1
-    let texts = [["${x.0}: ${x.1}" for x in p.c.cascade.sheets[s].palette_texts(mut p.c, Cx.new(Style.initial(), NO_VIEW), p.c.cascade.sheets[s].rules[i])] for i in 0..2]
+    let s = p.c.cascade[0].sheets.len() - 1
+    let texts = [["${x.0}: ${x.1}" for x in p.c.cascade[0].sheets[s].palette_texts(mut p.c, Cx.new(Style.initial(), NO_VIEW), p.c.cascade[0].sheets[s].rules[i])] for i in 0..2]
     assert texts == [["font-family: A, \"b c\"", "base-palette: 2", "override-colors: 0 red, 12 rgba(0, 0, 255, 0.5)"], ["font-family: \"serif\"", "base-palette: dark"]]
 }
 

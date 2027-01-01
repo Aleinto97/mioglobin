@@ -250,6 +250,10 @@ fn Browser.obey_speaker(mut b: Browser, host: u32, move x: Letter) needs { Machi
         b.pages[i].speaker = alias
         return
     }
+    if x.message is .Hurry(on) {
+        if b.pages[i].process is .Some(c) { hurry(c.pid, on) }
+        return
+    }
     let speaker = b.pages[i].speaker
     if speaker == 0 { return b.obey(host, move x) }
     // One that left meanwhile has nothing to say any more.

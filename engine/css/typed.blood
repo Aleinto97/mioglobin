@@ -265,8 +265,8 @@ pub fn Cascade.registered(mut k: Cascade, mut c: Css, r: Registration) -> Option
 
 /// What a custom property takes that has a type: `length+ word`. Empty for others.
 pub fn Css.type_of(c: Css, name: str) -> str {
-    let r = c.cascade.vars.registered.get_cloned(c.words.find(name) ?? return "") ?? return ""
-    std.text.join(["${keyword_text(a.kind)}${match a.many { .One => "", .Spaces => "+", .Commas => "#" }}" for a in c.cascade.vars.syntaxes[r.syntax]], " ")
+    let r = c.cascade[0].vars.registered.get_cloned(c.words.find(name) ?? return "") ?? return ""
+    std.text.join(["${keyword_text(a.kind)}${match a.many { .One => "", .Spaces => "+", .Commas => "#" }}" for a in c.cascade[0].vars.syntaxes[r.syntax]], " ")
 }
 
 /// Whether a text says what a custom property could take.
@@ -277,15 +277,15 @@ pub fn Css.register_property(mut c: Css, name: str, syntax: str, inherits: bool,
     if !name.starts_with("--") || name == "--" { return "SyntaxError" }
     let r = Registration { name: c.words.word(name), syntax: syntax.clone(), inherits, initial: initial.clone() }
     let k = c.take_cascade()
-    let problem = if k.typed_by_script.any({ y => y.name == r.name }) {
+    let problem = if k[0].typed_by_script.any({ y => y.name == r.name }) {
         "InvalidModificationError"
-    } else if k.registered(mut c, r) is .None {
+    } else if k[0].registered(mut c, r) is .None {
         "SyntaxError"
     } else {
-        k.typed_by_script.push(move r)
-        k.changed = true
+        k[0].typed_by_script.push(move r)
+        k[0].changed = true
         ""
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     problem.clone()
 }

@@ -43,9 +43,9 @@ pub fn Sheet.face_texts(s: Sheet, mut c: Css, scratch: Cx, text: u32, block: Spa
 
 /// The same for all rules, by the numbers of the fonts of the page that they declare.
 pub fn Css.faces(mut c: Css, mut fonts: font.Fonts) -> Vec<(u32, Vec<(str, str)>)> {
-    let (scratch, k) = (c.scratch(), std.mem.replace(mut c.cascade, Cascade.new()))
+    let (scratch, k) = (c.scratch(), c.take_cascade())
     let (out, seen): (Vec<(u32, Vec<(str, str)>)>, Set<u32>) = ([], Set.new())
-    for s in k.sheets {
+    for s in k[0].sheets {
         for rule in s.rules {
             if rule.kind != .FontFace { continue }
             let f = s.face(mut c, scratch, rule) ?? continue
@@ -53,7 +53,7 @@ pub fn Css.faces(mut c: Css, mut fonts: font.Fonts) -> Vec<(u32, Vec<(str, str)>
             if seen.insert(id) { out.push((id, s.face_texts(mut c, scratch, rule.text, rule.block))) }
         }
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     out
 }
 

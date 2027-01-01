@@ -16,7 +16,7 @@ priv fn Paper.told(mut p: Paper, id: str, up: str = "", pseudo: Pseudo = .None) 
         if x.by == .Browser { continue }
         let head = match x.by {
             .Rule => {
-                let s: view Sheet = p.c.cascade.sheets[x.sheet]
+                let s: view Sheet = p.c.cascade[0].sheets[x.sheet]
                 "${s.text_of(s.rules[x.rule].head_text, s.rules[x.rule].head).trim()}${if x.fits.len() > 1 { " ${std.text.join([(if y { "+" } else { "." }) for y in x.fits], "")}" } else { "" }}"
             }
             .Style => "style"
@@ -84,6 +84,6 @@ test "declarations in comments are off, and each one knows where it is written" 
     assert p.told("a", "d") == "div { /color: blue; --x: 1 }" && p.told("b") == "p { color: tan; /top: 1px; /width: 2px!; height: 3px }"
     let by = Decided.new()
     let all = p.c.applied(p.d, mut p.fonts, p.id("a"), .None, false, mut by)
-    let s: view Sheet = p.c.cascade.sheets[all[1].sheet]
+    let s: view Sheet = p.c.cascade[0].sheets[all[1].sheet]
     assert [s.texts[0][y.from..y.to].clone() for y in all[1].claims] == ["color: tan;", "/*top: 1px*/", "/* width: 2px !important; */", "height: 3px"]
 }

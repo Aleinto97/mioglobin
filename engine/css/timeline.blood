@@ -271,10 +271,10 @@ fn Css.line_name(c: Css, w: dom.Word) -> str { if w == dom.NO_WORD { "none" } el
 /// What to measure for the animations that don't go by the clock: one for each, in the order that `see_lines` takes them.
 pub fn Css.lines(c: Css, d: dom.Dom) -> Vec<Line> {
     let out: Vec<Line> = []
-    for m in c.cascade.movers {
+    for m in c.cascade[0].movers {
         for r in m.runs {
             if !r.how.timeline.is_line() { continue }
-            let (t, node) = c.cascade.timeline_of(c, d, m.node, r)
+            let (t, node) = c.cascade[0].timeline_of(c, d, m.node, r)
             // `scroll()` for a `::before` can be about its own element.
             let is_own = !(r.how.timeline is .Named(_)) && r.on.is_none()
             out.push(Line { pseudo: if is_own { m.pseudo } else { .None }, ..line_of(t, node) })
@@ -338,9 +338,9 @@ pub fn Css.see_lines(mut c: Css, mut d: dom.Dom, all: Vec<Option<Gauge>>, is_aga
     let k = c.take_cascade()
     let at: u64 = 0
     let news = false
-    for i in 0..k.movers.len() {
-        for j in 0..k.movers[i].runs.len() {
-            let r = k.movers[i].runs[j]
+    for i in 0..k[0].movers.len() {
+        for j in 0..k[0].movers[i].runs.len() {
+            let r = k[0].movers[i].runs[j]
             if !r.how.timeline.is_line() { continue }
             let was = r.place(c)
             let was_seen = r.seen.is_some()
@@ -348,19 +348,19 @@ pub fn Css.see_lines(mut c: Css, mut d: dom.Dom, all: Vec<Option<Gauge>>, is_aga
             at += 1
             if is_again && r.gauge is .Some(old) && gauge is .Some(g) && old == (Gauge { at: old.at, ..g }) { continue }
             r.gauge = gauge
-            let t = k.timeline_of(c, d, k.movers[i].node, r).0
+            let t = k[0].timeline_of(c, d, k[0].movers[i].node, r).0
             r.seen = if gauge is .Some(g) { c.seen(t, g, r.how.start, r.how.end) } else { .None }
             // One that stands still from its start on does so where it was first seen.
             if r.seen is .Some(s) && r.held is .Some(h) && h.is_nan() { r.held = .Some(s.now - s.from) }
-            k.movers[i].runs[j] = r
-            let moved = gauge is .Some(g) && k.pin_poses(c, t, g, r)
+            k[0].movers[i].runs[j] = r
+            let moved = gauge is .Some(g) && k[0].pin_poses(c, t, g, r)
             news = news || !was_seen && r.seen.is_some()
             if !moved && r.place(c) == was { continue }
-            k.stir(mut d, i)
+            k[0].stir(mut d, i)
             news = true
         }
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     news
 }
 

@@ -34,6 +34,8 @@ test "what is found in a text or replaced there once is what a plain walk finds"
             const s = text(r(400)) + (k % 7 ? '' : 'é'), at = r(s.length + 1), x = k % 3 ? s.slice(at, at + r(30)) : text(r(30)), y = ['', 'X', '$&'][k % 5 % 3], i = walk(s, x, 0)
             if (s.indexOf(x) !== i || s.indexOf(x, at) !== walk(s, x, at) || s.includes(x) !== i >= 0) bad++
             if (s.replace(x, y) !== (i < 0 ? s : s.slice(0, i) + (y === '$&' ? x : y) + s.slice(i + x.length))) bad++
+            const tail = s + 'x'
+            if (tail.replace('', 'X') !== 'X' + tail || tail.slice(1).replace('a', 'é') !== [...tail.slice(1)].map((c, i, l) => c === 'a' && l.indexOf('a') === i ? 'é' : c).join('')) bad++
         }
         bad"##) == "0"
 }

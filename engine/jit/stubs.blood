@@ -1390,7 +1390,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
 priv const CALL_ITSELF: u32 = 2
 priv const CHAR_AT: u32 = 4
 priv const HAS_OWN: u32 = 26
-priv const LAST_QUICK: u32 = 52
+priv const LAST_QUICK: u32 = 53
 
 /// Which one of the rows of `builtin` that is.
 priv fn nth(q: js.Quick) -> u64 { (QUICKS[..].find_index({ k => k == q }) ?? 0) - CHAR_AT.to_u64() }

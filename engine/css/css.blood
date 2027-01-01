@@ -145,7 +145,10 @@ pub struct Css {
     /// The page's address without a fragment: `url(page#id)` means something in the document.
     pub page: str = ""
     /// The sheets, and how their rules became styles.
-    pub cascade: Cascade
+    /// A list of one, as it has 14 KB and goes from hand to hand: `take_cascade`, and pages that take turns.
+    pub cascade: Vec<Cascade>
+    /// What stands there while somebody has it.
+    priv no_cascade: Vec<Cascade> = []
     /// Media features that are another way than the view has them, for tests.
     pub told: Vec<(str, str)> = []
     /// Selectors that scripts asked for, by their text.
@@ -283,7 +286,7 @@ priv fn Css.unnamed() -> Css {
         animations: [Timing.new()], timelines: [Timelines.new()], slopes: [[]], names: [[]], dashes: [[]], features: [[]], palettes: [.Normal], alternates: [[]], quotes: [[]], scrollings: [NO_SCROLLING], anchorings: [Anchoring.new()], castings: [Casting {}], extras: [NO_EXTRA],
         wides: [WideBits { space: .Srgb, v: [0; 3], alpha: std.u32.MAX, legacy: true }],
         families: [[]], exprs: [Expr { op: .Add, a: px(0.0), b: px(0.0) }], calc_sizes: [no_calc_size()], known: Map.new(), props: Map.new(),
-        words: dom.Words.new(), now: 0.0, still: false, base: "", cascade: Cascade.new(), queries: Selectors.new(), known_queries: Map.new(), symbol_styles: Map.new(),
+        words: dom.Words.new(), now: 0.0, still: false, base: "", cascade: [Cascade.new()], queries: Selectors.new(), known_queries: Map.new(), symbol_styles: Map.new(),
         known_images: Set.new(), looked_at: 0, rewritten: Set.new(), reordered: Set.new(),
     }
 }
@@ -295,10 +298,10 @@ pub fn Css.style(c: Css, n: dom.NodeId) -> view Style from { c } {
 }
 
 /// Whether any rule is about markers or buttons for scrolling.
-pub fn Css.has_leads(c: Css) -> bool { c.cascade.sel.scrolls }
+pub fn Css.has_leads(c: Css) -> bool { c.cascade[0].sel.scrolls }
 
 /// Whether any rule is about `::column`, so that `Dom.columns` has to have them.
-pub fn Css.has_columns(c: Css) -> bool { c.cascade.sel.columns }
+pub fn Css.has_columns(c: Css) -> bool { c.cascade[0].sel.columns }
 
 /// The style of a pseudo-element, if there is one.
 pub fn Css.pseudo(c: Css, n: dom.NodeId, p: Pseudo) -> Option<u32> { c.of_pseudo.get_cloned((n.i, p.index().to_u32())) }
@@ -322,17 +325,17 @@ pub fn Css.px(c: Css, l: Length, basis: f32, size: f32 = 0.0) -> f32 {
 /// Reads the browser's own sheets, as the first update does otherwise.
 pub fn Css.start(mut c: Css, mut d: dom.Dom) {
     let k = c.take_cascade()
-    k.start(mut c, mut d)
-    c.cascade = move k
+    k[0].start(mut c, mut d)
+    c.give_cascade(move k)
 }
 
 /// Rules of the browser for this page alone, which come in the place of the ones that it had: what lists of filters hide.
 pub fn Css.set_hiding(mut c: Css, mut d: dom.Dom, rules: str) {
     let k = c.take_cascade()
-    k.start(mut c, mut d)
-    k.sheets[HIDES] = k.read_sheet(mut c, mut d, rules, "")
-    k.changed = true
-    c.cascade = move k
+    k[0].start(mut c, mut d)
+    k[0].sheets[HIDES] = k[0].read_sheet(mut c, mut d, rules, "")
+    k[0].changed = true
+    c.give_cascade(move k)
 }
 
 /// Adds a stylesheet. `node` is the `<style>` or `<link>` it belongs to, in whose order sheets
@@ -340,34 +343,34 @@ pub fn Css.set_hiding(mut c: Css, mut d: dom.Dom, rules: str) {
 /// replaced.
 pub fn Css.add_sheet(mut c: Css, mut d: dom.Dom, node: dom.NodeId, source: str, base: str) {
     let k = c.take_cascade()
-    k.add(mut c, mut d, node, source, base)
-    c.cascade = move k
+    k[0].add(mut c, mut d, node, source, base)
+    c.give_cascade(move k)
 }
 
-pub fn Css.remove_sheet(mut c: Css, node: dom.NodeId) { c.cascade.remove(node) }
+pub fn Css.remove_sheet(mut c: Css, node: dom.NodeId) { c.cascade[0].remove(node) }
 
 /// Adds a sheet of the user, for all trees of the page: weaker than what the page says, and stronger with `!important`.
 pub fn Css.add_user_sheet(mut c: Css, mut d: dom.Dom, source: str) {
     let k = c.take_cascade()
-    k.start(mut c, mut d)
-    let s = k.read_sheet(mut c, mut d, source, "")
-    k.users.push(k.put_sheet(move s))
-    k.changed = true
-    c.cascade = move k
+    k[0].start(mut c, mut d)
+    let s = k[0].read_sheet(mut c, mut d, source, "")
+    k[0].users.push(k[0].put_sheet(move s))
+    k[0].changed = true
+    c.give_cascade(move k)
 }
 
 /// Replaces the user's sheets, for all trees of the page.
 pub fn Css.set_user_sheets(mut c: Css, mut d: dom.Dom, sources: Vec<str>) {
     let k = c.take_cascade()
-    k.start(mut c, mut d)
-    for i in k.users.clone() { k.drop_sheet(i) }
-    k.users.clear()
+    k[0].start(mut c, mut d)
+    for i in k[0].users.clone() { k[0].drop_sheet(i) }
+    k[0].users.clear()
     for source in sources {
-        let s = k.read_sheet(mut c, mut d, source, "")
-        k.users.push(k.put_sheet(move s))
+        let s = k[0].read_sheet(mut c, mut d, source, "")
+        k[0].users.push(k[0].put_sheet(move s))
     }
-    k.changed = true
-    c.cascade = move k
+    k[0].changed = true
+    c.give_cascade(move k)
 }
 
 /// What a sheet or some declarations would have from elsewhere, if anything. In plugins that isn't allowed: an address can carry what they saw.
@@ -387,24 +390,34 @@ pub fn loads(source: str) -> Option<str> {
 
 /// For reading declarations as a sheet of the page would.
 pub fn Css.scratch(c: Css) -> Cx {
-    let x = Cx.new(Style.initial(), c.cascade.scratch.view)
-    x.quirks = c.cascade.scratch.quirks
+    let x = Cx.new(Style.initial(), c.cascade[0].scratch.view)
+    x.quirks = c.cascade[0].scratch.quirks
     x
 }
 
 /// `apply` needs all of `Css` while the cascade goes over its own tables.
-pub fn Css.take_cascade(mut c: Css) -> Cascade { std.mem.replace(mut c.cascade, Cascade.new()) }
+pub fn Css.take_cascade(mut c: Css) -> Vec<Cascade> {
+    let other = std.mem.take(mut c.no_cascade)
+    if other.is_empty() { other.push(Cascade.new()) }
+    std.mem.replace(mut c.cascade, move other)
+}
+
+pub fn Css.give_cascade(mut c: Css, move k: Vec<Cascade>) {
+    let other = std.mem.replace(mut c.cascade, move k)
+    // Nobody has anything to say to one that isn't there.
+    if !(other[0].changed || other[0].finds_other || other[0].shows_more) { c.no_cascade = move other }
+}
 
 /// Whether the tables have grown so much that it is time for `start_over`. A large page stands still for some 50 ms then, so while it `rests` half of that is enough.
-pub fn Css.is_full(c: Css, rests: bool = false) -> bool { c.cascade.fresh_size > 0 && c.cascade.size(c) * (if rests { 2u64 } else { 1 }) > c.cascade.fresh_size * 4 + SPARE }
+pub fn Css.is_full(c: Css, rests: bool = false) -> bool { c.cascade[0].fresh_size > 0 && c.cascade[0].size(c) * (if rests { 2u64 } else { 1 }) > c.cascade[0].fresh_size * 4 + SPARE }
 
 /// Whether most of that is of no use any more. A page that only became larger needs it, and goes on.
 pub fn Css.is_waste(mut c: Css, d: dom.Dom, rests: bool = false) -> bool {
     let used = Vec.filled<bool>(c.styles.len(), false)
     for i in 0..std.num.min(c.of_node.len(), d.nodes.len()) { if d.nodes[i].flags & dom.CONNECTED != 0 { used[c.of_node[i]] = true } }
     for (key, i) in c.of_pseudo.entries() { if d.nodes[key.0].flags & dom.CONNECTED != 0 { used[i] = true } }
-    let size = c.cascade.size(c)
-    c.cascade.fresh_size = size * used.count({ x => x }) / used.len()
+    let size = c.cascade[0].size(c)
+    c.cascade[0].fresh_size = size * used.count({ x => x }) / used.len()
     c.is_full(rests)
 }
 
@@ -425,15 +438,15 @@ pub fn Css.catch_up(mut c: Css) {
     c.glowing.clear()
     c.resized.clear()
     c.reshaped.clear()
-    c.cascade.redrawn.clear()
-    c.cascade.spare_entries.append_move(std.mem.take(mut c.cascade.left_entries))
+    c.cascade[0].redrawn.clear()
+    c.cascade[0].spare_entries.append_move(std.mem.take(mut c.cascade[0].left_entries))
 }
 
 /// `Cascade.start_over`
 pub fn Css.start_over(mut c: Css) {
     let k = c.take_cascade()
-    k.start_over(mut c)
-    c.cascade = move k
+    k[0].start_over(mut c)
+    c.give_cascade(move k)
 }
 
 /// An `@import` that wants its sheet.
@@ -448,11 +461,11 @@ pub struct Import {
 /// The imports that nobody took yet.
 pub fn Css.take_imports(mut c: Css) -> Vec<Import> {
     let out: Vec<Import> = []
-    for i in c.cascade.asked..c.cascade.imports.len() {
-        let x: view Imported = c.cascade.imports[i]
+    for i in c.cascade[0].asked..c.cascade[0].imports.len() {
+        let x: view Imported = c.cascade[0].imports[i]
         if x.url != "" && x.sheet == NOTHING { out.push(Import { id: i.to_u32(), node: x.node, url: x.url.clone() }) }
     }
-    c.cascade.asked = c.cascade.imports.len()
+    c.cascade[0].asked = c.cascade[0].imports.len()
     out
 }
 
@@ -475,8 +488,8 @@ fn Css.outside_at(c: Css, address: str) -> Option<u64> { c.outside.find_index({ 
 /// Brings the sheet that an import wanted. `base` is where it came from in the end.
 pub fn Css.add_import(mut c: Css, mut d: dom.Dom, id: u32, source: str, base: str) {
     let k = c.take_cascade()
-    k.add_import(mut c, mut d, id, source, base)
-    c.cascade = move k
+    k[0].add_import(mut c, mut d, id, source, base)
+    c.give_cascade(move k)
 }
 
 /// Brings the style of every element up to date, looking only at nodes marked dirty, and marks
@@ -486,8 +499,8 @@ pub fn Css.update(mut c: Css, mut d: dom.Dom, mut fonts: font.Fonts, view: Viewp
     fonts.grid = c.scale
     fonts.fine = view.fine && !view.is_paper()
     let k = c.take_cascade()
-    let effect = k.update(mut c, mut d, mut fonts, view)
-    c.cascade = move k
+    let effect = k[0].update(mut c, mut d, mut fonts, view)
+    c.give_cascade(move k)
     effect
 }
 
@@ -561,8 +574,8 @@ priv fn Css.pictures_from(c: Css, from: u64) -> Vec<str> {
 /// Whether media queries fit a view: `matchMedia`.
 pub fn Css.media_matches(mut c: Css, query: str, view: Viewport) -> bool {
     let k = c.take_cascade()
-    let fits = k.text_fits(mut c, query, view)
-    c.cascade = move k
+    let fits = k[0].text_fits(mut c, query, view)
+    c.give_cascade(move k)
     fits
 }
 
@@ -584,12 +597,12 @@ pub fn Css.supports_condition(mut c: Css, text: str) -> bool {
     let to = all.to.to_u64()
     let (a, b) = trim(s.tokens, 0, to)
     let ok = if a < b && s.is_decl(c, a, b) {
-        k.scratch.check_decl(mut c, s, s.tokens[a].word, skip_space(s.tokens, a + 1, to) + 1, b).is_some()
+        k[0].scratch.check_decl(mut c, s, s.tokens[a].word, skip_space(s.tokens, a + 1, to) + 1, b).is_some()
     } else {
-        let x = Cx.new(Style.initial(), k.scratch.view)
-        k.condition(mut c, s, a, b, .Support, x, 0) == .Some(true)
+        let x = Cx.new(Style.initial(), k[0].scratch.view)
+        k[0].condition(mut c, s, a, b, .Support, x, 0) == .Some(true)
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     ok
 }
 
@@ -622,9 +635,9 @@ pub fn Css.source_size(mut c: Css, sizes: str, view: Viewport, auto: Option<f32>
             if !r.done() || !(width ?? 0.0).is_finite() { width = .None }
         }
         let (a, b) = trim(s.tokens, from, last)
-        if a == b || !is_auto && k.condition(mut c, s, a, b, .View, x, 0) == .Some(true) { out = width }
+        if a == b || !is_auto && k[0].condition(mut c, s, a, b, .View, x, 0) == .Some(true) { out = width }
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     out
 }
 

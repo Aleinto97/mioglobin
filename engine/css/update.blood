@@ -669,7 +669,7 @@ priv fn Cascade.letter(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: font.F
 
 /// A block's first letter can be in an element that it begins with.
 pub fn Css.first_case(c: Css, d: dom.Dom, up: dom.NodeId, text: dom.NodeId) -> Option<TextTransform> {
-    if !c.cascade.letters || up.is_none() { return .None }
+    if !c.cascade[0].letters || up.is_none() { return .None }
     let style = c.of_pseudo.get_cloned((up.i, LED + Pseudo.FirstLetter.index().to_u32()))
     if style.is_none() && c.style(up).display.has_lines() { style = c.pseudo(up, .FirstLetter) }
     if style is .Some(i) && c.begins_with(d, up, text) { .Some(c.styles[i].text_transform) } else { .None }
@@ -921,7 +921,7 @@ priv fn Cascade.mark_pointed(mut k: Cascade, mut d: dom.Dom) {
 }
 
 /// Whether a rule goes by how it is with a film.
-pub fn Css.minds_films(c: Css) -> bool { [State.Playing, .Paused, .Seeking, .Muted].any({ x => c.cascade.mentions(x) }) }
+pub fn Css.minds_films(c: Css) -> bool { [State.Playing, .Paused, .Seeking, .Muted].any({ x => c.cascade[0].mentions(x) }) }
 
 priv fn Cascade.mentions(k: Cascade, state: State) -> bool { k.states >> State.index(state) & 1 != 0 }
 

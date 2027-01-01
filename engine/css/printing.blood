@@ -43,13 +43,13 @@ pub fn sheet_named(name: str) -> Option<(f32, f32)> {
 /// What the rules of all style sheets say together about such a sheet with this name, or none (`NO_WORD`). `Css.update` must have run.
 pub fn Css.printing(mut c: Css, name: dom.Word, side: Side) -> Printing {
     let out = Printing { size: .None, wide: .None, margin: [.None; 4] }
-    let k = std.mem.replace(mut c.cascade, Cascade.new())
+    let k = c.take_cascade()
     // What is said more precisely comes later: a name counts most, then `:first`.
-    for level in 0..6u32 { for i in 0..k.owned.len() {
-        let o = k.owned[i].sheet
-        if k.owned[i].on && !k.sheets[o].off { k.read_paper(mut c, o, k.sheets[o].top, (name, side, level), mut out) }
+    for level in 0..6u32 { for i in 0..k[0].owned.len() {
+        let o = k[0].owned[i].sheet
+        if k[0].owned[i].on && !k[0].sheets[o].off { k[0].read_paper(mut c, o, k[0].sheets[o].top, (name, side, level), mut out) }
     } }
-    c.cascade = move k
+    c.give_cascade(move k)
     out
 }
 

@@ -311,7 +311,7 @@ fn Page.view_in(p: Page, n: dom.NodeId) -> View {
     let gone = size.is_none() && !p.tree.boxes.is_empty() && p.is_laid_out()
     // What is in there finds in `prefers-color-scheme` how the element is drawn, if that or the page says so.
     let on_dark = !p.tree.boxes.is_empty() && p.css.style(n).scheme.dark
-    let dark = if p.tree.boxes.is_empty() || p.css.style(n).scheme.said == 0 && !p.css.cascade.has_schemes() { p.view.dark } else { on_dark }
+    let dark = if p.tree.boxes.is_empty() || p.css.style(n).scheme.said == 0 && !p.css.cascade[0].has_schemes() { p.view.dark } else { on_dark }
     // Those that are embedded go by all of it, as with drawings.
     let (follows_width, follows_height) = if p.is_embedded(n) { (true, true) } else if p.tree.boxes.is_empty() { (false, false) } else { p.css.style(n).goes_by_page() }
     let (width, height, scale) = ((width / z).round(), (height / z).round(), p.view.scale * z)

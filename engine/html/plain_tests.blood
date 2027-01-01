@@ -32,6 +32,40 @@ priv fn both(text: str, around: str) -> (Option<str>, str) {
     (if quick is .Some(root) { .Some(tree_told(d, root)) } else { .None }, tree_told(d, whole))
 }
 
+/// The same for a whole document. The first one says nothing if the short way doesn't take it.
+priv fn both_pages(text: str) -> (Option<str>, str) {
+    let d = dom.Dom.new()
+    let (quick, whole) = (d.new_document(""), d.new_document(""))
+    let is_plain = read_plain_page(mut d, text, quick)
+    let parser = Parser.new()
+    parser.root = whole
+    parser.feed(text)
+    parser.end()
+    while parser.run(mut d, false) is .Script(_) {}
+    let told = ["${d.is_quirky(doc)}\n${tree_told(d, doc)}" for doc in [quick, whole]]
+    let n = d.nodes[quick.i].first
+    assert is_plain == n.is_some()
+    while n.is_some() {
+        assert d.nodes[n.i].doc == quick && d.nodes[n.i].flags & dom.CONNECTED != 0
+        n = d.following(n, quick)
+    }
+    (if is_plain { .Some(told[0].clone()) } else { .None }, told[1].clone())
+}
+
+test "a document that is plain is the same the short way" {
+    for text in [
+        "Words", " \n <div>a</div> \n", "  a b ", "<li class=\"done\" data-id=\"7\"><input class=\"toggle\" type=\"checkbox\" checked><label>\u{e9}</label></li><li></li>", "<div>open", "<strong>1</strong> item left", "<b>x</b><!--c-->",
+        "<input type='radio' name='n' checked><input type=\"radio\" name=\"n\" checked>", "<p>a</p><style>p { color: red }</style>",
+    ] {
+        let (quick, whole) = both_pages(text)
+        assert "$text\n${quick ?? "none"}" == "$text\n$whole"
+    }
+    for text in ["", " ", "<!doctype html><p>x</p>", "<!--a--><p>x</p>", "<style></style><p>x</p>", "<html><p>x</p>", "<title>x</title>", "<meta>", "&#32;a", "</p>", "</body>", "<p>a<p>b", "<script></script>", "<p>x</p></body>", "<head></head>", "<base>"] {
+        let (quick, _) = both_pages(text)
+        assert "$text ${quick ?? "none"}" == "$text none"
+    }
+}
+
 test "what is plain enough for the short way is the same there" {
     for text in [
         "", "Words", " \n ", "a &amp; b&lt;c&copy d &nope; &#65;&#x42 &", "<p>One</p><p class='a b  c' id=\"d\">Two<br>three<br/></p>",
@@ -81,6 +115,8 @@ test "random pieces come out the same both ways" (seed: u64) {
             text.push(x)
         }
         while r.below(8) > 0 && open.try_pop() is .Some(name) { text.push("</$name>") }
+        let (page, whole_page) = both_pages(text)
+        if page is .Some(tree) { assert "$text\n$tree" == "$text\n$whole_page" }
         for around in ["div", "li", "p", "button", "a", "body", "span", "h1", "template", "x-y"] {
             let (quick, whole) = both(text, around)
             if quick is .Some(tree) {

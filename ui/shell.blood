@@ -467,6 +467,8 @@ priv fn Desktop.leave_beside(mut d: Desktop, mut b: hemo.Browser) needs { Desk }
 
 /// Goes on until the last window is closed, or the browser ends. `hear` gets all news first, and leaves what isn't for it.
 priv fn go_on(mut shells: Vec<Shell>, mut d: Desktop, mut b: hemo.Browser, has_agents: bool, hear: (mut hemo.Browser, move hemo.News) -> Option<hemo.News>) needs { Desk } {
+    // `main` began like that.
+    let haste = hemo.Haste { on: true, until: std.sys.Clock.now() + 1_000_000_000 }
     while !d.done {
         let watches = d.display.watches()
         let due = if d.wanted.is_empty() { std.num.min(d.display.due, b.idles_until()) } else { 0u64 }
@@ -492,7 +494,9 @@ priv fn go_on(mut shells: Vec<Shell>, mut d: Desktop, mut b: hemo.Browser, has_a
             due = std.num.min(due, s.due(d, b))
         }
         d.turn(false)
-        for n in move b.wait(watches, .Some(due)) { if move hear(mut b, move n) is .Some(x) { pass(mut shells, mut d, mut b, move x) } }
+        let news = b.wait(watches, .Some(due))
+        haste.from = std.sys.Clock.now()
+        for n in move news { if move hear(mut b, move n) is .Some(x) { pass(mut shells, mut d, mut b, move x) } }
         answer_quit(mut d, b)
         if std.sys.Clock.now() >= std.num.min(d.display.due, if d.beside is .Some(x) { x.due } else { std.u64.MAX }) { read(mut shells, mut d, mut b) }
         let looks_new = std.mem.take(mut d.looks_new)
@@ -546,6 +550,7 @@ priv fn go_on(mut shells: Vec<Shell>, mut d: Desktop, mut b: hemo.Browser, has_a
         } }
         if b.is_through() { break }
         if std.os.macos() && after_file_list(mut d.save_waits, shells) { d.ask_save(shells, mut b) }
+        if haste.turns(std.sys.Clock.now(), true) { hemo.hurry(0, haste.on) }
     }
     // Its picture is in a file.
     d.remote.show(.None, .None)
