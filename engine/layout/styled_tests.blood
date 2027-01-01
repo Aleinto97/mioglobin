@@ -1747,6 +1747,19 @@ test "texts beside each other are as wide as on the screen" {
     }
 }
 
+test "columns of a table that is as wide as they ask for are as wide as each alone, on a screen at 125 or 150 % as well" {
+    // On Node's website one lacked a 64th for its word, which went on two lines.
+    for scale in [1.0f32, 1.25, 1.5] {
+        let cells: fn(u32, str) -> str = { i, id => "<td id=$id style='letter-spacing: 0.${100 + i * 37 % 800}px'>${"a".repeat((3 + i % 11).to_u64())}" }
+        let many = std.text.join(["<table><tr>${cells(i, "a$i")}${cells(i + 7, "b$i")}${cells(i + 19, "c$i")}</table><table><tr>${cells(i, "d$i")}</table><table><tr>${cells(i + 7, "e$i")}</table><table><tr>${cells(i + 19, "f$i")}</table>" for i in 0..40u32], "")
+        let (d, c, t) = sheet_page("table { border-collapse: collapse; overflow-wrap: anywhere } td { padding: 3px 7px; border: 1px solid }", many, css.Viewport { scale, width: 900.0, ..PAGE_VIEW })
+        let wide = [(r.w * scale * 64.0).round() for (_, r) in named_boxes(d, c, t)]
+        let others = 0u32
+        for i in 0..40u64 { for k in 0..3u64 { if wide[i * 6 + k] != wide[i * 6 + k + 3] { others += 1 } } }
+        assert "$scale $others" == "$scale 0"
+    }
+}
+
 test "places and sizes are whole 64ths of a pixel of the screen" {
     // As in Chrome 159 at 100, 125 and 150 %.
     let markup = "<b id=a style='width: 185.9px'></b><div style='width: 100.1px'><b id=b style='margin: 0 auto; width: 50px'></b><b id=c style='width: 33.3%; padding: 0 10.1px'></b></div>

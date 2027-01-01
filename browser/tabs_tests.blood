@@ -164,6 +164,22 @@ priv fn for_a_program() -> str needs { std.sys.Fs, std.sys.Env } {
 
 priv fn frame_to(id: u32, address: str, move sandbox: Option<str> = .None) -> page.Out { .Child(page.Child { id, kind: .Frame, url: address.clone(), source: .None, module: false, sandbox, name: "", view: DEFAULT_VIEW }) }
 
+test "the empty page that a frame in a sandbox begins with fires no second load event" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let (_, top) = b.pretend_tab("https://a.example/")
+            for (child, begins) in [(5u32, true), (6, false)] {
+                let frame = b.pretend(.Child(top), child, "about:blank")
+                let i = b.page(frame) ?? return
+                if begins { b.pages[i].source = .Some(page.Made.html("")) }
+                let _ = b.sent(top)
+                b.say(frame, .Reached(.Loaded))
+                assert b.sent(top).any({ m => if begins { m is .ChildStays { empty: false, .. } } else { m is .ChildLoaded(_) } })
+            }
+        }
+    } }
+}
+
 test "a frame starts another program" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
