@@ -75,7 +75,7 @@ Say "Fill in that form behind my window, and show it to me when I have to sign."
 | Most memory for that | 566 MiB | 1,680 MiB |
 | Speedometer 3.1, more is better | 17.7 | 23.5 |
 
-On 1 January 2027 Hemoglobin 0.9.0 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each number is the middle of three runs, each in another order. Those machines differ, so compare the columns and not one version with another. `bench/browsers.mjs` does the same on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
+On 1 January 2027 Hemoglobin 0.9.0, 0.8.1 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each of them went first once, and each number is the middle of three runs. 0.9.0 was as fast as 0.8.1 there. Those machines differ, so compare the columns and not this table with an older one. `bench/browsers.mjs` makes one such run on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
 
 | For agents | `hemo mcp` | Playwright MCP |
 |---|---:|---:|
