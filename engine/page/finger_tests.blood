@@ -135,6 +135,12 @@ test "a test suite types and clicks on without a frame for each letter and step,
     assert l.eval("t.value") == "\"aa\""
 }
 
+test "a script of a test suite that scrolls is done once the page heard of that" {
+    let l = played("<div style='height: 5000px'></div><script>const go = () => requestAnimationFrame(go); go(); onscroll = () => { document.title = scrollY }</script>")
+    let _ = l.time_of(.Drive { name: "evaluate", params: r##"{"params":{"expression":"scrollTo(0, 500)"}}"## }, 1.0)
+    assert l.ask(.Drive { name: "evaluate", params: r##"{"params":{"expression":"document.title"}}"## }, 0.0).contains("500")
+}
+
 test "a key that a test suite presses with Shift is told as the suite named it" {
     let l = played("<input id=t><script>const seen = []; for (const t of ['keydown', 'keypress']) addEventListener(t, e => seen.push(e.key + e.charCode))</script>")
     let _ = l.eval("t.focus()")
