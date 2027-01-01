@@ -8,7 +8,7 @@ You are on a page, and something about it is wrong. Tell Claude Code or Codex to
 
 Without a window the same program works for agents and scripts alone. It tests web apps, runs Playwright and Puppeteer suites, and reads websites. Pages come as short text, and each click or edit says what it changed.
 
-Nothing in it comes from another browser. The HTML and CSS engines, layout, fonts, painting, JavaScript, WebAssembly, the software video decoders, the network code and the window are our own, in one program. On Linux for x86-64 it takes 41 MB and links only to glibc.
+Nothing in it comes from another browser. The HTML and CSS engines, layout, fonts, painting, JavaScript, WebAssembly, the software video decoders, the network code and the window are our own, in one program. On Linux for x86-64 it takes 42 MB and links only to glibc.
 
 **It is young.** Many sites work, some don't, and nobody has audited its security. Don't do your banking in it yet.
 
@@ -16,7 +16,9 @@ Nothing in it comes from another browser. The HTML and CSS engines, layout, font
 
     curl -fsSL https://raw.githubusercontent.com/G-man3207/Hemoglobin/main/install.sh | sh
 
-This puts the [newest release](https://github.com/G-man3207/Hemoglobin/releases/latest) into `~/.local`, and the same line again updates it. It is for Linux with glibc 2.34, from 2021, or later, on arm64 or on x86-64 with AVX2. To run the AppImage, make it executable first (`chmod +x` followed by its name). Without FUSE use `bin/hemo` from the archive instead. To remove the program and launcher, delete `~/.local/bin/hemo` and `~/.local/share/applications/hemoglobin.desktop`. Bookmarks, cookies, passwords and other data stay in `~/.local/share/hemo` and `~/.cache/hemo` until you delete those, too.
+This puts the [newest release](https://github.com/G-man3207/Hemoglobin/releases/latest) into `~/.local`, and the same line again updates it. It is for Linux with glibc 2.34, from 2021, or later, on arm64 or on x86-64 with AVX2. To remove the program and launcher, delete `~/.local/bin/hemo` and `~/.local/share/applications/hemoglobin.desktop`. Bookmarks, cookies, passwords and other data stay in `~/.local/share/hemo` and `~/.cache/hemo` until you delete those, too.
+
+**AppImage on GNOME:** Right-click the file, choose Properties, scroll down and turn on Executable as Program. Then open it. In a terminal, `chmod +x` followed by the file name makes it executable. Without FUSE use `bin/hemo` from the archive instead.
 
 On a Mac with a chip of Apple and macOS 15 or later the same line puts the app into `~/Applications`, and the command into `~/.local/bin`. With Homebrew it is `brew install --cask g-man3207/tap/hemoglobin`. The window is new there. VoiceOver reads it. For films Hemoglobin can use the chip to play H.264, VP9, HEVC and, on Macs that support it, AV1. HDR colours still look flat.
 
@@ -68,14 +70,14 @@ Say "Fill in that form behind my window, and show it to me when I have to sign."
 
 | | Hemoglobin | Chrome 158 |
 |---|---:|---:|
-| The program on the disk | 41 MB | 481 MB |
-| Start, read a page, end | 81 ms | 334 ms |
-| Memory with one page open | 44 MiB | 347 MiB |
-| Read a website of 597 pages in 4 tabs | 8.7 s | 25.5 s |
-| Most memory for that | 580 MiB | 1,849 MiB |
-| Speedometer 3.1, more is better | 21.1 | 28.3 |
+| The program on the disk | 42 MB | 481 MB |
+| Start, read a page, end | 66 ms | 354 ms |
+| Memory with one page open | 43 MiB | 346 MiB |
+| Read a website of 597 pages in 4 tabs | 10.0 s | 30.9 s |
+| Most memory for that | 566 MiB | 1,680 MiB |
+| Speedometer 3.1, more is better | 17.7 | 23.5 |
 
-On 31 December 2026 Hemoglobin 0.8.0 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each number is the middle of three runs. Those machines differ, so compare the columns and not one version with another. `bench/browsers.mjs` does the same on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
+On 1 January 2027 Hemoglobin 0.9.0, 0.8.1 and Chrome ran without a window, driven by Puppeteer, one after the other on the same machine of GitHub, with an AMD EPYC 9V45. Each of them went first once, and each number is the middle of three runs. 0.9.0 was as fast as 0.8.1 there. Those machines differ, so compare the columns and not this table with an older one. `bench/browsers.mjs` makes one such run on yours. Chrome is ahead where scripts compute for long, since we have no JIT. On all 597 pages of the Python documentation the titles, numbers of links and lengths of the texts agreed.
 
 | For agents | `hemo mcp` | Playwright MCP |
 |---|---:|---:|
@@ -113,17 +115,17 @@ If you like your tabs at the side, one below the other, `Ctrl+Shift+S` puts them
 
 What you go back to every day can stay at the side. Drag a tab up there, or take "Pin" from its menu: favourites are icons in a row, and pinned tabs a list below them, with folders and with the names that you give them. `Ctrl+W` puts such a tab to rest. Its row stays, a click opens it again, and when it went elsewhere the arrow on the row leads back to its address. Below a thin line are the tabs of today, and "Clear" closes all of those; "Undo" brings them back. In your bookmarks, favourites are in "Favourites". Pinned tabs are in "Pinned" for the first space and in a folder named after each other space.
 
-Work, home and a journey can each have a space: a name, a colour, pinned tabs and tabs of today of its own. The `+` at the bottom of the side makes one, and a dot stands there for each. Click on it, press `Ctrl+Alt+Left` or `Ctrl+Alt+Right`, or push the side with two fingers. A tab goes to another space from its menu, or when you let go of it on a dot. A space can keep its sign-ins to itself: websites don't know you there from the others, so you can be in two accounts of the same website at once. You choose that when you make it. Favourites are in all spaces.
+Work, home and a journey can each have a space: a name, a colour, pinned tabs and tabs of today of its own. The `+` at the bottom of the side makes one, and a dot stands there for each. Click a dot or push the side with two fingers. `Ctrl+Alt+Left` and `Ctrl+Alt+Right` take you from one space to the next. On GNOME use `Ctrl+Alt+PageUp` and `Ctrl+Alt+PageDown` instead. To go straight to a space, press `Ctrl+T`, type its name and choose it from the list. A tab goes to another space from its menu, or when you let go of it on a dot. A space can keep its sign-ins to itself: websites don't know you there from the others, so you can be in two accounts of the same website at once. You choose that when you make it. Favourites are in all spaces.
 
-Two, three or four pages can stand side by side in one window. Drag a tab to the left or the right of the page, take "Side by side with this page" from its menu, or "Open link side by side" from that of a link. They are one row in the list, and come and go together. The one that you click in has a frame and the keyboard, and the line between two of them can be pulled. "Alone again" in the menu of the row takes one out. The tab of an agent can stand there as well: drag its row there, or take "Show beside this page" from its menu, and you read on while you see what it does.
+With the tabs at the side, two, three or four pages can stand side by side in one window. Drag a tab to the left or the right of the page, take "Side by side with this page" from its menu, or "Open link side by side" from that of a link. They are one row in the list, and come and go together. The one that you click in has a frame and the keyboard, and the line between two of them can be pulled. "Alone again" in the menu of the row takes one out. The tab of an agent can stand there as well: drag its row there, or take "Show beside this page" from its menu, and you read on while you see what it does.
 
-<img src="docs/assets/beside.webp" alt="The Hemoglobin window with two pages side by side: at the left an article of Wikipedia about tide pools, at the right the checkout of a tea shop, which an agent has filled in. At the bottom of the side it asks: All filled in. Please check it, and pay.">
+<img src="docs/assets/beside.webp" alt="The Hemoglobin window with two pages side by side: at the left a Field notes article about tide pools, at the right the checkout of a tea shop, which an agent has filled in. At the bottom of the side it asks: All filled in. Please check it, and pay.">
 
 `Ctrl+T` doesn't open an empty tab there. It asks in the middle of the window where to go. As you type it finds open tabs, what is pinned, bookmarks and the history, and available commands by name: "Print", "Dark mode". `Ctrl+L` is the same for the address of the tab that you are in. `Enter` opens what is chosen, and `Escape` leaves everything as it was.
 
 Your spaces, favourites, pinned tabs and folders from Arc can come along. An empty tab can offer that where Arc has them, and so does "Import" in the list of bookmarks. On another computer choose "Import", then "From a file" if asked, and give it `StorableSidebar.json` from `~/Library/Application Support/Arc` on your Mac. A new space from a separate profile keeps its sign-ins to itself here, too, but you sign in anew.
 
-In an ordinary window with tabs above the page, `Ctrl+Shift+B` shows or hides the bookmark bar below the address. Drag the button in front of an address there, or a link from a page. Folders open as menus, what doesn't fit is behind the `»` at the end, and the right button opens in a new tab, renames, deletes and makes folders. With "Import" in the list of bookmarks the bar of your other browser comes along, with its folders. It is the folder "Bookmark bar" of your bookmarks. What wasn't on that bar comes with its folders into "Other bookmarks" at the end of ours.
+In an ordinary window with tabs above the page, `Ctrl+Shift+B` shows or hides the bookmark bar below the address. Drag the button in front of an address there, or a link from a page. Folders open as menus, what doesn't fit is behind the `»` at the end, and the right button opens in a new tab, renames, deletes and makes folders. With "Import" in the list of bookmarks, or "From another browser" in the settings, the bar of your other browser comes along, with its folders. It is the folder "Bookmark bar" of your bookmarks. What wasn't on that bar comes with its folders into "Other bookmarks" at the end of ours.
 
 The star or `Ctrl+D` bookmarks the page at once. Press it again to change the name, choose a folder or remove the bookmark. `Escape` leaves it as it was.
 
@@ -133,7 +135,7 @@ Drag a bookmark or folder between two rows, onto a folder or back to the bar. Ho
 
 Click a folder with the middle button, or with `Ctrl` held down, to open its bookmarks in tabs behind this one. This leaves out the folders in it. For more than 15 tabs Hemoglobin asks first.
 
-The window is dark or light as your system is, or as you choose in the settings, and so are websites that have both looks. With "Dark for websites without such a look, too" all others get a dark one as well when the window is dark: light grounds turn dark and text light, blue stays blue, and photos, films and what a website draws itself stay as they are. The button at the front of the address says for a single website that it is always dark, or always light. Websites don't notice, and what you print and what agents see is the page as it was made.
+The window is dark or light as your system is, or as you choose in the settings, and so are websites that have both looks. With "Darken websites without a dark mode" all others get a dark one as well when the window is dark: light grounds turn dark and text light, blue stays blue, and photos, films and what a website draws itself stay as they are. The button at the front of the address says for a single website that it is always dark, or always light. Websites don't notice, and what you print and what agents see is the page as it was made.
 
 A misspelled word gets a red line while you write, in your own languages and that of the page. The right button offers what you may have meant, and "Add to dictionary" makes it right. The dictionaries are those of your system. On Linux that is the package `hunspell-sv` for Swedish, and so on. The keys for play and pause, the button on your headphones and the media controls of your desktop work for what plays in a tab. Your desktop can show its picture and how far it is, and let you go to another place in it. A film you watch keeps the screen on, except for silent loops. "Film in the small window", in the menu of the right button, lets you watch while you do something else. A call can go there by itself when you change tabs. Games in a page hear your controller once you press a button on it. If links in other programs shall open here, the settings can see to that. While the browser is open, each can open in a small window: look at it and close it, or "Move to my tabs" keeps it.
 
@@ -142,6 +144,8 @@ A website can use your camera and your microphone, once you allow it for that we
 Hemoglobin leaves out what websites want from companies that show ads or follow people from one website to the next. Uncheck "Block ads and trackers" in the settings to turn that off. On 30 December 2026 we visited 53 news sites, shops and forums from the United States, with nothing clicked, and 26 showed their page without a question over all of it. With blocking on, the middle one of these asks for 148 files instead of 386, is quiet after 2.9 seconds instead of 8.7, and takes 173 MiB instead of 360. Many of the empty places that ads leave behind close, too. Some websites ask you to allow their ads again: "Allow ads and trackers on" with the name of the website, in the menu, does that for this one alone, and the settings list those that you allowed. The button at the front of the address says how many requests were left out. Which companies these are stands in [`adblock/quiet_names.blood`](adblock/quiet_names.blood), a list of our own from the requests we saw. Test suites and agents browsing on their own see it all.
 
 When you sign in somewhere, it asks whether to save the password. From then on a click into the field offers it, at exactly that site; nothing fills itself in. Where you sign up, it offers a new password and keeps it. Passwords lie encrypted on your disk, with their key in the keyring of your desktop. The menu lists them and takes in the files of other browsers, and no agent gets at them. Passkeys are kept the same way, behind a PIN that you make up for them, and on Linux security keys on USB work, too. Windows asks for either one itself. Names and addresses that you sent with a form are offered in the next one that asks for them, with all that it would get.
+
+### Screen readers and keyboard
 
 On Windows, Narrator and NVDA read pages, tell you which fields in a form are required and say what's wrong if you leave one empty. With Narrator, press `Narrator+Space` in a page once, and the arrow keys read it. When a website asks for your location, they read the question. On reaching it with `F6`, Narrator may say just "group". `Tab` reads out your choices. On a Mac, VoiceOver goes into a page when it opens and follows a link to a heading. It says what you type, delete and select in forms and editors, and names the buttons in the window as you go from one to the next with `Tab`.
 
@@ -206,9 +210,13 @@ Commands answer with what an agent, or a person at a terminal, wants to know nex
 
 ## Plugins
 
-[Write a plugin in ten minutes](docs/plugins.md): a style, a key or a command, in up to three small files, that others add by its address. Before that they read what it may do, which stands in its `plugin.json`.
+[Write a plugin in ten minutes](docs/plugins.md): a style, a key, a command or a panel, in up to four small files. Others add it by its address. Before that they read what it may do, which stands in its `plugin.json`.
 
-[Five to use and to learn from](plugin/examples): the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+[Six to use and to learn from](plugin/examples): notes to write, search and copy, the text of Wikipedia as wide as the window, keys for the speed of a film, letters that click links, words explained by a language model you run on your own computer, and a list of whom pages asked besides their own website. Each link shows what the plugin may do and asks whether to add it.
+
+A plugin with a panel gets a button beside the menu, or at the side if your tabs are there. If there isn't room, look in the menu itself. When you open the panel, the plugin learns the address of the website in front of you. `Escape` closes it.
+
+Right-click a button and choose "Hide the button". "Open Notes", for example, is then in the menu, and in the address bar when you type the plugin's name. To bring the button back, go to Settings, Plugins. Open the menu beside the plugin's name ("Change" or "Update…") and tick "Button in the window".
 
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/link-keys-dark.webp">
@@ -262,11 +270,11 @@ The last line prints `Hello` and exits. Run `./hemo` by itself for a window. On 
 
 `tools/pack.py` makes what others download. That also runs on older systems, and it is quicker: it brings its built-in scripts compiled, which each page of the build above does for itself, and it was built with a profile of what runs most. GitHub does that for tags matching `v*`, and `gh attestation verify FILE -R G-man3207/Hemoglobin` shows that a file comes from there. `AGENTS.md` has the map of the code and the rules for changing it.
 
-A release for Linux can be built again, to the byte, so you can check that ours came from this source. In a container (`docker run -it -e HOME=/home/runner ubuntu:24.04`) with Blood and Ubuntu's `curl git python3 clang-20 lld-20 libgcc-14-dev squashfs-tools`, these lines build version 0.8.0 and compare it with the list that we published:
+A release for Linux can be built again, to the byte, so you can check that ours came from this source. In a container (`docker run -it -e HOME=/home/runner ubuntu:24.04`) with Blood and Ubuntu's `curl git python3 clang-20 lld-20 libgcc-14-dev squashfs-tools`, these lines build version 0.9.0 and compare it with the list that we published:
 
-    git clone -b v0.8.0 https://github.com/G-man3207/Hemoglobin && cd Hemoglobin && blood pkg fetch
+    git clone -b v0.9.0 https://github.com/G-man3207/Hemoglobin && cd Hemoglobin && blood pkg fetch
     PATH=/usr/lib/llvm-20/bin:$PATH tools/pack.py out && cd out
-    curl -fsSL https://github.com/G-man3207/Hemoglobin/releases/download/v0.8.0/SHA256SUMS | sha256sum -c --ignore-missing
+    curl -fsSL https://github.com/G-man3207/Hemoglobin/releases/download/v0.9.0/SHA256SUMS | sha256sum -c --ignore-missing
 
 They end with `OK` for the archive and the AppImage of your processor. The packages have to be those of the day of the release: once Ubuntu has newer ones, take an older image and `apt-get --snapshot`.
 

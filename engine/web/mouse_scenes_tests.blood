@@ -336,6 +336,8 @@ test "a page finds words in itself, one after the other" {
 = true,a,0,false true,b,0,false true,b,1,false true,c,0,true false,c,0,true
 > [go('one', false, true), go('ONE', true), go('one', true, false, true), go('nothing', false, false, true)].join(' ')
 = true,b,1,false false,b,1,false true,c,0,true false,c,0,true
+> c.style.textTransform = 'uppercase'; c.textContent = 'ß'; go('S', true)
+= false,body,0,true
 "##) == ""
 }
 
@@ -630,6 +632,25 @@ key Control+Enter Alt+Enter Meta+Enter
 key Shift+Space
 > by('c').checked
 = true
+"##) == ""
+}
+
+test "Space presses a button or a box whatever else is held, and a click by the keys says what that is" {
+    assert play(r##"
+<form onsubmit="return false"><button id=b type=button>b</button><input id=c type=checkbox><input id=t><button id=go>go</button></form>
+> window.log = []; addEventListener('click', e => log.push(['shift', 'ctrl', 'alt', 'meta'].filter(k => e[k + 'Key']).join('+') + ' ' + e.target.id)); const now = () => log.splice(0).join()
+  by('b').focus()
+key Space Shift+Space Control+Space Alt+Space Enter Shift+Enter Control+Enter
+> now()
+=  b,shift b,ctrl b,alt b, b,shift b
+> by('c').focus()
+key Shift+Space Control+Shift+Space Control+Space
+> now() + by('c').checked
+= shift c,shift+ctrl c,ctrl ctrue
+> by('t').focus()
+key Enter Shift+Enter
+> now()
+=  go,shift go
 "##) == ""
 }
 
@@ -1508,6 +1529,14 @@ click host+-30+0
 "##) == ""
 }
 
+test "blur() on a host takes the focus from what has it in its shadow tree, and from nothing else" {
+    assert play(r##"
+<span id=host></span><span id=other></span><input id=i>
+> by('host').attachShadow({ mode: 'open' }).appendChild(document.createElement('input')).focus(); const at = () => document.activeElement.id; by('other').blur(); const before = at(); by('host').blur(); const after = at(); by('i').focus(); by('host').blur(); [before, after, at()].join()
+= host,,i
+"##) == ""
+}
+
 test "text can be selected in an element that passes the focus on to a button" {
     assert play(r##"
 <span id=host style="display: inline-block"></span>
@@ -2122,6 +2151,14 @@ click b
 = slot>button>root>host b>slot>button>root
 > const r = by('host').getBoundingClientRect(); [document.elementFromPoint(r.x + 12, r.y + 12).id, by('host').shadowRoot.elementFromPoint(r.x + 12, r.y + 12).localName].join()
 = host,p
+> const d = document.body.appendChild(document.createElement('div')); d.attachShadow({ mode: 'open' }).innerHTML = '<slot></slot>'; d.innerHTML = '<input id=box><textarea id=area></textarea>'
+> ['box', 'area'].map(id => { const r = by(id).getBoundingClientRect(); return document.elementFromPoint(r.x + 12, r.y + 8).id + ' ' + document.elementsFromPoint(r.x + 12, r.y + 8)[0].id }).join()
+= box box,area area
+> const stack = (root, n) => { const r = n.getBoundingClientRect(); return root.elementsFromPoint(r.x + 4, r.y + 9).map(e => e.id || e.localName).join(' ') }
+> d.id = 'd'; d.shadowRoot.innerHTML = '<p id=wrap><slot></slot></p>'; d.innerHTML = 'text'; stack(d.shadowRoot, d.shadowRoot.firstChild) + ', ' + stack(document, d)
+= wrap d body html, d body html
+> d.remove(); document.body.insertAdjacentHTML('beforeend', '<div id=under>own text</div><div id=over style="margin-top: -18px"><i style="display: contents">text</i></div>'); stack(document, by('over'))
+= over under body html
 "##) == ""
 }
 

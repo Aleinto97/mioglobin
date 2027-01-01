@@ -653,6 +653,7 @@ fn Lab.hear(mut l: Lab) {
             }
             .Focus(to) => l.said.push("focus ${FocusMove.name(FocusMove.index(to))}")
             .KeyIdle { .. } => l.said.push("idle")
+            .Drawn { height, .. } if l.p.opening.in_panel => l.said.push("high $height")
             .HeldOver { id, x, y } => l.said.push("held over $id ${x.to_i32()} ${y.to_i32()}")
             .Reveal(part) => l.said.push("reveal ${part.area.x} ${part.area.y} ${part.area.width}x${part.area.height}, ${part.down} ${part.across} ${part.pace}")
             .Post { to, data, target, ports } => {
@@ -1961,6 +1962,10 @@ test "the own size of a picture is cut off for scripts, as in Chrome, and one th
     let l = played("<!doctype html><img id=a srcset='$blue 0.6x'><img id=b srcset='$blue 3x'><img id=c srcset='$blue 1w' sizes=212px>")
     assert l.eval("[a.naturalWidth, a.width, b.naturalWidth, b.width, c.naturalWidth, c.width].join()") == "\"1,2,0,0,212,212\""
     assert l.eval("b.decode().then(() => 'there', () => 'broken')") == "\"there\""
+    // That of a drawing is rounded.
+    let drawing = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2240.6%22%20height=%229%22/%3E"
+    let l = played("<!doctype html><img id=a src='$drawing'><img id=b srcset='$drawing 2x'>")
+    assert l.eval("[a, b].map(x => x.naturalWidth + ' ' + x.naturalHeight).join()") == "\"41 9,20 5\""
 }
 
 test "a hidden tab lets go of its layout, shaped words and picture pixels until it shows again" {
@@ -3526,6 +3531,20 @@ test "the sheets in the head go before the scripts that need not run yet" {
     }
 }
 
+test "the sheets go before a preloaded font but not before the script that stopped the parser" {
+    let l = lab(at_once("<head><script src=/wait></script><link rel=preload as=font crossorigin href=/a><script defer src=/b></script><link rel=stylesheet href=/c><link rel=stylesheet href=/d>"))
+    l.holds = true
+    l.run(1000.0)
+    assert [r.url[18..].clone() for r in l.waiting] == ["wait", "c", "d", "a", "b"]
+}
+
+test "a sheet for the screen goes before a preloaded font but one for print does not" {
+    let l = lab(at_once("<head><link rel=preload as=font crossorigin href=/a><link rel=stylesheet media=print href=/b><link rel=stylesheet href=/c>"))
+    l.holds = true
+    l.run(1000.0)
+    assert [r.url[18..].clone() for r in l.waiting] == ["c", "a", "b"]
+}
+
 test "the sheets after a script that stops the parser stay behind it" {
     let l = lab("<head><script async src=/a></script><script src=/b></script><link rel=stylesheet href=/c>")
     l.holds = true
@@ -3753,6 +3772,16 @@ test "scripts wait for the styles before them, imports too" {
     ])
     l.run(5000.0)
     assert l.log() == "rgb(1, 2, 3) 700"
+}
+
+test "the parser does not ask again for a sheet that came before its link" {
+    let l = lab_with([
+        ("https://a.example/", at_once("<head><script defer src=a.js></script><link rel=stylesheet href=b.css onload='console.log(1)'><p id=p>x")),
+        ("https://a.example/a.js", ""), ("https://a.example/b.css", "p { color: rgb(1, 2, 3) }"),
+    ])
+    l.run(1000.0)
+    assert l.log() == "1" && l.eval("getComputedStyle(p).color") == "\"rgb(1, 2, 3)\""
+    assert l.eval("performance.getEntriesByName('https://a.example/b.css').length") == "1"
 }
 
 test "while a script holds up the document, the page asks for the rest" {
@@ -4199,6 +4228,16 @@ test "what is set in motion stands at its start until a frame shows it, also for
     assert l.eval("log.join(' | ')") == "\"$first | $first | ready | $goes,$goes,$goes,$goes,paused false waits 0 | true\""
 }
 
+// site/js/animgone.html
+test "a script hears that an animation is over though the style made it shorter, and that it is gone though it stands still" {
+    for (kind, changes, want) in [("", "a.className = 'short'", "finished"), ("x.pause(); ", "a.remove()", "AbortError"), ("x.pause(); ", "a.className = ''", "AbortError"), ("x.pause(); ", "0", "")] {
+        let l = played("<style>@keyframes k { from { opacity: 0 } } .long { animation: k 9s } .short { animation: k .1s }</style><p id=a>x")
+        let _ = l.eval("log = ''; a.className = 'long'; [x] = a.getAnimations(); x.finished.then(() => log += 'finished', e => log += e.name); a.onanimationstart = () => { ${kind}$changes }; 0")
+        l.run(500.0)
+        assert l.eval("log") == "\"$want\""
+    }
+}
+
 test "who takes away what has moved to its end does so before there is a picture of it back at its start" {
     let sets = "a.className = 'out'"
     let moves = "a.animate([{ background: '#000' }, { background: '#fff' }], 100)"
@@ -4426,13 +4465,19 @@ priv fn Lab.put_on_screen(mut l: Lab) {
 priv fn Lab.take(mut l: Lab, x: u32, y: u32, width: u32, height: u32) {
     let (b, left, top) = l.p.of_number(0).painted_at(x, y, width, height)
     assert l.p.of_number(0).has_pixels(x, y, width, height)
-    if (l.picture.width, l.picture.height) != l.p.of_number(0).picture_size() {
+    let is_other = (l.picture.width, l.picture.height) != l.p.of_number(0).picture_size()
+    if is_other {
         assert (x, y, width, height) == (0, 0, b.width, b.height)
         l.picture = paint.Bitmap { width, height, pixels: Vec.filled<u32>(b.pixels.len(), 0), opaque: true }
     }
     for row in y..y + height {
         let (to, from) = (row.to_u64() * l.picture.width.to_u64() + x.to_u64(), (row - top).to_u64() * b.width.to_u64() + (x - left).to_u64())
         for i in 0..width.to_u64() { l.picture.pixels[to + i] = b.pixels[from + i] }
+    }
+    // One of another size has no room beyond the view: `Sheet.put`.
+    if is_other {
+        l.p.near.spare = 0
+        l.p.near.under = 0
     }
 }
 
@@ -4463,6 +4508,34 @@ fn Lab.painted(mut l: Lab) -> u64 {
     } }
     l.said.clear()
     out
+}
+
+test "a choice in a list box lays nothing out, however many it has, and paints the rows that look different" {
+    let options = std.text.join([("<option>Choice $i") for i in 0..300], "")
+    for many in ["", "multiple"] {
+        let l = played("<style>option:checked { color: red } option:checked + option { background: yellow }</style><p><select id=s size=8 $many>$options</select>")
+        let _ = l.eval("s.focus(); s.options[5].selected = true; s.getBoundingClientRect().top")
+        l.run(200.0)
+        let placed = l.p.screen.placed
+        for key in ["PageDown", "ArrowDown", "ArrowUp", "End", "Home"] {
+            let _ = l.painted()
+            l.p.hear(.Key(KeyPress { down: true, key: key.clone(), code: key.clone(), text: "", mods: 0, repeat: false }), l.now)
+            l.run(100.0)
+            // From the first one on it is a field that somebody used: `:user-valid`.
+            if key == "PageDown" { placed = l.p.screen.placed }
+            assert l.p.screen.placed == placed && l.wrong_pixels() == 0 && l.painted() > 0
+        }
+        assert l.p.screen.placed == placed && l.eval("s.selectedIndex + ' ' + s.selectedOptions.length + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"0 1 rgb(255, 255, 0)\""
+        let _ = l.eval("s.options[0].selected = false; 1")
+        l.run(100.0)
+        assert l.wrong_pixels() == 0 && l.p.screen.placed == placed && l.eval("s.selectedIndex + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"-1 rgba(0, 0, 0, 0)\""
+        // Where the chosen one is larger all have to move.
+        let _ = l.eval("document.styleSheets[0].insertRule('option:checked { font-size: 40px }'); s.options[2].selected = true; 1")
+        l.run(100.0)
+        assert l.wrong_pixels() == 0 && l.eval("s.options[2].getBoundingClientRect().height > 40 && s.options[3].getBoundingClientRect().top - s.options[1].getBoundingClientRect().top > 50") == "true"
+        let _ = l.eval("s.options[2].selected = false; 1")
+        assert l.eval("s.options[3].getBoundingClientRect().top - s.options[1].getBoundingClientRect().top < 50") == "true"
+    }
 }
 
 test "pages and boxes end where their heights say, which are whole pixels" {
@@ -5746,7 +5819,7 @@ test "the caret of a field is where the next letter goes, on the last pixel at t
         """)
     for (field, where) in [
         ("<input>", "10, 30"), ("<input style='text-align: center'>", "50, 30"), ("<input style='text-align: center' placeholder=hint>", "50, 30"), ("<input style='text-align: right'>", "89, 30"), ("<input style='text-align: end' placeholder=hint>", "89, 30"),
-        ("<input dir=rtl>", "89, 30"), ("<input dir=rtl style='text-align: left'>", "10, 30"), ("<input style='text-indent: 20px'>", "30, 30"), ("<input class=small placeholder=hint>", "10, 30"), ("<input style='text-align: right' value=x>", "89, 30"),
+        ("<input dir=rtl>", "89, 30"), ("<input dir=rtl style='text-align: left'>", "10, 30"), ("<input style='text-indent: 20px'>", "30, 30"), ("<input class=small placeholder=hint>", "10, 30"), ("<input style='text-align: right' value=x>", "89, 30"), ("<input readonly style='text-align: right' value=x>", "89, 30"),
         ("<textarea></textarea>", "10, 20"), ("<textarea style='align-content: center'></textarea>", "10, 30"), ("<textarea style='align-content: end; text-align: center' placeholder=hint></textarea>", "50, 40"),
         ("<textarea style='align-content: center; line-height: 20px'>\n\n</textarea>", "10, 40"),
     ] {
@@ -6769,6 +6842,16 @@ test "a test suite waits for whatever has a then, such as the promises of Zone.j
     }
 }
 
+test "what a test suite runs as if the user had acted may do what that allows, but nobody pressed anything" {
+    let l = played("<p>x</p><script>const seen = []; new PerformanceObserver(l => { for (const e of l.getEntries()) seen.push(e.element.id) }).observe({ type: 'largest-contentful-paint' })</script>")
+    let source = "async () => { const c = new MessageChannel, log = [navigator.userActivation.isActive]; c.port1.onmessage = () => log.push('message'); c.port2.postMessage(0); await new Promise(r => requestAnimationFrame(r)); return log + ',frame' }"
+    let got = l.ask(.Drive { name: "callFunction", params: "{\"params\":{\"functionDeclaration\":\"$source\",\"awaitPromise\":true,\"userActivation\":true}}" })
+    assert (if got.contains("true,message,frame") { "" } else { got }) == ""
+    let _ = l.eval("document.body.insertAdjacentHTML('beforeend', '<p id=more>so much more text')")
+    l.run(500.0)
+    assert l.eval("seen.join('')") == "\"more\""
+}
+
 test "a page that knows which values are its own hears of those that a test suite sets, as React does" {
     let l = played(r##"<input id=a><input id=d type=date><script>
         const told = [], real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
@@ -7393,9 +7476,11 @@ test "the margins of an observer are whole pixels, and never leave less than a l
         ("0px", "20.25 121.25 10.25 110.25 true"), ("-20% 0px -80%", "40.25 41.25 10.25 110.25 true"), ("-30% 0px -71%", "50.25 50.25 10.25 110.25 true"),
         ("-33.4% -66.6%", "53.25 88.25 76.25 76.25 true"), ("-0.4px -0.5px -0.6px -1.01px", "21.25 120.25 12.25 109.25 true"), ("10.55px -10.55px", "10.25 131.25 21.25 99.25 true"),
         ("0.9px -0.01px", "20.25 121.25 11.25 109.25 true"),
+        ("1e1px 0.25in", "10.25 131.25 -13.75 134.25 true"),
     ] {
         assert l.eval("await new Promise(done => new IntersectionObserver(([x], me) => { const b = x.rootBounds; me.disconnect(); done([b.top, b.bottom, b.left, b.right, x.isIntersecting].join(' ')) }, { root: r, rootMargin: '$margin' }).observe(t))") == "\"$want\""
     }
+    assert l.eval("try { new IntersectionObserver(() => {}, { rootMargin: '0' }) } catch (e) { e.name }") == "\"SyntaxError\""
 }
 
 test "observers hear the last size of a box, nothing twice, and nothing of what another one ended on the way" {
@@ -7460,6 +7545,20 @@ test "observers stay with their elements but don't keep them" {
     let _ = l.eval("told = 0; kept.style.height = '20px'; document.body.append(kept); 0")
     l.run(100.0)
     assert l.eval("told") == "2"
+}
+
+test "a test suite without a window hears of new sizes in the same frame, also on a large page" {
+    for driven in [Option<str>.None, .Some("")] {
+        let l = played("<div id=box style='height: 10px'></div><script>let said = 0, got, h = 10; new ResizeObserver(() => said++).observe(box); const next = () => new Promise(requestAnimationFrame); setInterval(async () => { said = 0; box.style.height = ++h + 'px'; await next(); await next(); got = said }, 1000)</script>")
+        l.p.screen.picture = .None
+        l.p.opening.driven = driven.clone()
+        l.run(1500.0)
+        assert l.eval("got") == "1"
+        // As if a layout had taken long just now.
+        l.p.screen.laid = l.p.now + 5000.0
+        l.run(1000.0)
+        assert l.eval("got") == (if driven.is_some() { "1" } else { "0" })
+    }
 }
 
 test "a list that loads more at its end does so without a window, too, however fast somebody scrolls" {
@@ -7816,7 +7915,10 @@ test "a Worker is a page without a document" {
 test "a Worker whose address leads to nothing says so" {
     let l = played("<script>const gone = URL.createObjectURL(new Blob(['postMessage(1)'])), heard = []; URL.revokeObjectURL(gone); new Worker(gone).onerror = e => heard.push(e.constructor.name); new Worker('data:nothing').onerror = () => heard.push('data'); new SharedWorker(gone).onerror = () => heard.push('shared')</script>")
     l.run(100.0)
-    assert l.p.children.all.is_empty() && l.eval("heard.join()") == "\"Event,data,shared\""
+    // Another page of the origin could have made what is behind a `blob:` address, so the browser is asked.
+    for id in [c.id for c in l.p.children.all] { l.p.hear(.ChildEnded { id, why: "There is nothing behind this address" }, l.now) }
+    l.run(200.0)
+    assert l.p.children.all.is_empty() && l.eval("heard.sort().join()") == "\"Event,data,shared\""
 }
 
 test "nobody hears what a Worker said before it was ended" {

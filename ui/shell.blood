@@ -55,6 +55,9 @@ priv struct Desktop {
     is_guest: bool = false
     /// Printers have Letter here, and not A4.
     letter: bool = false
+    /// This is Windows 11, which has Segoe UI Variable and draws its menus and Settings 14 px and grey, and we our own window. That font is there only as `Segoe UI Variable Text` and the
+    /// like, and ours is Segoe UI.
+    has_variable: bool = false
     /// Whether links of other programs open here, as macOS said last: `Display.ask_usual`.
     usual: Option<bool> = .None
     /// What the user picked in the menu bar without one, for the next.
@@ -82,6 +85,8 @@ priv struct Shell {
     page_full: bool = false
     /// Until then the next picture may wait for all that belongs in there: `waits_for_rest`.
     whole_by: u64
+    /// Only its parts have another size, so that X11 shows the last picture until then as well.
+    stays: bool = false
     /// The one that it came together with shows first.
     after: hemo.window.Window = hemo.window.Window { id: 0 }
     /// And until then what was in the place of the page stays there while the tab that somebody went to has nothing to show: `lacks_page`.
@@ -226,9 +231,10 @@ priv struct Shell {
     /// The newer version that it knows of, and how an update to that goes.
     newer: str = ""
     /// The name of the plugin whose `plugin.json` is in front.
-    here: str = ""
+    here: str = "null"
     /// What it was told last of the commands that plugins add.
     extras: str = "[]"
+    panels: str = "[]"
     /// The tabs of agents that it lists, and how often something had changed at its side when it heard of that: `Browser.kept_at`.
     behind: str = ""
     /// What a page wants of a security key: `Browser.key_sheet`.
@@ -369,6 +375,7 @@ pub fn open(move options: hemo.Options, addresses: [str], move wishes: hemo.wind
     options.planes = d.display.takes_planes()
     options.languages = d.display.languages()
     d.letter = hemo.has_letter(options.languages)
+    d.has_variable = std.os.windows() && (std.sys.Fs.exists("${std.sys.Env.var("SystemRoot") ?? "C:/Windows"}/Fonts/SegUIVar.ttf") ?? false)
     options.ways = d.display.ways()
     options.trusts = d.display.trusts()
     if !has_agents {
@@ -385,7 +392,8 @@ pub fn open(move options: hemo.Options, addresses: [str], move wishes: hemo.wind
     let shells: Vec<Shell> = []
     let private = options.starts_private.clone()
     if private.is_none() {
-        shells.push(open_shell(mut d, has_agents, .None))
+        // A test suite says how large the page is, with a window as without one.
+        shells.push(open_shell(mut d, has_agents, if options.driver.is_some() { .Some((options.view.width, options.view.height)) } else { .None }))
         // Whoever started us may have given us the right to be in front.
         let token = hemo.start_token()
         if token != "" { d.display.raise(shells[0].w, token) }
@@ -706,7 +714,7 @@ priv fn Shell.begin(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, id: u32) 
 
 priv fn Shell.open_face(mut s: Shell, d: Desktop, mut b: hemo.Browser, page: str) needs { Desk } {
     let side = if s.may_have_side(b.size_of(s.id).is_some()) { d.side.text() } else { "" }
-    let page = page.replace("{KIND}", if b.is_private() { "private" } else if b.is_visit(s.id) { "visit" } else { "" }).replace("{SIDE}", side).replace("{MARK}", hemo.MARK).replace("{VERSION}", hemo.VERSION)
+    let page = page.replace("{KIND}", if b.is_private() { "private" } else if b.is_visit(s.id) { "visit" } else { "" }).replace("{SIDE}", side).replace("{MARK}", hemo.MARK).replace("{VERSION}", hemo.VERSION).replace("--by: 1;", "--by: ${if d.has_variable { 14.0f32 / 13.0 } else { b.text_by() }};")
     if std.os.macos() { for (word, there) in MAC_WORDS { page = page.replace(word, there) } }
     if std.os.windows() { page = page.replace(WINDOWS_WORDS.0, WINDOWS_WORDS.1) }
     s.face = b.open_interface(s.id, page, s.view(d))
@@ -1114,6 +1122,7 @@ priv fn Shell.hear(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, move n: he
         .Kept { id, text } => s.tell(mut b, "saved", "{\"id\":$id,\"text\":${quote(text)},\"shows\":${b.downloads.any({ x => x.id == id && x.shows })}}")
         .PluginReady(copy) => s.ask_about(mut d, mut b, move copy)
         .NoPlugin(why) => s.tell(mut b, "no_plugin", quote(why))
+        .PluginAdded { text, panel } => s.tell(mut b, "plugin_added", "{\"text\":${quote(text)},\"panel\":${quote(panel)}}")
         .Guessed { text, words } => s.tell(mut b, "guessed", "{\"text\":${quote(text)},\"words\":[${std.text.join([quote(x) for x in words], ",")}]}")
         .Start(x) => s.start(mut d, x)
         .Popup { page: number, address } => s.tell(mut b, "popup", "{\"url\":${quote(address)},\"tab\":${b.tab_with(number)},\"page\":${number}}")
@@ -1130,7 +1139,9 @@ priv fn Shell.hear(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, move n: he
             let scale = s.scale(d)
             s.left = view.left
             s.above = view.top
-            d.display.move_window(s.w, (view.left * scale).to_i32(), (view.top * scale).to_i32(), ((view.width + s.start_at + s.edge) * scale).round().to_u32(), ((view.height + s.top + s.edge) * scale).round().to_u32())
+            d.display.move_window(s.w, (view.left * scale).to_i32(), (view.top * scale).to_i32(), (view.width * scale).round().to_u32(), (view.height * scale).round().to_u32())
+            // It may only have moved.
+            b.resize(s.page_view(d), s.id)
         }
         .Answer(a) => if a.id == s.saving { s.save(mut b, a) } else if move std.mem.replace(mut s.on_paper, .None) is .Some(x) { take_sheet(mut s, mut d, mut b, move x, a) }
         _ => {}
@@ -1222,10 +1233,12 @@ priv fn Shell.follow(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) needs { 
     }
     let newer = "[${quote(b.newer())},\"${b.update_goes()}\"]"
     if std.mem.replace(mut s.newer, newer.clone()) != newer { s.tell(mut b, "newer", newer) }
-    let here = b.plugin_at(i)
-    if std.mem.replace(mut s.here, here.clone()) != here { s.tell(mut b, "here", quote(here)) }
+    let here = if b.plugin_at(i) is .Some((name, has)) { "{\"plugin\":${quote(name)},\"has\":$has}" } else { "null" }
+    if std.mem.replace(mut s.here, here.clone()) != here { s.tell(mut b, "here", here) }
     let extras = "[${std.text.join(["[${quote(name)},${quote(help)},${quote(plugin)}]" for (name, help, plugin) in b.extras()], ",")}]"
     if std.mem.replace(mut s.extras, extras.clone()) != extras { s.tell(mut b, "extras", extras) }
+    let panels = "[${std.text.join(["{\"plugin\":${quote(plugin)},\"name\":${quote(name)},\"title\":${quote(title)},\"hidden\":$hidden}" for (plugin, name, title, hidden) in b.buttons()], ",")}]"
+    if std.mem.replace(mut s.panels, panels.clone()) != panels { s.tell(mut b, "panels", panels) }
     let state = describe(s.id, b.tabs, b.starred_tabs(), active, s.lacks_place() || full, b.can_reopen(), b.is_driven, agents, b.quiet(), b.space_of(s.id), [b.tabs[t].id for t in 0..b.tabs.len() if !b.is_here(t)], !full, s.look.night, b.has_film(s.id), b.usual_zoom(i), b.profile.home_button && b.may_home() && b.tabs[i].is_own())
     if state != s.told {
         s.tell(mut b, "state", state)
@@ -1254,11 +1267,13 @@ priv fn Shell.tell_frame(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) need
     let (is_needed, is_large) = d.display.frame(s.w)
     // macOS has its buttons in our bar, so that needs room for them.
     let accent = d.display.colours().1
-    let now = if std.os.target() is .MacOs { "{\"room\":${d.display.buttons(s.w).0},\"large\":$is_large,\"accent\":[${accent >> 16},${accent >> 8 & 0xFF},${accent & 0xFF}]}" }
-        else if std.os.windows() { "{\"buttons\":\":minimize,maximize,close\",\"corner\":true,\"large\":$is_large}" }
-        else if is_needed { "{\"buttons\":${quote(s.buttons(d))},\"large\":$is_large}" } else { "null" }
+    let can = std.text.join([name.clone() for name in ["minimize", "maximize", "menu"] if d.display.can(s.w, name)], ",")
+    let now = if std.os.target() is .MacOs { "{\"room\":${d.display.buttons(s.w).0},\"large\":$is_large,\"can\":\"$can\",\"accent\":[${accent >> 16},${accent >> 8 & 0xFF},${accent & 0xFF}]}" }
+        else if std.os.windows() { "{\"buttons\":\":minimize,maximize,close\",\"corner\":true,\"large\":$is_large,\"can\":\"$can\"}" }
+        else if is_needed { "{\"buttons\":${quote(s.buttons(d))},\"large\":$is_large,\"can\":\"$can\"}" } else { "null" }
     if std.mem.replace(mut s.framed, now.clone()) != now { s.tell(mut b, "frame", now) }
-    let (high, wide) = if s.lacks_place() || s.page_full { (0.0f32, 0.0f32) } else { (s.top.min(STRIP), 46.0f32) }
+    // On a whole screen of a Mac tabs above the page would move aside for them under the mouse.
+    let (high, wide) = if s.lacks_place() || s.page_full || std.os.macos() && s.start_at == 0.0 { (0.0f32, 0.0f32) } else { (s.top.min(STRIP), 46.0f32) }
     d.display.tell_buttons(s.w, high, wide)
 }
 
@@ -1340,7 +1355,8 @@ priv fn quote(text: str) -> str { std.json.Value.Str(text.clone()).encode() }
 
 priv fn quote_some(text: Option<str>) -> str { if text is .Some(x) { quote(x) } else { "null" } }
 
-priv fn quote_all(all: [str]) -> str { "[${std.text.join([quote(x) for x in all], ",")}]" }
+/// What a plugin may do: of what kind that is, and the sentence.
+priv fn quote_all(all: [(str, str)]) -> str { "[${std.text.join(["[${quote(kind)},${quote(text)}]" for (kind, text) in all], ",")}]" }
 
 /// Asks whether somebody wants this plugin, or a newer one in its place.
 priv fn Shell.ask_about(s: Shell, mut d: Desktop, mut b: hemo.Browser, move copy: hemo.PluginCopy) {
@@ -1351,11 +1367,11 @@ priv fn Shell.ask_about(s: Shell, mut d: Desktop, mut b: hemo.Browser, move copy
 
 priv fn describe_copy(c: hemo.PluginCopy, old: Option<hemo.PluginCopy>) -> str {
     let (had, others) = ("null", 0u64)
-    let files = [("plugin.json", c.manifest.clone()), ("main.js", c.main.clone()), ("page.css", c.style.clone())]
+    let files = [("plugin.json", c.manifest.clone()), ("main.js", c.main.clone()), ("page.css", c.style.clone()), ("icon.svg", c.icon.clone())]
     if old is .Some(o) {
         had = quote_all(o.powers.sentences())
         let known: Set<str> = Set.new()
-        for text in [o.manifest.clone(), o.main.clone(), o.style.clone()] { for line in text.lines() { let _ = known.insert(line.clone()) } }
+        for text in [o.manifest.clone(), o.main.clone(), o.style.clone(), o.icon.clone()] { for line in text.lines() { let _ = known.insert(line.clone()) } }
         for f in mut files {
             let marked: Vec<str> = []
             for line in f.1.lines() {
@@ -1367,7 +1383,7 @@ priv fn describe_copy(c: hemo.PluginCopy, old: Option<hemo.PluginCopy>) -> str {
         }
     }
     let shown = ["[${quote(name)},${quote(text)}]" for (name, text) in files if text != ""]
-    "{\"name\":${quote(c.powers.name)},\"about\":${quote(c.powers.about)},\"source\":${quote(c.source)},\"commit\":${quote(hemo.cut(c.commit, 7))},\"sum\":${quote(c.sha256)},\"lines\":${c.line_count()},\"others\":$others,\"may\":${quote_all(c.powers.sentences())},\"had\":$had,\"files\":[${std.text.join(shown, ",")}]}"
+    "{\"name\":${quote(c.powers.name)},\"about\":${quote(c.powers.about)},\"source\":${quote(c.source)},\"commit\":${quote(hemo.cut(c.commit, 7))},\"sum\":${quote(c.sha256)},\"icon\":\"${c.icon_address()}\",\"lines\":${c.line_count()},\"others\":$others,\"may\":${quote_all(c.powers.sentences())},\"had\":$had,\"files\":[${std.text.join(shown, ",")}]}"
 }
 
 /// `x`, or 0 when it isn't a place on a side of this length.
@@ -1474,8 +1490,9 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             s.told = ""
             s.framed = ""
             s.newer = ""
-            s.here = ""
+            s.here = "null"
             s.extras = "[]"
+            s.panels = "[]"
             s.behind = ""
             s.kept_at = 0
             s.icons = Map.new()
@@ -1495,6 +1512,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
                 s.note_filled(d, b, 0, s.height)
                 s.lacks_bar = true
                 s.take_size(d, mut b)
+                s.stays = true
                 // Its buttons are lower where the tabs are at the side.
                 s.tell_frame(mut d, mut b)
             }
@@ -1529,11 +1547,13 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
                 }
                 // Another window may have asked about another one meanwhile.
                 "add" => if d.plugin is .Some(x) && x.sha256 == word(p, "sum") { if move std.mem.replace(mut d.plugin, .None) is .Some(copy) { b.install_plugin(copy) } }
+                "bring" => b.bring_plugin()
                 // Two can have the same name.
                 _ => if b.plugins.find_index({ x => x.copy is .Some(c) && c.address == at }) is .Some(k) {
                     match what {
                         "newer" => if b.plugins[k].offer.clone() is .Some(copy) { s.ask_about(mut d, mut b, copy) }
-                        "remove" => b.remove_plugin(k)
+                        // Settings only draw anew after an answer without a word: `.Asked`.
+                        "remove" => if !b.remove_plugin(k) { return "{\"result\":false}" }
                         _ => b.switch_plugin(k, if what == "here" { b.tabs[t].url.clone() } else { "" }, is_on(p, "on"))
                     }
                 }
@@ -1561,20 +1581,26 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             let at = [(number(p.get_view(name)) * s.scale(d)).round().to_u32() for name in ["x", "y", "width", "height"]]
             let part = Part.of(at[0], at[1], at[2], at[3]).inside(s.width, s.height) ?? Part.of(0, 0, 0, 0)
             let picture: Vec<u32> = []
-            for y in part.y0..part.y1 {
-                let row = Vec.filled<u32>((part.x1 - part.x0).to_u64(), 0)
-                let _ = b.row(s.face, part.x0, y, mut row)
+            let (across, down, scale) = (part.x1 - part.x0, part.y1 - part.y0, s.scale(d))
+            // As `--corner` in the interface.
+            let corner = (8.0 * scale).round().to_u32()
+            for y in 0..down {
+                let row = Vec.filled<u32>(across.to_u64(), 0)
+                let _ = b.row(s.face, part.x0, part.y0 + y, mut row)
+                draw_edge(mut row, 0, y, across, down, 15, [corner, corner])
                 picture.append_move(row)
             }
-            let (across, scale) = (part.x1 - part.x0, s.scale(d))
-            let spot = desk.Spot { x: part.x0.to_f32() / scale, y: part.y0.to_f32() / scale, width: across.to_f32() / scale, height: (part.y1 - part.y0).to_f32() / scale }
+            // Where it would be if the mouse hadn't moved yet: a tab went along with it.
+            let (left, top) = (number(p.get_view("left")) - number(p.get_view("x")), number(p.get_view("top")) - number(p.get_view("y")))
+            let spot = desk.Spot { x: part.x0.to_f32() / scale + left, y: part.y0.to_f32() / scale + top, width: across.to_f32() / scale, height: down.to_f32() / scale }
             let url = word(p, "url")
             let what = if url == "" { desk.Load { is_tab: true } } else { desk.Load { text: url.clone(), html: word(p, "html"), url, name: word(p, "name") } }
-            if !d.display.give(s.w, what.clone(), spot, across, [faded(c) for c in picture]) { return "{\"result\":false}" }
+            if !d.display.give(s.w, what.clone(), spot, across, [carried(c) for c in picture]) { return "{\"result\":false}" }
             if !what.is_tab { d.given = .Some((0, move what)) }
             s.is_held = false
             return "{\"result\":true}"
         }
+        "ui.put_back" => d.display.hide_tab()
         "ui.let_go" => {
             let ((left, top), scale) = (d.display.place_of(s.w), s.scale(d))
             d.let_go = .Some((left.to_f32() + number(p.get_view("x")) * scale, top.to_f32() + number(p.get_view("y")) * scale))
@@ -1588,7 +1614,11 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             if beside != 0 {
                 if !strip.contains(tab) { b.move_over(tab, s.id, strip.len()) }
                 let _ = b.put_beside(tab, beside, is_on(p, "left"))
-            } else if to < 0.0 { b.move_out(tab) } else if strip.find_index({ id => id == tab }) is .Some(at) {
+            } else if to < 0.0 {
+                let had = b.windows()
+                b.move_out(tab)
+                if b.windows() > had { d.display.let_go_over(s.w, number(p.get_view("x")), number(p.get_view("y"))) }
+            } else if strip.find_index({ id => id == tab }) is .Some(at) {
                 b.move_tab(tab, to.to_u64() - if at < to.to_u64() { 1 } else { 0 })
                 // While it was over the page, the one before showed there.
                 b.select(tab)
@@ -1602,6 +1632,7 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
         "ui.bring_folder" => b.bring_folder()
         "ui.name_pin" => b.rename_pin(word(p, "what"), word(p, "folder"), word(p, "name"))
         "ui.star" => return "{\"result\":${quote(b.edit_star(word(p, "url"), word(p, "name"), (word(p, "folder"), word(p, "into"))))}}"
+        "ui.edit_star" => if b.star_in(word(p, "url"), word(p, "folder")) is .Some((star, folders)) { s.show_star(mut b, star, folders, false, true) }
         "ui.open_pin" => b.open_pin(word(p, "what"), word(p, "folder"), s.id)
         "ui.space" => b.go_to_space(s.id, number(p.get_view("to")).to_u32())
         "ui.next_space" => b.next_space(s.id, is_on(p, "back"))
@@ -1883,9 +1914,11 @@ priv fn describe_settings(d: Desktop, b: hemo.Browser) -> str needs { Desk } {
         if can_guess { out.push("\"guess\":$guesses") }
         let plugins: Vec<str> = []
         for x in b.plugins {
-            let may: Vec<str> = if x.powers is .Some(all) { all.sentences() } else { ["It is a folder of your own and may do everything"] }
-            if x.said != "" { may.push("Its last error: ${x.said}") }
-            plugins.push("{\"name\":${quote(x.name)},\"source\":${quote(x.source)},\"may\":${quote_all(may)},\"on\":${x.on_here("")},\"at\":${quote(if x.copy is .Some(c) { c.address.clone() } else { "" })},\"newer\":${x.offer.is_some()}}")
+            let may: Vec<(str, str)> = if x.powers is .Some(all) { all.sentences() } else { [("all", "It is a folder of your own and may do everything")] }
+            if x.said != "" { may.push(("trouble", "Its last error: ${x.said}")) }
+            if x.slows(std.sys.Clock.now()) { may.push(("trouble", "It keeps asking all your tabs without a pause, and slows Hemoglobin down")) }
+            let panel = if x.powers is .Some(p) && p.panel != "" { "\"panel\":true,\"hidden\":${x.hidden}," } else { "" }
+            plugins.push("{\"plugin\":${quote(x.key())},$panel\"name\":${quote(x.name)},\"source\":${quote(x.source)},\"may\":${quote_all(may)},\"on\":${x.on_here("")},\"at\":${quote(if x.copy is .Some(c) { c.address.clone() } else { "" })},\"newer\":${x.offer.is_some()}}")
         }
         out.push("\"plugins\":[${std.text.join(plugins, ",")}]")
     }
@@ -2188,8 +2221,7 @@ priv fn Shell.act(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, what: str) 
         "bookmark" => if b.star(tab) is .Some((star, folders, added)) {
             // What the user types right behind is for its field.
             s.give_keys(mut d, mut b)
-            let names = std.text.join([quote(x) for x in folders], ",")
-            s.tell(mut b, "bookmark", "{\"star\":${describe_place(star)},\"folders\":[$names],\"added\":$added}")
+            s.show_star(mut b, star, folders, added, false)
         }
         "caret" | "start caret" => {
             let mode = b.caret_browsing()
@@ -2425,7 +2457,7 @@ priv fn act_alone(mut d: Desktop, mut b: hemo.Browser, e: hemo.window.EventKind)
         "quit" if !is_loading => b.ask_to_end()
         "new window" | "new tab" | "address" | "reopen" | "website" | "report" => { let _ = b.open_tab(place_of(what), true) }
         // With files on their way a window says so.
-        "quit" | "about" | "settings" | "open file" | "history" | "bookmarks" | "downloads" | "clear" => {
+        "quit" | "about" | "settings" | "settings to-bring" | "open file" | "history" | "bookmarks" | "downloads" | "clear" => {
             d.first = what.clone()
             let _ = b.open_tab("about:blank", true)
         }
@@ -2462,6 +2494,9 @@ priv fn Shell.take(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, e: hemo.wi
         .Refused(why) => s.tell(mut b, "notice", quote("The display refused something: $why"))
         .Focused(on) => {
             s.is_focused = on
+            // On X the shadow below them is another one now.
+            let round = s.round(d)
+            for (y, rows) in [(0u32, round[0]), (s.height.saturating_sub(round[1]), round[1])] { s.soil(Part.of(0, y, s.width, rows)) }
             if on {
                 if comes_before_last(mut d, s.w) { d.display.raise(d.comes, "") }
                 b.use_front(s.id)
@@ -2606,6 +2641,12 @@ priv fn Shell.follow_mouse(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, x:
         if b.tabs.find_index({ t => t.id == (if tab == 0 { s.tab } else { tab }) }) is .Some(i) { s.page_look = b.tabs[i].look.clone() }
     }
     s.point(mut d)
+}
+
+/// Shows a bookmark to change, for the page in front or `listed` among all.
+priv fn Shell.show_star(mut s: Shell, mut b: hemo.Browser, star: hemo.Suggestion, folders: Vec<str>, added: bool, listed: bool) {
+    let names = std.text.join([quote(x) for x in folders], ",")
+    s.tell(mut b, "bookmark", "{\"star\":${describe_place(star)},\"folders\":[$names],\"added\":$added,\"listed\":$listed}")
 }
 
 /// The mouse is over something else now, or did something, so that a hint is in the way.
@@ -2838,7 +2879,7 @@ priv fn Shell.look_of(s: Shell, d: Desktop, b: hemo.Browser, what: page.Dragged)
     let own = what.look.across
     if own != 0 {
         let down = what.look.pixels.len().to_f32() / own.to_f32()
-        return Held { spot: desk.Spot { x: x + area.x * zoom, y: y + area.y * zoom, width: own.to_f32() / scale, height: down / scale }, across: own, pixels: [faded(c) for c in what.look.pixels] }
+        return Held { spot: desk.Spot { x: x + area.x * zoom, y: y + area.y * zoom, width: own.to_f32() / scale, height: down / scale }, across: own, pixels: [carried(c) for c in what.look.pixels] }
     }
     let far: f32 = if what.url == "" { 160.0 } else { 1.0e6 }
     let (left, top) = ((x + area.x * zoom).max(x - far).max(s.side), (y + area.y * zoom).max(y - far).max(s.top))
@@ -2851,13 +2892,16 @@ priv fn Shell.look_of(s: Shell, d: Desktop, b: hemo.Browser, what: page.Dragged)
     let (out, row, sheet) = (Vec.new<u32>(), Vec.filled<u32>((across * step).to_u64(), 0), s.sheet(d))
     for k in 0..down {
         let _ = b.row(s.shown, from.saturating_sub(sheet.x0), (upper + k * step).saturating_sub(sheet.y0), mut row)
-        for i in 0..across { out.push(faded(row[i * step])) }
+        for i in 0..across { out.push(carried(row[i * step])) }
     }
     Held { spot: desk.Spot { x: x - (x - left) / every, y: y - (y - top) / every, width: across.to_f32() / scale, height: down.to_f32() / scale }, across, pixels: out }
 }
 
+/// A colour of what goes along with the mouse: one sees what is below. Windows does that by itself, and would do it a second time.
+priv fn carried(c: u32) -> u32 { if std.os.windows() { c } else { faded(c, 0xC0) } }
+
 /// Only so much of a premultiplied colour, which lets through what is below it.
-priv fn faded(c: u32, alpha: u32 = 0xC0) -> u32 {
+priv fn faded(c: u32, alpha: u32) -> u32 {
     let out: u32 = 0
     for shift in [0u32, 8, 16, 24] { out |= (c >> shift & 0xFF) * alpha / 255 << shift }
     out
@@ -3395,14 +3439,14 @@ priv fn Shell.tell_focus(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) need
 /// Device pixels per CSS pixel.
 priv fn Shell.scale(s: Shell, d: Desktop) -> f32 { d.display.scale_of(s.w) }
 
-/// What the interface sees: the whole window.
+/// What the interface sees: the whole window. Its letters are like those of the programs beside it, and the letters of pages like Chrome's: tools/letters.py.
 priv fn Shell.view(s: Shell, d: Desktop) -> page.View {
     let scale = s.scale(d)
     let (width, height) = d.display.screen_size(s.w)
     page.View {
         width: s.width.to_f32() / scale, height: s.height.to_f32() / scale, scale, rate: d.display.rate_of(s.w), dark: s.look.dark, reduced_motion: s.look.still, contrast: s.look.contrast, forced: s.look.forced, bars_rest: s.look.bars_rest, bars_jump: s.look.bars_jump, picked: s.look.picked, letter: d.letter, touch: false, fingers: d.display.has_touch(),
         left: s.left, top: s.above, screen_width: width.to_f32() / scale, screen_height: height.to_f32() / scale, sharp: std.os.windows() || !std.os.macos() && scale < 1.5 && d.wishes.is_sharp(),
-        stripes: if std.os.linux() { d.wishes.stripes() } else { d.display.stripes() }, strength: if std.os.linux() { paint.ON_LINUX } else { d.display.strength() },
+        stripes: if std.os.linux() { d.wishes.own_stripes() } else if d.has_variable { .None } else { d.display.stripes() }, strength: if std.os.linux() { paint.Strength {} } else { d.display.strength() },
     }
 }
 
@@ -3417,7 +3461,7 @@ priv fn Shell.sight(s: Shell, d: Desktop, b: hemo.Browser) -> hemo.access.Sight 
 priv fn Shell.page_view(s: Shell, d: Desktop) -> page.View {
     let (p, v) = (s.part_of(d, s.start_at, s.edge), s.view(d))
     // To the pixel: of a page with one row more than its place that row would stay behind with each step of a scroll.
-    page.View { width: std.num.max(p.x1 - p.x0, 1).to_f32() / v.scale, height: std.num.max(p.y1 - p.y0, 1).to_f32() / v.scale, outer: .Some((v.width, v.height)), inset_x: s.start_at, inset_y: s.top, night: s.look.dark && s.look.night, ..v }
+    page.View { width: std.num.max(p.x1 - p.x0, 1).to_f32() / v.scale, height: std.num.max(p.y1 - p.y0, 1).to_f32() / v.scale, outer: .Some((v.width, v.height)), inset_x: s.start_at, inset_y: s.top, night: s.look.dark && s.look.night, stripes: if std.os.linux() { d.wishes.stripes() } else { d.display.stripes() }, strength: if std.os.linux() { paint.ON_LINUX } else { v.strength }, ..v }
 }
 
 /// The page has another place in the window, together with those beside it. Answers whether that is so.
@@ -3530,7 +3574,7 @@ priv fn Shell.slide(mut s: Shell, d: Desktop, b: hemo.Browser, move by: hemo.Sli
     let stays = std.mem.take(mut s.unsure)
     // What the interface has over the page stays where it is.
     stays.append_move(rows_over(s.filled, sheet))
-    if s.free_edges(d) != 0 { stays.append_move(edges(right, down, sheet, s.width, s.height)) }
+    if s.free_edges(d) != 0 { stays.append_move(edges(right, down, sheet, s.width, s.height, s.round(d)[1])) }
     if !s.veil.is_empty() && s.film is .Some((_, spot)) { stays.push(spot.seen) }
     if s.held is .Some(h) && h.part().inside(s.width, s.height) is .Some(p) { stays.push(p) }
     if s.hung is .Some(h) && h.look.part().inside(s.width, s.height) is .Some(p) { stays.push(p) }
@@ -3543,10 +3587,10 @@ priv fn Shell.lacks_place(s: Shell) -> bool { s.full_screen && !std.os.macos() }
 /// Along which edges the window draws a line, as nobody else does.
 priv fn Shell.free_edges(s: Shell, d: Desktop) -> u32 { if s.full_screen || s.page_full { 0 } else { d.display.free_edges(s.w) } }
 
-/// How round its corners are, above and below. They are where the bar is, or the ground around the page, so that no page loses a pixel.
+/// How round its corners are, above and below, if it has a bar.
 priv fn Shell.round(s: Shell, d: Desktop) -> [u32; 2] {
-    let r = (hemo.window.ROUND.to_f32() * s.scale(d)).round().to_u32()
-    [if s.top > 0.0 { r } else { 0u32 }, if s.edge > 0.0 { r } else { 0 }]
+    let r = if s.top > 0.0 && s.free_edges(d) != 0 { (d.display.round().to_f32() * s.scale(d)).round().to_u32() } else { 0 }
+    [r, if s.edge > 0.0 || d.display.rounds_pages() { r } else { 0 }]
 }
 
 priv fn Shell.point(mut s: Shell, mut d: Desktop) needs { Desk } {
@@ -3763,10 +3807,12 @@ priv fn draw(mut s: Shell, mut d: Desktop, mut b: hemo.Browser) needs { Desk } {
     s.let_paint(d, mut b)
 }
 
-/// Whether the tab that somebody went to has no picture yet, in a window that is as large as before. Until its server answers it has no page at all.
+/// Whether the tab that somebody went to has no picture yet, in a window that is as large as before. Until its server answers it has no page at all. The same goes for one that is painting where the
+/// desktop would read its last one.
 priv fn Shell.lacks_page(s: Shell, d: Desktop, b: hemo.Browser) -> bool needs { Desk } {
     if std.sys.Clock.now() >= s.page_by || d.display.is_unseen(s.w) { return false }
     if s.is_empty { return !s.draws_empty(d, b) }
+    if b.may_paint_there(s.shown) && s.page_spot(d, b).is_some() && !(s.through is .Some((page, _)) && page == s.shown) { return true }
     !b.has_picture(s.shown) && (s.shown != 0 || b.tabs.any({ t => t.id == b.active_in(s.id) && (t.loading || t.is_asleep) }))
 }
 
@@ -3785,7 +3831,7 @@ priv fn Shell.waits_for_rest(s: Shell, d: Desktop, b: hemo.Browser) -> bool need
     if std.sys.Clock.now() >= s.whole_by { return false }
     if !(if s.is_empty { s.draws_empty(d, b) } else { s.shown == 0 || b.has_picture(s.shown) }) { return true }
     if d.display.is_unseen(s.w) { return d.display.is_unseen(s.after) || s.little.is_none() && !s.filled.any({ row => row.0 < row.1 }) }
-    d.display.keeps_last() && (s.lacks_bar || !b.is_as_large(s.shown) || !b.is_as_large(s.face) || s.beside.any({ p => !b.is_as_large(p.page) }))
+    (d.display.keeps_last() || s.stays) && (s.lacks_bar || !b.is_as_large(s.shown) || !b.is_as_large(s.face) || s.beside.any({ p => !b.is_as_large(p.page) }))
 }
 
 /// Fills the screen, or no longer. The bar goes or comes in a moment, and the next picture waits for that.
@@ -3800,6 +3846,7 @@ priv fn Shell.fill_screen(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, on:
 /// that.
 priv fn Shell.take_size(mut s: Shell, d: Desktop, mut b: hemo.Browser) needs { Desk } {
     if !s.waits_for_rest(d, b) { s.whole_by = std.sys.Clock.now() + FOR_SIZE }
+    s.stays = false
     s.fit(d, mut b)
 }
 

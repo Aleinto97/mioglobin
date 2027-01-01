@@ -52,6 +52,8 @@ struct Ring {
     behind: Vec<u64> = []
     /// Who shows what.
     cuts: Vec<Cut> = []
+    /// Or it shows rows of those: `Way.keeps`.
+    strips: Strips = Strips {}
 }
 
 /// What one of them shows.
@@ -140,23 +142,35 @@ priv fn in_grid(at: hemo.ui.Part, n: u32) -> Option<hemo.ui.Part> {
     if p.x0 < p.x1 && p.y0 + 2 * n < p.y1 { .Some(p) } else { .None }
 }
 
+/// The same without the last rows of a window with round corners there: a surface can't have any, so the window draws those itself.
+priv fn bed_in(d: Display, w: Window, at: hemo.ui.Part, n: u32) -> Option<hemo.ui.Part> {
+    let (x, free) = (d.windows[find(d, w.id)?], d.free_edges(w))
+    let round = if d.rounds_pages() && at.y1 == x.height && free & 2 != 0 && free & 12 != 0 { (d.round().to_f32() * x.scale).ceil().to_u32() } else { 0 }
+    in_grid(hemo.ui.Part { y1: at.y1.saturating_sub(round), ..at }, n)
+}
+
 /// Whether the page that fills these pixels of a window can lie below it.
-fn Display.shows_page(d: Display, w: Window, at: hemo.ui.Part) -> bool { d.way.is_on && d.way.copies && d.shows_below() && in_grid(at, grid(d, w)).is_some() }
+fn Display.shows_page(d: Display, w: Window, at: hemo.ui.Part) -> bool { d.way.is_on && (d.way.copies || d.way.keeps) && d.shows_below() && bed_in(d, w, at, grid(d, w)).is_some() }
 
 /// Shows a picture of a page in these pixels of a window, for which that is so. It comes together with the window's next picture, or by itself if that has
 /// its hole already. Answers which of these pixels the window has to draw itself, or nothing if all of it is as it was.
-fn Display.show_page(mut d: Display, w: Window, x: hemo.SheetPicture, at: hemo.ui.Part) -> Option<Vec<hemo.ui.Part>> needs { std.os.Libc } {
+fn Display.show_page(mut d: Display, w: Window, x: hemo.SheetPicture, at: hemo.ui.Part) -> Option<Vec<hemo.ui.Part>> needs { hemo.Paper, std.os.Libc } {
     if std.os.target() is .MacOs | .Windows { return .None }
     let t = d.way.find(w.id)?
     let (l, was, scale) = (x.lies, d.way.tops[t].through.page.shown, own_scale(d, w))
     let n = grid(d, w)
-    let bed = in_grid(at, n)?
+    let bed = bed_in(d, w, at, n)?
     let hole: Option<hemo.ui.Part> = if d.way.tops[t].film.spot is .Some(s) { .Some(s.seen) } else { .None }
     // While another tab still loads, the window goes on showing what was there, and the page can have a smaller picture by now. Whoever asks for more than that
     // has is thrown out by the compositor, with the window.
     if at.x1 - at.x0 > l.across || at.y1 - at.y0 > l.high { return .None }
+    // The window has other corners now, and the same size.
+    if was is .Some((_, _, there)) && there == at && d.way.tops[t].bed != .Some(bed) {
+        d.way.tops[t].through.page.shown = .None
+        d.way.tops[t].through.box.shown = .None
+    }
     let page = Rows { lies: l, new: x.new.clone(), at, bed, is_same: was is .Some((page, m, _)) && page == x.page && hemo.Lies { first: l.first, ..m } == l }
-    let (shows, box): (Option<hemo.ui.Part>, Option<Rows>) = if x.box is .Some(b) { (spot_of_box(b, at), d.way.tops[t].through.box.rows_for(x.page, b, at, n)) } else { (.None, .None) }
+    let (shows, box): (Option<hemo.ui.Part>, Option<Rows>) = if x.box is .Some(b) { (spot_of_box(b, at), d.way.tops[t].through.box.rows_for(x.page, b, at, bed, n)) } else { (.None, .None) }
     let ((is_there, is_still), no_box) = (d.way.tops[t].through.page.has(x.page, page), d.way.tops[t].through.box.shown.is_none())
     let (box_is_there, box_is_still) = if box is .Some(b) { d.way.tops[t].through.box.has(x.page, b) } else { (no_box, no_box) }
     let by_hand: Option<(hemo.ui.Part, hemo.Lies)> = if box.is_none() && x.box is .Some(b) && shows is .Some(p) { .Some((p, b.lies)) } else { .None }
@@ -176,7 +190,7 @@ fn Display.show_page(mut d: Display, w: Window, x: hemo.SheetPicture, at: hemo.u
     d.way.tops[t].through.page = move ring
     if !is_there { return .None }
     let own = bed.taken_from([at])
-    if n > 1 { for a in x.stays { if hemo.ui.Part.at(a.x.to_i32(), a.y, a.width, a.height).on(at) is .Some(p) { own.push(p) } } }
+    if n > 1 || d.way.keeps { for a in x.stays { if hemo.ui.Part.at(a.x.to_i32(), a.y, a.width, a.height).on(at) is .Some(p) { own.push(p) } } }
     let ring = std.mem.replace(mut d.way.tops[t].through.box, Ring {})
     let drawn = shows
     if box is .Some(b) { if show_ring(mut d, t, mut ring, x, b, n, scale, [.None; 2]) {
@@ -187,8 +201,8 @@ fn Display.show_page(mut d: Display, w: Window, x: hemo.SheetPicture, at: hemo.u
     d.way.tops[t].through.box = move ring
     if !shows_same || places != [d.way.tops[t].through.page.told_places(), d.way.tops[t].through.box.told_places()] { d.way.tops[t].through.goes_on = true }
     d.way.tops[t].through.by_hand = by_hand
-    let stays: Vec<hemo.Stay> = if n == 1 { x.stays.clone() } else { [] }
-    if !stays.is_empty() || d.way.tops[t].through.covers.any({ h => h.buffer != 0 }) { show_covers(mut d, t, x, stays, at) }
+    let stays: Vec<hemo.Stay> = if n == 1 && !d.way.keeps { x.stays.clone() } else { [] }
+    if !stays.is_empty() || d.way.tops[t].through.covers.any({ h => h.buffer != 0 }) { show_covers(mut d, t, x, stays, bed) }
     d.way.tops[t].through.stays = x.stays.clone()
     d.way.tops[t].through.hole = hole
     d.way.tops[t].through.scale = scale
@@ -233,13 +247,13 @@ priv fn place_knocker(mut d: Display, t: u64, at: [u32; 2]) {
 /// Where it shows in these pixels of a window, which are those of the view.
 priv fn spot_of_box(b: hemo.BoxPicture, at: hemo.ui.Part) -> Option<hemo.ui.Part> { hemo.ui.Part.at(b.x, b.y, b.lies.across, b.lies.high).on(at) }
 
-/// What of it that would be, if surfaces can show it there.
-priv fn Ring.rows_for(r: Ring, page: u32, b: hemo.BoxPicture, at: hemo.ui.Part, n: u32) -> Option<Rows> {
+/// What of it that would be, if surfaces can show it there: `of` of the page.
+priv fn Ring.rows_for(r: Ring, page: u32, b: hemo.BoxPicture, at: hemo.ui.Part, of: hemo.ui.Part, n: u32) -> Option<Rows> {
     let seen = spot_of_box(b, at)?
     let (left, top, high) = (seen.x0.to_i32() - at.x0.to_i32() - b.x, seen.y0.to_i32() - at.y0.to_i32() - b.y, seen.y1 - seen.y0)
     let lies = hemo.Lies { high, spare: b.lies.high + b.lies.spare - high, ..b.lies.moved(top) }
     let is_same = r.shown is .Some((p, m, _)) && p == page && (m.from, m.across, m.rows()) == (lies.from, lies.across, lies.rows())
-    .Some(Rows { lies, left: left.to_u32(), new: b.new.clone(), at: seen, bed: in_grid(seen, n)?, is_same })
+    .Some(Rows { lies, left: left.to_u32(), new: b.new.clone(), at: seen, bed: in_grid(hemo.ui.Part { y1: std.num.min(seen.y1, of.y1), ..seen }, n)?, is_same })
 }
 
 /// Whether it shows the same memory in the same pixels already, and whether nothing of that changed. Something may have before, while the page painted there and nobody drew: `Ring.note`.
@@ -252,6 +266,7 @@ priv fn Ring.has(r: Ring, page: u32, a: Rows) -> (bool, bool) {
 priv fn Ring.note(mut r: Ring, a: Rows) { for (x0, y0, x1, y1) in a.new {
     for h in mut r.slabs { h.note_rows(r.deep, x0, y0, x1, y1) }
     for h in mut r.others { h.note_rows(r.deep, x0, y0, x1, y1) }
+    if r.shown is .Some((_, l, _)) { r.strips.note(l, (x0, y0, x1, y1)) }
 } }
 
 /// The same for a spot in the memory of the page.
@@ -260,7 +275,8 @@ priv fn Slab.note_rows(mut h: Slab, deep: u32, x0: u32, y0: u32, x1: u32, y1: u3
 }
 
 /// Has its surfaces show that, with holes there for what lies below. Answers whether it can.
-priv fn show_ring(mut d: Display, t: u64, mut r: Ring, x: hemo.SheetPicture, a: Rows, n: u32, scale: f32, holes: [Option<hemo.ui.Part>; 2]) -> bool needs { std.os.Libc } {
+priv fn show_ring(mut d: Display, t: u64, mut r: Ring, x: hemo.SheetPicture, a: Rows, n: u32, scale: f32, holes: [Option<hemo.ui.Part>; 2]) -> bool needs { hemo.Paper, std.os.Libc } {
+    if d.way.keeps { return show_strips(mut d, t, mut r, x, a, n, scale, holes) }
     let (l, at, bed) = (a.lies, a.at, a.bed)
     let (is_gnome, count, tall) = (d.way.is_gnome, d.way.tops[t].through.count, bed.y1 - bed.y0)
     // What is no higher than both ends is one there, or somebody could see one of them new and the other not. No picture has more rows than lie in one piece everywhere in the memory.
@@ -508,6 +524,7 @@ priv fn hide_ring(mut d: Display, mut r: Ring) {
     r.shown = .None
     for h in mut r.slabs { hide_slab(mut d, mut h); h.hidden = .None }
     for h in mut r.others { hide_slab(mut d, mut h); h.hidden = .None }
+    end_strips(mut d, mut r)
 }
 
 /// Lays what stays over the rest of the page, each with a small picture of its own out of the same memory, or takes that away. The compositor takes its copy only once
@@ -551,22 +568,24 @@ priv fn show_covers(mut d: Display, t: u64, x: hemo.SheetPicture, stays: [hemo.S
 }
 
 /// This spot of the memory is another one now.
-priv fn Slab.note(mut h: Slab, p: hemo.ui.Part) {
-    h.stale = p.taken_from(h.stale)
-    h.stale.push(p)
-    if h.stale.len() <= MANY_SPOTS { return }
+priv fn Slab.note(mut h: Slab, p: hemo.ui.Part) { add_spot(mut h.stale, p) }
+
+priv fn add_spot(mut spots: Vec<hemo.ui.Part>, p: hemo.ui.Part) {
+    spots = p.taken_from(spots)
+    spots.push(p)
+    if spots.len() <= MANY_SPOTS { return }
     // The two with the least between them. All of them as one would take in what shows, and the compositor would read that again while the page may paint there.
     let (both, least) = (p, std.u64.MAX)
-    for i in 1..h.stale.len() { for k in 0..i {
-        let one = h.stale[i].with(h.stale[k])
-        let between = pixels_of_part(one) - pixels_of_part(h.stale[i]) - pixels_of_part(h.stale[k])
+    for i in 1..spots.len() { for k in 0..i {
+        let one = spots[i].with(spots[k])
+        let between = pixels_of_part(one) - pixels_of_part(spots[i]) - pixels_of_part(spots[k])
         if between < least {
             least = between
             both = one
         }
     } }
-    h.stale = both.taken_from(h.stale)
-    h.stale.push(both)
+    spots = both.taken_from(spots)
+    spots.push(both)
 }
 
 priv fn pixels_of_part(p: hemo.ui.Part) -> u64 { (p.x1 - p.x0).to_u64() * (p.y1 - p.y0).to_u64() }
@@ -576,6 +595,8 @@ fn Through.was_read(mut x: Through, buffer: u32) {
     if buffer == 0 { x.asked = 0 }
     x.page.was_read(buffer)
     x.box.was_read(buffer)
+    x.page.strips.was_read(buffer)
+    x.box.strips.was_read(buffer)
     for h in mut x.covers { if buffer == 0 || h.buffer == buffer { h.is_taken = false } }
 }
 
@@ -597,6 +618,10 @@ fn Display.end_page(mut d: Display, w: Window) { if d.way.find(w.id) is .Some(t)
 /// Takes the page away.
 priv fn drop_page(mut d: Display, t: u64) {
     let (page, box) = (std.mem.replace(mut d.way.tops[t].through.page, Ring {}), std.mem.replace(mut d.way.tops[t].through.box, Ring {}))
+    if page.strips.pool != 0 { for h in mut page.slabs { h.buffer = 0 } }
+    if box.strips.pool != 0 { for h in mut box.slabs { h.buffer = 0 } }
+    end_strips(mut d, mut page)
+    end_strips(mut d, mut box)
     let all = move page.slabs
     all.append_move(move page.others)
     all.append_move(move box.slabs)

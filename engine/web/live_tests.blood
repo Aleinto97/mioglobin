@@ -324,6 +324,58 @@ test "lists by class, name and form follow each change that matters to them" {
     assert d.run("told.join()") == "21021,21021,11021,11121,12121,12131,12121,12120,12110,12111,11100"
 }
 
+test "deleting a property of a style or a field of a form does nothing, and is no error" {
+    let d = Desk.new()
+    assert d.run(r##"(() => { 'use strict'; document.body.innerHTML = '<form><input name=a style="color: red">'; const [form] = document.forms, { style } = form.a
+        const told = [delete style.color, delete style.opacity, delete getComputedStyle(form.a).color, delete form.a, style.color, form.a.name]; try { delete style[0] } catch (e) { told.push(e.name) } return told.join() })()"##) == "true,true,true,true,red,a,TypeError"
+}
+
+test "lists of elements stay as they are while only text comes and goes" {
+    let d = Desk.new()
+    let _ = d.run("document.body.innerHTML = '<table><tr><td>a<td>b</table>'; const [row] = document.querySelector('table').rows; row.cells.length")
+    let version = d.p.dom.tree_version - d.p.dom.words_moved
+    assert d.run("row.cells[0].innerHTML = 'c &amp; d'; row.cells[1].textContent = 'e'; row.cells[1].append('f'); [row.cells.length, row.cells[1].childNodes.length].join()") == "2,2"
+    assert d.p.dom.tree_version - d.p.dom.words_moved == version
+    assert d.run("const cells = row.cells, was = cells.length; row.append('x', document.createElement('td')); was + ',' + cells.length") == "2,3"
+}
+
+test "a form finds what it has by name wherever that is, and however many share one" {
+    let d = Desk.new()
+    let _ = d.run(r##"document.body.innerHTML = '<input name=many form=f id=first><form id=f><select name=s></select><img name=s id=no><img name=pic><input type=image name=pic><fieldset name=set><input name=in></fieldset></form><img name=far>' + '<input name=many form=f>'.repeat(20)
+        const f = document.getElementById('f'), say = x => x === undefined || x === null ? '-' : x.length > 1 ? x.length + x[0].id : x.localName, all = () => ['s', 'pic', 'many', 'in', 'set', 'far'].map(k => say(f[k]) + say(f.elements[k])).join()"##)
+    assert d.run("all()") == "selectselect,img-,21first21first,inputinput,fieldsetfieldset,--"
+    // Where few share a name, an index knows them.
+    let word = d.p.dom.words.find("s") ?? dom.NO_WORD
+    assert (d.p.dom.with_id(word, dom.DOCUMENT, true) ?? []).len() == 2 && d.p.dom.with_id(word, dom.DOCUMENT) == .Some([])
+    assert d.run("f.s.name = 'in'; f.elements.set.elements.in.id = 'x'; document.getElementById('first').removeAttribute('form'); [all(), f.x.name, f.elements.set.elements.namedItem('in').id, f.elements.set.elements.namedItem('set'), document.getElementsByName('in').length].join()") == "img-,img-,2020,22,fieldsetfieldset,--,in,x,,2"
+    assert d.run("f.remove(); all()") == "img-,img-,--,22,fieldsetfieldset,--"
+}
+
+test "elements whose name is empty are found by name, and no control of a form" {
+    let d = Desk.new()
+    assert d.run(r##"document.body.innerHTML = '<input name=""><div name=""><b><form><input name=""></form>'; const all = document.getElementsByName(''), form = document.forms[0]; [all.length, all[0]?.localName, form[''], form.elements[''], form.elements.namedItem('')].join()"##) == "3,input,,,"
+}
+
+test "a form still finds a field by the name that it had when a script asked for it" {
+    let d = Desk.new()
+    let _ = d.run("document.body.innerHTML = '<form id=f><input name=a value=1><input name=b value=2></form>'; const f = document.getElementById('f'), one = f.a; one.name = 'c'; f.elements.b.name = 'd'; 1")
+    // Only what was asked for on the form itself, and only while it is one of its own: .work/exp/tmp/lang/frames/pastnames.js.
+    assert d.run("[f.a.value, 'a' in f, f.elements.a, f.b, f.c.value, f.d.value].join()") == "1,true,,,1,2"
+    assert d.run("const w = document.createElement('input'); w.name = 'a'; w.value = 3; f.append(w); const now = f.a.value; one.remove(); w.remove(); now + f.a") == "3undefined"
+    // A page may make up new names for as long as it is open.
+    assert d.run("const x = f.elements[0]; for (let i = 0; i < 25000; i++) { x.name = 'row' + i; f['row' + i] } [f.row24999 === x, f.row24998 === x].join()") == "true,true"
+    d.p.dom.forget_words()
+    assert d.p.dom.past_names.len() <= 10_000 && d.p.dom.words.find("row24998").is_some() && d.p.dom.words.find("row2").is_none()
+    assert d.run("document.body.innerHTML = '<form id=f><input name=a value=1></form>'; const f2 = document.getElementById('f'), e2 = f2.a; e2.remove(); const x2 = f2.a; f2.append(e2); e2.name = 'c'; [String(x2), String(f2.a)].join()") == "undefined,undefined"
+    assert d.run("document.body.innerHTML = '<form id=f><input name=a value=1></form><form id=g></form>'; const f3 = document.getElementById('f'), g3 = document.getElementById('g'), e3 = f3.a; e3.name = 'b'; g3.append(e3); const one3 = [String(f3.a), String(g3.a)].join(); f3.append(e3); one3 + '|' + String(f3.a)") == "undefined,undefined|undefined"
+}
+
+test "a box that is half on isn't :checked, whatever its own state is" {
+    let d = Desk.new()
+    let _ = d.run("document.body.innerHTML = '<input id=x type=checkbox checked>'; const x = document.getElementById('x'), s = () => +x.matches(':checked') + '' + +x.matches(':indeterminate')")
+    assert d.run("const r = [s()]; x.indeterminate = true; r.push(s(), x.checked); x.type = 'radio'; r.push(s()); x.type = 'checkbox'; x.indeterminate = false; r.push(s()); r.join()") == "10,01,true,10,10"
+}
+
 test "a new last row goes behind the one that was last, wherever that is" {
     let d = Desk.new()
     let _ = d.run("const table = document.body.appendChild(document.createElement('table')), made = html => { table.innerHTML = html; const row = table.insertRow(-1), is_last = [...table.rows].at(-1) === row; row.id = 'new'; return is_last + row.parentNode.outerHTML }")
@@ -388,6 +440,11 @@ test "what a script read of a rule doesn't outlive the next change" {
         ("0", "red,1px,5,color"), ("style.color = 'blue'", "blue,1px,5,color"), ("sheet.insertRule('b { color: lime }', 0)", "blue,1px,5,color"), ("sheet.cssRules[0].style.color = 'green'", "blue,1px,5,color"),
         ("style.removeProperty('margin-top')", "blue,,4,color"), ("rule.selectorText = 'a'", "blue,,4,color"), ("style.cssText = 'top: 0; color: tan'", "tan,,2,top"), ("style.cssText = ''", ",,0,"), ("style.setProperty('color', 'red')", "red,,1,color"),
     ] { assert d.run("say(); $change; say()") == want }
+}
+
+test "a style attribute comes with cssText, however empty, but not with a property that is taken away" {
+    let d = Desk.new()
+    assert d.run("const p = document.createElement('p'), has = () => p.hasAttribute('style'); p.style.color = ''; const first = has(); p.style.cssText = ''; [first, has(), p.outerHTML].join()") == "false,true,<p style=\"\"></p>"
 }
 
 test "what `&` weighs, also after the rule around it has changed" {

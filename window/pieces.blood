@@ -167,6 +167,8 @@ priv fn show_pieces(mut d: Display, t: u64, fresh: [hemo.ui.Part]) {
         // would throw us out.
         let (x0, y0) = (points(at.x0, scale), points(at.y0, scale))
         let (x1, y1) = (std.num.max(if at.x1 == width { size.0 } else { points(at.x1, scale) }, x0 + 1), std.num.max(if at.y1 == height { size.1 } else { points(at.y1, scale) }, y0 + 1))
+        // Where the desktop keeps what shows, the other leaf is only free once no part shows it any more. Plasma goes on to read that one until something is new.
+        if spots.is_empty() && d.way.keeps && p.front != i { spots.push(hemo.ui.Part { x1: at.x0 + 1, y1: at.y0 + 1, ..at }) }
         let there: Option<[i32; 4]> = .Some([x0.to_i32(), y0.to_i32(), (x1 - x0).to_i32(), (y1 - y0).to_i32()])
         if p.told != there {
             p.told = there
@@ -180,7 +182,7 @@ priv fn show_pieces(mut d: Display, t: u64, fresh: [hemo.ui.Part]) {
             p.is_taken[i] = true
             p.front = i
         }
-        let open = d.way.tops[t].open_in(at, [x0.to_i32(), y0.to_i32()], scale, has_corners(d, t))
+        let open = d.way.tops[t].open_in(at, [x0.to_i32(), y0.to_i32()], scale, if has_corners(d, t) { d.round() } else { 0 })
         let solid: Option<(u32, u32, Vec<[i32; 4]>)> = .Some((x1 - x0, y1 - y0, open.clone()))
         if p.solid != solid {
             p.solid = solid.clone()
@@ -198,12 +200,12 @@ priv fn drop_buffers(mut d: Display, t: u64, p: Piece) { for i in 0..2u64 {
 } }
 
 /// Where one can look through these pixels, as the compositor counts from their corner, so that nobody paints what is behind the rest.
-priv fn Top.open_in(w: Top, at: hemo.ui.Part, from: [i32; 2], scale: f32, is_round: bool) -> Vec<[i32; 4]> {
-    let ((width, height), r, open): ((u32, u32), i32, Vec<[i32; 4]>) = (w.size, ROUND.to_i32(), [])
+priv fn Top.open_in(w: Top, at: hemo.ui.Part, from: [i32; 2], scale: f32, round: u32) -> Vec<[i32; 4]> {
+    let ((width, height), r, open): ((u32, u32), i32, Vec<[i32; 4]>) = (w.size, round.to_i32(), [])
     // What lies over a page may let some of it through.
     if w.bed is .Some(b) && b.of_both(at).is_some() { return [[0, 0, width.to_i32(), height.to_i32()]] }
-    if w.bed.is_none() && w.film.spot is .Some(s) { open.push(points_around(s.seen, scale)) }
-    if is_round { for x in [0i32, width.saturating_sub(ROUND).to_i32()] { for y in [0i32, height.saturating_sub(ROUND).to_i32()] { open.push([x, y, x + r, y + r]) } } }
+    if w.film.spot is .Some(s) { open.push(points_around(s.seen, scale)) }
+    if r > 0 { for x in [0i32, width.saturating_sub(round).to_i32()] { for y in [0i32, height.saturating_sub(round).to_i32()] { open.push([x, y, x + r, y + r]) } } }
     [[o[0] - from[0], o[1] - from[1], o[2] - from[0], o[3] - from[1]] for o in open]
 }
 
@@ -248,6 +250,7 @@ priv fn hear_bell(mut d: Display, t: u64, id: u32, at: u32) {
         d.way.tops[t].is_coming = false
         d.way.tops[t].is_hidden = false
         d.way.tops[t].began = .Some(at)
+        if !d.way.copies && d.way.shows_parts && d.way.tops[t].pieces.any({ p => p.front < 2 && p.is_taken[p.front] }) { d.way.keeps = true }
     }
     // One that nobody saw for long was asked for the last time long ago.
     let about = std.num.max(d.way.tops[t].next, d.way.tops[t].through.asked)

@@ -29,11 +29,11 @@ test "shortcuts on a Mac" {
     for (key, code, mods) in [("ö", "Semicolon", command), ("Dead", "BracketLeft", command), ("˚", "KeyK", command | alt), ("Dead", "KeyN", command | alt)] { assert is_for_menu(press(key, code, mods)) }
     for (key, code, mods) in [("v", "KeyV", command), ("м", "KeyV", command), ("ö", "Semicolon", 0u8), ("ArrowUp", "ArrowUp", command), ("Meta", "MetaLeft", command)] { assert !is_for_menu(press(key, code, mods)) }
     assert is_to_paste(command | shift, command) && is_to_paste(command | shift | alt, command) && !is_to_paste(command | alt, command) && !is_to_paste(control | shift | alt, control)
-    let words = "title=\"New tab (Ctrl+T)\" ['Reopen closed tab', 'Ctrl+Shift+T'] 'Ctrl+Alt+S' 'Ctrl+H' 'Ctrl++' 'Alt+Left' m.ctrlKey"
+    let words = "title=\"New tab (Ctrl+T)\" ['Reopen closed tab', 'Ctrl+Shift+T'] 'Ctrl+Alt+S' 'Ctrl+H' 'Ctrl++' 'Alt+Left' 'Del' (Shift+Delete) m.ctrlKey"
     for (word, there) in MAC_WORDS { words = words.replace(word, there) }
-    assert words == "title=\"New tab (⌘T)\" ['Reopen closed tab', '⇧⌘T'] '⌥⌘S' '⌘Y' '⌘+' '⌘←' m.metaKey"
-    // Without these the interface would speak of a folder and a keyring there again.
-    for word in ["Show in folder", "your keyring"] { assert INTERFACE.contains(word) && MAC_WORDS[..].any({ w => w.0 == word }) }
+    assert words == "title=\"New tab (⌘T)\" ['Reopen closed tab', '⇧⌘T'] '⌥⌘S' '⌘Y' '⌘+' '⌘←' '⌫' (⇧⌦) m.metaKey"
+    // Without these the interface would speak of a folder, a keyring and a key there again that no MacBook has.
+    for word in ["Show in folder", "your keyring", "'Del'"] { assert INTERFACE.contains(word) && MAC_WORDS[..].any({ w => w.0 == word }) }
 }
 
 test "a large mouse pointer of a page stays off what is ours" {
@@ -141,11 +141,16 @@ test "zoom goes in steps and stops at the ends" {
 
 test "the lightest text and the red signs keep their contrast even on pressed tools" {
     for (root, dark) in [("html", false), ("html", true), ("html.private", false)] {
-        let p = css.paper("$root\n  button#zoom.tool[aria-expanded=true]\n  button#capture.tool\n  button#safety.plain\n  b#as.you\n  span#marked.soft")
+        let p = css.paper("$root\n  button#zoom.tool[aria-expanded=true]\n  button#capture.tool\n  button#safety.plain\n  b#as.you\n  span#marked.soft\n  b#ground\n  div#strip\n    b#over.soft\n  input#plugin-at\n  main#start")
         p.view.dark = dark
+        p.view.width = 1200.0
         let _ = p.sheet(INTERFACE.split("<style>")[1].split("</style>")[0])
-        let _ = p.sheet("#marked { background: var(--mark) }")
+        let _ = p.sheet("#marked { background: var(--mark) } #ground { background: var(--strip) } #over { background: var(--hover) }")
         p.update()
+        // One sees what the mouse is over, and reads it.
+        let over = p.style("over")
+        assert layout.contrast(over.background_color, p.style("ground").background_color) > 1.08 && layout.contrast(over.color, over.background_color) >= 4.5
+        assert p.c.styles[p.c.pseudo(p.id("start"), .Before) ?? 0].display != .None
         let pressed = p.style("zoom").background_color
         for id in ["zoom", "safety"] { assert layout.contrast(p.style(id).color, pressed) >= 4.5 }
         for id in ["as", "marked"] { assert layout.contrast(p.style(id).color, p.style(id).background_color) >= 4.5 }
@@ -154,12 +159,24 @@ test "the lightest text and the red signs keep their contrast even on pressed to
         p.update()
         for id in ["zoom", "safety", "capture"] { assert layout.contrast(p.style(id).color, pressed) >= 4.5 }
         for id in ["as", "marked"] { assert layout.contrast(p.style(id).color, p.style(id).background_color) >= 7.0 }
+        assert layout.contrast(p.style("plugin-at").border_color.top, p.style("plugin-at").background_color) >= 7.0 && p.style("plugin-at").border.top == 1.0 && p.style("plugin-at").outline_width == 0.0
+        p.d.focus = p.id("plugin-at")
+        p.update()
+        assert p.style("plugin-at").outline_width == 1.0
+        p.d.focus = dom.NONE
         // A contrast theme has its own.
         let theme = css.Forced { canvas: 0x202020, text: 0xFFFFFF, link: 0x75E9FC, gray: 0xA6A6A6, selected: 0x8EE3F0, selected_text: 0x263B50, button: 0x202020, button_text: 0xFFFFFF }
         p.view.forced = .Some(theme)
         p.update()
         for id in ["zoom", "as"] { assert p.style(id).background_color == css.opaque(theme.selected) && p.style(id).color == css.opaque(theme.selected_text) }
         for id in ["safety", "capture"] { assert p.style(id).color == css.opaque(if id == "safety" { theme.text } else { theme.selected }) }
+        // All grounds are one there: a field has its edge, a firmer one with the keyboard, and the hatched cells are gone.
+        let field = p.style("plugin-at")
+        assert field.border_color.top == css.opaque(theme.text) && field.border.top == 1.0 && field.outline_width == 0.0
+        assert p.c.styles[p.c.pseudo(p.id("start"), .Before) ?? 0].display == .None
+        p.d.focus = p.id("plugin-at")
+        p.update()
+        assert p.style("plugin-at").outline_width == 1.0
     }
 }
 
@@ -267,13 +284,13 @@ test "between two free edges the window has a round corner, in whatever pieces i
     }
 }
 
-/// A window of 12 by 10 pixels with a hint and a line around it, over a page in this part of it that is scrolled so far: each place on that has a colour
+/// A window of 12 by 10 pixels with a hint and a line around it and corners that are so round, over a page in this part of it that is scrolled so far: each place on that has a colour
 /// of its own.
-priv fn window_at(x: i32, y: i32, sheet: Part) -> Vec<u32> {
+priv fn window_at(x: i32, y: i32, sheet: Part, round: u32) -> Vec<u32> {
     let out: Vec<u32> = []
     for row in 0..10u32 {
         let line: Vec<u32> = [if Part.of(i, row, 1, 1).of_both(sheet).is_none() { 0xFFAA_AAAA } else if row >= 8 && i < 5 { 0xFFFF_FFFF } else { 0xFF00_0000 + ((row.to_i32() + y) * 1000 + i.to_i32() + x).to_u32() } for i in 0..12u32]
-        draw_edge(mut line, 0, row, 12, 10, 15, [0, 0])
+        draw_edge(mut line, 0, row, 12, 10, 15, [round, round])
         out.append_move(line)
     }
     out
@@ -296,8 +313,8 @@ test "what goes along with the mouse lies over the window, also where a part of 
 
 test "a page slides, but not what lies over it, nor the line around the window" {
     // Below the bar, and beside the tabs with a margin around it.
-    for sheet in [Part { x0: 0, y0: 2, x1: 12, y1: 10 }, Part { x0: 3, y0: 1, x1: 11, y1: 9 }] { for (right, down) in [(0i32, -3i32), (0, 2), (4, 0), (-1, 1), (0, -20)] {
-        let (last, next) = (window_at(50, 50, sheet), window_at(50 - right, 50 - down, sheet))
+    for (sheet, round) in [(Part { x0: 0, y0: 2, x1: 12, y1: 10 }, 0u32), (Part { x0: 3, y0: 1, x1: 11, y1: 9 }, 0), (Part { x0: 0, y0: 3, x1: 12, y1: 10 }, 3)] { for (right, down) in [(0i32, -3i32), (0, 2), (4, 0), (-1, 1), (0, -20)] {
+        let (last, next) = (window_at(50, 50, sheet, round), window_at(50 - right, 50 - down, sheet, round))
         let shown = last.clone()
         for y in sheet.y0.to_i32()..sheet.y1.to_i32() { for x in sheet.x0.to_i32()..sheet.x1.to_i32() {
             let (from, row) = (x - right, y - down)
@@ -306,7 +323,7 @@ test "a page slides, but not what lies over it, nor the line around the window" 
             shown[(y * 12 + x).to_u64()] = if is_there { last[(row * 12 + from).to_u64()] } else { next[(y * 12 + x).to_u64()] }
         } }
         let stays: Vec<Part> = if Part.of(0, 8, 5, 2).of_both(sheet) is .Some(p) { [p] } else { [] }
-        stays.append_move(edges(right, down, sheet, 12, 10))
+        stays.append_move(edges(right, down, sheet, 12, 10, round))
         for p in left_behind(stays, right, down, sheet) {
             let p = p.inside(12, 10) ?? continue
             for y in p.y0..p.y1 { for x in p.x0..p.x1 { shown[(y * 12 + x).to_u64()] = next[(y * 12 + x).to_u64()] } }
@@ -436,7 +453,7 @@ test "a page that took the place of the empty tab before the interface was there
                 let (s, d) = (Shell { is_focused: true, is_typing: true, given: 3, here: "Shout", extras: "[[]]", ..plain_shell(1) }, Desktop { display: hemo.window.Display.new(-1), wishes: hemo.window.Wishes.open() })
                 let _ = serve(mut s, mut d, mut b, "ui.ready", .Null)
                 // Plugins may be faster than it, and it hears of them again.
-                assert s.here == "" && s.extras == "[]"
+                assert s.here == "null" && s.extras == "[]"
                 assert s.is_typing == typed && b.sent(page).any({ m => m is .Focused(true) }) != typed
                 // What it says of the page counts unless a key gave it the keyboard since.
                 for (given, stays) in [(0u32, false), (2, true), (3, false)] {
@@ -500,6 +517,22 @@ test "an address goes to the tab in which it was typed, even if another program 
     } }
 }
 
+test "after a plugin was removed or brought back the answer has no word in it, as then alone all windows draw their Settings anew" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let _ = b.pretend_tab("https://a.example/", 0, 1)
+            let at = "https://a.example/plugin.json"
+            let .Ok(copy) = try hemo.PluginCopy.checked(at, "", "{\"api\":1,\"name\":\"A\",\"pages\":[\"a.example\"]}", "", "body{color:red}", "", 7) else { assert false; return }
+            b.install_plugin(copy)
+            let (s, d) = (plain_shell(1), Desktop { display: hemo.window.Display.new(-1), wishes: hemo.window.Wishes.open() })
+            for (what, left) in [("remove", 0u64), ("bring", 1)] {
+                let answer = serve(mut s, mut d, mut b, "ui.plugin", std.json.Value.parse("{\"do\":\"$what\",\"at\":\"$at\"}") ?? .Null)
+                assert "$answer ${b.plugins.len()}" == "{} $left"
+            }
+        }
+    } }
+}
+
 test "a window draws its bar where the page before still shows, while the one that somebody went to has no picture yet" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
@@ -511,6 +544,24 @@ test "a window draws its bar where the page before still shows, while the one th
                 let s = Shell { shown: page, page_by: std.u64.MAX, through: .Some((page + 1, was)), own: [Part.of(0, 40, 800, 3), Part.of(797, 40, 3, 560)], top, side, soiled: [Part.of(0, 0, 800, 600)], ..plain_shell(1) }
                 draw(mut s, mut d, mut b)
                 assert s.through == .Some((page + 1, was))
+            }
+        }
+    } }
+}
+
+test "a tab that paints where the desktop would read its last picture shows once that is there" {
+    if !std.os.linux() { return }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (_, page) = b.pretend_tab("https://a.example/", 0, 1)
+            b.pretend_picture(page, 800, 560)
+            for paints in [true, false] {
+                let (display, w) = hemo.window.desk_over_page(false)
+                let d = Desktop { display: move display, wishes: hemo.window.Wishes.open() }
+                let s = Shell { w, shown: page, page_by: std.u64.MAX, through: .Some((page + 1, Part.of(0, 40, 800, 560))), ..plain_shell(1) }
+                b.say(page, if paints { .WantsSheet } else { .Painted })
+                draw(mut s, mut d, mut b)
+                assert b.may_paint_there(page) == paints && s.through is .Some((shown, _)) && shown == if paints { page + 1 } else { page }
             }
         }
     } }
@@ -676,7 +727,7 @@ priv fn interface_with(states: [str], places: [(f32, f32)], pause: f64 = 1000.0)
 
 /// The same with any news, and a browser that gives the second of `answers` to a question with the first in it. Also says what the developer tools
 /// or a form error show, or without them what has the keyboard, and any status, as screen readers hear it. In `typed`, `©` copies, `↵` is
-/// Ctrl+Enter, `⌕` is Find, `⌦` is Delete and `⇐` marks one letter more to the left. With `⇆` the window goes to the back and comes to the front again.
+/// Ctrl+Enter, `⌕` is Find, `⌦` is Delete, `⌫` is Backspace and `⇐` marks one letter more to the left. With `⇆` the window goes to the back and comes to the front again.
 /// `last`: where the mouse clicks at the end. `button`: the one for `places` and `last`. `side`: where the
 /// tabs were when the browser ended. `high`: the window. `lost`: nobody hears when the button goes up.
 /// `listen`: hear announcements too, with this much time between messages. `held`: keys held during the clicks. `repeat`: keys are held down.
@@ -694,19 +745,19 @@ priv fn interface_told(news: [str], answers: [(str, str)], places: [(f32, f32)],
     let down = match button { 1 => 4u8, 2 => 2, _ => 1 }
     let steps = said + 2 + keys.len() + if places.is_empty() { 0 } else { places.len() + 1 }
     for i in 0..steps + if last.is_some() { 1 } else { 0 } {
-        if i == steps && last is .Some((x, y)) { for kind in [page.MouseKind.Down, .Up] { p.hear(.Mouse(page.Mouse { kind, x, y, button, buttons: if kind == .Up { 0 } else { down }, clicks: 1, mods: held }), now) } }
+        if i == steps && last is .Some((x, y)) { for kind in [page.MouseKind.Down, .Up] { p.hear(.Mouse(page.Mouse { kind, x, y, button, buttons: if kind == .Up { 0 } else { down }, clicks: if places.any({ p => p == (x, y) }) { 2 } else { 1 }, mods: held }), now) } }
         // What it is told before its script ran is lost.
         if i > 0 && i <= said { p.hear(.Told { id: 0, text: news[i - 1].clone() }, now) }
-        if i == said && !places.is_empty() { p.hear(.Told { id: 0, text: "{\"name\":\"frame\",\"data\":{\"buttons\":\":close\",\"large\":false}}" }, now) }
+        if i == said && !places.is_empty() { p.hear(.Told { id: 0, text: "{\"name\":\"frame\",\"data\":{\"buttons\":\":close\",\"large\":false,\"can\":\"minimize,maximize,menu\"}}" }, now) }
         if i > said && i - said - 1 < keys.len() {
             if i == said + 1 { p.hear(.Focused(true), now) }
             let c = keys[i - said - 1]
             let mods = match c { '©' => COMMAND, '↵' => page.CONTROL, '⇐' => page.SHIFT, _ => 0u8 }
-            let key = match c { '©' => "c", '⇐' => "ArrowLeft", '\n' | '↵' => "Enter", '\t' => "Tab", '\u{1b}' => "Escape", '⌦' => "Delete", '↓' => "ArrowDown", '↑' => "ArrowUp", '→' => "ArrowRight", '←' => "ArrowLeft", '☰' => "ContextMenu", '⇤' => "Home", '⇥' => "End", '⇞' => "PageUp", '⇟' => "PageDown", _ => std.text.from_scalar(c) }
+            let key = match c { '©' => "c", '⇐' => "ArrowLeft", '\n' | '↵' => "Enter", '\t' => "Tab", '\u{1b}' => "Escape", '⌦' => "Delete", '⌫' => "Backspace", '↓' => "ArrowDown", '↑' => "ArrowUp", '→' => "ArrowRight", '←' => "ArrowLeft", '☰' => "ContextMenu", '⇤' => "Home", '⇥' => "End", '⇞' => "PageUp", '⇟' => "PageDown", _ => std.text.from_scalar(c) }
             for on in [false, true] {
                 if c == '⇆' { p.hear(.Focused(on), now) }
                 else if c == '⌕' { if !on { p.hear(.Told { id: 0, text: "{\"name\":\"find\",\"data\":\"old words\"}" }, now) } }
-                else { p.hear(.Key(page.KeyPress { down: !on, key: key.clone(), code: "", text: if key.len() > 1 || on || mods > 0 { "" } else { key.clone() }, mods, repeat }), now) }
+                else { p.hear(.Key(page.KeyPress { down: !on, key: key.clone(), code: "", text: if on || mods > 0 || key != std.text.from_scalar(c) { "" } else { key.clone() }, mods, repeat }), now) }
             }
         }
         if i > said && !places.is_empty() {
@@ -776,6 +827,27 @@ test "a shortcut closes the menu that is open, and the field for finding has the
     }
 }
 
+test "the field for finding and a sheet in the same corner don't cover each other" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('try', what => ({ find: () => open_find(''), downloads: open_downloads, panel: () => $('panel-buttons').firstElementChild.click() })[what]())
+hemo.on('measure', what => {
+    const r = $(what).getBoundingClientRect()
+    run('ui.seen', { open, on: [r.x + 9, r.right - 9].map(x => document.elementFromPoint(x, r.y + 9)?.closest('.sheet')?.id).join() })
+})
+run('ui.ready')"##)
+    for (first, last, seen) in [("find", "panel", "\"open\":\"panel\",\"on\":\"panel,panel\""), ("panel", "find", "\"open\":\"\",\"on\":\"find,find\""), ("downloads", "find", "\"open\":\"\",\"on\":\"find,find\"")] {
+        let news = [
+            state.clone(), "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}",
+            "{\"name\":\"try\",\"data\":\"$first\"}", "{\"name\":\"try\",\"data\":\"$last\"}", "{\"name\":\"measure\",\"data\":\"$last\"}",
+        ]
+        let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        let got = ""
+        for x in asked { if x.contains("\"ui.seen\"") { got = x.clone() } }
+        assert "$wrong$first $last ${if got.contains(seen) { seen } else { got }}" == "$first $last $seen"
+    }
+}
+
 test "what is said of cleared tabs counts those that went, once all of them went or ask first" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=4u32]
     let asks = hemo.Tab { dialog: .Some(hemo.Dialog { kind: .Leave, message: "", initial: "" }), ..tabs[2].clone() }
@@ -807,26 +879,43 @@ priv fn and_then(news: [str], last: str) -> Vec<str> {
 
 test "a plugin whose plugin.json is in front is offered, and comes once somebody has read what it may do and wants it" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/plugin.json", title: "", session: Map.new(), told: Set.new() }
-    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"here\",\"data\":\"Keys\"}"]
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"here\",\"data\":{\"plugin\":\"Keys\",\"has\":false}}"]
     let onward = and_then(news, "{\"name\":\"onward\",\"data\":false}")
     for (keys, looks) in [("\t\t\n", true), ("\t\n", false), ("\u{1b}", false)] {
         let (asked, wrong, _) = interface_told(onward, [], [], 1000.0, keys)
         assert "$wrong${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("look") })} ${asked.any({ x => x.contains("ui.keep_login") })}" == "$looks false"
     }
-    let plugin = "{\"name\":\"plugin\",\"data\":{\"name\":\"Keys\",\"about\":\"Letters for links\",\"source\":\"github.com/you/keys\",\"commit\":\"3f2a9c1\",\"sum\":\"abc\",\"lines\":12,\"others\":2,\"may\":[\"Read pages\",\"Send it to b.example\",\"It can do no more.\"],\"had\":null,\"files\":[[\"main.js\",\"one <b>\"]]}}"
+    // Whoever has it already and opens that again wants a newer one, but nobody does who added it a moment ago.
+    let has = "{\"name\":\"here\",\"data\":{\"plugin\":\"Keys\",\"has\":true}}"
+    let cases: Vec<(Vec<str>, str, str, bool)> = [
+        (and_then([news[0].clone()], has), "", "has", false), (and_then(and_then([news[0].clone()], has), "{\"name\":\"onward\",\"data\":false}"), "\t\t\n", "", true),
+        // As it starts the browser says it twice.
+        (and_then(news, has), "", "", false), (and_then(news, news[1]), "", "new", false),
+    ]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => hemo.run('says', { text: $('offer').hidden ? '' : $('keeps').textContent + $('keep').textContent }), 300)")
+    for (told, keys, shows, looks) in cases {
+        let (asked, wrong, _) = interface_told(told, [], [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        let says = ""
+        for x in asked { if x.contains("\"says\"") { says = x.clone() } }
+        let said = if says.contains("You have this plugin.Look for a newer one") { "has" } else if says.contains("This is a plugin for Hemoglobin.What it may do") { "new" } else if says.contains("\"text\":\"\"") { "" } else { says }
+        assert "$wrong$said ${asked.any({ x => x.contains("\"ui.plugin\"") && x.contains("look") })}" == "$shows $looks"
+    }
+    let plugin = "{\"name\":\"plugin\",\"data\":{\"name\":\"Keys\",\"about\":\"Letters for links\",\"source\":\"github.com/you/keys\",\"commit\":\"3f2a9c1\",\"sum\":\"abc\",\"lines\":12,\"others\":2,\"may\":[[\"pages\",\"Read pages\"],[\"send\",\"Send it to b.example\"],[\"not\",\"It can do no more.\"]],\"had\":null,\"files\":[[\"main.js\",\"one <b>\"]]}}"
     // No has the keyboard, and Add is behind it. From the files it goes on to them.
     for (keys, adds) in [("\n", false), ("\u{1b}", false), ("\t\n", true), ("\t\t\n", false), ("\t\t\n\t\t\n", true)] {
         let (asked, wrong, here) = interface_told(and_then(news, plugin), [], [], 1000.0, keys)
         assert "$wrong${asked.any({ x => x.contains("\"add\"") && x.contains("\"abc\"") })} ${here.contains("Its files") && here.contains("one <b>")}" == "$adds ${keys == "\t\t\n"}"
     }
-    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: $('plugin').innerText.replace(/\\s+/g, ' '), more: [...$('plugin').querySelectorAll('.more')].map(x => x.innerText).join() }), 4000)")
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: $('plugin').innerText.replace(/\\s+/g, ' '), more: [...$('plugin').querySelectorAll('.more')].map(x => x.innerText).join() }), 4000); setTimeout(() => { $('plugin').tabIndex = -1; $('plugin').focus() }, 4000)")
     for (had, says, more) in [
         ("null", "Add “Keys”? From github.com/you/keys, commit 3f2a9c1. 12 lines. It can: Read pages Send it to b.example It can do no more. The author says: “Letters for links” Read its files No Add", "\"more\":\"\""),
-        ("[\"Read pages\"]", "Update “Keys”? From github.com/you/keys, commit 3f2a9c1. 12 lines, 2 new. Check the changes to its permissions. This version can:", "\"more\":\"Send it to b.example\""),
-        ("[\"Read pages\",\"Send it to b.example\"]", "12 lines, 2 new. No new permissions. This version can:", "\"more\":\"\""),
+        ("[[\"pages\",\"Read pages\"]]", "Update “Keys”? From github.com/you/keys, commit 3f2a9c1. 12 lines, 2 new. Check the changes to its permissions. This version can:", "\"more\":\"Send it to b.example\""),
+        ("[[\"pages\",\"Read pages\"],[\"send\",\"Send it to b.example\"]]", "12 lines, 2 new. No new permissions. This version can:", "\"more\":\"\""),
     ] {
-        let (asked, wrong, _) = interface_told(and_then(news, plugin.replace("\"had\":null", "\"had\":$had")), [], [], 5000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        let (asked, wrong, name) = interface_told(and_then(news, plugin.replace("\"had\":null", "\"had\":$had")), [], [], 5000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.any({ x => x.contains("\"says\"") && x.contains(says) && x.contains(more) })
+        // Narrator says the name of a question to its end, but of the words in it only the first line, whatever describes it (nine ways, 53054480935; the same in Chrome).
+        assert name.contains("Keys”? ") && name.contains("can: Read pages. ${if more.contains("b.example") { "New: " } else { "" }}Send it to b.example.")
     }
 }
 
@@ -856,6 +945,137 @@ test "the menu of a field has only what can be done there" {
         let (asked, wrong, _) = interface_told([state.clone(), "{\"name\":\"menu\",\"data\":{\"x\":50,\"y\":120,\"editable\":true,\"selected\":\"\",\"better\":[],\"$can\":true}}"], [], [], 1000.0, keys)
         assert "$wrong$can ${asked.any({ x => x.contains("\"ui.key\"") && x.contains("\"$does\"") })}" == "$can true"
     }
+}
+
+test "the plugin panel has its own button and title, and gives the keyboard back when the browser says that it is over" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write a note\",\"hidden\":false}]}"]
+    let answers = [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', opens => { const b = $('panel-buttons')?.firstElementChild; b?.focus(); if (opens) b?.click() }); run('ui.ready')")
+    // Escape goes to the panel first, whose page tells the browser when it is for nothing there.
+    let opened = and_then(and_then(news, "{\"name\":\"try\",\"data\":true}"), "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":0,\"why\":\"\"}}")
+    for side in ["top 240", "side 240"] {
+        for (told, keys, action) in [(opened.clone(), "", "open"), (and_then(news, "{\"name\":\"try\",\"data\":false}"), "☰↓\n", "hide")] {
+            let (asked, wrong, here) = interface_told(told, answers, [], 1000.0, keys, 1, .None, 0, side, 600.0, 1.0, false, html)
+            assert "$side $action $wrong${asked.any({ x => x.contains("\"panel.$action\"") && x.contains("\"plugin\":\"one\"") })} ${action == "hide" || here.contains("Notes: Write a note")}" == "$side $action true true"
+        }
+    }
+}
+
+test "after the plugin panel whoever clicked types in the page again, and whoever came by the keys is at its button" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let panels = "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write a note\",\"hidden\":false}]}"
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', detail => $('panel-buttons').firstElementChild.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))); run('ui.ready')")
+    for (clicks, to) in [(1u32, "page"), (0, "interface")] {
+        // The buttons are made anew while the panel is open, too.
+        let news = [state.clone(), panels.clone(), "{\"name\":\"try\",\"data\":$clicks}", panels.clone(), "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":0,\"why\":\"\"}}"]
+        let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        let focus = [x.clone() for x in asked if x.contains("\"ui.focus\"")]
+        assert "$clicks $wrong${!focus.is_empty() && focus[focus.len() - 1].contains("\"$to\"")}" == "$clicks true"
+    }
+}
+
+test "after somebody added a plugin its panel opens from the notice, though the button in the window comes later" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', what => document.querySelector(what)?.click()); run('ui.ready')")
+    // The notice goes once somebody opens that panel, also by its button, and not another one.
+    for (panel, what, opens) in [("one", "#notice button", "one"), ("", "#notice button", ""), ("one", "#panel-buttons > :last-child", "one"), ("one", "#panel-buttons > :first-child", "two")] {
+        let news = [
+            state.clone(), "{\"name\":\"plugin_added\",\"data\":{\"text\":\"“Notes” added\",\"panel\":\"$panel\"}}",
+            "{\"name\":\"panels\",\"data\":[{\"plugin\":\"two\",\"name\":\"Notes\",\"title\":\"Read\",\"hidden\":false},{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}", "{\"name\":\"try\",\"data\":\"$what\"}",
+        ]
+        let (asked, wrong, here) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 1000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        let opened = [x.clone() for x in asked if x.contains("\"panel.open\"")]
+        assert "$wrong${opened.len() == 1 && opened[0].contains("\"plugin\":\"$opens\"")} ${here.contains("“Notes” added")}" == "${opens != ""} ${opens != "one"}"
+    }
+}
+
+test "a plugin panel that stays empty says where to look, and one that was filled doesn't" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('try', () => $('panel-buttons').firstElementChild.click()); run('ui.ready')")
+    let news: Vec<str> = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false}]}", "{\"name\":\"try\",\"data\":null}"]
+    for (high, says) in [("", true), ("{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":90,\"why\":\"\"}}", false)] {
+        let told = if high == "" { news.clone() } else { and_then(news, high) }
+        let (_, wrong, here) = interface_told(told, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}"), ("\"panel.icon\"", "{\"icon\":\"\"}")], [], 3000.0, "", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+        assert "$wrong${here.contains("Nothing here yet")}" == "$says"
+    }
+}
+
+test "the plugin panel stays in a low window, listens only to its own frame, and the next tab removes it" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "A", session: Map.new(), told: Set.new() } for id in 1..=2u32]
+    let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('try', () => $('panel-buttons')?.firstElementChild?.click())
+hemo.on('measure', () => {
+    const r = $('panel')?.getBoundingClientRect(), f = $('panel')?.querySelector('iframe')
+    run('ui.seen', { named: $('panel-name')?.textContent === 'كتبي', fits: !!f && r.x >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && f.clientHeight > 80, gone: !f })
+})
+run('ui.ready')"##)
+    let measure = "{\"name\":\"measure\",\"data\":null}"
+    let news = [state.clone(), "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"كتبي\",\"title\":\"Read\",\"hidden\":false}]}", "{\"name\":\"try\",\"data\":null}", "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/7\",\"high\":900}}", "{\"name\":\"panel_high\",\"data\":{\"plugin\":\"one\",\"address\":\"about:panel/6\",\"high\":0}}", measure.clone(), state.replace("\"active\":1", "\"active\":2"), measure]
+    let (asked, wrong, _) = interface_told(news, [("\"panel.open\"", "{\"address\":\"about:panel/7\"}")], [], 1000.0, "", 1, .None, 0, "side 240", 250.0, 1.0, false, html, 740.0)
+    let reads = [x.clone() for x in asked if x.contains("ui.seen")]
+    assert wrong == "" && reads.len() == 2 && reads[0].contains("\"named\":true,\"fits\":true,\"gone\":false") && reads[1].contains("\"gone\":true")
+}
+
+test "the address finds a hidden plugin panel by name and opens that one, not a command or the first plugin" {
+    let news = ["{\"name\":\"state\",\"data\":${password_question().replace("\"offer\":{\"host\":\"a.example\",\"name\":\"ada\"}", "\"offer\":null")}}", "{\"name\":\"panels\",\"data\":[{\"plugin\":\"one\",\"name\":\"Notes\",\"title\":\"Write\",\"hidden\":false},{\"plugin\":\"two\",\"name\":\"Keys\",\"title\":\"Type\",\"hidden\":true}]}", "{\"name\":\"address\",\"data\":false}"]
+    let answers = [("\"text\":\"\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.suggest\"", "{\"go\":{\"url\":\"https://s.example/\",\"search\":true},\"found\":[${describe_place(hemo.Suggestion { url: "https://b.example/", title: "Keys 鍵", tab: 9 })}],\"last\":[]}"), ("\"panel.open\"", "{\"address\":\"about:panel/5\"}")]
+    for side in ["top 240", "side 240"] { for name in ["Keys", "鍵"] {
+        let (asked, wrong, _) = interface_told([s.replace("Keys", name) for s in news], answers, [], 1000.0, "$name↓\n", 1, .None, 0, side)
+        assert "$side $name $wrong${asked.any({ x => x.contains("\"panel.open\"") && x.contains("\"plugin\":\"two\"") })}" == "$side $name true"
+    } }
+}
+
+test "at the side the address finds what the browser can do also by what others call it" {
+    let news = [state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":true}"]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); new MutationObserver(() => run('ui.says', { all: $('suggest').textContent })).observe($('suggest'), { childList: true })")
+    for (words, name) in [("split", "Open something side by side"), ("hide", "Put the side away"), ("sidebar", "Put the side away"), ("vertical tabs", "Tabs on top"), ("profile", "New space"), ("workspace", "New space"), ("extension", "Plugins"), ("incognito", "New private window")] {
+        let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}")], [], 1000.0, words, 1, .None, 0, "side 240", 600.0, 1.0, false, html)
+        let last = ""
+        for x in asked { if x.contains("\"ui.says\"") { last = x.clone() } }
+        assert "$words $wrong${last.contains(name)}" == "$words true"
+    }
+}
+
+test "the plugin panel buttons without room, or that somebody hid, are in the menu instead and a private window has none" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    // Somebody took the button of the last one out.
+    let all = ["{\"plugin\":\"$i\",\"name\":\"P$i\",\"title\":\"Write\",\"hidden\":${i == 16}}" for i in 1..=16u32]
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"panels\",\"data\":[${std.text.join(all, ",")}]}", "{\"name\":\"more\",\"data\":null}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('measure', () => {
+    const buttons = document.querySelectorAll('#panel-buttons button:not([hidden])'), menu = [...$('menu').children].filter(e => e.textContent.startsWith('Open P'))
+    run('ui.seen', { all: buttons.length + menu.length, last: menu.at(-1)?.textContent, room: side || $('field').offsetWidth >= 240 })
+}); run('ui.ready')"##)
+    for (side, wide, kind) in [("top 240", 540.0f32, ""), ("side 240", 740.0, ""), ("top 240", 740.0, "private")] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, html.replace("{KIND}", kind), wide)
+        let want = if kind == "" { "\"all\":16,\"last\":\"Open P16\",\"room\":true" } else { "\"all\":0,\"room\":true" }
+        assert wrong == "" && asked.any({ x => x.contains("ui.seen") && x.contains(want) })
+    }
+}
+
+test "beside the buttons of a Mac the side has room for that of one plugin, right behind Reload, on an empty tab as well" {
+    let panels = "{\"name\":\"panels\",\"data\":[${std.text.join(["{\"plugin\":\"$i\",\"name\":\"P$i\",\"title\":\"Write\",\"hidden\":false}" for i in 1..=2u32], ",")}]}"
+    let html = INTERFACE.replace("run('ui.ready')", r##"hemo.on('measure', () => {
+    const at = e => e.getBoundingClientRect(), [reload, more] = [at($('reload')), at($('more'))], all = [...$('panel-buttons').querySelectorAll('button:not([hidden])')].map(at)
+    run('ui.seen', { buttons: all.length, behind: all.every(r => r.width > 24 && Math.abs(r.x - reload.right - 2) < 1 && r.right <= more.x) && more.right <= $('bar').clientWidth })
+}); run('ui.ready')"##)
+    for url in ["https://a.example/", "about:blank"] {
+        let t = hemo.Tab { id: 1, page: 1, live: 1, url: url.clone(), title: "", session: Map.new(), told: Set.new() }
+        let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"frame\",\"data\":{\"room\":68,\"large\":false}}", panels.clone(), "{\"name\":\"measure\",\"data\":null}"]
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "side 240", 600.0, 1.0, false, html, 1000.0)
+        assert "$url $wrong${asked.any({ x => x.contains("\"buttons\":1,\"behind\":true") })}" == "$url true"
+    }
+}
+
+test "the picture of a website stands in the middle of its row in the bookmark bar" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let star = hemo.Pin { folder: hemo.BAR, is_folder: false, url: "https://b.example/", title: "B", icon: "data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=", is_shut: false }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"kept\",\"data\":${describe_kept([star], [hemo.Space {}])}}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('measure', () => { const [row, img] = ['.book', '.book img'].map(s => document.querySelector(s).getBoundingClientRect()); run('ui.seen', { middle: Math.abs(img.y + img.height / 2 - row.y - row.height / 2) < 1 }) }); run('ui.ready')")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "top 240 bar", 600.0, 1.0, false, html)
+    assert wrong == "" && asked.any({ x => x.contains("ui.seen") && x.contains("\"middle\":true") })
 }
 
 test "what plugins can do is in the menu of the page and in the address bar, and what they say shows" {
@@ -915,6 +1135,13 @@ test "the interface starts, has its bar, and shows whatever a tab can be" {
     let answers = [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[\"Chrome\"]"), ("ui.logins", "{\"is_open\":true,\"about\":\"\",\"keys\":[],\"all\":[]}")]
     let (asked_new, wrong_new, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], answers, [], 1000.0, "↓↓\n")
     assert wrong_new == "" && asked_new.any({ x => x.contains("ui.others") }) && asked_new.any({ x => x.contains("ui.logins") }) && !asked_new.any({ x => x.contains("ui.import") })
+    // Without another browser here there is one line, for a file.
+    let (asked_file, wrong_file, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "↓\n")
+    assert wrong_file == "" && asked_file.any({ x => x.contains("ui.import_stars") })
+    // Its star is no word of its name.
+    let there = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => { const e = $('offer0'); if (e) e.tabIndex = -1, e.focus() }, 200)")
+    let (_, _, called) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", "{\"found\":[]}"), ("ui.others", "[]")], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, there)
+    assert called.contains("\"Bring your bookmarks in a file from another browser\"")
     // But not if a new tab has to be bare. What it can bring back says no names then.
     let bare = "{\"found\":[],\"last\":[\"\",\"\"],\"bare\":true}"
     let (asked_bare, wrong_bare, _) = interface_told(["{\"name\":\"state\",\"data\":$new}"], [("ui.suggest", bare.clone()), ("ui.others", "[\"Chrome\"]")], [], 1000.0, "↓\n")
@@ -1019,7 +1246,7 @@ test "whichever tab hears or sees the user, the window says so wherever its tabs
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", captures: if id == 2 { "camera microphone" } else { "" }, session: Map.new(), told: Set.new() } for id in 1..=3u32]
     let key = "{\"name\":\"side\",\"data\":null}"
     // Above the page, at the foot of the side, and above the page once the side is away.
-    for (keys, x, y) in [(0u64, 790.0f32, 58.0f32), (1, 30.0, 576.0), (2, 30.0, 18.0)] {
+    for (keys, x, y) in [(0u64, 824.0f32, 58.0f32), (1, 30.0, 576.0), (2, 30.0, 18.0)] {
         // With the mouse, which gives the keyboard to what it presses, and with a finger.
         for (active, finger) in [(1u32, 0u8), (2, 0), (1, 1), (2, 1)] {
             let news: Vec<str> = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], active, false, false, false, [])}}"]
@@ -1071,12 +1298,20 @@ test "what stays at the side opens with a click, and tabs go there and back with
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$finger $wrong$wanted\n") }
     } }
     assert missing == ""
+    // One that leaves the side has the picture of what hung from the mouse: its place in the list is empty. And it hangs just as it was taken.
+    let (out, _, _) = interface_told(news, [], [third, (60.0, 270.0), (400.0, 300.0)], 1000.0, "", 0)
+    let asked = std.json.Value.parse(out.find({ x => x.contains("ui.carry") }) ?? "")?
+    let its = [asked.get("params")?.get(name)?.as_f64() ?? 0.0 for name in ["left", "x", "top", "y", "width"]]
+    assert its[0] == its[1] && its[2] - its[3] == 25.0 && its[4] > 200.0
     let rows = news.clone()
     for _ in 0..2 { rows.push("{\"name\":\"onward\",\"data\":false}") }
     for (keys, heard) in [("↑", "pinned, at rest"), ("↑↑↑", "pinned"), ("↑↑↑↑", "favourite, at rest")] {
         let (_, wrong, here) = interface_told(rows, [], [], 1000.0, keys)
         assert wrong == "" && here.contains(heard)
     }
+    // A favourite without a picture has the first letter of its name in sight.
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { letter: $('faves').innerText.trim() }), 5000)")
+    assert interface_told(rows, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html).0.any({ x => x.contains("\"letter\":\"f\"") })
     // The keys with a number count what rests, too, but no folders.
     news.push("{\"name\":\"row\",\"data\":2}")
     let (asked, wrong, _) = interface_told(news, [], [])
@@ -1109,6 +1344,9 @@ test "the star gives the keyboard to the name, then the folder, then Remove" {
     let (remove, _, heard) = interface_told(news, [("\"ui.forget\"", "true")], [], 1000.0, "\t\t\n")
     assert remove.any({ x => x.contains("\"ui.forget\"") && x.contains("\"folder\":\"Bookmarks\"") })
     assert heard.contains("Bookmark removed.") && !interface_told(news, [("\"ui.forget\"", "false")], [], 1000.0, "\t\t\n").2.contains("Bookmark removed.")
+    // The list has each folder by its own name: at the end of the whole way there it would be cut off.
+    let deep = [news[0].clone(), news[1].replace("\"Bookmark bar\"", "\"Bookmark bar\",\"Bookmark bar/Other bookmarks/Trips\"")]
+    assert interface_told(deep, [], [], 1000.0, "\tt\n").0.any({ x => x.contains("\"into\":\"Bookmark bar/Other bookmarks/Trips\"") })
     let (leave, _, _) = interface_told(news, [], [], 1000.0, "No\u{1b}\n")
     assert !leave.any({ x => x.contains("\"ui.star\"") || x.contains("\"ui.forget\"") })
     // A keyboard press on the star gives it the keyboard back, whether we kept anything or not.
@@ -1165,7 +1403,7 @@ test "the bookmarks directly in a folder open in order behind the page and over 
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
     let work = "${hemo.BAR}/Work"
-    for (n, keys, count) in [(0u64, "☰↓", 0u64), (15, "☰↓\n", 15), (16, "☰↓\n", 0), (16, "↵\u{1b}", 0), (16, "☰↓\n\t\n", 16)] {
+    for (n, keys, count) in [(0u64, "☰↓", 0u64), (15, "☰↓\n", 15), (16, "☰↓\n", 0), (16, "↵\u{1b}", 0), (16, "☰↓\n\u{1b}", 0), (16, "☰↓\n\t\n", 16)] {
         let there: Vec<(str, str)> = [(work.clone(), ""), ("$work/Plans", ""), ("$work/Plans", "https://child.example/")]
         for i in 0..n { there.push((work.clone(), "https://$i.example/")) }
         let all = [hemo.Pin { folder: folder.clone(), is_folder: url == "", url: url.clone(), title: "", icon: "", is_shut: false } for (folder, url) in there]
@@ -1176,6 +1414,8 @@ test "the bookmarks directly in a folder open in order behind the page and over 
         for i in 0..count { assert opens[i].contains("\"url\":\"https://$i.example/\",\"new_tab\":true,\"behind\":true") }
         if n == 0 { assert here.contains("Rename") }
         if n == 16 && keys == "☰↓\n" { assert here.contains("Cancel") }
+        // No leads back to the folder.
+        if keys.ends_with("\u{1b}") { assert here.contains("Work") }
     }
 }
 
@@ -1219,6 +1459,10 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
         let wanted = "\"ui.pin\",\"params\":{\"what\":\"$what\",\"into\":\"$into\",\"before\":\"$before\",\"from\":\"$from\"}"
         assert wrong == "" && asked.count({ x => x.contains(wanted) }) == 1 && !asked.any({ x => x.contains("\"ui.open\"") })
     }
+    // The line has to be in front of the menu. Make it take the mouse for this question only.
+    let look = html.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => { const g = $('gap'), r = g.getBoundingClientRect(); g.style.pointerEvents = 'auto'; run('ui.says', { line: r.height === 2 && document.elementFromPoint(r.x + 10, r.y + 1) === g }) })")
+    let (asked, wrong, _) = interface_told(news, [], [last, (40.0, 120.0)], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    assert wrong == "" && asked.any({ x => x.contains("\"line\":true") })
     for keys in ["↓↓↵", "↓↓☰↓\n"] {
         let (asked, wrong, _) = interface_told(news, [], [], 1000.0, keys, 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.count({ x => x.contains("\"ui.open\"") }) == 1 && asked.any({ x => x.contains("\"url\":\"https://c.example/\",\"new_tab\":true,\"behind\":true") })
@@ -1264,6 +1508,31 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
     for (keys, heard) in [("↓\u{1b}", "c.example"), ("↓↓\n\n", "c.example"), ("⇥↑\n", "More")] {
         let (asked, wrong, here) = interface_told(news, [("ui.unpin", changed.clone())], [], 1000.0, "↓↓→☰$keys", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && here.contains(heard) && !asked.any({ x => x.contains("\"ui.open\"") })
+    }
+}
+
+test "the settings ask where to import bookmarks from, as the list of bookmarks does" {
+    let (state, answers) = settings_shown()
+    answers.push(("ui.others", "[\"Firefox\"]"))
+    // The menu bar of a Mac leads there, too, and nothing lies over the heading.
+    let html = INTERFACE.replace("if (part === 'to-bring')", "run('ui.says', { top: $('of-others').getBoundingClientRect().top > $('in-settings').getBoundingClientRect().bottom }); if (part === 'to-bring')")
+    for (news, keys) in [("null", "⌕import book\t\n↓\n"), ("\"to-bring\"", "↓\n")] {
+        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"settings\",\"data\":$news}"], answers, [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        assert "$wrong ${here.contains("Import bookmarks")} ${asked.any({ x => x.contains("ui.import_stars") && x.contains("\"from\":\"Firefox\"") })}" == " true true"
+        assert news == "null" || asked.any({ x => x.contains("\"top\":true") })
+    }
+}
+
+test "whoever closes the settings and opens them again begins at the top, and whoever was in another tab goes on where they were" {
+    let (_, answers) = settings_shown()
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => $('settings').querySelector('[name=quiet]').focus())")
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "about:blank", title: "", has_settings: true, session: Map.new(), told: Set.new() }
+    t.arrive(.Push, "about:blank", .None, 1)
+    let both = [move t, hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }]
+    let states = ["{\"name\":\"state\",\"data\":${describe(0, both[from..], [], active, false, false, false, ["null"], "on")}}" for (from, active) in [(0u64, 1u32), (0, 2), (1, 2)]]
+    for (other, heard) in [(1u64, "Block ads and trackers"), (2, "Settings")] {
+        let (_, wrong, here) = interface_told([states[0].clone(), "{\"name\":\"try\",\"data\":null}", states[other].clone(), states[0].clone()], answers, [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        assert "$wrong$heard ${here.contains(heard)}" == "$heard true"
     }
 }
 
@@ -1320,6 +1589,10 @@ test "bookmarks below the address open with a click, what doesn't fit is behind 
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$wrong$wanted\n") }
     }
     assert missing == ""
+    // The folder that would take it has a ring, not only the colour that it has under the mouse.
+    let look = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => { const row = document.querySelector('.book.aims'); if (row) run('ui.says', { ring: getComputedStyle(row).outlineWidth }) })")
+    let (asked, wrong, _) = interface_told(news, [], [third, folder], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    assert wrong == "" && asked.any({ x => x.contains("\"ring\":\"2px\"") })
     // Also if they were there before the first tab.
     let (asked, wrong, _) = interface_told([news[0].clone(), news[2].clone(), news[1].clone()], [], [first], 1000.0, "", 0)
     assert wrong == "" && asked.any({ x => x.contains(cases[0].1) })
@@ -1332,10 +1605,14 @@ test "bookmarks below the address open with a click, what doesn't fit is behind 
     more.push("{\"name\":\"more_books\",\"data\":null}")
     let (asked, wrong, _) = interface_told(more, [], [(800.0, 132.0), last], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
     assert wrong == "" && asked.any({ x => x.contains("\"what\":\"https://long-name-3.example/with-more\",\"into\":\"Bookmark bar\",\"before\":\"https://long-name-4.example/with-more\"") })
-    // It goes with the keys.
+    // It goes with the keys, and the button in the list of bookmarks knows that.
+    news.push("{\"name\":\"bookmarks\",\"data\":null}")
     news.push("{\"name\":\"bar\",\"data\":null}")
-    let (asked, wrong, _) = interface_told(news, [], [])
+    let label = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setInterval(() => hemo.run('says', { button: $('history').hidden ? '' : $('barred').textContent }), 300)")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, label)
     assert wrong == "" && asked.any({ x => x.contains("\"ui.side\",\"params\":{\"how\":\"top\",\"wide\":240,\"bar\":false}") })
+    let said = [x.clone() for x in asked if x.contains("\"button\"")]
+    assert said.any({ x => x.contains("Hide the bar") }) && said[said.len() - 1].contains("Show the bar")
 }
 
 test "whoever holds a tab sees where the first one goes that stays, and nothing moves for that" {
@@ -1357,6 +1634,48 @@ test "whoever holds a tab sees where the first one goes that stays, and nothing 
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$has_spaces $has_star ${to.1} $wrong$wanted\n") }
     }
     assert missing == ""
+    // A row that goes before a pinned one hangs clear of the line.
+    let pins = [hemo.Pin { folder: "Pinned", is_folder: false, url: "https://$n.example/", title: "", icon: "", is_shut: false } for n in 4..=5u32]
+    let news = ["{\"name\":\"side\",\"data\":null}", state, "{\"name\":\"kept\",\"data\":${describe_kept(pins, [hemo.Space {}])}}"]
+    let look = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('pointermove', () => { const r = $('gap').getBoundingClientRect(); run('ui.says', { clear: r.height === 2 && document.querySelector('.ghost')?.getBoundingClientRect().top > r.bottom }) })")
+    let (asked, wrong, _) = interface_told(news, [], [(60.0, 132.0), (60.0, 85.0)], 1000.0, "", 0, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    assert wrong == "" && asked.any({ x => x.contains("\"clear\":true") })
+}
+
+test "no row moves under the mouse while somebody holds a tab, also when the one that was in front goes back into its folder" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
+    tabs[1].home = "https://b.example/b"
+    let states = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], at, false, false, false, [])}}" for at in [2u32, 3]]
+    let all = [hemo.Pin { folder: "Pinned/Soups", is_folder: url == "", url: url.clone(), title: "", icon: "", is_shut: url == "" } for url in ["", "https://b.example/b"]]
+    let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", states[0].clone(), "{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}"]
+    // The folder, its only row, the line, and the first and the third tab. The press brings the third one to the front.
+    let drag = [(60.0f32, 224.0f32), (60.0, 214.0), (60.0, 180.0)]
+    let (asked, wrong, _) = interface_told(news, [("\"select\",\"params\":{\"tab\":3}", states[1].clone())], drag, 1000.0, "", 0)
+    assert wrong == "" && asked.any({ x => x.contains("\"move\",\"params\":{\"tab\":3,\"to\":0}") })
+}
+
+test "a tab above the page goes with the mouse and asks for each place once" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
+    let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"
+    // A little, and it stays where it is. Then its middle is over the second one for a while, and over the third.
+    let cases: Vec<(Vec<(f32, f32)>, Vec<str>)> = [([(100.0, 20.0), (103.0, 20.0), (180.0, 24.0)], []), ([(100.0, 20.0), (230.0, 24.0), (240.0, 24.0), (250.0, 24.0)], ["1"]), ([(100.0, 20.0), (230.0, 24.0), (500.0, 24.0), (510.0, 24.0)], ["1", "2"])]
+    for (drag, places) in cases {
+        let (asked, wrong, _) = interface_told([state.clone()], [], drag, 1000.0, "", 0)
+        assert wrong == "" && [x.clone() for x in asked if x.contains("\"move\"")].len() == places.len()
+        for to in places { assert asked.count({ x => x.contains("\"move\",\"params\":{\"tab\":1,\"to\":$to}") }) == 1 }
+    }
+}
+
+test "a click on a cross that is still on its way closes that tab, and brings no other to the front" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=4u32]
+    let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"
+    let _ = tabs.remove(1)?
+    let news: Vec<str> = [state, "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"]
+    // The mouse is there already, so the cross shows.
+    let html = INTERFACE.replace("color: var(--soft); visibility: hidden; }", "color: var(--soft); }")
+    assert html != INTERFACE
+    let (asked, wrong, _) = interface_told(news, [], [], 20.0, "", 0, .Some((436.0, 20.0)), 0, "{SIDE}", 600.0, 1.0, false, html, 900.0, .Some(20.0))
+    assert wrong == "" && asked.count({ x => x.contains("\"ui.close\",\"params\":{\"tab\":3}") }) == 1 && !asked.any({ x => x.contains("\"select\"") })
 }
 
 test "a dot for each space leads there, takes a tab, and the form makes another one" {
@@ -1373,6 +1692,33 @@ test "a dot for each space leads there, takes a tab, and the form makes another 
     }
     let (asked, wrong, _) = interface_told(news, [], [more], 1000.0, "", 0)
     assert wrong == "" && last_cover(asked)?.get("rects")?.len() == 1
+}
+
+/// Right before this the rows that move are on their way.
+const FOLLOWS: str = "if (lifted?.goes && !leaves) follow()"
+
+test "where many tabs are one opens and closes at the other end, and the others are there at once" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=60u32]
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
+    for side in ["", "{\"name\":\"side\",\"data\":null}"] {
+        let news: Vec<str> = if side == "" { [] } else { [side.clone()] }
+        for (many, front) in [(59u64, 1u32), (60, 60), (59, 1)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[..many], [], front, false, false, false, [])}}") }
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+        let went = [x.contains("\"go\":0}") || x.contains("\"go\":1}") for x in asked if x.contains("\"go\":")]
+        assert wrong == "" && went.len() >= 3 && !went.contains(false) && asked.any({ x => x.contains("\"go\":1}") })
+    }
+}
+
+test "the rows of another space come as one, also below favourites, which are in all of them" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=5u32]
+    let faves: Vec<hemo.Pin> = [hemo.Pin { folder: "Favourites", is_folder: false, url: "https://f.example/f", title: "", icon: "", is_shut: false }]
+    let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", "{\"name\":\"kept\",\"data\":${describe_kept(faves, [hemo.Space {}, hemo.Space { id: 3, name: "Work" }])}}"]
+    // One of three closes, and then there are the two of the other space.
+    for (from, to, space) in [(0u64, 3u64, 0u32), (1, 3, 0), (3, 5, 3)] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs[from..to], [], tabs[from].id, false, false, false, [], "", space)}}") }
+    let look = INTERFACE.replace(FOLLOWS, "run('ui.says', { go: document.querySelectorAll('.comes').length }); $FOLLOWS")
+    let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, look)
+    let went = [x.contains("\"go\":0}") for x in asked if x.contains("\"go\":")]
+    assert wrong == "" && went.contains(false) && went[went.len() - 1]
 }
 
 test "a page gives another one all forms that it has, and before the drop only which" {
@@ -1413,7 +1759,7 @@ test "pages beside each other have a line between them that one can pull, and a 
         let (asked, wrong, _) = interface_told(news, [], places, 1000.0, "", 0)
         assert wrong == "" && asked.any({ x => x.contains(wanted) }) && asked.any({ x => x.contains("ui.cover") && x.contains("[562,8,8,584]") })
     }
-    for (x, wanted) in [(860u64, "\"beside\":2,\"left\":false"), (600, "\"beside\":2,\"left\":true"), (260, "\"beside\":1,\"left\":true"), (400, "\"to\":-1}")] {
+    for (x, wanted) in [(860u64, "\"beside\":2,\"left\":false"), (600, "\"beside\":2,\"left\":true"), (260, "\"beside\":1,\"left\":true"), (400, "\"to\":-1,\"x\":400,\"y\":300}")] {
         let more = news.clone()
         more.push("{\"name\":\"carried\",\"data\":{\"x\":$x,\"y\":300,\"dropped\":true}}")
         let (asked, wrong, _) = interface_told(more, [], [])
@@ -1423,6 +1769,41 @@ test "pages beside each other have a line between them that one can pull, and a 
     news.push("{\"name\":\"address\",\"data\":true}")
     let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.history\"", "[]")], [], 1000.0, "history", 1, .Some((566.0, 167.0)))
     assert wrong == "" && asked.any({ x => x.contains("\"ui.history\"") })
+}
+
+test "two quick clicks on a tab don't close it, though it has its cross there after the first one" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new(), row: 7 } for id in 1..=3u32]
+    let states = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], on, false, false, false, [])}}" for on in [1u32, 3]]
+    // Of three beside each other the one in front is 148 pixels wide, and the others 38. Its cross shows once the mouse is there, and takes a first click.
+    let cases: Vec<(Vec<(f32, f32)>, (f32, f32), u64)> = [([(214.0f32, 85.0f32)], (214.0, 85.0), 0), ([(120.0, 500.0), (140.0, 84.0)], (140.0, 85.0), 1)]
+    for (places, last, closed) in cases {
+        let (asked, wrong, _) = interface_told(["{\"name\":\"side\",\"data\":null}", states[0].clone()], [("\"select\"", states[1].clone())], places, 1000.0, "", 0, .Some(last))
+        assert wrong == "" && asked.any({ a => a.contains("\"select\"") }) == (closed == 0) && asked.count({ a => a.contains("\"ui.close\"") }) == closed
+    }
+}
+
+test "a right click where the bar is empty opens a menu of ours, and that of the desktop from there" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=2u32]
+    let state = "{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}"
+    // Where somebody presses, and over which entry they let go.
+    for (side, from, to, wanted) in [
+        ("top 240", (700.0f32, 18.0f32), (650.0f32, 39.0f32), "\"do\":\"new tab\""), ("top 240", (700.0, 18.0), (650.0, 144.0), "\"bar\":true"), ("top 240", (700.0, 18.0), (650.0, 249.0), "\"do\":\"maximize\""),
+        ("top 240", (700.0, 18.0), (650.0, 281.0), "\"do\":\"menu\",\"x\":700,\"y\":18"), ("top 240", (700.0, 18.0), (650.0, 313.0), "\"do\":\"close\""),
+        // Below the tabs at the side, and beside the page.
+        ("side 240", (120.0, 250.0), (180.0, 408.0), "\"how\":\"top\""), ("side 240", (600.0, 3.0), (650.0, 24.0), "\"do\":\"new tab\""),
+        // Without room below it opens upwards, so that the mouse is over none of it.
+        ("side 240", (60.0, 555.0), (150.0, 534.0), "\"do\":\"close\""),
+        // The address there has one of its own.
+        ("side 240", (100.0, 50.0), (150.0, 71.0), "\"ui.copy\",\"params\":{\"text\":\"https://1.example/\""),
+    ] {
+        let places: Vec<(f32, f32)> = [from]
+        // Only who holds it for a while means what is below the mouse then.
+        for _ in 0..12 { places.push(to) }
+        let (asked, wrong, _) = interface_told([state.clone()], [], places, 1000.0, "", 0, .None, 2, side)
+        // The desktop hears only of what is picked.
+        let is_of_window = wanted.contains("\"do\":\"m") || wanted.contains("\"do\":\"c")
+        assert wrong == "" && asked.any({ a => a.contains(wanted) }) && asked.count({ a => a.contains("\"ui.frame\"") }) == (if is_of_window { 1u64 } else { 0 })
+    }
 }
 
 test "F6 from the address returns to the page when its only tab is hidden" {
@@ -1505,6 +1886,44 @@ test "tabs are put to sleep from their menu, but not the one that shows, and who
     }
 }
 
+test "a tab that loads its page anew keeps its name, and one of a website that is here already has its icon from the start" {
+    let one = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "Cedar", session: Map.new(), told: Set.new() }
+    let two = hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/b", title: "Birch", loading: true, session: Map.new(), told: Set.new() }
+    let other = hemo.Tab { id: 3, page: 3, live: 3, url: "https://b.example/", title: "", loading: true, session: Map.new(), told: Set.new() }
+    let news = [
+        "{\"name\":\"state\",\"data\":${describe(0, [one.clone(), two.clone()], [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":1,\"url\":\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\"}}",
+        "{\"name\":\"state\",\"data\":${describe(0, [hemo.Tab { title: "", loading: true, ..one.clone() }, two, other], [], 1, false, false, false, [])}}",
+    ]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { text: [...$('tabs').children].map(e => e.children[1].textContent + ' ' + e.matches('.loads') + ' ' + !!e.firstChild.querySelector('img')).join(', ') }), 5000)")
+    let (asked, wrong, _) = interface_told(news, [], [], 2000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+    let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("\"says\"")], "")}"
+    assert said.contains("\"Cedar true true, Birch true true, b.example true false\"") || said == ""
+}
+
+test "with less movement nothing turns or beats, and the ring of a tab that loads still waits a moment" {
+    let one = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "Cedar", loading: true, session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [one.clone(), hemo.Tab { id: 2, ..one }], [], 1, false, false, false, ["null", "{\"is\":\"asks\",\"site\":\"\",\"doing\":\"\"}"])}}"]
+    let html = INTERFACE.replace("(prefers-reduced-motion: reduce) {", "all {").replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => run('ui.says', { moves: [...new Set([...document.querySelectorAll('*')].flatMap(e => [null, '::before', '::after'].map(x => getComputedStyle(e, x).animationName)))].sort().join(' ') }), 1500)")
+    for side in ["{SIDE}", "side 240"] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("ui.says")], "")}"
+        assert said.contains("{\"moves\":\"gone none shows\"}") || said == ""
+    }
+}
+
+test "a tab that the address bar offers has its own icon there, not the one of its website" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://docs.example/$id", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=2u32]
+    let (own, usual) = ("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#other")
+    let answers = [("\"ui.suggest\"", "{\"go\":null,\"found\":[${describe_place(hemo.Suggestion { url: "https://docs.example/2", title: "T2", tab: 2, icon: usual.clone() })}],\"last\":[]}")]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => hemo.run('says', { icon: $('suggest').querySelector('img')?.src }), 6500)")
+    for side in ["{SIDE}", "side 240"] {
+        let news = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}", "{\"name\":\"icon\",\"data\":{\"tab\":2,\"url\":\"$own\"}}", "{\"name\":\"address\",\"data\":false}"]
+        let (asked, wrong, _) = interface_told(news, answers, [], 1000.0, "t2", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("\"says\"")], "")}"
+        assert said.contains("\"icon\":\"$own\"") || said == ""
+    }
+}
+
 test "one of many tabs is found by its title or address, wherever the tabs are" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=3u32]
     let there = [describe_place(hemo.Suggestion { url: "https://$id.example/", title: "T$id", tab: id }) for id in [3u32, 2]]
@@ -1532,11 +1951,56 @@ test "one of many tabs is found by its title or address, wherever the tabs are" 
             let (asked, wrong, _) = interface_told(all, answers, [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, INTERFACE.replace("hemo.on('find tab'", "hemo.on('look', () => run('ui.seen', { is: $('find-tab').checkVisibility() }))\nhemo.on('find tab'"))
             assert "$is_side $count $wrong ${asked.any({ x => x.contains("\"ui.seen\",\"params\":{\"is\":true}") })}" == "$is_side $count  $shows"
         }
+        // Who came by that button is on it again after Escape, and who came by the keys is in the page.
+        if !is_side {
+            let many = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new() } for id in 1..=7u32]
+            let all: Vec<str> = ["{\"name\":\"state\",\"data\":${describe(0, many, [], 1, false, false, false, [])}}", "{\"name\":\"look\",\"data\":null}"]
+            let html = INTERFACE.replace("hemo.on('find tab'", "hemo.on('look', () => $('find-tab').focus())\nhemo.on('find tab'")
+            let opens = [("\"do\":\"find tab\"", "{\"name\":\"find tab\",\"data\":false}")]
+            for (typed, on) in [("\n", "Which tab?"), ("\n\u{1b}", "Find a tab")] {
+                let (_, wrong, here) = interface_told(all, opens, [], 1000.0, typed, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+                assert "$typed $wrong ${here.contains(on)} $here" == "$typed  true $here"
+            }
+            all.push("{\"name\":\"find tab\",\"data\":false}")
+            let (_, _, here) = interface_told(all, [], [], 1000.0, "\u{1b}", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+            assert !here.contains("Find a tab")
+        }
         // The address is where it was before, and leads somewhere again.
         news.push("{\"name\":\"find tab\",\"data\":false}")
         news.push("{\"name\":\"address\",\"data\":false}")
         let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.open\"", "\"\"")], [], 1000.0, "b.example\n")
         assert "$is_side $wrong ${asked.any({ x => x.contains("\"ui.open\",\"params\":{\"url\":\"b.example\"") })}" == "$is_side  true"
+    }
+}
+
+priv fn two_pinned(folder: str, title: str) -> str {
+    let all: Vec<hemo.Pin> = [hemo.Pin { folder: "Pinned/$folder", is_folder: true, url: "", title: "", icon: "", is_shut: false }, hemo.Pin { folder: "Pinned", is_folder: false, url: "https://a.example/", title: title.clone(), icon: "", is_shut: false }]
+    "{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}"
+}
+
+test "what is pinned has the keyboard again once its new name is there, and Escape leaves it the old one" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
+    let news: Vec<str> = ["{\"name\":\"side\",\"data\":null}", "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", two_pinned("Plans", "Cedar"), "{\"name\":\"look\",\"data\":null}"]
+    for (row, after, typed, name) in [(0u64, two_pinned("Oak", "Cedar"), "Oak\n", "Oak"), (1, two_pinned("Plans", "Oak"), "Oak\n", "Oak, pinned"), (1, "", "Oak\u{1b}", "Cedar, pinned"), (1, "", "\n", "Cedar, pinned")] {
+        let html = INTERFACE.replace("hemo.on('find tab'", "hemo.on('look', () => rename($('pins').children[$row]))\nhemo.on('find tab'")
+        let named: Vec<(str, str)> = if after == "" { [] } else { [("\"ui.name_pin\"", after.clone())] }
+        let (asked, wrong, here) = interface_told(news, named, [], 1000.0, typed, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        assert "$row $typed $wrong ${here.contains(name)} $here" == "$row $typed  true $here" && asked.count({ x => x.contains("\"ui.name_pin\"") }) == if after == "" { 0 } else { 1 }
+    }
+}
+
+priv fn two_in_the_bar(first: str) -> str {
+    let all: Vec<hemo.Pin> = [hemo.Pin { folder: "${hemo.BAR}/$name", is_folder: true, url: "", title: "", icon: "", is_shut: false } for name in [first.clone(), "Other"]]
+    "{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}"
+}
+
+test "a folder in the bookmark bar has the keyboard again once its new name is there, and Escape leaves it the old one" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://1.example/", title: "T1", session: Map.new(), told: Set.new() }
+    // The same comes twice: the bar still stands for the first then.
+    let news: Vec<str> = ["{\"name\":\"bar\",\"data\":true}", "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", two_in_the_bar("Work"), two_in_the_bar("Work"), "{\"name\":\"address\",\"data\":false}"]
+    for (typed, name, times) in [("Play\n", "Play", 1u64), ("Play\u{1b}", "Work", 0)] {
+        let (asked, wrong, here) = interface_told(news, [("\"ui.name_pin\"", two_in_the_bar("Play"))], [], 1000.0, "\t\t\t\t☰↓\n$typed")
+        assert "$name $wrong ${here.contains("button \"$name\"")} $here" == "$name  true $here" && asked.count({ x => x.contains("\"ui.name_pin\"") }) == times
     }
 }
 
@@ -1557,12 +2021,27 @@ test "finding a tab gives a reader just the changes of the first match" {
     assert "$wrong$said" == "T3, T2, Nothing matches., "
 }
 
+test "a reader hears of a line below the address once the arrows go there, and not of what is typed" {
+    let answers = [("\"text\":\"\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.suggest\"", "{\"go\":{\"url\":\"https://s.example/\",\"search\":true},\"found\":[${describe_place(hemo.Suggestion { url: "https://b.example/", title: "Tea", tab: 0 })}],\"last\":[]}")]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('keyup', () => setTimeout(() => { const all = [...$('suggest').children]; run('ui.says', { lit: all.findIndex(e => e.matches('.on')), read: all.findIndex(e => e.ariaSelected === 'true') }) }, 500))")
+    let (asked, wrong, _) = interface_told([state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":false}"], answers, [], 1000.0, "te↓↑", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+    let said = [std.json.Value.parse(x)?.get("params")? for x in asked if x.contains("\"ui.says\"")]
+    assert wrong == "" && std.text.join(["${v.get("lit")?.as_i64() ?? -9} ${v.get("read")?.as_i64() ?? -9}" for v in said], ", ") == "0 -1, 0 -1, 1 1, 0 -1"
+}
+
 test "with the tabs at the side Ctrl+L after Ctrl+T leaves the question for a new tab, as many are used to press both" {
     for (first, then, is_new) in [(true, false, true), (false, true, true), (false, false, false)] {
         let news: Vec<str> = [state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":$first}", "{\"name\":\"address\",\"data\":$then}"]
         let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}")], [], 1000.0, "b.example\n", 1, .None, 0, "side 240")
         assert wrong == "" && asked.any({ x => x.contains("\"ui.open\",\"params\":{\"url\":\"b.example\",\"new_tab\":$is_new,") })
     }
+}
+
+test "a long address stays in its field at the side while somebody is asked where to" {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('keyup', () => run('ui.says', { fits: $('slot').scrollWidth <= $('slot').clientWidth }))")
+    let news = [state_at("file:///home/ada/a-folder-with-a-long-name/and-a-file-with-a-longer-one.html", false), "{\"name\":\"address\",\"data\":true}"]
+    let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[],\"last\":[]}")], [], 1000.0, "b", 1, .None, 0, "side 240", 600.0, 1.0, false, html)
+    assert wrong == "" && asked.any({ x => x.contains("\"fits\":true") })
 }
 
 test "with the tabs at the side Ctrl+W after Ctrl+T takes the question for a new tab away, and not the page below it" {
@@ -1734,10 +2213,12 @@ test "whoever knows what comes answers at once whether to leave a page, or what 
 
 test "the question about saving a password leaves the middle of the page free" {
     let state = password_question()
-    for (html, x) in [(INTERFACE, 452u64), (INTERFACE.replace("<html ", "<html dir=rtl "), 8)] {
-        let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$state}"], [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
-        let box = last_cover(asked)?.get("rects")?.at(1)?
-        assert wrong == "" && box.at(0)?.as_u64() == .Some(x) && box.at(2)?.as_u64() == .Some(440)
+    let rtl = INTERFACE.replace("<html ", "<html dir=rtl ")
+    // At the side it is beside the address.
+    for (side, html, x) in [("top 240", INTERFACE, 452u64), ("top 240", rtl.clone(), 8), ("side 240", INTERFACE, 248), ("side 240", rtl, 248)] {
+        let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$state}"], [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let boxes = "${last_cover(asked)?.get("rects") ?? std.json.Value.Null}"
+        assert wrong == "" && boxes.split("[").count({ r => r.starts_with("$x,") && r.contains(",440,") }) == 1
     }
 }
 
@@ -1785,6 +2266,12 @@ test "the keyboard starts inside a question but not on an answer, and on the fir
         let (asked, wrong, _) = interface_told([state.clone()], [], [], 1000.0, "")
         // The page below has all but the bar and the box.
         assert "$wrong${asked.any({ x => x.contains("\"ui.focus\"") && x.contains("interface") })} ${last_cover(asked)?.get("rects")?.len()}" == (if takes { "true 1" } else { "false 2" })
+    }
+    // It begins where no page can draw: in the bar, or at the side beside the address, so that the tabs stay free. Without room for that it hangs there, too.
+    for (side, wide, at) in [("{SIDE}", 900.0f32, "[120,42,"), ("side 240", 900.0, "[240,42,"), ("side 240", 600.0, "[120,42,")] {
+        let (asked, wrong, _) = interface_told([question.clone()], [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, INTERFACE, wide)
+        let rects = last_cover(asked)?.get("rects")?.encode()
+        assert "$side $wide $wrong${rects.contains(at)} $rects" == "$side $wide true $rects"
     }
     // It gets the keyboard back from the bar for finding, and gives it to the page once it is answered.
     let leaves = "{\"name\":\"state\",\"data\":${describe(0, [hemo.Tab { dialog: .Some(hemo.Dialog { kind: .Leave, message: "", initial: "" }), ..plain.clone() }], [], 1, false, false, false, [])}}"
@@ -1994,6 +2481,26 @@ test "a page may count on a time or a colour once the choice is over, and after 
     }
 }
 
+test "a day with a time has it beside the days, and below them in a small window with large text" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"choose\",\"data\":{\"kind\":\"datetime-local\",\"value\":\"2026-03-16T12:15\",\"min\":\"\",\"max\":\"\",\"step\":60,\"suggested\":[],\"x\":20,\"y\":90,\"height\":20,\"width\":140}}", "{\"name\":\"measure\",\"data\":null}"]
+    let html = INTERFACE.replace("run('ui.ready')", "hemo.on('measure', () => { const r = e => e.getBoundingClientRect(), box = r($('choose')), [days, ...times] = [...$('choose').querySelectorAll('.days, .times div')].map(r); hemo.run('says', { fits: box.x >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && [days, ...times].every(e => e.x >= box.x && e.right <= box.right), below: times.every(e => e.y >= days.bottom) }) }); run('ui.ready')")
+    for (wide, high, below) in [(900.0f32, 600.0f32, false), (320.0, 410.0, true)] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, "{SIDE}", high, 1.0, false, html, wide)
+        assert wrong == "" && asked.any({ x => x.contains("\"says\",\"params\":{\"fits\":true,\"below\":$below}") })
+    }
+}
+
+test "in a small window what the address offers is wider than the field, and each has its name and its address whole" {
+    let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() } for id in 1..=2u32]
+    let news: Vec<str> = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], 1, false, false, false, [])}}", "{\"name\":\"address\",\"data\":true}"]
+    let place = describe_place(hemo.Suggestion { url: "https://long.example/some/way", title: "Tide pools", tab: 0, starred: false, folder: "" })
+    // What the first letter brought is there with the second.
+    let html = INTERFACE.replace("run('ui.ready')", "addEventListener('keydown', () => { const r = $('suggest').getBoundingClientRect(), all = [...$('suggest').querySelectorAll('.row span')]; hemo.run('says', { fits: all.length > 1 && r.x >= 0 && r.right <= innerWidth && r.width > 300 && all.every(e => e.scrollWidth <= e.clientWidth) }) }, true); run('ui.ready')")
+    let (asked, wrong, _) = interface_told(news, [("\"ui.suggest\"", "{\"go\":null,\"found\":[$place],\"last\":[]}")], [], 1000.0, "tid", 1, .None, 0, "{SIDE}", 410.0, 1.0, false, html, 320.0)
+    assert wrong == "" && asked.any({ x => x.contains("\"fits\":true") })
+}
+
 test "the link menu opens another window or a private one" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"
@@ -2046,27 +2553,49 @@ priv fn settings_shown(allowed: str = "", grants: str = "") -> (str, Vec<(str, s
     ("{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, ["null"], "on")}}", [("\"ui.settings\"", is), ("\"ui.usual\"", "{\"is\":true}")])
 }
 
+test "the list of the parts of Settings marks the one that somebody went to, also where the last ones stand below one another" {
+    let (state, answers) = settings_shown()
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(async () => { const all = [...$('parts').firstChild.children], wrong = []; for (const e of all) { e.click(); await new Promise(r => setTimeout(r, 900)); const now = $('parts').querySelector('[aria-current]').textContent; if (now !== e.textContent) wrong.push(e.textContent + ': ' + now) } run('ui.says', { all: all.length, wrong }) }, 2000)")
+    let (asked, wrong, _) = interface_told([state], answers, [], 5000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html, 1100.0)
+    let said = "$wrong${std.text.join([x.clone() for x in asked if x.contains("ui.says")], "")}"
+    assert said.contains("{\"all\":8,\"wrong\":[]}") || said == ""
+}
+
 test "Find in Settings searches headings, choices and hints without changing the search engine" {
     let (state, answers) = settings_shown("\"c.example\",\"z.example\"")
     for (keys, field, count) in [
-        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Dark for websites", "1 result"),
-        ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "2 results"),
+        ("DoWnLoAdS\t", "Ask where to save each file", "1 result"), ("photos\t", "Darken websites", "1 result"),
+        ("Light\t", "As the system", "1 result"), ("bookmarks", "Search settings", "3 results"),
+        ("import", "Search settings", "2 results"), ("firefox book\t", "Import bookmarks", "1 result"),
         ("privacy z.\t", "Block ads and trackers on z.example again", "1 result"), ("zzzz", "Search settings", "Nothing matches."),
+        // Words that other browsers have for it.
+        ("sidebar\t", "Above the page", "1 result"), ("vertical tabs\t", "Above the page", "1 result"), ("theme\t", "As the system", "1 result"),
     ] {
         let (asked, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, "⌕$keys")
-        assert wrong == "" && here.contains(field) && here.contains(count)
+        assert "$keys $wrong${here.contains(field) && here.contains(count)} $here" == "$keys true $here"
         assert !asked.any({ s => s.contains("\"ui.set\"") || s.contains("ui.find") || s.contains("ui.suggest") })
     }
     // At the side there is no bookmarks bar.
     let (_, problem, side) = interface_told([state.clone()], answers, [], 1000.0, "⌕bookmarks\t", 1, .None, 0, "side 240")
-    assert problem == "" && side.contains("Show bookmarks") && side.contains("1 result")
+    assert problem == "" && side.contains("Show bookmarks") && side.contains("2 results")
     let (asked, wrong, here) = interface_told([state], answers, [], 1000.0, "⌕zzzz\u{1b}\t", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, INTERFACE, 900.0, .Some(700.0))
     assert wrong == "" && here.contains("As the system") && !here.contains("Nothing matches.")
     assert asked.contains("polite: All settings shown.")
 }
 
-/// After Search, `3 ` as three times Tab and a space.
-priv fn tabbed(keys: str) -> str { if keys == "" { "" } else { "${"\t".repeat((keys.byte(0) - '0').to_u64() + 1)}${keys[1..]}" } }
+/// After the list of the parts and Search, `3 ` as three times Tab and a space.
+priv fn tabbed(keys: str) -> str { if keys == "" { "" } else { "${"\t".repeat((keys.byte(0) - '0').to_u64() + 2)}${keys[1..]}" } }
+
+test "the list beside the settings leads to each part of them, with one stop for Tab" {
+    let (state, answers) = settings_shown()
+    for (keys, there) in [("\t", "Look"), ("\t↓↓", "Search"), ("\t⇥", "About"), ("\t⇥⇤", "Look"), ("\t⇥↓", "About"), ("\t↓↓\n\t", "DuckDuckGo"), ("\t\t", "Search settings")] {
+        let (_, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, keys)
+        assert "$keys $wrong${here.contains("\"$there\"")} $here" == "$keys true $here"
+    }
+    // Without room for it nobody meets it.
+    let (_, wrong, here) = interface_told([state], answers, [], 1000.0, "\t", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, INTERFACE, 700.0)
+    assert "$wrong${here.contains("\"Search settings\"")} $here" == "true $here"
+}
 
 test "Find in the history, bookmarks and passwords returns to their own Search" {
     let (state, answers) = settings_shown()
@@ -2081,13 +2610,26 @@ test "Find in the history, bookmarks and passwords returns to their own Search" 
     }
 }
 
+test "Settings bring the button of a hidden plugin panel back" {
+    let (state, answers) = settings_shown()
+    let one = "{\"name\":\"Keys\",\"plugin\":\"two\",\"panel\":true,\"hidden\":true,\"may\":[],\"on\":true,\"at\":\"you/keys\"}"
+    let with_one = [(answers[0].0.clone(), answers[0].1.replace("{\"search\"", "{\"plugins\":[$one],\"search\"")), answers[1].clone()]
+    let (asked, wrong, _) = interface_told([state], with_one, [], 1000.0, "⌕keys\t\n↓\n")
+    assert wrong == "" && asked.any({ x => x.contains("\"panel.hide\"") && x.contains("\"plugin\":\"two\"") && x.contains("\"hidden\":false") })
+}
+
 test "Settings say what each plugin may do, and turn it off, update or remove it" {
     let (state, answers) = settings_shown()
-    let one = "{\"name\":\"Keys\",\"source\":\"github.com/you/keys\",\"may\":[\"Read pages\"],\"on\":true,\"at\":\"you/keys\",\"newer\":true}"
+    let one = "{\"name\":\"Keys\",\"source\":\"github.com/you/keys\",\"may\":[[\"pages\",\"Read pages\"]],\"on\":true,\"at\":\"you/keys\",\"newer\":true}"
     let with_one = [(answers[0].0.clone(), answers[0].1.replace("{\"search\"", "{\"plugins\":[$one],\"search\"")), answers[1].clone()]
     for (keys, wanted) in [("↓\n", "\"do\":\"newer\",\"at\":\"you/keys\""), ("↓↓\n", "\"do\":\"switch\",\"at\":\"you/keys\",\"on\":false"), ("↓↓↓\n", "\"do\":\"remove\",\"at\":\"you/keys\"")] {
-        let (asked, wrong, _) = interface_told([state.clone()], with_one, [], 1000.0, "⌕keys\t\n$keys")
+        let (asked, wrong, _) = interface_told([state.clone()], with_one, [], 1000.0, "⌕extension keys\t\n$keys")
         assert "$wrong$keys ${asked.any({ x => x.contains(wanted) })}" == "$keys true"
+    }
+    // Whoever didn't mean that gets it back.
+    for (answer, gone) in [("null", true), ("false", false)] {
+        let (_, wrong, here) = interface_told([state.clone()], [with_one[0].clone(), with_one[1].clone(), ("\"remove\"", answer.clone())], [], 1000.0, "⌕keys\t\n↓↓↓\n")
+        assert wrong == "" && here.contains("“Keys” is removed, with what it kept.\nUndo") == gone
     }
     // A private window has none.
     let (_, wrong, here) = interface_told([state.clone()], answers, [], 1000.0, "⌕plugins")
@@ -2103,7 +2645,64 @@ test "removing the last match says so in Bookmarks and History" {
         let (asked, wrong, here) = interface_told(news, answers, [], 1000.0, "b↓⌦", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.any({ x => x.contains("\"ui.forget\"") })
         assert here.contains("Search") && here.contains("Nothing matches.")
+        // What a MacBook calls delete does it there, too, and in the search it takes a letter away.
+        for (mac, keys, goes) in [(true, "b↓⌫", true), (true, "bb⌫", false), (false, "b↓⌫", false)] {
+            let html = if mac { INTERFACE.replace("on_mac = 'Ctrl+' !== 'Ctrl' + '+'", "on_mac = true") } else { INTERFACE.clone() }
+            let (asked, wrong, _) = interface_told(news, answers, [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+            assert wrong == "" && asked.any({ x => x.contains("\"ui.forget\"") }) == goes
+        }
     }
+}
+
+test "the right button on a row of Bookmarks and History has what the bar has" {
+    let (state, answers) = settings_shown()
+    answers.push(("\"ui.history\"", "[{\"url\":\"https://b.example/\",\"title\":\"B\",\"last\":1,\"folder\":\"Bookmarks / Work\"}]"))
+    let star = "{\"url\":\"https://b.example/\",\"title\":\"B\",\"folder\":\"Bookmarks/Work\"}"
+    answers.push(("\"ui.edit_star\"", "{\"name\":\"bookmark\",\"data\":{\"star\":$star,\"folders\":[\"Bookmarks\",\"Bookmarks/Work\"],\"added\":false,\"listed\":true}}"))
+    answers.push(("\"ui.star\"", "\"Bookmark renamed.\""))
+    for (sheet, keys, wanted) in [
+        ("bookmarks", "↓\n", "\"ui.open\",\"params\":{\"url\":\"https://b.example/\""), ("history", "↓\n", "\"ui.open\",\"params\":{\"url\":\"https://b.example/\""),
+        ("bookmarks", "↓↓\n", "\"ui.copy\",\"params\":{\"text\":\"https://b.example/\"}"), ("history", "↓↓\n☰↓\n", "\"ui.open\",\"params\":{\"url\":\"https://b.example/\""), ("history", "↓↓↓\n", "\"ui.forget\""), ("bookmarks", "↑\n", "\"ui.forget\""),
+        ("bookmarks", "↓↓↓\n", "\"ui.edit_star\",\"params\":{\"url\":\"https://b.example/\",\"folder\":\"Bookmarks/Work\"}"), ("bookmarks", "↓↓↓\nBee\n", "\"name\":\"Bee\",\"into\":\"Bookmarks/Work\""),
+    ] {
+        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"$sheet\",\"data\":null}"], answers, [], 1000.0, "↓☰$keys")
+        assert "$sheet $keys $wrong${asked.any({ x => x.contains(wanted) })}" == "$sheet $keys true"
+        // Whoever has changed one is in the list again.
+        if keys.contains("Bee") {
+            let changed = asked.find_index({ x => x.contains(wanted) }) ?? 0
+            assert here.contains("Search bookmarks") && here.contains("Bookmark renamed.") && asked.slice(changed, asked.len()).any({ x => x.contains("\"ui.history\"") })
+        }
+    }
+}
+
+test "Escape leads from the menu of a bookmark, and from the sheet with its name, back into the list" {
+    let (state, answers) = settings_shown()
+    answers.push(("\"ui.history\"", "[{\"url\":\"https://b.example/\",\"title\":\"B\",\"last\":1,\"folder\":\"Bookmarks\"}]"))
+    answers.push(("\"ui.edit_star\"", "{\"name\":\"bookmark\",\"data\":{\"star\":{\"url\":\"https://b.example/\",\"title\":\"B\",\"folder\":\"Bookmarks\"},\"folders\":[\"Bookmarks\"],\"added\":false,\"listed\":true}}"))
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('keyup', e => { const { id, className, ariaExpanded } = document.activeElement; if (e.key === 'Escape') setTimeout(() => run('ui.says', { id, className, ariaExpanded, open: !$('history').hidden }), 0) })")
+    for (keys, want) in [("↓☰\u{1b}", "{\"id\":\"\",\"className\":\"row\",\"ariaExpanded\":null,\"open\":true}"), ("↓☰↓↓↓\nBee\u{1b}", "{\"id\":\"past\",\"className\":\"\",\"ariaExpanded\":null,\"open\":true}")] {
+        let (asked, wrong, _) = interface_told([state.clone(), "{\"name\":\"bookmarks\",\"data\":null}"], answers, [], 1000.0, keys, 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        assert wrong == "" && !asked.any({ x => x.contains("\"ui.star\"") })
+        assert std.text.join([x.clone() for x in asked if x.contains("ui.says")], " ").contains(want)
+    }
+}
+
+test "the text of our window can be larger, and its lines have room for it" {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); run('ui.says', { is: ['--words', '--note'].map(name => { const e = document.body.appendChild(document.createElement('p')); e.style.font = 'var(' + name + ')'; const { fontSize, lineHeight } = getComputedStyle(e); return fontSize + ' ' + lineHeight }).join(' ') })")
+    for (by, want) in [("1", "13px 18px 12px 16px"), ("1.1282051", "14.6667px 18px 13.5385px 16px"), ("1.35", "17.55px 21px 16.2px 19px")] {
+        let (asked, wrong, _) = interface_told([], [], [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html.replace("--by: 1;", "--by: $by;"))
+        assert wrong == ""
+        assert std.text.join([x.clone() for x in asked if x.contains("ui.says")], " ").contains("{\"is\":\"$want\"}")
+    }
+}
+
+test "the right button on a folder in Bookmarks renames it there" {
+    let (state, answers) = settings_shown()
+    answers.push(("\"ui.history\"", "[{\"url\":\"https://b.example/\",\"title\":\"B\",\"last\":1,\"folder\":\"Bookmarks / Work\"}]"))
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => $('visits').querySelector('h2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 99, clientY: 99 })), 2500)")
+    let (asked, wrong, here) = interface_told([state, "{\"name\":\"bookmarks\",\"data\":null}"], answers, [], 3000.0, "↓\nPlay\n", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+    assert "$wrong${asked.any({ x => x.contains("\"ui.name_pin\",\"params\":{\"what\":\"Bookmarks/Work\",\"folder\":\"Bookmarks/Work\",\"name\":\"Play\"}") })}" == "true"
+    assert here.contains("Search bookmarks")
 }
 
 test "a rejected search engine address is announced without changing the name of its field" {
@@ -2177,7 +2776,7 @@ test "the settings have the place and the keyboard of a page, and what somebody 
         ("5→", "{\"what\":\"zoom\",\"to\":\"105\"}"), ("6 ", "{\"what\":\"home\",\"to\":true}"), ("7 ", "{\"what\":\"places\",\"to\":false}"), ("8 ", "{\"what\":\"reopens\",\"to\":true}"),
         ("9→", "{\"what\":\"search\",\"to\":\"https://www.google.com/search?q=%s\"}"), ("9→→→→→\thttps://a.example/%s\t", "{\"what\":\"search\",\"to\":\"https://a.example/%s\"}"),
         ("9\t ", "{\"what\":\"guess\",\"to\":true}"), ("9\t\t ", "{\"what\":\"quiet\",\"to\":false}"), ("9\t\t\t\n\t\t\t\t\n", "\"ui.clear\""),
-        ("9\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"), ("9\t\t\t\t\t\t\t ", "{\"what\":\"newer\",\"to\":false}"),
+        ("9\t\t\t\t\t\t\t ", "{\"what\":\"ask-save\",\"to\":true}"), ("9\t\t\t\t\t\t\t\t ", "{\"what\":\"small\",\"to\":true}"), ("9\t\t\t\t\t\t\t\t\t ", "{\"what\":\"newer\",\"to\":false}"),
     ] {
         let (asked, wrong, _) = interface_told([state.clone()], answers, [], 1000.0, tabbed(keys))
         if wrong != "" || !asked.any({ x => x.contains(wanted) }) { missing.push("$wrong$wanted\n") }
@@ -2221,7 +2820,7 @@ test "the bar for finding begins below the print controls" {
     assert wrong == "" && c.get("rects")?.len() == 3 && c.get("rects")?.at(1)?.at(1)?.as_f64() == c.get("top")?.as_f64()
 }
 
-test "a Mac that shuts down waits as long as pages think, and hears that we stay once somebody has to be asked" {
+test "a Mac that shuts down hears at once that we are there, waits as long as pages think, and hears that we stay once somebody has to be asked" {
     if std.os.target() is .Windows { return }
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
@@ -2230,13 +2829,14 @@ test "a Mac that shuts down waits as long as pages think, and hears that we stay
             // Nobody minds.
             for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
             answer_quit(mut d, b)
-            assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.news.any({ n => n is .Quit })
+            let orders = hemo.window.mac_orders(mut d.display) ?? []
+            assert orders.len() == 1 && orders[0] is .Heard && b.news.any({ n => n is .Quit })
             b.news = []
             b.say(number, .Minds { before: true })
             for (objects, orders) in [(true, 1u64), (false, 0)] {
                 for e in hemo.window.mac_says(mut d.display, .Quit) { act_alone(mut d, mut b, e.kind) }
                 answer_quit(mut d, b)
-                assert (hemo.window.mac_orders(mut d.display) ?? []).is_empty() && b.is_ending()
+                assert (hemo.window.mac_orders(mut d.display) ?? []).len() == 1 && b.is_ending()
                 b.say(number, .Left { may: !objects })
                 for n in move std.mem.take(mut b.news) { pass(mut shells, mut d, mut b, move n) }
                 for _ in 0..2 { answer_quit(mut d, b) }
@@ -2308,8 +2908,8 @@ test "of more tabs than there is room for, the open one stands beside the window
     let tabs = [hemo.Tab { id, page: id, live: id, url: "https://$id.example/", title: "$id", session: Map.new(), told: Set.new() } for id in 1..=40u32]
     let at = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], shows, false, false, false, [])}}" for shows in [40u32, 1]]
     let frame = ["{\"name\":\"frame\",\"data\":{$is,\"large\":false}}" for is in ["\"buttons\":\":minimize,maximize,close\"", "\"buttons\":\"\",\"room\":70"]]
-    // Three buttons at the right, which may also come when the tabs are there, and those of a Mac at the left.
-    let cases: Vec<(Vec<str>, f32, u32)> = [([frame[0].clone(), at[0].clone()], 740.0, 40), ([at[0].clone(), frame[0].clone()], 740.0, 40), ([frame[1].clone(), at[0].clone(), at[1].clone()], 96.0, 1)]
+    // Three buttons at the right with those for a new tab and for all tabs before them, which may also come when the tabs are there, and those of a Mac at the left.
+    let cases: Vec<(Vec<str>, f32, u32)> = [([frame[0].clone(), at[0].clone()], 680.0, 40), ([at[0].clone(), frame[0].clone()], 680.0, 40), ([frame[1].clone(), at[0].clone(), at[1].clone()], 96.0, 1)]
     for (told, x, id) in cases {
         let (asked, wrong, _) = interface_told(told, [], [], 1000.0, "", 0, .Some((x, 20.0)))
         let clicked = [a.clone() for a in asked if a.contains("\"select\"")]
@@ -2403,12 +3003,12 @@ test "a menu lies over a notice, and in a narrow window the bar of bookmarks is 
     }
 }
 
-test "a menu without room below its button stands beside it, where a second click hits no entry" {
+test "the menu is whole below its button also in a low window, and without room there it stands beside it, where a second click hits no entry" {
     let state = describe(0, [hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }], [], 1, false, false, false, [])
-    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom }) }, 2800)")
-    for high in [600.0f32, 900.0] {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); setTimeout(() => { const [m, b] = ['menu', 'more'].map(id => $(id).getBoundingClientRect()); run('ui.says', { shows: m.width > 0, free: m.right <= b.left || m.top >= b.bottom, whole: m.top >= b.bottom && $('menu').scrollHeight <= $('menu').clientHeight }) }, 2800)")
+    for (high, whole) in [(500.0f32, false), (600.0, true), (672.0, true), (900.0, true)] {
         let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$state}", "{\"name\":\"more\",\"data\":null}"], [], [], 1000.0, "", 1, .None, 0, "{SIDE}", high, 1.0, false, html)
-        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true") })
+        assert wrong == "" && asked.any({ x => x.contains("\"shows\":true,\"free\":true,\"whole\":$whole") })
     }
 }
 
@@ -2486,17 +3086,23 @@ test "a finger on the bar: a tap goes to a tab, and else it takes one along, scr
     let many: Vec<str> = [describe(0, [hemo.Tab { id, page: 1, live: 1, url: "https://a.example/", title: "$id", session: Map.new(), told: Set.new() } for id in 1..=40u32], [], 1, false, false, false, [])]
     let cases: Vec<(Vec<str>, Vec<(f32, f32)>, str)> = [
         (few.clone(), [(300.0, 20.0)], "select {\"tab\":2}"), (few.clone(), [(100.0, 20.0), (110.0, 20.0), (250.0, 20.0), (400.0, 20.0)], "move {\"tab\":1,\"to\":1}"),
-        (few.clone(), [(700.0, 20.0), (702.0, 20.0), (710.0, 25.0), (740.0, 40.0)], "ui.frame {\"do\":\"move\"}"), (few.clone(), [(100.0, 20.0), (100.0, 55.0), (100.0, 300.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31}, ui.let_go {\"x\":100,\"y\":300}"),
-        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31}"), (many, [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
+        (few.clone(), [(700.0, 20.0), (702.0, 20.0), (710.0, 25.0), (740.0, 40.0)], "ui.frame {\"do\":\"move\"}"), (few.clone(), [(100.0, 20.0), (100.0, 55.0), (100.0, 300.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":100,\"y\":300}, ui.put_back {}"),
+        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.put_back {}"), (many.clone(), [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""), (many.clone(), [(300.0, 20.0), (260.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
+        // One that went along with the mouse first hangs from it just as it was taken.
+        (few.clone(), [(100.0, 20.0), (150.0, 20.0), (150.0, 300.0)], "ui.carry {\"tab\":1,\"x\":56,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":150,\"y\":300}, ui.put_back {}"),
     ]
-    for (states, places, want) in cases {
-        let (asked, wrong) = interface_with(states, places)
+    // At the side, where many scroll down.
+    let beside: Vec<(Vec<str>, Vec<(f32, f32)>, str)> = [
+        (few, [(100.0, 98.0), (100.0, 110.0), (100.0, 140.0), (100.0, 142.0)], "move {\"tab\":1,\"to\":1}, move {\"tab\":1,\"to\":1}"), (many, [(100.0, 300.0), (100.0, 260.0), (100.0, 200.0), (100.0, 150.0)], ""),
+    ]
+    for (side, all_of) in [("{SIDE}", cases), ("side 240", beside)] { for (states, places, want) in all_of {
+        let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$x}" for x in states], [], places, 1000.0, "", 1, .None, 0, side)
         let all = [std.json.Value.parse(x)? for x in asked]
-        let found = ["${x.get("name")?.as_str() ?? ""} ${x.get("params")?.encode()}" for x in all if x.get("name")?.as_str() is .Some(name) && name is "select" | "move" | "ui.frame" | "ui.carry" | "ui.let_go"]
+        let found = ["${x.get("name")?.as_str() ?? ""} ${x.get("params")?.encode()}" for x in all if x.get("name")?.as_str() is .Some(name) && name is "select" | "move" | "ui.frame" | "ui.carry" | "ui.let_go" | "ui.put_back"]
         assert "$wrong${std.text.join(found, ", ")}" == want
         // The keyboard is the page's again.
         assert asked.any({ x => x.contains("ui.focus") })
-    }
+    } }
 }
 
 test "the icon is the logo in every size" {

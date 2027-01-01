@@ -119,8 +119,13 @@ pub struct Browser {
     traced: Vec<TracedRequest> = []
     pub plugins: Vec<Plugin> = []
     plugin_loads: Vec<PluginLoad> = []
+    panels: Vec<Panel> = []
     /// A page call: the run, the plugin that asked, and the document that can answer.
     guest_calls: Vec<(u32, u32, u32)> = []
+    /// Those that wait for their turn, and which run of those has it until when, among the pages that nobody sees: `let_guests`.
+    guest_line: Vec<GuestAsk> = []
+    guest_run: u32 = 0
+    guest_until: u64 = 0
     plugin_commands: Vec<PluginCommand> = []
     /// Until when nobody at the door is heard, since plugins were just started, or the end of time: `plugins_began`.
     plugins_due: u64 = std.u64.MAX
@@ -208,6 +213,8 @@ pub struct Browser {
     closed: Vec<(PastTab, u64)> = []
     /// All bookmarks as they were before somebody deleted a folder of them: `drop_folder`.
     dropped: Vec<str> = []
+    /// The plugin that somebody removed last, with what it kept: `remove_plugin`.
+    removed: Option<Plugin> = .None
     /// Addresses that somebody typed without a scheme: `with_scheme`.
     no_scheme: Vec<str> = []
 }
@@ -232,6 +239,8 @@ pub enum News {
     PluginReady(PluginCopy)
     /// Why there is nothing to ask about.
     NoPlugin(str)
+    /// Somebody added a plugin: what to say of that, and its `Plugin.key` if it has a panel, or "".
+    PluginAdded { text: str, panel: str }
     /// The process of this window's interface is gone, by a mistake of ours, and why. `open_interface` brings another one.
     FaceGone { window: u32, why: str }
     /// Something in `tabs` changed.
@@ -336,7 +345,7 @@ pub enum News {
     /// The browser shall end, or only this window: `ask_to_end`.
     Quit
     Ends(u32)
-    /// Whoever gives the commands wants the window like this. `view`: where it is and the size of its page, for `Normal`.
+    /// Whoever gives the commands wants the window like this. `view`: where it is and how large, with its bar, for `Normal`.
     Place { pose: Pose, view: page.View }
     /// What became of `run`.
     Answer(Answer)
@@ -424,8 +433,8 @@ struct Page {
     /// How far that has come.
     reached: Option<page.Stage> = .None
     guests: Vec<u32> = []
-    /// Wishes of plugins that hear of what appears: (who, id). A page may make those happen by itself.
-    guest_wishes: Vec<(u32, u64)> = []
+    /// Wishes of plugins that hear of what appears, which a page may make happen by itself, or of what somebody types: (who, id, whether it is the first).
+    guest_wishes: Vec<(u32, u64, bool)> = []
     /// How many requests of it and of what is in it were left out: `quiet.blood`.
     left_out: u32 = 0
     view: page.View
@@ -691,7 +700,7 @@ const MAX_ICON: u64 = 256 * 1024
 /// Pictures don't get larger than this, in device pixels.
 const MAX_SIDE: u32 = 16384
 
-pub const VERSION: str = "0.8.1"
+pub const VERSION: str = "0.9.1"
 
 /// Many sites serve only names they know: fonts.googleapis.com its good fonts, others anything at all. So this is the string of the
 /// browser that most know, as in all others, with our own name in the first brackets: at the end WhatsApp takes none that it doesn't know.
@@ -886,6 +895,7 @@ pub fn Browser.save(mut b: Browser) needs { Machine } {
     b.save_caches()
     b.save_tabs()
     b.save_downloads()
+    b.save_plugins()
 }
 
 fn Browser.save_soon(mut b: Browser) needs { std.sys.Clock } { b.save_at = std.num.min(b.save_at, std.sys.Clock.now() + SAVE_AFTER) }
@@ -1337,6 +1347,7 @@ fn Browser.end_process(mut b: Browser, i: u64) needs { Machine } {
     if b.page(number) is .Some(i) { b.leave_service(i) }
     b.leave_databases(number)
     b.leave_windows(number)
+    b.panels.retain({ x => x.page != number && x.face != number })
     if b.tabs.any({ t => t.wish is .Some(w) && w.page == number }) { b.news.push(.Tabs) }
     for t in mut b.tabs {
         if t.dialog is .Some(d) && d.page == number { t.dialog = .None }
@@ -1425,6 +1436,7 @@ priv fn Browser.lose_one(mut b: Browser, number: u32, why: str) needs { Machine 
     if role is .Spare { b.spares_fail = true }
     if role is .Interface(window) { b.news.push(.FaceGone { window, why: why.clone() }) }
     b.fail_runs(number, "The page crashed: $why")
+    if b.panel(number) is .Some(k) { return b.close_panel(k, "The plugin stopped") }
     if role is .Child(_) {
         if b.top_of(number) is .Some((top, tab)) {
             let text = "A frame or a Worker crashed: $why"
@@ -1621,8 +1633,9 @@ pub fn Browser.cover(b: Browser, number: u32) -> Option<view paint.Bitmap> from 
     .Some(b.pages[i].cover)
 }
 
-fn Browser.is_shown(b: Browser, id: u32) -> bool {
-    let t = b.tab(id) ?? return false
+fn Browser.is_shown(b: Browser, id: u32) -> bool { b.tab(id) is .Some(t) && b.is_shown_at(t) }
+
+fn Browser.is_shown_at(b: Browser, t: u64) -> bool {
     let k = b.front_at(b.tabs[t].window)
     (b.shows_at(k, t) || b.all_shown) && !b.fronts[k].is_away
 }
@@ -1826,7 +1839,7 @@ fn Browser.sheet_size(b: Browser, number: u32) -> Option<(u32, u32)> {
 /// That picture, for `Display.show_page`.
 fn Browser.sheet_picture(mut b: Browser, number: u32) -> Option<SheetPicture> needs { Paper } {
     let (_, i) = (b.sheet_size(number)?, b.page(number)?)
-    let (l, is_lent, by, in_box) = (b.pages[i].shows, b.pages[i].coast.stands && !b.pages[i].coast.is_read, b.pages[i].coast.by, b.pages[i].coast.is_in_box())
+    let (l, is_lent, by, in_box) = (b.pages[i].shows, b.may_paint_there(number), b.pages[i].coast.by, b.pages[i].coast.is_in_box())
     let (lies, new, are_there) = (l.moved(if in_box { 0 } else { by }), std.mem.take(mut b.pages[i].spots), b.pages[i].go_round)
     b.pages[i].sheet.go_round(lies, mut new, mut are_there[0])
     let box: Option<BoxPicture> = if b.pages[i].box.at is .Some((x, y)) {
@@ -1835,7 +1848,7 @@ fn Browser.sheet_picture(mut b: Browser, number: u32) -> Option<SheetPicture> ne
         .Some(move x)
     } else { .None }
     b.pages[i].go_round = are_there
-    .Some(SheetPicture { page: number, fd: b.pages[i].sheet.fd, lies, new: move new, stays: b.pages[i].coast.staying(l), came: b.pages[i].coast.came, is_lent, box: move box })
+    .Some(SheetPicture { page: number, fd: b.pages[i].sheet.fd, address: b.pages[i].sheet.address, lies, new: move new, stays: b.pages[i].coast.staying(l), came: b.pages[i].coast.came, is_lent, box: move box })
 }
 
 /// Whether there is a page with this number.
@@ -1848,6 +1861,9 @@ fn Page.picture_size(p: Page) -> (u32, u32) { if p.sheet.lies.across > 0 { (p.sh
 
 /// How large the picture of a page is, or (0, 0).
 pub fn Browser.picture_size(b: Browser, number: u32) -> (u32, u32) { if b.page(number) is .Some(i) { b.pages[i].picture_size() } else { (0, 0) } }
+
+/// Whether a page may be painting its next picture where the last one lies, so that nobody should begin to read that: `page.In.HasSheet`.
+pub fn Browser.may_paint_there(b: Browser, number: u32) -> bool { b.page(number) is .Some(i) && b.pages[i].coast.stands && !b.pages[i].coast.is_read }
 
 /// Whether there is a picture of a page.
 pub fn Browser.has_picture(b: Browser, number: u32) -> bool { if b.page(number) is .Some(i) { b.pages[i].has_picture() } else { false } }
@@ -2035,7 +2051,9 @@ fn Browser.load_now(mut b: Browser, id: u32, from: Option<u32>, move n: page.Nav
     let lead: Option<net.Initiator> = if kept is .Some(k) { .Some(k.clone()) } else if from is .Some(f) { b.initiator_of(f) } else { .None }
     if b.tabs[t].visit() is .Some(v) { fill_again(mut n, v.url, v.form) }
     let form = form_of(n)
-    b.tabs[t].going = .Some(Going { page: number, url: n.url.clone(), how, form, is_lent: !n.lent.is_empty(), source: n.source.clone(), mark: Mark.new(n.state), by_page: from.is_some() || kept.is_some(), via: lead.clone() })
+    // The file of what is to be printed ends once something else is in its tab, so nobody comes back to it.
+    let ends = how is .Push && b.tabs[t].print is .Some(p) && !p.is_at(n.url)
+    b.tabs[t].going = .Some(Going { page: number, url: n.url.clone(), how: if ends { .Replace } else { how }, form, is_lent: !n.lent.is_empty(), source: n.source.clone(), mark: Mark.new(n.state), by_page: from.is_some() || kept.is_some(), via: lead.clone() })
     if b.tabs[t].opener.is_none() { b.tabs[t].goal = n.url.clone(); b.tabs[t].goal_from = lead.clone() }
     b.tabs[t].loading = true
     b.tabs[t].crashed = ""
@@ -2816,11 +2834,12 @@ pub fn Browser.suggest(b: Browser, text: str, most: u64) -> Vec<Suggestion> need
 pub fn Browser.open_tabs(b: Browser, text: str) -> Vec<Suggestion> needs { std.sys.Fs } {
     let typed = text.trim().lower()
     let words = [x.clone() for x in typed.split(" ") if x != ""]
-    let found: Vec<(u8, u64, Suggestion)> = []
+    let (found, plain): (Vec<(u8, u64, Suggestion)>, js.Normalizer) = ([], js.Normalizer.new())
     for t in b.tabs {
         let (title, address) = (t.name().lower(), t.url.lower())
-        if !t.is_own() || t.is_drawn() || !words.all({ w => title.contains(w) || address.contains(w) }) { continue }
-        let fit: u8 = if title == typed { 3 } else if title.starts_with(typed) { 2 } else if words.all({ w => title.contains(w) }) { 1 } else { 0 }
+        let without = if title.is_ascii() { "" } else { plain.bare(title) }
+        if !t.is_own() || t.is_drawn() || !words.all({ w => title.contains(w) || without.contains(w) || address.contains(w) }) { continue }
+        let fit: u8 = if title == typed { 3 } else if title.starts_with(typed) || without.starts_with(typed) { 2 } else if words.all({ w => title.contains(w) || without.contains(w) }) { 1 } else { 0 }
         let left = if b.is_up(t.id) { 0 } else if b.page(t.live) is .Some(i) { b.pages[i].left_at } else { 1 }
         let space = if b.profile.spaces.len() > 1 && b.profile.spaces.find({ s => s.id == t.space }) is .Some(s) { s.name.clone() } else { "" }
         found.push((fit, left, Suggestion { url: t.url.clone(), title: t.name(), tab: t.id, icon: b.profile.icon(site_of(t.url)), folder: space }))
@@ -2845,11 +2864,5 @@ pub fn Browser.forget(mut b: Browser, address: str) needs { Machine } {
 pub fn Browser.keep_icon(mut b: Browser, address: str, icon: str) needs { Machine } {
     // What is pinned may lead to another site.
     if !b.tabs.any({ t => t.is_own() && (t.home == address || site_of(t.url) == site_of(address)) }) { return }
-    let site = site_of(address)
-    let had = b.profile.icon(site) != ""
-    for alone in [false, true] { if (!alone || b.is_at_side(address)) && b.profile.takes_icon(address, icon, alone) is .Some(file) { b.keep(file, std.bytes.of_str(icon), 0, true) } }
-    // What rests at the side had none so far.
-    if had || !b.places_at_side().any({ p => site_of(p.1) == site }) { return }
-    b.kept_at += 1
-    b.news.push(.Tabs)
+    for alone in [false, true] { if (!alone || b.is_at_side(address)) && b.profile.takes_icon(address, icon, alone) is .Some(file) { b.keep(file, std.bytes.of_str(icon), 0, .None) } }
 }
