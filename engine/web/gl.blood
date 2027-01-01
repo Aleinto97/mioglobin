@@ -166,22 +166,26 @@ priv fn resize_scene(mut p: page.Page, id: u32, width: u32, height: u32) {
 
 /// The same as other things draw it. `lit`: with colours that are brighter than their alpha says, for a page that has something behind them.
 fn Scene.picture(mut s: Scene, lit: bool = false) -> paint.Bitmap {
-    let (pixels, bright) = (s.gl.picture(), false)
-    let (w, h) = s.gl.size()
-    if s.gl.wishes.alpha {
-        for i in 0..pixels.len() {
-            let c = pixels[i]
+    let (pixels, (width, height)) = (s.gl.picture(), s.gl.size())
+    let out = paint.Bitmap { width, height, pixels: move pixels, opaque: !s.gl.wishes.alpha }
+    let (at, n) = (0u64, if out.opaque { 0 } else { out.pixels.len() })
+    while at < n {
+        let end = std.num.min(at + 256, n)
+        // Most pictures hide all that is behind them, and that is quick to see.
+        if out.hole(at, end).is_some() { for i in at..end {
+            let c = out.pixels[i]
             let a = c >> 24
             if a == 255 { continue }
             if !s.is_multiplied {
-                pixels[i] = premultiplied(c >> 16 & 255, c >> 8 & 255, c & 255, a)
+                out.pixels[i] = premultiplied(c >> 16 & 255, c >> 8 & 255, c & 255, a)
                 continue
             }
             let most = paint.held(c)
-            if lit { bright = bright || most != c } else { pixels[i] = most }
-        }
+            if lit { out.bright = out.bright || most != c } else { out.pixels[i] = most }
+        } }
+        at = end
     }
-    paint.Bitmap { width: w, height: h, pixels: move pixels, opaque: !s.gl.wishes.alpha, bright }
+    out
 }
 
 /// The picture for whoever shows it. The next one starts empty, unless this was asked to stay.

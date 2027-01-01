@@ -43,6 +43,14 @@ test "a canvas shows what WebGL draws on it" {
     assert l.eval("(() => { const d = document.createElement('canvas'); const x = d.getContext('2d'); start(gl, [0, 1, 0, 1]); x.drawImage(c, 0, 0); return x.getImageData(1, 6, 1, 1).data.join() })()") == "\"0,255,0,255\""
 }
 
+test "what shines through a picture of WebGL is as bright as its alpha says, wherever it is" {
+    let l = lab("<body>")
+    for (how, want) in [("true", "255 255 0 128"), ("false", "255 128 0 128")] {
+        let said = l.eval("(() => { const [c, d] = [1, 2].map(() => Object.assign(document.createElement('canvas'), { width: 40, height: 40 })), g = c.getContext('webgl', { premultipliedAlpha: $how }), t = d.getContext('2d'); g.clearColor(0, 0, 1, 1); g.clear(16384); g.enable(3089); g.clearColor(1, 0.5, 0, 0.5); for (const [x, y] of [[0, 39], [20, 20], [39, 0]]) { g.scissor(x, y, 1, 1); g.clear(16384) } t.drawImage(c, 0, 0); return [[0, 0], [20, 19], [39, 39], [5, 5]].map(([x, y]) => t.getImageData(x, y, 1, 1).data.join(' ')).join() })()")
+        assert said == "\"$want,$want,$want,0 0 255 255\""
+    }
+}
+
 test "a canvas that gets a size by its attributes starts over" {
     let l = played(SCENE)
     let _ = l.eval("start(gl, [1, 0, 0, 1])")
