@@ -1122,8 +1122,7 @@ priv fn Work.alike(w: Work, p: Passage, i: u64, far: bool, over: bool) -> u64 {
     let last = i
     for k in i + 1..p.items.len() {
         let x = p.items[k]
-        let to = p.items[last].to.to_u64()
-        if over && x.is_mark() && to > 0 && !font.is_cursive(p.text.scalar_at(std.text.prev_grapheme(p.text, to))) { continue }
+        if over && x.is_mark() && closes_over(p.text, p.items[last].to.to_u64()) { continue }
         let own: view css.Style = w.c.styles[if x.kind is .Open | .Close { w.info[x.box.i].text_style } else { x.style }]
         if x.kind is .Open | .Close {
             if !far || own.vertical_align != .Baseline || own.unicode_bidi != .Normal || w.takes_room(x.box, x.kind == .Open) || w.speaks_another(x.box) { break }
@@ -1134,6 +1133,13 @@ priv fn Work.alike(w: Work, p: Passage, i: u64, far: bool, over: bool) -> u64 {
         last = k
     }
     last + 1
+}
+
+/// Whether the letter that ends at `to` comes closer to the next one across such a sign. One that joins it has another shape then, and half empty signs stay whole, as in Chrome.
+priv fn closes_over(text: str, to: u64) -> bool {
+    if to == 0 { return false }
+    let c = text.scalar_at(std.text.prev_grapheme(text, to))
+    !font.is_cursive(c) && !font.is_half(c)
 }
 
 /// Whether it is a soft hyphen or a zero width space, and no `<wbr>`.

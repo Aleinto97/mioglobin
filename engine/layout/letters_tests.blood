@@ -330,9 +330,10 @@ priv fn signs_at(width: f32, markup: str) -> str {
 test "signs that are half empty give that up beside each other and at the end of a line" {
     assert signs_at(200.0, "国）（<b id=a>国</b>。）（<b id=b>国</b>") == "50 0 20 23, 110 0 20 23"
     // Neither the border of an element nor another font parts them, but a direction of its own does, a box, and a place where the line may end.
-    for (between, wide) in [("", 30u32), ("<i style='float: left'></i>", 30), ("<wbr>", 40), ("<bdi></bdi>", 40), ("<i style='display: inline-block'></i>", 40)] {
+    for (between, wide) in [("", 30u32), ("<i style='float: left'></i>", 30), ("<wbr>", 40), ("&shy;", 40), ("&#8203;", 40), ("<bdi></bdi>", 40), ("<i style='display: inline-block'></i>", 40)] {
         assert "$between ${signs_at(200.0, "国）$between<b id=a style='font-weight: 700'>（国</b>")}" == "$between 40 0 $wide 23"
     }
+    assert signs_at(200.0, "国）&#8203;国）<b id=a>（国</b>") == "80 0 30 23"
     assert signs_at(200.0, "<b id=a style='font-weight: 700'>国）</b>。国") == "0 0 30 23"
     assert signs_at(90.0, "<p id=p>国国国国）</p>") == "0 0 90 23" && signs_at(90.0, "<p id=p style='text-spacing-trim: space-all'>国国国国）</p>") == "0 0 90 46"
     // All of that half is gone then, and what is behind the letters or under them ends there, too.
