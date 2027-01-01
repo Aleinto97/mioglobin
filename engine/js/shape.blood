@@ -64,13 +64,14 @@ pub struct Step {
     pub shape: u32
 }
 
-/// A remembered lookup. `slot` is `NO_SLOT` when the shape lacks the key.
+/// A remembered lookup. `slot` is `NO_SLOT` when the shape lacks the key, and `calls` isn't 0 if there is a getter or a setter. A shape gets another number before one of its properties turns into that.
 @repr(C)
 @derive(Copy)
 pub struct Lookup {
     pub shape: u32
     pub key: Key
     pub slot: u32
+    pub calls: u32
 }
 
 /// One that only has a prototype.
@@ -154,11 +155,11 @@ pub fn Vm.find_slot(mut vm: Vm, shape: u32, key: Key) -> u32 {
     let hit = vm.lookups[at]
     if hit.shape == shape && hit.key == key { return hit.slot }
     let slot = vm.scan_shape(shape, key)
-    vm.lookups[at] = Lookup { shape, key, slot }
+    vm.lookups[at] = Lookup { shape, key, slot, calls: if slot == NO_SLOT { 0 } else { (vm.props_of(shape)[slot].flags & ACCESSOR).to_u32() } }
     slot
 }
 
-priv fn Vm.remember(mut vm: Vm, shape: u32, key: Key, slot: u32) { vm.lookups[lookup_place(shape, key)] = Lookup { shape, key, slot } }
+priv fn Vm.remember(mut vm: Vm, shape: u32, key: Key, slot: u32, flags: u8) { vm.lookups[lookup_place(shape, key)] = Lookup { shape, key, slot, calls: (flags & ACCESSOR).to_u32() } }
 
 @inline(never)
 priv fn Vm.scan_shape(vm: Vm, shape: u32, key: Key) -> u32 {
@@ -276,7 +277,7 @@ pub fn Vm.add_prop(mut vm: Vm, o: Object, key: Key, value: Value, flags: u8) {
         if !vm.shapes[s].owned { s = vm.own_shape(o) }
         vm.push_prop(s, key, flags)
         vm.see_name(key)
-        vm.remember(s, key, slot.to_u32())
+        vm.remember(s, key, slot.to_u32(), flags)
     }
     vm.touch_proto(o)
     vm.reserve_slots(o, slot + 1)

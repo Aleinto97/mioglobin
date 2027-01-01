@@ -304,6 +304,25 @@ priv fn sign_of(method: str) -> u8 {
 
 priv fn find_part(name: str) -> Option<u64> { PARTS.find_index({ x => x.name == name }) }
 
+/// The part that an argument names. The built-in scripts ask with the same few texts each time, several of them for each event.
+priv fn part_arg(mut p: page.Page, a: js.Args, i: u32) -> Option<u64> fails { js.Throw } {
+    let v = p.vm.arg(a, i)
+    let seat = v.bits % SEATS
+    if v.is_str() && seat < p.web.api.part_seats.len() {
+        let (s, k) = p.web.api.part_seats[seat]
+        // The text with this number can be another one by now.
+        if s == v.as_str() && p.vm.strs[s.id].chars is .Ascii(name) && name == PARTS[k].name { return .Some(k) }
+    }
+    let k = find_part(text_arg(mut p, a, i)?) ?? return .None
+    if v.is_str() {
+        if p.web.api.part_seats.is_empty() { p.web.api.part_seats = Vec.filled(SEATS, (js.NO_STR, 0)) }
+        p.web.api.part_seats[seat] = (v.as_str(), k)
+    }
+    .Some(k)
+}
+
+priv const SEATS: u64 = 32
+
 /// What the part at `i` offers. It runs if it hasn't yet.
 priv fn use_part(mut p: page.Page, i: u64) -> js.Value {
     if !p.web.api.parts[i].is_undefined() { return p.web.api.parts[i] }

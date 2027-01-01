@@ -918,7 +918,7 @@ fn Vm.free_object(mut vm: Vm, o: Object) {
     let class = vm.objs[o.id].class
     if class != 0 { vm.free_slots[class].push(vm.objs[o.id].base) }
     match vm.objs[o.id].kind {
-        .Function(_) => vm.exec.machine.let_go(o.id)
+        .Function(_) | .Native(_) => vm.exec.machine.let_go(o.id)
         .Map(id) | .Set(id) | .WeakMap(id) | .WeakSet(id) => vm.tables.remove(id)
         .Iterator(id) => vm.iters.remove(id)
         .Arguments { id, .. } => { if id != 0 { vm.followed.remove(id) } }
@@ -966,8 +966,9 @@ priv fn sweep_shapes(mut vm: Vm, seen: Bits) {
             vm.free_rows.push(i.to_u32())
         } else { vm.rows[i].cut(used[i].to_u64()) }
     }
-    for i in 0..vm.lookups.len() { vm.lookups[i] = Lookup { shape: 0, key: NO_KEY, slot: NO_SLOT } }
+    for i in 0..vm.lookups.len() { vm.lookups[i] = Lookup { shape: 0, key: NO_KEY, slot: NO_SLOT, calls: 0 } }
     vm.regexp.forget_shapes()
+    for r in mut vm.realms { r.regexp_shape = 0 }
     vm.exec.forget_shapes()
 }
 

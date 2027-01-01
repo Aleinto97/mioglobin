@@ -208,6 +208,7 @@ pub fn Vm.home_zone(mut vm: Vm) -> view Zone from { vm } {
     if vm.zone.name != vm.zone_name {
         vm.zone = zone_named(vm.zone_name, zone_table()) ?? Zone.fixed(vm.zone_offset)
         vm.zone.name = vm.zone_name.clone()
+        vm.zone_known.clear()
     }
     vm.zone
 }

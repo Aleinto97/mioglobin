@@ -60,6 +60,7 @@ pub fn error_name(class: Proto) -> str {
 pub fn to_primitive(mut p: page.Page, v: Value, hint: Hint) -> Value fails { Throw } {
     if !v.is_obj() { return v }
     if hint != .String && p.vm.objs[v.index()].kind is .Number(x) && p.vm.is_mere_number(v.as_obj()) { return Value.num(x) }
+    if hint == .Number && p.vm.objs[v.index()].kind is .Date(t) && p.vm.is_mere_date(v.as_obj()) { return Value.num(t) }
     let exotic = get_method(mut p, v, WellKnown.ToPrimitive.key())?
     if !exotic.is_undefined() {
         let name = p.vm.new_str(match hint { .Default => "default", .Number => "number", .String => "string" })
@@ -76,6 +77,12 @@ priv fn Vm.is_mere_number(mut vm: Vm, o: Object) -> bool {
     if vm.look(o, WellKnown.ToPrimitive.key(), false) != UNDEFINED { return false }
     let f = vm.look(o, Name.ValueOf.key(), false)
     f.is_obj() && vm.objs[f.index()].kind is .Native(n) && n.call is .Core(.NumberMethod(.ValueOf))
+}
+
+/// The same for a date as a number: libraries for charts subtract them from each other all the time.
+priv fn Vm.is_mere_date(mut vm: Vm, o: Object) -> bool {
+    let (f, g) = (vm.look(o, WellKnown.ToPrimitive.key(), false), vm.look(o, Name.ValueOf.key(), false))
+    f.is_obj() && g.is_obj() && vm.objs[f.index()].kind is .Native(n) && n.call is .Intl(.DateToPrimitive) && vm.objs[g.index()].kind is .Native(m) && m.call is .Intl(.DateMethod(.ValueOf))
 }
 
 /// What `valueOf` or `toString` gives; `toString` first when a string is wanted.

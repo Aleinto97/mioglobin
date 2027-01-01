@@ -451,35 +451,73 @@ priv fn node_get(mut p: page.Page, x: NodeProp, n: dom.NodeId) -> js.Value {
     }
 }
 
-/// What a getter that only reads the tree answers for a node, or `EMPTY` if there is more to it: the way for machine code, which asks this first. It makes no object, so a node that no script has seen yet
-/// goes the ordinary way once. The node may be of any page here, whose tree is only looked at: the page at work isn't always that of the realm at work.
+/// What a getter that only reads the tree or an event answers, or `EMPTY` if there is more to it: the way for machine code, which asks this first. It makes no object, so a node that no script has seen yet
+/// goes another way once. The node may be of any page here, whose tree is only looked at: the page at work isn't always that of the realm at work.
 pub fn peek_node(p: page.Page, f: Fn, only: js.Value, this: js.Value) -> js.Value {
-    if f is .Get(.Node(x)) && only.is_undefined() && p.vm.objs[this.index()].kind is .Host { class: NODE, id } {
-        let home = p.vm.objs[this.index()].realm
-        if p.of_realm(home).realm != home { return js.EMPTY }
-        let (d, n): (view dom.Dom, dom.NodeId) = (p.of_realm(home).dom, dom.NodeId { i: id })
-        let kind = d.kind(n)
-        if kind == .Free { return js.EMPTY }
-        let to = match x {
-            .NodeType => {
-                if kind == .Element { return js.Value.int(1) }
-                if kind == .Text && !d.is_cdata(n) { return js.Value.int(3) }
-                return js.EMPTY
-            }
-            .ParentNode => d.nodes[n.i].parent
-            .FirstChild => d.nodes[n.i].first
-            .LastChild => d.nodes[n.i].last
-            .PreviousSibling => d.nodes[n.i].prev
-            .NextSibling => d.nodes[n.i].next
-            .OwnerDocument if kind != .Document => d.nodes[n.i].doc
-            _ => { return js.EMPTY }
+    if f is .Event(_) { return read_event(p, f, this) ?? js.EMPTY }
+    let .Get(group) = f else { return js.EMPTY }
+    if group is .List(_) && only.is_undefined() { return peek_list(p, this, .None) }
+    let .Host { class: NODE, id } = p.vm.objs[this.index()].kind else { return js.EMPTY }
+    let home = p.vm.objs[this.index()].realm
+    if p.of_realm(home).realm != home { return js.EMPTY }
+    let (q, n): (view page.Page, dom.NodeId) = (p.of_realm(home), dom.NodeId { i: id })
+    let d: view dom.Dom = q.dom
+    let kind = d.kind(n)
+    if kind == .Free || !only.is_undefined() && !is_of(d, n, Interface.at(only.as_num().to_u64())) { return js.EMPTY }
+    let to = match group {
+        .Node(.NodeType) => {
+            if kind == .Element { return js.Value.int(1) }
+            if kind == .Text && !d.is_cdata(n) { return js.Value.int(3) }
+            return js.EMPTY
         }
-        if to.is_none() { return js.NULL }
-        let known = d.wrappers[to.i]
-        if known != 0 { return js.Value.obj(js.Object { id: known }) }
+        .Node(.ParentNode) => d.nodes[n.i].parent
+        .Node(.ParentElement) => d.parent_element(n)
+        .Node(.FirstChild) => d.nodes[n.i].first
+        .Node(.LastChild) => d.nodes[n.i].last
+        .Node(.PreviousSibling) => d.nodes[n.i].prev
+        .Node(.NextSibling) => d.nodes[n.i].next
+        .Node(.OwnerDocument) if kind != .Document => d.nodes[n.i].doc
+        .Node(.IsConnected) if d.is_connected(n) => { return js.TRUE }
+        .Node(.NodeName) | .Element(.TagName) if kind == .Element => {
+            let tag = d.nodes[n.i].tag
+            return if tag != .Other && d.nodes[n.i].flags & dom.PREFIXED == 0 && d.folds_names(n) { q.web.tag_names[dom.Tag.index(tag)].value() } else { js.EMPTY }
+        }
+        .Sibling(.NextElementSibling) => d.next_element(n)
+        .Sibling(.PreviousElementSibling) => d.prev_element(n)
+        .Parent(.FirstElementChild) if holds_nodes(kind) => d.first_element(n)
+        .Extra(.Checked) if d.is_tag(n, .Input) => { return js.Value.bool(d.is_checked(n)) }
+        .Extra(.Style) if kind == .Element => { return peek_companion(p, this, STYLE) }
+        .Extra(.Dataset) if kind == .Element => { return peek_companion(p, this, DATASET) }
+        .Element(.ClassList) if kind == .Element => { return peek_companion(p, this, TOKENS) }
+        _ => { return js.EMPTY }
     }
-    if f is .Get(.List(_)) && only.is_undefined() { return peek_list(p, this, .None) }
+    if to.is_none() { return js.NULL }
+    let known = d.wrappers[to.i]
+    if known != 0 { js.Value.obj(js.Object { id: known }) } else { js.EMPTY }
+}
+
+/// What `companion` answers, if that is there already.
+priv fn peek_companion(p: page.Page, owner: js.Value, class: u16) -> js.Value {
+    for v in p.vm.objs[owner.index()].items { if p.vm.objs[v.index()].kind is .Host { class: known, .. } && known == class { return v } }
     js.EMPTY
+}
+
+/// The same for those that make a text or an object, but run no script: only for nodes of the page at work.
+pub fn take_node(mut p: page.Page, f: Fn, only: js.Value, this: js.Value) -> js.Value {
+    let .Get(group) = f else { return js.EMPTY }
+    let .Host { class: NODE, id } = p.vm.objs[this.index()].kind else { return js.EMPTY }
+    if p.realm != p.vm.realm || p.vm.objs[this.index()].realm != p.realm || !takes_node(p, only, this) { return js.EMPTY }
+    let n = dom.NodeId { i: id }
+    let kind = p.dom.kind(n)
+    match group {
+        .Node(x) if kind != .Free => node_get(mut p, x, n)
+        .Parent(x) if holds_nodes(kind) => parent_get(mut p, x, n)
+        .Sibling(x) if kind != .Free => sibling_get(mut p, x, n)
+        .Data(x) if p.dom.is_text(n) => data_get(mut p, x, n)
+        .Element(x) if kind == .Element => element_get(mut p, x, n)
+        .Reflect(i) if kind == .Element => reflect_get(mut p, i.n(), n)
+        _ => js.EMPTY
+    }
 }
 
 priv fn node_set(mut p: page.Page, x: NodeProp, n: dom.NodeId, v: js.Value) fails { js.Throw } {

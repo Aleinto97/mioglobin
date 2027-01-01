@@ -40,9 +40,9 @@ pub struct Maker {
 priv struct Exit { at: Label, pc: u32, size: u32, who: u32, first: bool, inner: Option<Inner>, counts: bool = true }
 
 /// Asks one of the shared pieces from `at` on, and goes on at `back`, or at `out` if that doesn't know. `with` and `also`: in which register it gets which one of the script, if any, and `number` in which
-/// one a number for the script.
+/// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another.
 @derive(Copy)
-priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, back: Label, out: Label }
+priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, fraction: u32 = 0, back: Label, out: Label }
 
 fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.a.clear()
@@ -100,6 +100,7 @@ fn Maker.finish_pieces(mut m: Maker, of: Machine) {
         if s.number is .Some((to, n)) { m.a.set(to, n.to_bits()) }
         m.a.ask(s.asks)
         m.a.b_if(.NotEqual, s.out)
+        if s.fraction != 0 { m.a.mov_f(s.fraction, 0) }
         m.a.b(s.back)
     }
     for e in m.exits {
@@ -313,11 +314,29 @@ fn target(x: js.Exec, pc: u32, w: js.Word) -> u32 {
     if words == 0 { x.far.get_cloned(pc) ?? 0 } else { (pc.to_i64() + 1 + words).to_u32() }
 }
 
-/// Jumps if a comparison of two numbers says this, or with `UNLESS` if it doesn't. A NaN, which is also what everything has that is no number, leaves.
-priv fn Maker.go_ordered(mut m: Maker, x: js.Exec, w: js.Word, when: When) {
-    let out = m.out()
-    m.a.b_if(.Unordered, out)
-    m.go_if(if w.op & js.UNLESS == 0 { when } else { when.other() }, target(x, m.pc, w))
+/// Jumps if a comparison of two numbers says `yes`, or with `UNLESS` if it says `no`. What isn't a number is a NaN, and unordered: if it is one all the same, or `undefined`, then neither holds. Anything else leaves.
+/// `y`: the other one, a register or that number.
+fn Maker.go_ordered(mut m: Maker, x: js.Exec, w: js.Word, yes: When, no: When, y: Result<u16, f64>) {
+    let (to, unless) = (target(x, m.pc, w), w.op & js.UNLESS != 0)
+    let (at, out) = (m.a.label(), m.out())
+    m.a.b_if(.Unordered, at)
+    m.go_if(if unless { no } else { yes }, to)
+    let back = if unless && to > m.pc { m.label_of(to) } else { m.a.label() }
+    m.asides.push(m.odd(at, w.a, y, back, out))
+    if !unless { m.a.place(back) } else if to <= m.pc {
+        let on = m.a.label()
+        m.a.b(on)
+        m.a.place(back)
+        m.go_to(to)
+        m.a.place(on)
+    }
+}
+
+/// Asks whether two values are numbers or `undefined`, of which one is a NaN then, and goes on with a NaN in 0 of the fractions, and with 0 in 8.
+fn Maker.odd(m: Maker, at: Label, x: u16, y: Result<u16, f64>, back: Label, out: Label) -> Aside {
+    let shift = if m.keen { m.look.shift.to_u16() } else { 0 }
+    let (also, number): (Option<(u32, u16)>, Option<(u32, f64)>) = match y { .Ok(r) => (.Some((10, r + shift)), .None), .Err(n) => (.None, .Some((10, n))) }
+    Aside { at, asks: ODD, with: .Some((9, x + shift)), also, number, back, out }
 }
 
 /// What a value in 9 counts as goes there: `yes` or not. Uses everything.
@@ -349,11 +368,13 @@ priv fn Maker.go_true(mut m: Maker, yes: bool, to: u32) {
 
 // --- Numbers ------------------------------------------------------------------------------------
 
-/// The fraction in 0, unless it is NaN: then it leaves, as something was no number.
-priv fn Maker.give_number(mut m: Maker, r: u16) {
-    let out = m.out()
+/// The fraction in 0, which came of these two. If it is NaN and something was neither a number nor `undefined`, it leaves.
+priv fn Maker.give_number(mut m: Maker, r: u16, x: u16, y: Result<u16, f64>) {
+    let (at, back, out) = (m.a.label(), m.a.label(), m.out())
     m.a.cmp_f(0, 0)
-    m.a.b_if(.Unordered, out)
+    m.a.b_if(.Unordered, at)
+    m.asides.push(m.odd(at, x, y, back, out))
+    m.a.place(back)
     m.put_f(0, r)
 }
 
@@ -391,6 +412,17 @@ priv fn Maker.give_whole(mut m: Maker, x: u32, r: u16) {
 }
 
 fn signed(x: u16) -> f64 { x.to_i16().to_f64() }
+
+/// What a comparison of two numbers says if the jump is right, and if it isn't, also of a NaN, which is neither less nor more than anything.
+fn orders(k: js.Op) -> (When, When) {
+    match k {
+        .JumpLess | .JumpLessInt => (.Minus, .Plus)
+        .JumpLessEq | .JumpLessEqInt => (.LowerOrSame, .Higher)
+        .JumpGreater | .JumpGreaterInt => (.Greater, .LessOrSame)
+        .JumpGreaterEq | .JumpGreaterEqInt => (.NotLess, .Less)
+        _ => (.Equal, .NotEqual)
+    }
+}
 
 priv enum Bits { And, Or, Xor, Left, Right, RightUnsigned }
 
@@ -612,14 +644,15 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.get_f(0, w.b)
             m.get_f(1, w.c)
             match w.kind() { .Add => m.a.add_f(0, 0, 1), .Sub => m.a.sub_f(0, 0, 1), .Mul => m.a.mul_f(0, 0, 1), _ => m.a.div_f(0, 0, 1) }
-            m.give_number(w.a)
+            m.give_number(w.a, w.b, .Ok(w.c))
         }
         .AddInt | .SubInt | .MulInt | .Inc | .Dec => {
             if w.kind() == .AddInt { m.who = ADDS }
             m.get_f(0, w.b)
-            m.a.set_f(1, if w.kind() is .Inc | .Dec { 1.0 } else { signed(w.c) }, 8)
+            let n = if w.kind() is .Inc | .Dec { 1.0 } else { signed(w.c) }
+            m.a.set_f(1, n, 8)
             match w.kind() { .AddInt | .Inc => m.a.add_f(0, 0, 1), .MulInt => m.a.mul_f(0, 0, 1), _ => m.a.sub_f(0, 0, 1) }
-            m.give_number(w.a)
+            m.give_number(w.a, w.b, .Err(n))
         }
         .Mod => {
             // Both are whole, the first isn't negative and the second is above 0. The first isn't -0, either.
@@ -705,12 +738,14 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.put(9, w.a)
         }
         .Less | .LessEq | .Greater | .GreaterEq => {
-            let out = m.out()
+            let (at, back, out) = (m.a.label(), m.a.label(), m.out())
             m.get_f(0, w.b)
             m.get_f(1, w.c)
             m.a.cmp_f(0, 1)
-            m.a.b_if(.Unordered, out)
+            m.a.b_if(.Unordered, at)
             m.a.is(8, match w.kind() { .Less => .Less, .LessEq => .LessOrSame, .Greater => .Greater, _ => .NotLess })
+            m.asides.push(m.odd(at, w.b, .Ok(w.c), back, out))
+            m.a.place(back)
             m.bool_from()
             m.put(9, w.a)
         }
@@ -755,13 +790,15 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.get_f(0, w.a)
             m.get_f(1, w.b)
             m.a.cmp_f(0, 1)
-            m.go_ordered(x, w, match w.kind() { .JumpLess => .Less, .JumpLessEq => .LessOrSame, .JumpGreater => .Greater, _ => .NotLess })
+            let (yes, no) = orders(w.kind())
+            m.go_ordered(x, w, yes, no, .Ok(w.b))
         }
         .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt => {
             m.get_f(0, w.a)
             m.a.set_f(1, signed(w.b), 8)
             m.a.cmp_f(0, 1)
-            m.go_ordered(x, w, match w.kind() { .JumpLessInt => .Less, .JumpLessEqInt => .LessOrSame, .JumpGreaterInt => .Greater, .JumpGreaterEqInt => .NotLess, _ => .Equal })
+            let (yes, no) = orders(w.kind())
+            m.go_ordered(x, w, yes, no, .Err(signed(w.b)))
         }
         .JumpSameInt => {
             // What is no number is another one than that.
