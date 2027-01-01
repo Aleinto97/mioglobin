@@ -316,12 +316,15 @@ test "the browser may have the files open that a hundred tabs need" {
     }
 }
 
-test "a start asks for all of its program at once" {
-    if !std.os.linux() { return }
-    provide { Jail, std.sys.SystemFs } {
+test "a start asks for all of its program at once, unless it is in memory already" {
+    if std.os.target() is .Linux { provide { Jail, std.sys.SystemFs } {
         let program = std.sys.Fs.open("/proc/self/exe", .Read)?
-        let size = std.sys.Fs.size(program) ?? 0
+        let size = (std.sys.Fs.size(program) ?? 0).to_i64()
+        let there = in_memory(program.borrow().raw_fd(), size, 1 << 20)
         std.sys.Fs.close(move program)?
-        assert size > 0 && read_ahead() >= size.to_i64()
-    }
+        let asked = read_ahead()
+        assert size > 0 && (if there { asked == 0 } else { asked >= size })
+        // No file at all, so the system can't say.
+        assert !in_memory(-1, size, 1 << 20) && in_memory(-1, 0, 1 << 20)
+    } }
 }
