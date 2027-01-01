@@ -17,8 +17,9 @@ pub struct Realm {
     from_sync: Value = UNDEFINED
     using: Value = UNDEFINED
     waiting: Waiting = Waiting {}
-    /// `RegexpState.methods`
+    /// `RegexpState.methods`, and the shape in which they were last seen.
     regexp_methods: Vec<(Key, Value)> = []
+    regexp_shape: u32 = 0
 }
 
 pub fn Realm.new() -> Realm { Realm { lexical: Map.new() } }
@@ -136,21 +137,22 @@ fn type_error_in(mut p: page.Page, realm: u8, message: str) -> Throw {
 fn Vm.exchange(mut vm: Vm, to: u8) {
     // That takes as long as many steps, and a script that waits by the clock of a frame has to see it go on.
     vm.exec.fuel = std.num.max(vm.exec.fuel.saturating_sub(100), 1)
-    let r = std.mem.replace(mut vm.realms[to], Realm.new())
-    std.mem.swap(mut vm.global, mut r.global)
-    std.mem.swap(mut vm.protos, mut r.protos)
-    std.mem.swap(mut vm.ctors, mut r.ctors)
-    std.mem.swap(mut vm.has_intl, mut r.has_intl)
-    std.mem.swap(mut vm.rejections, mut r.rejections)
-    std.mem.swap(mut vm.exec.lexical, mut r.lexical)
+    // Its own place has nothing in it while a realm is at work. So first all goes there, and then what the other one has comes here.
+    for k in [vm.realm, to] {
+        std.mem.swap(mut vm.global, mut vm.realms[k].global)
+        std.mem.swap(mut vm.protos, mut vm.realms[k].protos)
+        std.mem.swap(mut vm.ctors, mut vm.realms[k].ctors)
+        std.mem.swap(mut vm.has_intl, mut vm.realms[k].has_intl)
+        std.mem.swap(mut vm.rejections, mut vm.realms[k].rejections)
+        std.mem.swap(mut vm.exec.lexical, mut vm.realms[k].lexical)
+        std.mem.swap(mut vm.exec.run_modules, mut vm.realms[k].run_modules)
+        std.mem.swap(mut vm.exec.from_sync, mut vm.realms[k].from_sync)
+        std.mem.swap(mut vm.exec.using, mut vm.realms[k].using)
+        std.mem.swap(mut vm.exec.waiting, mut vm.realms[k].waiting)
+        std.mem.swap(mut vm.regexp.methods, mut vm.realms[k].regexp_methods)
+        std.mem.swap(mut vm.regexp.shape, mut vm.realms[k].regexp_shape)
+    }
     vm.exec.machine.globals = vm.exec.lexical.len()
-    std.mem.swap(mut vm.exec.run_modules, mut r.run_modules)
-    std.mem.swap(mut vm.exec.from_sync, mut r.from_sync)
-    std.mem.swap(mut vm.exec.using, mut r.using)
-    std.mem.swap(mut vm.exec.waiting, mut r.waiting)
-    std.mem.swap(mut vm.regexp.methods, mut r.regexp_methods)
-    vm.regexp.forget_shapes()
-    vm.realms[vm.realm] = move r
     vm.realm = to
 }
 

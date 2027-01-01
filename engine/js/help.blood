@@ -208,6 +208,7 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
         if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
             if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
                 let v = web.peek_node(p, f, g.data, x)
+                if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
                 if v != EMPTY {
                     p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
                     return at + 2
