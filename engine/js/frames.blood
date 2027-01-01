@@ -70,6 +70,8 @@ priv fn call_there(mut p: page.Page, f: Value, call: Native, this: Value, a: Arg
 @inline(never)
 @overflow(wrap)
 priv fn call_builtin(mut p: page.Page, f: Value, call: Native, data: Value, at: u32, count: u32, to: u32) fails { Throw } {
+    let told = "N ${function_name(mut p, f)}"
+    p.vm.exec.slow_things.insert(told.clone(), (p.vm.exec.slow_things.get_cloned(told) ?? 0) + 1)
     let a = Args { base: at + FIRST_PARAMETER, len: count, new_target: UNDEFINED, data }
     let top = p.vm.exec.top
     p.vm.exec.top = std.num.max(top, at + FIRST_PARAMETER + count)
