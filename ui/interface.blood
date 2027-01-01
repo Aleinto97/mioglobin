@@ -1343,7 +1343,7 @@ function draw() {
     draw_dialog(t?.dialog)
     draw_agent(t?.agent)
     draw_visitor()
-    draw_offer(t?.offer ?? here)
+    draw_offer(t?.offer)
     draw_plea()
     draw_find(t)
     draw_print(t)
@@ -4099,35 +4099,20 @@ function draw_offer(o) {
     if (key !== offered) offered = key, asked_at = performance.now(), $('offer').role = 'alert'
     show('offer', o && $('visitor').hidden)
     if (!o) return
-    $('keeps').textContent = o.plugin ? o.has ? 'You have this plugin.' : 'This is a plugin for Hemoglobin.' : `Save the ${o.other ? 'new ' : ''}password for ${o.host}?`
-    const name = o.plugin ?? o.name
-    show('signed', name)
-    $('signed').textContent = name
-    show('never', !o.plugin)
-    $('keep').textContent = o.plugin ? o.has ? 'Look for a newer one' : 'What it may do' : 'Save'
+    $('keeps').textContent = `Save the ${o.other ? 'new ' : ''}password for ${o.host}?`
+    show('signed', o.name)
+    $('signed').textContent = o.name
 }
 function answer_offer(said) {
-    if (tab()?.offer) run('ui.keep_login', { tab: state.active, said })
-    else {
-        if (said) look_at('')
-        // What it may do is asked in a sheet, and until somebody says yes or no there, this comes back after it.
-        if (!said || here.has) here = null, draw()
-    }
+    run('ui.keep_login', { tab: state.active, said })
     to_page()
 }
 for (const [id, said] of [['keep', 'save'], ['later', ''], ['never', 'never']]) $(id).onclick = () => { if (!is_early()) answer_offer(said) }
 
 // --- Plugins ---
 
-/// The plugin whose `plugin.json` is in front, by its name, and whether it is here already, until somebody has seen enough of it. `front_plugin`: what the browser said of it the last
-/// time. `asked_plugin`: the copy that the question is about.
-let here = null, front_plugin = null, asked_plugin = null
-hemo.on('here', x => {
-    // Somebody has just added the one in front: nobody asks them whether they want a newer one.
-    here = x?.has && front_plugin?.plugin === x.plugin && !front_plugin.has ? null : x
-    front_plugin = x
-    draw()
-})
+/// The copy that the question is about.
+let asked_plugin = null
 /// What a sheet says anew each time is its name, a text of its own. Of what names or describes it from elsewhere Orca 48 says what it was the last time, and Narrator only the first line.
 const name_sheet = (id, ...words) => $(id).ariaLabel = words.filter(x => x).map(x => /[.:?]$/.test(x) ? x : x + '.').join(' ')
 hemo.on('plugin', p => {
@@ -4179,7 +4164,6 @@ $('plugin-read').onclick = () => read_plugin($('plugin-files').hidden)
 $('no-plugin').onclick = () => close_sheet()
 $('add-plugin').onclick = () => {
     if (is_early()) return
-    here = null
     $('plugin-at').value = ''
     close_sheet()
     added = asked_plugin.had ? '' : asked_plugin.name
@@ -4190,7 +4174,7 @@ let brings = false
 const beside_plugin = text => { $('plugin-trouble').textContent = text; show('plugin-trouble', text) }
 const no_plugin = why => { brings ? beside_plugin(why) : notify(why); brings = false }
 hemo.on('no_plugin', no_plugin)
-/// Asks about the plugin at this address, or at that of the tab in front.
+/// Asks about the plugin at this address.
 const look_at = at => run('ui.plugin', { do: 'look', at }).catch(e => no_plugin(e.message))
 $('bring').onsubmit = e => {
     e.preventDefault()
