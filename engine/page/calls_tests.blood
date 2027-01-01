@@ -84,6 +84,16 @@ test "descriptions say what each side can and wants" {
     ]) == ""
 }
 
+test "a voice that rests keeps its name and its number in what both sides say, and one that never went has none" {
+    let l = played(TWO)
+    assert l.checks([
+        ("const heads = x => x.localDescription.sdp.match(/^a=(?:msid:|ssrc|rid|simulcast).*/gm) ?? [], t = a.addTransceiver('audio'), v = a.addTransceiver('video', { direction: 'recvonly' }); let first = ''; 'there'", "there"),
+        ("const round = async (x, y) => { await x.setLocalDescription(); await y.setRemoteDescription(x.localDescription); await y.setLocalDescription(); await x.setRemoteDescription(y.localDescription); first ||= heads(a).join(); say(t.currentDirection, heads(a).join() === first, heads(a).length, heads(b).length) }; 'there'", "there"),
+        ("(async () => { await round(a, b); for (const way of ['inactive', 'recvonly', 'sendrecv']) { t.direction = way; await round(a, b) } t.direction = 'inactive'; await round(b, a) })().catch(e => say(e.message)); 'later'", "later"),
+        ("said.splice(0).filter(x => /true|false/.test(x)).join('; ')", "sendonly true 3 0; inactive true 3 0; inactive true 3 0; sendonly true 3 0; inactive true 3 0"),
+    ]) == ""
+}
+
 test "descriptions that can't be are refused, and one from before is still good" {
     let l = played(TWO)
     assert l.checks([
