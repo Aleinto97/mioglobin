@@ -57,6 +57,40 @@ priv fn Maker.keen_element(mut m: Maker, x: u32, i: Option<u32>, n: u32, kind: j
     m.a.add_half(8, 8, 10, kind.shift().to_u32())
 }
 
+/// a = x.length of such an array, as long as nobody put another getter in the place of the builtin. Answers whether that is what the instruction saw.
+fn Maker.keen_view_length(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, kind: js.ViewKind) -> bool {
+    let (s, of, out) = (seen_by(vm.exec, w, more), m.reg(w.b), m.out())
+    let get = getter_in(vm, s.first)
+    if s.second.shape != js.NO_SHAPE || !get.is_obj() { return false }
+    if !(vm.objs[get.index()].kind is .Native(n) && n.call is .Data(.Typed(.Getter(.Length)))) { return false }
+    let _ = m.slots_of(of, s.first.shape & ~js.GETTER_SHAPE)
+    let _ = m.same_getter(vm, s.first, get)
+    let x = m.value(of)
+    m.a.cell(11, x)
+    m.a.load8(8, 11, m.lay.kind)
+    m.a.cmp32_n(8, m.lay.view)
+    m.a.b_if(.NotEqual, out)
+    m.a.load8(8, 11, m.lay.view_kind)
+    m.a.cmp32_n(8, (VIEW_KINDS[..].find_index({ k => k == kind }) ?? 0).to_u32())
+    m.a.b_if(.NotEqual, out)
+    // The buffer can be shorter by now.
+    m.a.load32(10, 11, m.lay.view_len)
+    m.a.load32(12, 11, m.lay.view_data)
+    m.a.load32(13, 11, m.lay.view_offset)
+    m.a.set(9, m.lay.buffer.to_u64())
+    m.a.mul32(12, 12, 9)
+    m.a.load(8, VM, m.lay.of_vm.buffers)
+    m.a.add_half(8, 8, 12, 0)
+    m.a.load(9, 8, m.lay.bytes + 8)
+    m.a.add(14, 13, 10, kind.shift().to_u32())
+    m.a.cmp(14, 9)
+    m.a.b_if(.Higher, out)
+    let (f, to) = (m.room_f(m.reg(w.a)), m.reg(w.a))
+    m.a.f_from_whole32_unsigned(f, 10)
+    m.give_f(to, f)
+    true
+}
+
 /// a = x[i]
 fn Maker.keen_view(mut m: Maker, to: u32, x: u32, i: Option<u32>, n: u32, kind: js.ViewKind) {
     m.keen_element(x, i, n, kind)

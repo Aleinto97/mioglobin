@@ -568,7 +568,7 @@ priv fn Maker.keen_switch(mut m: Maker, r: u32, ways: Choices) {
 @derive(Copy)
 priv struct Seen { first: js.Cache, second: js.Cache, many: bool }
 
-priv fn seen_by(x: js.Exec, w: js.Word, more: js.Word) -> Seen {
+fn seen_by(x: js.Exec, w: js.Word, more: js.Word) -> Seen {
     if w.c != js.HAS_SITE { return Seen { first: js.Cache { shape: more.high(), slot: w.c.to_u32(), ..js.NO_CACHE }, second: js.NO_CACHE, many: false } }
     let s = x.sites[more.low()]
     Seen { first: s.last, second: s.before, many: s.misses >= js.MANY }
@@ -600,7 +600,7 @@ priv fn Maker.shape_of(mut m: Maker, r: u32) -> u32 {
 }
 
 /// The register with the address of the slots of an object that has this shape. Leaves if it has another one.
-priv fn Maker.slots_of(mut m: Maker, r: u32, shape: u32) -> u32 {
+fn Maker.slots_of(mut m: Maker, r: u32, shape: u32) -> u32 {
     let k = if m.look.now.find(r) is .Some(i) { m.look.now.rows[i] } else { Known {} }
     if k.shape != shape || k.slots == NO {
         let _ = m.shape_of(r)
@@ -743,16 +743,7 @@ priv fn Maker.keen_getter(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, al
     m.a.cell(11, x)
     m.a.load8(8, 11, m.lay.flags)
     m.a.tbnz(8, js.EXOTIC.trailing_zeros().to_u32(), out)
-    m.same_epoch(vm)
-    m.a.set(8, c.slot.to_u64())
-    m.a.load_at(9, SLOTS, 8)
-    m.a.cell(11, 9)
-    m.a.load(10, 11, m.lay.get)
-    let f = m.take()
-    m.a.set(f, one.bits)
-    m.a.cmp(10, f)
-    m.look.holds.push((one.index(), m.a.len()))
-    m.a.b_if(.NotEqual, out)
+    let f = m.same_getter(vm, c, one)
     // Its registers begin where those of this function end.
     m.pass_on(first + 1, of)
     let call = js.Word { b: first.to_u16(), c: 0, ..w }
@@ -770,8 +761,24 @@ priv fn Maker.keen_getter(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, al
     true
 }
 
-/// The getter of a script that an instruction remembers, if that still holds, or `EMPTY`.
-priv fn getter_in(vm: js.Vm, c: js.Cache) -> js.Value {
+/// Leaves unless a prototype still has this getter in its slot. Answers the register of the processor with the getter. Uses 8 to 11.
+fn Maker.same_getter(mut m: Maker, vm: js.Vm, c: js.Cache, get: js.Value) -> u32 {
+    let out = m.out()
+    m.same_epoch(vm)
+    m.a.set(8, c.slot.to_u64())
+    m.a.load_at(9, SLOTS, 8)
+    m.a.cell(11, 9)
+    m.a.load(10, 11, m.lay.get)
+    let f = m.take()
+    m.a.set(f, get.bits)
+    m.a.cmp(10, f)
+    m.look.holds.push((get.index(), m.a.len()))
+    m.a.b_if(.NotEqual, out)
+    f
+}
+
+/// The getter that an instruction remembers, if that still holds, or `EMPTY`.
+fn getter_in(vm: js.Vm, c: js.Cache) -> js.Value {
     if c.shape == js.NO_SHAPE || c.shape & js.GETTER_SHAPE == 0 || c.epoch != vm.epoch || c.slot.to_u64() >= vm.slots.len() { return js.EMPTY }
     if vm.objs[vm.slots[c.slot].obj_or_none().id].kind is .Accessor { get, .. } { get } else { js.EMPTY }
 }
@@ -1722,6 +1729,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             if next != 0 { m.guess_is(ra, next) }
         }
         .GetLength | .GetLengthLess if strikes == 0 => {
+            if view_guess(vm, m.guess(rb)) is .Some(kind) && m.keen_view_length(vm, w, more, kind) { return }
             // Of an array or a text.
             let (out, x, text, done) = (m.out(), m.value(rb), m.a.label(), m.a.label())
             m.a.cmp(x, TAG)
