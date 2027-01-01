@@ -613,9 +613,9 @@ priv fn item(mut a: Asm, lay: Layout) {
 }
 
 /// `js.seen_prop`. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Gives 9, if it knows, and goes to `no` if it doesn't. Uses 10, too, for how many more
-/// prototypes it looks at.
-priv fn seen(mut a: Asm, lay: Layout, no: Label) {
-    let (round, plain, up, nothing, exotic, fresh) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+/// prototypes it looks at. `getter`: it looks for one of those, and gives that in 9.
+priv fn seen(mut a: Asm, lay: Layout, no: Label, getter: bool = false) {
+    let (round, plain, up, nothing, exotic, fresh, known) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
     a.set(10, 8)
     a.place(round)
     lookup(mut a, lay, no)
@@ -625,10 +625,14 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.load32_two(8, 17, 16, 8)
     a.add32_n(16, 8, 1)
     a.cbz32(16, up)
-    a.cbnz32(17, no)
+    if getter { a.cbz32(17, no) } else { a.cbnz32(17, no) }
     a.add32(13, 13, 8)
     a.load_at(9, SLOTS, 13)
-    a.knows()
+    if getter {
+        a.cell(16, 9)
+        a.load(9, 16, lay.get)
+        a.b(known)
+    } else { a.knows() }
     a.place(up)
     a.load(16, VM, lay.of_vm.shapes)
     a.set(8, lay.form.to_u64())
@@ -642,8 +646,10 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.load32_two(12, 13, 11, lay.shape)
     a.b(round)
     a.place(nothing)
-    a.sub_n(9, YES, 3)
-    a.knows()
+    if getter { a.b(no) } else {
+        a.sub_n(9, YES, 3)
+        a.knows()
+    }
     a.place(exotic)
     a.load8(8, 11, lay.kind)
     a.cmp32_n(8, lay.function)
@@ -664,6 +670,7 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
         a.b_if(.Equal, no)
     }
     a.b(plain)
+    a.place(known)
 }
 
 /// How much larger the elements of each of the `VIEW_KINDS` are than a byte, as powers of two, four bits for each.
@@ -1425,7 +1432,7 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
 
 /// Calls the getter of a script, as `js.Vm.call_getter` does. In: the object in 9, the second word of the instruction in 10 and its `c` in 11, and the others as for `call`.
 priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
-    let (no, found, x) = (a.label(), a.label(), lay.of_vm)
+    let (no, found, many, found_it, lost, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.set(8, js.HAS_SITE.to_u64())
     a.cmp32(11, 8)
     a.b_if(.NotEqual, no)
@@ -1443,7 +1450,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.b_if(.Equal, found)
     a.load32(8, 16, BEFORE)
     a.cmp32(8, 15)
-    a.b_if(.NotEqual, no)
+    a.b_if(.NotEqual, many)
     a.add_n(16, 16, BEFORE - LAST)
     a.place(found)
     a.load32(8, 16, LAST + 12)
@@ -1459,6 +1466,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.cmp32_n(15, lay.accessor)
     a.b_if(.NotEqual, no)
     a.load(15, 8, lay.get)
+    a.place(found_it)
     // Its registers begin where those of this call end, and it gets nothing but `this`.
     a.load(10, VM, x.stack)
     a.load32(8, VM, x.top)
@@ -1467,6 +1475,26 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.mov(9, 15)
     a.set(11, 0)
     a.b(call)
+    // Of so many kinds of objects that only `Vm.lookups` knows them all.
+    a.place(many)
+    a.load32(8, 16, MISSES)
+    a.cmp32_n(8, js.MANY)
+    a.b_if(.Lower, no)
+    a.store_two(9, 10, SP, KEPT)
+    a.store_two(12, 13, SP, KEPT + 16)
+    a.store(14, SP, KEPT + 32)
+    a.load32_two(12, 13, 11, lay.shape)
+    a.load32(14, 16)
+    seen(mut a, lay, lost, true)
+    a.mov(15, 9)
+    a.load_two(9, 10, SP, KEPT)
+    a.load_two(12, 13, SP, KEPT + 16)
+    a.load(14, SP, KEPT + 32)
+    a.b(found_it)
+    a.place(lost)
+    a.load_two(9, 10, SP, KEPT)
+    a.load_two(12, 13, SP, KEPT + 16)
+    a.load(14, SP, KEPT + 32)
     a.place(no)
     a.mov32(9, 14)
     a.right(10, 14, 32)
