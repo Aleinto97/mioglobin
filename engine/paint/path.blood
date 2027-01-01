@@ -251,6 +251,7 @@ pub fn Path.new() -> Path { Path { commands: [], points: [], arcs: [] } }
 pub fn Path.clear(mut p: Path) {
     p.commands.clear()
     p.points.clear()
+    p.arcs.clear()
 }
 
 /// A place that nothing was drawn from since is forgotten.

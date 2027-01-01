@@ -107,12 +107,12 @@ priv fn seen_prop(objs: [ObjCell], slots: [Value], shapes: [Shape], lookups: [Lo
         let shape = objs[o].shape
         let hit = lookups[lookup_place(shape, key)]
         if hit.shape != shape || hit.key != key { return EMPTY }
-        // Of an array only elements and the length aren't in its shape.
-        if objs[o].flags & EXOTIC != 0 && (key.is_index() || key == Name.Length.key() || !(objs[o].kind is .Array)) { return EMPTY }
+        // Of an array only elements and the length aren't in its shape, and of a function what all of them have.
+        if objs[o].flags & EXOTIC != 0 && (match objs[o].kind { .Array => key.is_index() || key == Name.Length.key(), .Function(_) | .Bound { .. } => is_lazy_name(key), _ => true }) { return EMPTY }
         if hit.slot != NO_SLOT {
             let v = slots[objs[o].base + hit.slot]
-            if v.is_obj() && objs[v.index()].kind is .Accessor { get, .. } { return if getter { get } else { EMPTY } }
-            return if getter { EMPTY } else { v }
+            if (hit.calls != 0) != getter { return EMPTY }
+            return if !getter { v } else if objs[v.index()].kind is .Accessor { get, .. } { get } else { EMPTY }
         }
         o = shapes[shape].proto.id
         if o == NO_OBJECT.id { return if getter { EMPTY } else { UNDEFINED } }

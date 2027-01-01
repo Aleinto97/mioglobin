@@ -1152,7 +1152,7 @@ fn Browser.give_process(mut b: Browser, number: u32, picture: page.Picture) -> b
     let hands = std.num.clamp(std.os.cpu_count(), 5, MOST_HANDS) + 5
     let env: Vec<str> = ["BLOOD_THREADS=$hands"]
     // Where the usual pieces are larger than 4 KB, large ones have up to 512 MB.
-    if std.os.target() is .Linux { if Paper.getpagesize() == 4096 { env.push(LARGE_PAGES.clone()) } }
+    if std.os.target() is .Linux { env.push(if Paper.getpagesize() == 4096 { LARGE_PAGES.clone() } else { ONE_PLACE.clone() }) }
     if std.sys.Env.var(MAKES_CODE) is .Some(how) { env.push("$MAKES_CODE=$how") }
     let c = Process.start(page_program(b.options.program), "--page", env, b.pages[i].sheet.fd, b.pages[i].trays.fd) catch {
         std.sys.IoError { kind, .. } => {

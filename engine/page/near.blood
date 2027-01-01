@@ -956,9 +956,10 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
         for q in mut p.near.away { if q.around.is_some() || q.hidden { q.drop_view() } }
     } else {
         if collects { js.collect_new(mut p) }
-        if !p.paused && p.css.is_full(true) && p.css.is_waste(p.dom, true) {
+        if !p.paused && (p.css.is_full(true) || p.css.styles.len() > css.MANY_GONE) && p.css.is_waste(p.dom, true) {
             p.forget_styles()
             p.update_layout()
+            p.css.note_start(p.dom)
         }
     }
     p.near.left = .None

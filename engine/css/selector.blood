@@ -1673,7 +1673,7 @@ priv fn Selectors.lacks_name(s: Selectors, d: dom.Dom, p: Span, n: dom.NodeId) -
     if !s.fold.is_empty() { return false }
     for i in p.from..p.to {
         let known: Option<Vec<dom.NodeId>> = match s.parts[i] {
-            .Class(w) => d.with_class(w, n)
+            .Class(w) => d.with_class(w, n, 256)
             .Id(w) => d.with_id(w, n)
             .Is(list) => {
                 // Only the element itself has to be in there. What a selector in the list has around it can be anywhere.

@@ -125,8 +125,9 @@ pub struct Stack {
     priv glass: Vec<BoxId>
     /// `Stage.round`.
     priv round: u32
-    /// `Stage.own`, `Stage.still` and `Stage.unseen`.
+    /// `Stage.own`, `Stage.above`, `Stage.still` and `Stage.unseen`.
     priv own: Vec<Area>
+    priv above: Vec<BoxId>
     priv still: Option<u64>
     priv unseen: u64
     /// They are for somebody who looks, and leave out what is transparent.
@@ -173,8 +174,9 @@ pub struct Stage {
     priv still: Option<u64>
     /// `Tree.unseen_mark` when it was made.
     priv unseen: u64
-    /// How far each of `contexts` reaches without the boxes that it lifts.
+    /// How far each of `contexts` reaches without the boxes that it lifts, and which one lifts it.
     priv own: Vec<Area>
+    priv above: Vec<BoxId>
 }
 
 /// How a box takes part in the painting of its parent.
@@ -1021,8 +1023,8 @@ fn Tree.draw_again(mut t: Tree, d: dom.Dom, c: css.Css, boxes: Vec<BoxId>, mut o
 
 /// What a stage knows, without any steps yet.
 fn Stack.on(t: Tree, d: dom.Dom, c: css.Css, move stage: Stage) -> Stack {
-    let Stage { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, .. } = move stage
-    Stack { t, d, c, panes, seats, steps: [], apart: [], marks, contexts, loose, glass, round, own, still, unseen, looks: false, outlined: [], scrollers: [] }
+    let Stage { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, above, .. } = move stage
+    Stack { t, d, c, panes, seats, steps: [], apart: [], marks, contexts, loose, glass, round, own, above, still, unseen, looks: false, outlined: [], scrollers: [] }
 }
 
 /// Takes over how far everything is scrolled now.
@@ -1116,14 +1118,14 @@ fn Stack.look(mut s: Stack, c: css.Css, first: u32) {
 
 /// What is left of it for later, when its steps are done.
 fn Stack.leave_stage(move s: Stack, scroll: u64) -> Stage {
-    let Stack { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, .. } = move s
-    Stage { panes, seats, marks, contexts, loose, glass, round, scroll, still, unseen, own }
+    let Stack { panes, seats, marks, contexts, loose, glass, round, still, unseen, own, above, .. } = move s
+    Stage { panes, seats, marks, contexts, loose, glass, round, scroll, still, unseen, own, above }
 }
 
 /// Goes over all boxes, and makes no steps yet.
 fn Stack.arranged(t: Tree, d: dom.Dom, c: css.Css) -> Stack {
     let n = t.boxes.len()
-    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [] }
+    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], above: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [] }
     if n <= PAGE.i { return s }
     s.panes.push(view_pane(t, NO_AREA))
     s.seats = Vec.filled<Seat>(n, NO_SEAT)
@@ -1289,6 +1291,7 @@ priv fn Stack.enter(mut s: Stack, b: BoxId) {
     s.marks[b.i].known = true
     if b == PAGE {
         s.contexts.push(PAGE)
+        s.above.push(NO_BOX)
         return
     }
     // Styles are large: this only borrows it.
@@ -1337,7 +1340,10 @@ priv fn Stack.enter(mut s: Stack, b: BoxId) {
         if style.mixes { s.marks[outer.i].mixes = true }
     }
     s.marks[b.i] = m
-    if context { s.contexts.push(b) }
+    if context {
+        s.contexts.push(b)
+        s.above.push(outer)
+    }
     if m.role != .Flow { return }
     while s.t.boxes[up.i].kind == .Inline && !s.marks[up.i].has_blocks {
         s.marks[up.i].has_blocks = true
@@ -1539,26 +1545,44 @@ fn Stack.spread(mut s: Stack) {
     let i = s.contexts.len()
     while i > 0 {
         i -= 1
-        let (c, own) = (s.contexts[i], s.seats[s.contexts[i].i].pane)
-        let roof = s.roof_over(c)
-        s.marks[c.i].roof = if roof == own { .None } else { .Some(roof) }
-        let reach = seen_from(s.panes, s.own[i], own, roof)
-        let at = s.marks[c.i].lifted
-        while at.is_some() {
-            reach = reach.join(seen_from(s.panes, s.marks[at.i].reach, s.roof(at), roof))
-            at = s.marks[at.i].next
-        }
-        for f in s.c.filters[s.c.styles[s.t.boxes[c.i].style].filter] {
-            match f {
-                .Blur(r) => { reach = reach.grow(3.0 * r) }
-                // Here `blur` is the deviation itself, twice as much as in `box-shadow`.
-                .DropShadow(shadow) => { reach = reach.join(reach.moved(shadow.x, shadow.y).grow(3.0 * shadow.blur)) }
-                .Url(link) => if paint.filter_place(s.d, s.c, s.t.boxes[c.i].node, link, s.units(c, s.extent(c))) is .Some(place) { reach = area_of(place) }
-                _ => {}
-            }
-        }
-        s.marks[c.i].reach = reach
+        s.spread_one(i)
     }
+}
+
+/// The same for some of them, by their places, and then for those that lift them as far as it makes a difference there.
+fn Stack.spread_some(mut s: Stack, move which: Vec<bool>) {
+    let i = s.contexts.len()
+    while i > 0 {
+        i -= 1
+        if !which[i] { continue }
+        let (b, up) = (s.contexts[i], s.above[i])
+        let was = s.marks[b.i]
+        s.spread_one(i)
+        if s.marks[b.i].reach == was.reach && s.marks[b.i].roof == was.roof { continue }
+        if s.contexts.find_index({ x => x == up }) is .Some(k) { which[k] = true }
+    }
+}
+
+priv fn Stack.spread_one(mut s: Stack, i: u64) {
+    let (c, own) = (s.contexts[i], s.seats[s.contexts[i].i].pane)
+    let roof = s.roof_over(c)
+    s.marks[c.i].roof = if roof == own { .None } else { .Some(roof) }
+    let reach = seen_from(s.panes, s.own[i], own, roof)
+    let at = s.marks[c.i].lifted
+    while at.is_some() {
+        reach = reach.join(seen_from(s.panes, s.marks[at.i].reach, s.roof(at), roof))
+        at = s.marks[at.i].next
+    }
+    for f in s.c.filters[s.c.styles[s.t.boxes[c.i].style].filter] {
+        match f {
+            .Blur(r) => { reach = reach.grow(3.0 * r) }
+            // Here `blur` is the deviation itself, twice as much as in `box-shadow`.
+            .DropShadow(shadow) => { reach = reach.join(reach.moved(shadow.x, shadow.y).grow(3.0 * shadow.blur)) }
+            .Url(link) => if paint.filter_place(s.d, s.c, s.t.boxes[c.i].node, link, s.units(c, s.extent(c))) is .Some(place) { reach = area_of(place) }
+            _ => {}
+        }
+    }
+    s.marks[c.i].reach = reach
 }
 
 /// The innermost pane that everything a stacking context lifts is in, and itself. A mask, a filter and the like see no more than the box does.

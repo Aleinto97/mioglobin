@@ -31,8 +31,8 @@ pub const NO_STR: Str = Str { id: 0 }
 /// Longer strings are refused, as in other engines.
 pub const MAX_STR_LEN: u64 = 0x1FFF_FFE8
 
-/// From this length on, a piece of a string can be a `.Part` of it.
-const LONG_PART: u64 = 1000
+/// From this length on, a piece of a string is a `.Part` of it. Shorter ones lie in their cell, or nearly so. The collector copies what is left of a text that nobody else has any more.
+const LONG_PART: u64 = 32
 
 /// Whoever makes `chars` writes them into the cell. To hand them over took longer than all the rest: they were just written in parts, and the
 /// processor waits when it has to read them as a whole.
@@ -44,18 +44,24 @@ fn Vm.add_str(mut vm: Vm, move chars: Chars, len: u64) -> Str {
     Str { id }
 }
 
+/// Gets some cells for strings that nobody has. Machine code takes from those as well.
+@inline(never)
+fn Vm.stock_strs(mut vm: Vm) {
+    vm.give_back_strs(A_FEW)
+    if !vm.free_strs.is_empty() { return }
+    let from = vm.strs.len().to_u32()
+    for _ in 0..A_FEW { vm.strs.push(StrCell { chars: .Free, len: 0, key: NO_KEY, hash: 0, here: [0] }) }
+    vm.used_strs.reach(vm.strs.len())
+    // The first one goes first.
+    for i in 0..A_FEW.to_u32() { vm.free_strs.push(from + A_FEW.to_u32() - 1 - i) }
+}
+
 /// A cell for a string, with nothing in it yet.
 @inline(never)
 priv fn Vm.add_str_cell(mut vm: Vm) -> u32 {
-    if vm.free_strs.is_empty() { vm.give_back_strs(A_FEW) }
-    let id = vm.strs.len().to_u32()
-    if vm.free_strs.try_pop() is .Some(i) {
-        id = i
-        if !vm.ahead.is_empty() { vm.ahead[0].seen_strs.drop(id) }
-    } else {
-        vm.strs.push(StrCell { chars: .Free, len: 0, key: NO_KEY, hash: 0, here: [0] })
-        vm.used_strs.reach(vm.strs.len())
-    }
+    if vm.free_strs.is_empty() { vm.stock_strs() }
+    let id = vm.free_strs.try_pop() ?? 0
+    if !vm.ahead.is_empty() { vm.ahead[0].seen_strs.drop(id) }
     let _ = vm.used_strs.put(id)
     if vm.fresh.on { vm.fresh.made[1].push(id) }
     id

@@ -57,7 +57,7 @@ pub fn civil(t: f64) -> Civil {
 }
 
 /// Year, month, day, hour, minute, second and millisecond, as `date_make` takes them.
-priv fn Civil.parts(c: Civil) -> [f64; 7] {
+fn Civil.parts(c: Civil) -> [f64; 7] {
     [
         c.year.to_f64(), c.month.to_f64(), c.day.to_f64(), c.hour.to_f64(), c.minute.to_f64(), c.second.to_f64(),
         c.ms.to_f64(),
@@ -88,9 +88,29 @@ pub fn date_clip(t: f64) -> f64 { if t.abs() <= DATE_MAX { t.trunc() + 0.0 } els
 pub fn Vm.today(vm: Vm) -> f64 { vm.now + vm.jumped }
 
 /// UTC to local time.
-pub fn Vm.local_time(mut vm: Vm, t: f64) -> f64 {
-    if t != t { return t }
-    t + vm.home_zone().offset_at(t).0.to_f64() * 1000.0
+pub fn Vm.local_time(mut vm: Vm, t: f64) -> f64 { if t != t { t } else { t + vm.zone_ahead(t) } }
+
+/// How many quarters of an hour `Vm.zone_known` has room for.
+priv const QUARTERS: u64 = 256
+
+/// How many milliseconds local time is ahead at `t`. Charts ask for the parts of the same few hundred days all the time.
+priv fn Vm.zone_ahead(mut vm: Vm, t: f64) -> f64 {
+    let quarter = (t / 900_000.0).floor()
+    let (at, past) = ((quarter.to_i64() & (QUARTERS - 1).to_i64()).to_u64(), if vm.home_zone().past.is_empty() { std.i64.MIN } else { vm.zone.past[vm.zone.past.len() - 1].time })
+    if at < vm.zone_known.len() && vm.zone_known[at].0 == quarter { return vm.zone_known[at].1 }
+    let ahead = vm.zone.offset_at(t).0.to_f64() * 1000.0
+    // Clocks change at the beginning of one of these, but for some long ago.
+    if quarter.to_i64() * 900 >= past {
+        if vm.zone_known.is_empty() { vm.zone_known = Vec.filled(QUARTERS, (std.f64.NAN, 0.0)) }
+        vm.zone_known[at] = (quarter, ahead)
+    }
+    ahead
+}
+
+/// `civil`, which scripts ask about the same moment several times.
+fn Vm.civil_of(mut vm: Vm, t: f64) -> Civil {
+    if vm.last_civil.0 != t { vm.last_civil = (t, civil(t)) }
+    vm.last_civil.1
 }
 
 /// Local time to UTC. A time the clocks skip counts from before the change, and one they show
@@ -315,7 +335,7 @@ priv fn date_method(mut p: page.Page, f: DateMethod, this: Value, a: Args) -> Va
     if i < 2 * DATE_PARTS { return date_part(mut p, this, t, i % DATE_PARTS, i >= DATE_PARTS, a)? }
     let text = match f {
         .GetTimezoneOffset => { return Value.num(((t - p.vm.local_time(t)) / 60_000.0).trunc() + 0.0) }
-        .GetYear => { return if t != t { NAN } else { Value.num(civil(p.vm.local_time(t)).year.to_f64() - 1900.0) } }
+        .GetYear => { return if t != t { NAN } else { Value.num(p.vm.part_of(p.vm.local_time(t), 0).as_num() - 1900.0) } }
         .SetTime => {
             let x = to_number(mut p, p.vm.arg(a, 0))?
             return p.vm.set_date(this, x)
@@ -346,11 +366,7 @@ priv fn date_part(mut p: page.Page, this: Value, t: f64, i: u64, utc: bool, a: A
     let first = if is_setter { i - 8 } else { i }
     // A year can bring a date back that has none.
     let from = if t != t && is_setter && first == 0 { 0.0 } else if utc { t } else { p.vm.local_time(t) }
-    if !is_setter {
-        if t != t { return NAN }
-        let c = civil(from)
-        return if i == 7 { Value.num(c.weekday.to_f64()) } else { Value.num(c.parts()[i]) }
-    }
+    if !is_setter { return if t != t { NAN } else { p.vm.part_of(from, i) } }
     let given: Vec<f64> = []
     let most = if first < 3 { 3 - first } else { 7 - first }
     for k in 0..std.num.clamp(a.len.to_u64(), 1, most) { given.push(to_number(mut p, p.vm.arg(a, k.to_u32()))?) }
@@ -360,6 +376,24 @@ priv fn date_part(mut p: page.Page, this: Value, t: f64, i: u64, utc: bool, a: A
     let made = date_make(parts)
     let x = if utc { made } else { p.vm.utc_time(made) }
     p.vm.set_date(this, x)
+}
+
+/// The year, the month, the day, the hour, the minute, the second, the millisecond or the day of the week.
+priv fn Vm.part_of(mut vm: Vm, t: f64, i: u64) -> Value {
+    let c = vm.civil_of(t)
+    Value.num((match i { 0 => c.year, 1 => c.month, 2 => c.day, 3 => c.hour, 4 => c.minute, 5 => c.second, 6 => c.ms, _ => c.weekday }).to_f64())
+}
+
+/// Whether a method of dates only reads one number.
+fn DateMethod.only_reads(f: DateMethod) -> bool { f is .GetTime | .ValueOf || DateMethod.index(f) < 2 * DATE_PARTS && DateMethod.index(f) % DATE_PARTS < 8 }
+
+/// What such a one answers for the time `t`.
+fn Vm.read_date(mut vm: Vm, f: DateMethod, t: f64) -> Value {
+    let i = DateMethod.index(f)
+    if t != t { NAN } else if i >= 2 * DATE_PARTS { Value.num(t) } else if i >= DATE_PARTS { vm.part_of(t, i - DATE_PARTS) } else {
+        let local = vm.local_time(t)
+        vm.part_of(local, i)
+    }
 }
 
 /// Gives the Date `v` the time `t`, or none when that is too far off, and answers with it.

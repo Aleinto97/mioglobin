@@ -34,7 +34,16 @@ const MAKE: u32 = 26
 const GROW: u32 = 27
 const PUT: u32 = 28
 const SEEN: u32 = 29
-const STUBS: u64 = 30
+/// Whether two values are numbers or `undefined`.
+const ODD: u32 = 30
+/// `o.hasOwnProperty(k)`
+const HAS: u32 = 31
+/// The unit of a text at a place, and `l.push(x)`.
+const UNIT: u32 = 32
+const PUSH: u32 = 33
+/// `a + b` for two texts.
+const JOIN: u32 = 34
+const STUBS: u64 = 35
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -370,6 +379,89 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     seen(mut a, lay, unseen)
     a.place(unseen)
     a.knows_not()
+    // In: a text in 9 and a number in 0 of the fractions. Out: the unit there in 16, if it knows, or -1 if there is none. Otherwise 1 in 8 says that it can't do such things, and 0 that it may another time. Uses 9, 15, 17 and 1 of the fractions.
+    a.place(labels[UNIT])
+    let (odd, later, beyond) = (a.label(), a.label(), a.label())
+    a.right(8, 9, 48)
+    a.set(16, js.STRING >> 48)
+    a.cmp32(8, 16)
+    a.b_if(.NotEqual, odd)
+    a.whole32_unsigned(15, 0)
+    a.f_from_whole32_unsigned(1, 15)
+    a.cmp_f(0, 1)
+    a.b_if(.NotEqual, odd)
+    unit(mut a, lay, later, beyond)
+    a.knows()
+    a.place(beyond)
+    a.not32(16, ZERO)
+    a.knows()
+    a.place(odd)
+    a.set(8, 1)
+    a.knows_not()
+    a.place(later)
+    a.mov(8, ZERO)
+    a.knows_not()
+    // In: the array in 9 and what it gets in 15. Out: how long it is now in 0 of the fractions, or else the same in 8. Uses 8, 12, 14, 16 and 17.
+    a.place(labels[PUSH])
+    let (strange, full) = (a.label(), a.label())
+    push_one(mut a, lay, 12, strange, full)
+    a.knows()
+    a.place(strange)
+    a.set(8, 1)
+    a.knows_not()
+    a.place(full)
+    a.mov(8, ZERO)
+    a.knows_not()
+    // In: the object in 9 and the name in 15. Out: 1 or 0 in 8, if it knows. Otherwise 1 there says that it can't do such things, and 0 that it is new to `Vm.lookups`. Uses 12, 14, 16 and 17.
+    a.place(labels[HAS])
+    let (strange, new) = (a.label(), a.label())
+    a.cmp(9, TAG)
+    a.b_if(.Lower, strange)
+    a.right(8, 15, 48)
+    a.set(16, js.STRING >> 48)
+    a.cmp32(8, 16)
+    a.b_if(.NotEqual, strange)
+    a.cell(17, 9)
+    a.load8(8, 17, lay.flags)
+    a.tbnz(8, js.EXOTIC.trailing_zeros().to_u32(), strange)
+    a.text(16, 15, lay)
+    a.load32(14, 16, lay.text_key)
+    a.cbz32(14, new)
+    a.load32(12, 17, lay.shape)
+    let (again, unknown) = (a.label(), a.label())
+    a.place(again)
+    lookup(mut a, lay, unknown)
+    a.load32(8, 16, 8)
+    a.add32_n(8, 8, 1)
+    a.cmp32_n(8, 0)
+    a.is(8, .NotEqual)
+    a.knows()
+    a.place(unknown)
+    a.with_all_kept(x, LOOKS, { mut a => a.or(2, 12, 14, 32) })
+    a.b(again)
+    a.place(strange)
+    a.set(8, 1)
+    a.knows_not()
+    a.place(new)
+    a.mov(8, ZERO)
+    a.knows_not()
+    // In: 9 and 10, of which one isn't a number that is equal to itself. Out: a NaN as the script has it in 0 of the fractions, and 0 in 8, if both are numbers or `undefined`.
+    // In: two values in 9 and 10. Out: what comes of them in 0, as the bits of a fraction, if it knows.
+    a.place(labels[JOIN])
+    join(mut a, lay, labels[ODD])
+    a.place(labels[ODD])
+    let strange = a.label()
+    a.sub_n(8, YES, 3)
+    a.cmp(9, 8)
+    a.b_if(.Higher, strange)
+    a.cmp(10, 8)
+    a.b_if(.Higher, strange)
+    a.set(8, js.NAN.bits)
+    a.f_from_bits(0, 8)
+    a.mov(8, ZERO)
+    a.knows()
+    a.place(strange)
+    a.knows_not()
     a.place(labels[SET])
     set_prop(mut a, lay)
     a.place(labels[GLOBAL])
@@ -538,28 +630,26 @@ priv fn item(mut a: Asm, lay: Layout) {
 }
 
 /// `js.seen_prop`. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Gives 9, if it knows, and goes to `no` if it doesn't. Uses 10, too, for how many more
-/// prototypes it looks at.
-priv fn seen(mut a: Asm, lay: Layout, no: Label) {
-    let (round, plain, up, nothing, exotic, yes) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+/// prototypes it looks at. `getter`: it looks for one of those, and gives that in 9.
+priv fn seen(mut a: Asm, lay: Layout, no: Label, getter: bool = false) {
+    let (round, plain, up, nothing, exotic, fresh, known, new) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
     a.set(10, 8)
     a.place(round)
-    lookup(mut a, lay, no)
+    lookup(mut a, lay, if getter { no } else { new })
     a.load8(8, 11, lay.flags)
     a.tbnz(8, 2, exotic)
     a.place(plain)
-    a.load32(8, 16, 8)
+    a.load32_two(8, 17, 16, 8)
     a.add32_n(16, 8, 1)
     a.cbz32(16, up)
+    if getter { a.cbz32(17, no) } else { a.cbnz32(17, no) }
     a.add32(13, 13, 8)
     a.load_at(9, SLOTS, 13)
-    a.cmp(9, TAG)
-    a.b_if(.Lower, yes)
-    a.cell(16, 9)
-    a.load8(16, 16, lay.kind)
-    a.cmp32_n(16, lay.accessor)
-    a.b_if(.Equal, no)
-    a.place(yes)
-    a.knows()
+    if getter {
+        a.cell(16, 9)
+        a.load(9, 16, lay.get)
+        a.b(known)
+    } else { a.knows() }
     a.place(up)
     a.load(16, VM, lay.of_vm.shapes)
     a.set(8, lay.form.to_u64())
@@ -573,10 +663,16 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.load32_two(12, 13, 11, lay.shape)
     a.b(round)
     a.place(nothing)
-    a.sub_n(9, YES, 3)
-    a.knows()
+    if getter { a.b(no) } else {
+        a.sub_n(9, YES, 3)
+        a.knows()
+    }
     a.place(exotic)
     a.load8(8, 11, lay.kind)
+    a.cmp32_n(8, lay.function)
+    a.b_if(.Equal, fresh)
+    a.cmp32_n(8, lay.bound)
+    a.b_if(.Equal, fresh)
     a.cmp32_n(8, lay.array)
     a.b_if(.NotEqual, no)
     a.tbnz(14, 31, no)
@@ -584,6 +680,22 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.cmp32(8, 14)
     a.b_if(.NotEqual, plain)
     a.b(no)
+    // A function whose own properties nobody has asked for yet only lacks those that all of them have.
+    a.place(fresh)
+    for k in js.LAZY_NAMES {
+        a.cmp32_to(14, k.bits, 8)
+        a.b_if(.Equal, no)
+    }
+    a.b(plain)
+    // Nobody asked for this name of such objects lately.
+    if !getter {
+        a.place(new)
+        a.store_two(11, 13, SP, BACK)
+        a.with_all_kept(lay.of_vm, LOOKS, { mut a => a.or(2, 12, 14, 32) })
+        a.load_two(11, 13, SP, BACK)
+        a.b(round)
+    }
+    a.place(known)
 }
 
 /// How much larger the elements of each of the `VIEW_KINDS` are than a byte, as powers of two, four bits for each.
@@ -632,9 +744,12 @@ priv fn element_of_view(mut a: Asm, lay: Layout, no: Label) {
     a.add(8, 8, 12)
 }
 
-/// `js.peek_view`. In: a cell in 11, and an index in 10. Out: 9, if it knows. Uses 0 of the fractions.
+/// `js.peek_view`, and the same for an object without elements: there a number is a name like any other. In: a cell in 11, and an index in 10. Out: 9, if it knows. Uses 0 of the fractions.
 priv fn view(mut a: Asm, lay: Layout) {
-    let (no, number, other, signed, unsigned) = (a.label(), a.label(), a.label(), a.label(), a.label())
+    let (no, number, other, signed, unsigned, named) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+    a.load8(8, 11, lay.kind)
+    a.cmp32_n(8, lay.plain)
+    a.b_if(.Equal, named)
     let kinds = [a.label() for _ in 0..VIEW_KINDS.len]
     element_of_view(mut a, lay, no)
     for k in [AS_F32, AS_F64, AS_U8, AS_CLAMPED, AS_U16, AS_I32, AS_U32, AS_I16, AS_I8] {
@@ -686,6 +801,12 @@ priv fn view(mut a: Asm, lay: Layout) {
     a.f_from_whole32(0, 9)
     a.bits_from_f(9, 0)
     a.knows()
+    a.place(named)
+    a.tbnz(10, 31, no)
+    a.set(14, js.Key.from_index(0).bits.to_u64())
+    a.or(14, 14, 10)
+    a.load32_two(12, 13, 11, lay.shape)
+    seen(mut a, lay, no)
     a.place(no)
     a.knows_not()
 }
@@ -870,7 +991,7 @@ priv fn make_one(mut a: Asm, lay: Layout, again: Label, waits: bool) {
 /// `x[k] = v` for a name `k`, if `Vm.added` knows what that comes to for objects like this one. In: the object in 9, its cell in 11, `k` in 10 and `v` in 15. Says whether it did that. Leaves 0 to 7
 /// alone, but slots may lie somewhere else afterwards.
 priv fn put_named(mut a: Asm, lay: Layout) {
-    let (no, again, add, grow, x) = (a.label(), a.label(), a.label(), a.label(), lay.of_vm)
+    let (no, again, add, grow, fresh, fine, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.place(again)
     a.right(8, 10, 48)
     a.set(16, js.STRING >> 48)
@@ -911,7 +1032,8 @@ priv fn put_named(mut a: Asm, lay: Layout) {
     a.set(17, (js.EXTENSIBLE | js.EXOTIC | js.USED_AS_PROTO | js.LAZY).to_u64())
     a.and32(8, 8, 17)
     a.cmp32_n(8, js.EXTENSIBLE.to_u32())
-    a.b_if(.NotEqual, no)
+    a.b_if(.NotEqual, fresh)
+    a.place(fine)
     a.load8(8, 11, lay.class)
     a.cbz32(8, grow)
     a.set(17, 2)
@@ -923,6 +1045,17 @@ priv fn put_named(mut a: Asm, lay: Layout) {
     a.store_at(15, SLOTS, 13)
     a.note(lay)
     a.knows()
+    // A function that nobody has asked for its own names yet, or `arguments`.
+    a.place(fresh)
+    a.cmp32_n(8, (js.EXTENSIBLE | js.EXOTIC | js.LAZY).to_u32())
+    a.b_if(.NotEqual, no)
+    a.text(17, 10, lay)
+    a.load32(17, 17, lay.text_key)
+    for k in js.LAZY_NAMES {
+        a.cmp32_to(17, k.bits, 8)
+        a.b_if(.Equal, no)
+    }
+    a.b(fine)
     // Room for one more.
     a.place(grow)
     a.mov(12, 9)
@@ -1345,7 +1478,7 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
 
 /// Calls the getter of a script, as `js.Vm.call_getter` does. In: the object in 9, the second word of the instruction in 10 and its `c` in 11, and the others as for `call`.
 priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
-    let (no, found, x) = (a.label(), a.label(), lay.of_vm)
+    let (no, found, many, found_it, lost, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.set(8, js.HAS_SITE.to_u64())
     a.cmp32(11, 8)
     a.b_if(.NotEqual, no)
@@ -1363,7 +1496,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.b_if(.Equal, found)
     a.load32(8, 16, BEFORE)
     a.cmp32(8, 15)
-    a.b_if(.NotEqual, no)
+    a.b_if(.NotEqual, many)
     a.add_n(16, 16, BEFORE - LAST)
     a.place(found)
     a.load32(8, 16, LAST + 12)
@@ -1379,6 +1512,7 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.cmp32_n(15, lay.accessor)
     a.b_if(.NotEqual, no)
     a.load(15, 8, lay.get)
+    a.place(found_it)
     // Its registers begin where those of this call end, and it gets nothing but `this`.
     a.load(10, VM, x.stack)
     a.load32(8, VM, x.top)
@@ -1387,6 +1521,26 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.mov(9, 15)
     a.set(11, 0)
     a.b(call)
+    // Of so many kinds of objects that only `Vm.lookups` knows them all.
+    a.place(many)
+    a.load32(8, 16, MISSES)
+    a.cmp32_n(8, js.MANY)
+    a.b_if(.Lower, no)
+    a.store_two(9, 10, SP, KEPT)
+    a.store_two(12, 13, SP, KEPT + 16)
+    a.store(14, SP, KEPT + 32)
+    a.load32_two(12, 13, 11, lay.shape)
+    a.load32(14, 16)
+    seen(mut a, lay, lost, true)
+    a.mov(15, 9)
+    a.load_two(9, 10, SP, KEPT)
+    a.load_two(12, 13, SP, KEPT + 16)
+    a.load(14, SP, KEPT + 32)
+    a.b(found_it)
+    a.place(lost)
+    a.load_two(9, 10, SP, KEPT)
+    a.load_two(12, 13, SP, KEPT + 16)
+    a.load(14, SP, KEPT + 32)
     a.place(no)
     a.mov32(9, 14)
     a.right(10, 14, 32)
@@ -1397,13 +1551,13 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
 priv const CALL_ITSELF: u32 = 2
 priv const CHAR_AT: u32 = 4
 priv const HAS_OWN: u32 = 26
-priv const LAST_QUICK: u32 = 53
+priv const LAST_QUICK: u32 = 58
 
 /// Which one of the rows of `builtin` that is.
 priv fn nth(q: js.Quick) -> u64 { (QUICKS[..].find_index({ k => k == q }) ?? 0) - CHAR_AT.to_u64() }
 
-/// The unit with the number in 15 of the text in 9, in 16. Goes to `no` if there is none, or if the text isn't in one piece yet. Uses 8, 15 and 17.
-priv fn unit(mut a: Asm, lay: Layout, no: Label) {
+/// The unit with the number in 15 of the text in 9, in 16. Goes to `beyond` if there is none, and to `no` if the text isn't in one piece yet. Uses 8, 15 and 17.
+priv fn unit(mut a: Asm, lay: Layout, no: Label, beyond: Label) {
     let (again, short, other, part, done) = (a.label(), a.label(), a.label(), a.label(), a.label())
     a.mov32(16, 9)
     a.place(again)
@@ -1415,13 +1569,13 @@ priv fn unit(mut a: Asm, lay: Layout, no: Label) {
     a.tbnz(8, 7, short)
     a.load_two(16, 8, 17, lay.letters)
     a.cmp(15, 8)
-    a.b_if(.NotLower, no)
+    a.b_if(.NotLower, beyond)
     a.load8_at(16, 16, 15)
     a.b(done)
     a.place(short)
     a.and32_n(8, 8, 0x7F)
     a.cmp32(15, 8)
-    a.b_if(.NotLower, no)
+    a.b_if(.NotLower, beyond)
     a.add_n(16, 17, lay.letters)
     a.load8_at(16, 16, 15)
     a.b(done)
@@ -1430,7 +1584,7 @@ priv fn unit(mut a: Asm, lay: Layout, no: Label) {
     a.b_if(.NotEqual, part)
     a.load_two(16, 8, 17, lay.letters)
     a.cmp(15, 8)
-    a.b_if(.NotLower, no)
+    a.b_if(.NotLower, beyond)
     a.load16_at(16, 16, 15)
     a.b(done)
     // One that is a part of another says how long it is itself.
@@ -1439,7 +1593,7 @@ priv fn unit(mut a: Asm, lay: Layout, no: Label) {
     a.b_if(.NotEqual, no)
     a.load32(8, 17, lay.text_len)
     a.cmp32(15, 8)
-    a.b_if(.NotLower, no)
+    a.b_if(.NotLower, beyond)
     a.load32_two(16, 8, 17, lay.letters)
     a.add32(15, 15, 8)
     a.b(again)
@@ -1458,7 +1612,7 @@ priv fn letter(mut a: Asm, lay: Layout) {
     a.f_from_whole32_unsigned(1, 15)
     a.cmp_f(0, 1)
     a.b_if(.NotEqual, no)
-    unit(mut a, lay, no)
+    unit(mut a, lay, no, no)
     a.cmp32_n(16, 128)
     a.b_if(.NotLower, no)
     a.set(9, js.STRING | lay.singles.to_u64())
@@ -1466,6 +1620,47 @@ priv fn letter(mut a: Asm, lay: Layout) {
     a.knows()
     a.place(no)
     a.knows_not()
+}
+
+/// Puts the value in 15 behind the last element of the array in 9. Its new length is in 0 of the fractions. Goes to `strange` if that can't be done here, and to `full` if there is no room right now. Uses 8, 12, 14, 16, 17 and `t`.
+priv fn push_one(mut a: Asm, lay: Layout, t: u32, strange: Label, full: Label) {
+    let x = lay.of_vm
+    a.cmp(9, TAG)
+    a.b_if(.Lower, strange)
+    a.cell(16, 9)
+    a.load8(8, 16, lay.kind)
+    a.cmp32_n(8, lay.array)
+    a.b_if(.NotEqual, strange)
+    a.load8(8, 16, lay.flags)
+    a.tbz(8, js.EXTENSIBLE.trailing_zeros().to_u32(), strange)
+    a.tbnz(8, js.USED_AS_PROTO.trailing_zeros().to_u32(), strange)
+    a.load32(8, 16, lay.shape)
+    a.set(17, lay.form.to_u64())
+    a.mul32(8, 8, 17)
+    a.load(17, VM, x.shapes)
+    a.add_half(8, 17, 8, 0)
+    a.load32(8, 8, lay.proto)
+    a.load32(17, VM, x.bare_proto)
+    a.cmp32(8, 17)
+    a.b_if(.NotEqual, strange)
+    a.load32(8, VM, x.bare_epoch)
+    a.load32(17, VM, x.epoch)
+    a.cmp32(8, 17)
+    a.b_if(.NotEqual, strange)
+    a.load_two(17, 8, 16, lay.items)
+    a.load(t, 16, lay.items + 16)
+    a.cmp(8, t)
+    a.b_if(.NotLower, full)
+    a.right(t, 8, js.MAX_ELEMENTS.trailing_zeros().to_u32())
+    a.cbnz(t, strange)
+    a.store_at(15, 17, 8)
+    a.add_n(8, 8, 1)
+    a.store(8, 16, lay.items + 8)
+    a.f_from_whole32_unsigned(0, 8)
+    a.load(8, VM, x.debt)
+    a.add_n(8, 8, 8)
+    a.store(8, VM, x.debt)
+    a.note(lay)
 }
 
 /// Calls a builtin that takes no more than a few instructions, or one that `js.quick_call` does. In: what `call` gets, and a place in `QUICKS` in 16. Goes to `no` if it is another one, or if what
@@ -1561,42 +1756,7 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.cmp32_n(11, 1)
     a.b_if(.NotEqual, no)
     a.load(9, 10, 8)
-    a.cmp(9, TAG)
-    a.b_if(.Lower, no)
-    a.cell(16, 9)
-    a.load8(8, 16, lay.kind)
-    a.cmp32_n(8, lay.array)
-    a.b_if(.NotEqual, no)
-    a.load8(8, 16, lay.flags)
-    a.tbz(8, js.EXTENSIBLE.trailing_zeros().to_u32(), no)
-    a.tbnz(8, js.USED_AS_PROTO.trailing_zeros().to_u32(), no)
-    a.load32(8, 16, lay.shape)
-    a.set(17, lay.form.to_u64())
-    a.mul32(8, 8, 17)
-    a.load(17, VM, x.shapes)
-    a.add_half(8, 17, 8, 0)
-    a.load32(8, 8, lay.proto)
-    a.load32(17, VM, x.bare_proto)
-    a.cmp32(8, 17)
-    a.b_if(.NotEqual, no)
-    a.load32(8, VM, x.bare_epoch)
-    a.load32(17, VM, x.epoch)
-    a.cmp32(8, 17)
-    a.b_if(.NotEqual, no)
-    a.load_two(17, 8, 16, lay.items)
-    a.load(7, 16, lay.items + 16)
-    a.cmp(8, 7)
-    a.b_if(.NotLower, no)
-    a.right(7, 8, js.MAX_ELEMENTS.trailing_zeros().to_u32())
-    a.cbnz(7, no)
-    a.store_at(15, 17, 8)
-    a.add_n(8, 8, 1)
-    a.store(8, 16, lay.items + 8)
-    a.f_from_whole32_unsigned(0, 8)
-    a.load(8, VM, x.debt)
-    a.add_n(8, 8, 8)
-    a.store(8, VM, x.debt)
-    a.note(lay)
+    push_one(mut a, lay, 7, no, no)
     a.b(gives_f)
 
     // `o.hasOwnProperty(x)`, if `Vm.lookups` knows it.
@@ -1636,7 +1796,7 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
         a.cmp32(8, 16)
         a.b_if(.NotEqual, no)
         a.whole32_unsigned(15, 0)
-        unit(mut a, lay, no)
+        unit(mut a, lay, no, no)
         if q == .CharCodeAt {
             a.f_from_whole32_unsigned(0, 16)
             a.b(gives_f)
@@ -1718,7 +1878,84 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.ret()
 }
 
-/// Where `Vm.lookups` has something about the shape in 12 and the name in 14, in 16. Goes to `no` if it knows nothing. Uses 8.
+/// `a + b` for two texts that are long together: what comes of them only says which two these are, as in `js.Vm.concat`. In: both in 9 and 10. Out: 0, as the bits of a fraction. Goes to `other` if one is no
+/// text. Uses 8 and 11 to 17.
+priv fn join(mut a: Asm, lay: Layout, other: Label) {
+    let (no, ready, noted, x) = (a.label(), a.label(), a.label(), lay.of_vm)
+    a.set(16, js.STRING >> 48)
+    for r in [9u32, 10] {
+        a.right(8, r, 48)
+        a.cmp32(8, 16)
+        a.b_if(.NotEqual, other)
+    }
+    a.text(11, 9, lay)
+    a.text(12, 10, lay)
+    a.load32(13, 11, lay.text_len)
+    a.load32(14, 12, lay.text_len)
+    a.cbz32(13, no)
+    a.cbz32(14, no)
+    a.add32(13, 13, 14)
+    // Shorter ones are put together at once.
+    a.cmp32_n(13, 24)
+    a.b_if(.Lower, no)
+    a.set(8, js.MAX_STR_LEN)
+    a.cmp32(13, 8)
+    a.b_if(.Higher, no)
+    a.load(8, VM, x.ahead)
+    a.cbnz(8, no)
+    a.load(15, VM, x.debt)
+    a.add_n(15, 15, 48)
+    a.load(8, VM, x.limit)
+    a.cmp(15, 8)
+    a.b_if(.NotLower, no)
+    a.load(17, VM, x.free_strs + 8)
+    a.cbz(17, no)
+    // While a builtin waits for a script, the number of the cell goes onto a list as well.
+    a.byte_of_vm(12, x.waits)
+    a.cbz32(12, ready)
+    a.load(14, VM, x.made + 32)
+    a.load(8, VM, x.made + 40)
+    a.cmp(14, 8)
+    a.b_if(.NotLower, no)
+    a.place(ready)
+    a.store(15, VM, x.debt)
+    a.sub_n(17, 17, 1)
+    a.load(8, VM, x.free_strs)
+    a.load32_at(16, 8, 17)
+    a.store(17, VM, x.free_strs + 8)
+    a.cbz32(12, noted)
+    a.load(8, VM, x.made + 24)
+    a.add(8, 8, 14, 2)
+    a.store32(16, 8)
+    a.add_n(14, 14, 1)
+    a.store(14, VM, x.made + 32)
+    a.place(noted)
+    a.load(8, VM, x.used_strs)
+    a.right32(14, 16, 6)
+    a.add_half(8, 8, 14, 3)
+    a.load(14, 8)
+    a.set(17, 1)
+    a.left_by(17, 17, 16)
+    a.or(14, 14, 17)
+    a.store(14, 8)
+    a.set(8, js.STRING)
+    a.or(17, 8, 16)
+    a.text(11, 17, lay)
+    a.set(8, lay.rope.to_u64())
+    a.store8(8, 11, lay.chars)
+    a.store32_two(9, 10, 11, lay.letters)
+    a.store32(13, 11, lay.text_len)
+    a.set(8, js.NO_KEY.bits.to_u64())
+    a.store32(8, 11, lay.text_key)
+    a.set(8, 0)
+    a.store32(8, 11, lay.text_hash)
+    a.f_from_bits(0, 17)
+    a.knows()
+    a.place(no)
+    a.knows_not()
+}
+
+/// Where `Vm.lookups` has something about the shape in 12 and the name in 14, in 16. Goes to `no` if it knows nothing. Uses 8 and 17.
 priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
     a.set(8, 0x9E37_79B1)
     a.mul32(8, 12, 8)
@@ -1727,13 +1964,10 @@ priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
     a.xor32(8, 8, 16)
     a.right32(8, 8, 32 - js.LOOKUP_BITS)
     a.load(16, VM, lay.of_vm.lookups)
-    a.add(8, 8, 8, 1)
-    a.add(16, 16, 8, 2)
-    a.load32(8, 16)
-    a.cmp32(8, 12)
-    a.b_if(.NotEqual, no)
-    a.load32(8, 16, 4)
-    a.cmp32(8, 14)
+    a.add(16, 16, 8, 4)
+    a.load(8, 16)
+    a.or(17, 12, 14, 32)
+    a.cmp(8, 17)
     a.b_if(.NotEqual, no)
 }
 

@@ -32,8 +32,8 @@ priv struct Lack {
 
 priv const ON_ITS_WAY: u64 = std.u64.MAX
 
-/// A table with fewer bytes of that comes whole.
-priv const MANY_OUTLINES: u64 = 3_000_000
+/// A table with fewer bytes of that comes whole. Each page has a font for itself, and so has each of those that paint for it: one for programmers with its 10,000 signs had 2.5 MB five times.
+priv const MANY_OUTLINES: u64 = 1_000_000
 
 /// Once a page has asked for so many bytes, the rest waits for the answer: `give_letters` in the browser gives nothing beyond twice as many. All emoji of macOS have 36 MB.
 priv const AT_ONCE: u64 = 16 * 1024 * 1024

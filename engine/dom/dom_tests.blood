@@ -636,3 +636,61 @@ test "what the page has to hear of is never quiet" {
     }
     assert news > 15
 }
+
+priv fn chance(mut at: u64, n: u64) -> u64 {
+    at = (at * 1_103_515_245 + 12_345) % 2_147_483_648
+    (at >> 8) % n
+}
+
+test "elements are found by their class as by a walk through the tree, whatever happened to it" {
+    for seed in 0..12u64 {
+        let (d, at) = (Dom.new(), seed * 977 + 5)
+        let (body, rows, marks) = (d.new_element("body"), Vec<NodeId>.new(), [d.words.word("a"), d.words.word("b"), d.words.word("c")])
+        d.append(DOCUMENT, body)
+        for step in 0..1500u64 {
+            let n = if rows.is_empty() || chance(mut at, 5) == 0 {
+                let x = d.new_element("i")
+                rows.push(x)
+                x
+            } else { rows[chance(mut at, rows.len())] }
+            match chance(mut at, 8) {
+                0 => d.set_attr(n, "class", ["a", "a b", "b c", "", "c c a"][chance(mut at, 5)].clone())
+                1 => d.remove(n)
+                2 => d.remove_attr(n, "class")
+                _ => {
+                    // Most come behind the last one, and with a class.
+                    if chance(mut at, 3) > 0 { d.set_attr(n, "class", "a") }
+                    let to = if chance(mut at, 4) == 0 { rows[chance(mut at, rows.len())] } else { body }
+                    if !d.is_inside(to, n) { if chance(mut at, 6) == 0 { d.insert(to, n, d.nodes[to.i].first) } else { d.append(to, n) } }
+                }
+            }
+            if step % 50 != 49 { continue }
+            for root in [DOCUMENT, body, rows[chance(mut at, rows.len())]] { for w in marks {
+                let (walked, x) = (Vec<NodeId>.new(), root)
+                while x.is_some() {
+                    if d.has_class(x, w) { walked.push(x) }
+                    x = d.following(x, root)
+                }
+                let found = d.with_class(w, root)
+                assert found is .Some(all) && all == walked || found.is_none() && walked.len() > MOST_SORTED
+            } }
+        }
+    }
+    // Those that come one after the other are found at once, however many were there before.
+    let d = Dom.new()
+    let (list, w) = (d.new_element("ul"), d.words.word("row"))
+    d.append(DOCUMENT, list)
+    for round in 0..3 {
+        for x in d.children(list) { d.remove(x) }
+        for _ in 0..900 {
+            let li = d.new_element("li")
+            d.set_attr(li, "class", "row")
+            d.append(list, li)
+        }
+        assert d.with_class(w, DOCUMENT) == .Some(d.children(list)) && d.with_class(w, list, 256).is_none()
+        if round == 0 {
+            for x in d.children(list) { d.remove_attr(x, "class") }
+            assert d.with_class(w, list) == .Some([])
+        }
+    }
+}
