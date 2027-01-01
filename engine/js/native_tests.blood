@@ -177,7 +177,7 @@ test "builtins do the same in machine code, whatever they get" {
 test "builtins do the same in the middle of machine code that got to know them, until something else comes or they are others" {
     let script = """
         (() => {
-            const values = [0, -0, 0.5, -0.5, 1.5, -2.5, 0.49999999999999994, 3, -7, 1e300, 1 / 0, -1 / 0, NaN, '3', '', 'p', 'pq'.slice(0, 1), null, undefined, true, {}, [], [1], () => 1, 3n, Symbol.iterator, new Proxy([1], {}), new Proxy({ p: 1 }, {}), 'of ' + [1]], out = []
+            const values = [0, -0, 0.5, -0.5, 1.5, -2.5, 0.49999999999999994, 3, -7, 1e300, 1 / 0, -1 / 0, NaN, '3', '', 'p', 'pq'.slice(0, 1), null, undefined, true, {}, [], [1], () => 1, 3n, Symbol.iterator, new Proxy([1], {}), new Proxy({ p: 1 }, {}), Object.defineProperty([1, 2], 1, { writable: false }), (l => { l[4000000000] = 1; return l })([]), 'of ' + [1]], out = []
             const show = v => Object.is(v, -0) ? '-0' : typeof v === 'object' && v ? 'o' + (v.length ?? '') : String(v).replaceAll(',', ';')
             const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
             const has = Object.prototype.hasOwnProperty, is = Object.is, thing = { p: 1, q: 2, 3: 4, ['of 1']: 5 }, bare = Object.create(thing)

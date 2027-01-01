@@ -282,3 +282,40 @@ test "a match that begins with one of a few letters is found wherever that is" {
         assert "$script ${eval_text(mut vm, script)}" == "$script $want"
     }
 }
+
+test "a pattern is tried the same without a page, unless a script has a say in it" {
+    let script = """
+        (() => {
+            const out = [], show = v => Array.isArray(v) ? '[' + v.map(String).join('/') + ' ' + v.index + ' ' + v.input + ' ' + JSON.stringify(v.groups) + ' ' + (v.indices ?? []).join('/') + ']' : String(v)
+            // A text that has to be made first takes the long way.
+            const late = s => ({ toString: () => s }), ask = f => { try { return show(f()) } catch (e) { return '!' + e.name } }
+            class Own extends RegExp { exec(s) { const r = super.exec(s); return r && Object.assign(r, { index: 77 }) } }
+            const make = [() => /b(c)?/, () => /b(c)?/g, () => /b(?<x>c)?/y, () => /B/i, () => /\\u{1F600}/u, () => /b/dg, () => /(a+)+$$/, () => new Own('b', 'g'), () => { const r = /b/; r.exec = () => ({ index: 5 }); return r }, () => { const r = /b/; r.exec = null; return r }, () => Object.freeze(/b/), () => Object.freeze(/b/g),
+                () => { const r = /b/; r.more = 1; return r }, () => Object.setPrototypeOf(/b/g, null), () => Object.setPrototypeOf(/b/g, { exec: () => null }), () => Object.create(/b/), () => ({}), () => null]
+            const places = [undefined, 0, 1, 2, 3, 99, -1, 1.5, NaN, Infinity, '1', { valueOf: () => 2 }], texts = ['abcb', 'xbc', '', 'aaaa', 'a\\u{1F600}b', 'ABC', 'ab'.repeat(20) + 'c']
+            const test = RegExp.prototype.test, exec = RegExp.prototype.exec
+            const round = () => {
+                for (const m of make) for (const at of places) for (const s of texts) for (const f of [test, exec]) {
+                    const [a, b] = [m(), m()]
+                    for (const x of [a, b]) if (at !== undefined) try { x.lastIndex = at } catch { }
+                    const one = [], two = []
+                    for (let i = 0; i < 3; i++) { one.push(ask(() => f.call(a, s)), ask(() => typeof a.lastIndex + a.lastIndex)); two.push(ask(() => f.call(b, late(s))), ask(() => typeof b.lastIndex + b.lastIndex)) }
+                    if (one.join() !== two.join()) out.push(m + ' ' + String(at) + ' ' + s + ': ' + one + ' but ' + two)
+                }
+            }
+            round()
+            RegExp.prototype.exec = function (s) { return String(s).length > 3 ? { index: 1 } : null }; round()
+            RegExp.prototype.exec = exec; round()
+            /(b)c/.test('abcd'); out.push(RegExp.$$1 + RegExp['$$&'] + RegExp.leftContext)
+            for (const a of [[], [1, , 3], [1, 2]]) for (const more of [[], [4], [[5, 6]], [[7, , 8], 9], [{ length: 1, 0: 'x', [Symbol.isConcatSpreadable]: true }]]) {
+                const want = [...a]; for (const x of more) if (Array.isArray(x) || x?.[Symbol.isConcatSpreadable]) want.push(...Array.from(x)); else want.push(x)
+                if (show(a.concat(...more)) !== show(want)) out.push('concat ' + a + ' ' + more)
+            }
+            for (const x of [null, {}, [], () => 1, Object.freeze({ a: 1 })]) if (Object.getPrototypeOf(Object.create(x)) !== x || Object.keys(Object.create(x)).length !== 0) out.push('create')
+            for (const x of [undefined, 1, 'a', Symbol.iterator]) out.push(ask(() => Object.create(x)))
+            return out.join(' | ')
+        })()
+        """
+    let p = page.Page.new()
+    assert eval_text(mut p, script) == "bbca | !TypeError | !TypeError | !TypeError | !TypeError"
+}

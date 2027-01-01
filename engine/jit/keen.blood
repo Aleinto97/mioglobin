@@ -1423,9 +1423,11 @@ priv fn Maker.keen_builtin(mut m: Maker, vm: js.Vm, to: u32, first: u32, count: 
             m.a.cmp32_n(9, m.lay.array)
             m.a.is(8, .Equal)
             m.a.b_if(.Equal, done)
-            // A proxy may stand for one.
-            m.a.cmp32_n(9, m.lay.proxy)
-            m.a.b_if(.Equal, out)
+            // A proxy may stand for one, and some lie elsewhere.
+            m.a.cmp32_n(9, m.lay.plain)
+            m.a.b_if(.Equal, done)
+            m.a.cmp32_n(9, m.lay.function)
+            m.a.b_if(.NotEqual, out)
             m.a.place(done)
             m.give_truth(to)
         }
