@@ -146,6 +146,8 @@ fn Browser.steer(mut b: Browser, id: u32, number: u32, move n: page.Navigation, 
         if n.url == ASK_PLUGIN && b.pages[i].role is .Tab(_) && by_hand {
             let why = b.ask_about_plugin(b.pages[i].url)
             if why != "" { b.news.push(.NoPlugin(why)) }
+            // Or the same link does nothing from then on, also after No.
+            b.pages[i].send(.Stay)
             return
         }
         // An error page can only ask for the same once more, and that counts as if the user or the page around it did.

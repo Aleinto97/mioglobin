@@ -207,6 +207,8 @@ test "a plugin.json shows as a page of ours about that plugin, and anything else
                     b.say(number, .Navigate(page.Navigation { by_user: true, ..typed(ASK_PLUGIN) }))
                     assert b.plugin_loads.any({ l => l.address == url }) == by_hand
                 }
+                // Whoever says No may change their mind.
+                assert b.sent(number).any({ m => m is .Stay })
                 b.plugin_loads.clear()
                 b.close_tab(id)
             }
