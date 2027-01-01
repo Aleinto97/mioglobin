@@ -162,8 +162,9 @@ priv fn Height.row(h: Height, size: f32, to: f32, is_top: bool) -> Row {
     Row { low, high, to_low: to - out, to_high: to }
 }
 
-/// How far round letters end beyond flat ones, in rows, by how far they do in pixels as the font draws them. Of the tops of small round letters in 119 web fonts from 30 to 64 pixels,
-/// 95 of 100 below half a pixel end with the flat ones, 94 of 100 from there to three quarters half a row above, and 82 of 100 beyond that a whole one.
+/// How far round letters end beyond flat ones, in rows, by how far they do in pixels as the font draws them: half a row from 32 64ths on, a whole one from 48 on and two from 96 on. Measured with fonts
+/// of our own, tools/headlines.html, and so it is in those of websites: of the tops of small round letters in 119 of them, from 30 to 64 pixels, 95 of 100 that stick out less than half a pixel
+/// end with the flat ones, and 94 of 100 from there to three quarters half a row above.
 priv fn sticks_out(far: f32) -> f32 { if far < 0.5 { 0.0 } else if far < 0.75 { 0.5 } else { far.round() } }
 
 /// Where a height goes that is at one end or near it.
