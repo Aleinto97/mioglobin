@@ -20,6 +20,8 @@ struct Answered {
     over: bool
     /// The session takes WebSockets.
     speaks: bool = false
+    /// The session ends, or couldn't begin, and its browser stays for the next one.
+    rests: bool = false
 }
 
 /// Someone who gives commands.
@@ -51,6 +53,8 @@ struct Session {
     is_open: bool = false
     speaks: bool = false
     is_full: bool = false
+    /// `Answered.rests`
+    rests: bool = false
 }
 
 struct Front {
@@ -244,8 +248,13 @@ fn Caller.say(mut c: Caller, status: u16, body: str) {
 
 // --- Sessions -----------------------------------------------------------------------------------
 
-/// Starts a browser. Answers its place in `sessions`.
+/// Starts a browser, or takes the one that the last session left. Answers its place in `sessions`.
 fn Front.start_session(mut f: Front) -> Option<u64> needs { hemo.Machine } {
+    if f.sessions.find_index({ s => s.rests }) is .Some(k) {
+        f.sessions[k].rests = false
+        f.sessions[k].id = new_id()
+        return .Some(k)
+    }
     if f.sessions.len() >= MAX_SESSIONS { return .None }
     let env = [("${x.0}=${x.1}") for x in std.sys.Env.vars()]
     let id = new_id()
@@ -278,6 +287,11 @@ priv fn Front.hear_session(mut f: Front, k: u64) needs { hemo.Machine, std.sys.S
         f.sessions[k].asked.retain({ id => id != r.id })
         f.tell_sockets(r.id, f.sessions[k].id.clone(), r.body)
         if r.id != 0 { f.answer(r.id, r.status, r.body) }
+        if r.rests {
+            let id = f.sessions[k].id.clone()
+            f.sessions[k].rests = true
+            f.leave_sockets(id, false)
+        }
         // What a browser keeps in a folder it still writes there, and then it ends by itself.
         if r.over && f.folder == "" { return f.end_session(k, "") }
     }

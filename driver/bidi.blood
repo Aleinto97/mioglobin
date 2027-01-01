@@ -159,11 +159,19 @@ fn Driver.talk_on(mut d: Driver, mut b: hemo.Browser) -> bool needs { hemo.Machi
                     // What a document did comes before the word that it is there, and nothing after the word that nobody listens any more.
                     if t.phase is .Arriving || t.name.starts_with("session.") { d.talk.turns.end() }
                     d.say_ready()
-                    d.is_over = t.name is "session.end" | "browser.close"
+                    d.is_over = t.name == "browser.close" || t.name == "session.end" && !d.shows_all
                     // Whoever has the answer of a script has heard of all that it waited for, such as of the document in a frame that it made: exp/tools/js-pw/js-ppwire.mjs.
                     if t.name.starts_with("script.") {
                         d.talk.turns.add(Held { text: success(t.id, result), socket: t.socket })
                         d.say_ready()
+                    } else if t.name == "session.end" && !d.is_over {
+                        rest(t.socket, success(t.id, result))
+                        for (id, phase) in d.talk.blocked { let _ = b.net.give_word(id, phase, .Go) }
+                        d.talk = Talk { is_on: true }
+                        b.preloads.clear()
+                        tell_preloads(mut b)
+                        d.watch_net(b)
+                        return true
                     } else { answer(t.socket, 0, success(t.id, result), d.is_over) }
                     d.talk.turns.fresh.retain({ x => x.0 != asked_frame(t) })
                     if d.is_over { d.end(mut b) }

@@ -28,7 +28,7 @@ pub struct Driver {
     normal: page.View
     pose: hemo.Pose = .Normal
     talk: Talk
-    /// `Browser.all_shown`
+    /// Somebody started it as a browser: every tab is shown (`Browser.all_shown`), and it stays when a session ends.
     pub shows_all: bool = false
 }
 
@@ -133,6 +133,9 @@ fn answer(id: u32, status: u16, body: str, over: bool) needs { std.os.Libc } {
     hemo.write_block(1, hemo.pack(Answered { id, status, body: body.clone(), over })) ?? ()
 }
 
+/// The last answer of a session whose browser stays.
+fn rest(id: u32, body: str) needs { std.os.Libc } { hemo.write_block(1, hemo.pack(Answered { id, status: 0, body: body.clone(), over: false, rests: true })) ?? () }
+
 /// Reads what the front sent. Answers false when it is gone.
 priv fn Driver.hear(mut d: Driver) -> bool needs { std.os.Libc } {
     let n = hemo.read_more(d.input, mut d.inbox) catch { std.os.Errno { code } => { if code == std.os.EINTR { return true } else { 0 } } }
@@ -180,6 +183,19 @@ fn Driver.end(mut d: Driver, mut b: hemo.Browser) {
 priv fn Driver.step(mut d: Driver, mut b: hemo.Browser) -> bool needs { hemo.Machine } {
     let .Some(j) = std.mem.replace(mut d.job, .None) else {
         let o = d.orders.pop_front() ?? return false
+        // The browser stayed, and somebody else connects: `puppeteer.connect`.
+        if o.method == "" {
+            let made = try read_wants(o.body, o.path[1], o.path[2], true)
+            match move made {
+                .Ok((wants, greeting)) => {
+                    d.wants = wants
+                    d.greeting = greeting
+                    d.job = .Some(Job { id: o.id, verb: .NewSession, path: o.path.clone(), params: std.json.Value.Null, begun: 0 })
+                }
+                .Err(e) => rest(o.id, refusal(o.path[0], e.code, e.message))
+            }
+            return true
+        }
         let made = try d.begin(o)
         match move made {
             .Ok(j) => d.job = .Some(j)
