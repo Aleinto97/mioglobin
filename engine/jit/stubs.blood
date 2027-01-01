@@ -33,7 +33,8 @@ const APPEND: u32 = 25
 const MAKE: u32 = 26
 const GROW: u32 = 27
 const PUT: u32 = 28
-const STUBS: u64 = 29
+const SEEN: u32 = 29
+const STUBS: u64 = 30
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -356,6 +357,12 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.ret()
     a.place(labels[PUT])
     put_named(mut a, lay)
+    // `js.seen_prop`, for an instruction of which it is known that it saw many kinds of objects. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Out: 9, if it knows.
+    a.place(labels[SEEN])
+    let unseen = a.label()
+    seen(mut a, lay, unseen)
+    a.place(unseen)
+    a.knows_not()
     a.place(labels[SET])
     set_prop(mut a, lay)
     a.place(labels[GLOBAL])

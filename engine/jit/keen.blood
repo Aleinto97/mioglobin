@@ -692,12 +692,19 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
         // Many inherit the same.
         if s.first.holder.is_some() && s.second.holder.is_some() && vm.slots[s.first.slot] == vm.slots[s.second.slot] { guess = vm.slots[s.first.slot] }
     } else {
-        // The shared piece knows more.
-        let (out, o) = (m.out(), m.value(of))
-        m.a.mov(9, o)
-        m.a.set(10, more.bits())
-        m.a.set(14, w.c.to_u64())
-        m.a.ask(PROP)
+        // Of so many that only the table knows all of them, or the shared piece that looks everywhere.
+        let out = m.out()
+        if s.many && strikes == 0 {
+            let _ = m.shape_of(of)
+            m.a.set(14, vm.exec.sites[more.low()].key.bits.to_u64())
+            m.a.ask(SEEN)
+        } else {
+            let o = m.value(of)
+            m.a.mov(9, o)
+            m.a.set(10, more.bits())
+            m.a.set(14, w.c.to_u64())
+            m.a.ask(PROP)
+        }
         m.a.b_if(.NotEqual, out)
         x = m.take()
         m.a.mov(x, 9)
