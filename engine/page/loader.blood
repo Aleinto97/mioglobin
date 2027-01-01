@@ -1717,26 +1717,26 @@ pub fn Page.close_written(mut p: Page) {
     while p.loader.parsing == .Ready { p.parse() }
     while p.loader.parsing == .Over && p.next_phase() {}
     if p.loader.stage != .Loaded { return }
-    let others = if p.around is .Some((home, _)) { p.of_realm(home).first.len() } else { 0 }
-    // `load` and `pageshow`
+    let (others, known) = (if p.around is .Some((home, _)) { p.of_realm(home).first.len() } else { 0 }, p.near.loaded.len())
+    // `load` and `pageshow`. The jobs that wait run after the script that closes it, when these are over.
     for _ in 0..2 {
         if p.first.pop_front() is .Some(.Call { f, this, args }) { p.ended(js.run(mut p, f, this, args)) }
         p.tell_around_now(others)
     }
+    p.near.loaded.truncate(known)
 }
 
 /// The page around this one hears at once that its frame has loaded, too: whoever listens only after `document.close()` hears nothing, as in Chrome.
 /// `others`: what else waits there already.
 priv fn Page.tell_around_now(mut p: Page, others: u64) {
     let (home, _) = p.around ?? return
-    let (own, known) = (p.realm, p.near.loaded.len())
+    let own = p.realm
     js.turn(mut p, home)
     while p.first.len() > others {
         let .Some(.Call { f, this, args }) = p.first.pop_back() else { break }
         p.ended(js.run(mut p, f, this, args))
     }
     js.turn(mut p, own)
-    p.near.loaded.truncate(known)
 }
 
 /// Nothing more comes for this page: a script or the user wants that. What is there stays, and nobody hears `load` any more, as in Chrome.
