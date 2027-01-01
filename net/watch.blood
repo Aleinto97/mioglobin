@@ -304,7 +304,8 @@ fn made_up(to: url.Url) -> Reply { Reply.memory(Answer { status: 200, reason: "O
 fn Net.show_answer(n: Net, mut h: Hand, q: Quest, move r: Reply) -> Reply from {} needs { Outside } fails { Error } {
     if h.wish.is_none() { return r }
     let protocol = if r.protocol != "" { r.protocol.clone() } else if is_network(q.to) { "http/1.1" } else { q.to.scheme.clone() }
-    let told = Told { from_cache: r.from_cache, ..Told.of(q, r.answer, protocol) }
+    // As in Firefox, only what came without a request counts: exp/tools/js-pw/js-ppwire.mjs cached.
+    let told = Told { from_cache: r.from_cache && !r.is_renewed, ..Told.of(q, r.answer, protocol) }
     let word = try n.show(mut h, q, HOLD_ANSWERED, .Answered(told.clone()))
     if word is .Err(_) | .Ok(.Fail) {
         n.put_away(move r)

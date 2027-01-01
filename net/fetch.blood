@@ -20,6 +20,8 @@ struct Reply {
     taken: u64 = 0
     protocol: str = ""
     from_cache: bool = false
+    /// The server was asked whether that still counts.
+    is_renewed: bool = false
 }
 
 /// An answer that is here already.
@@ -429,7 +431,7 @@ priv fn Net.ask(n: Net, mut h: Hand, mut q: Quest, plain: Option<Relation> = .No
         n.put_away(move r)
         // What the server said of it now counts, and what it took back goes.
         if has_directive(fresh.answer, "no-store") { n.forget_stored(owner, address) } else { n.store(fresh.clone()) }
-        return fresh.reply()
+        return Reply { is_renewed: true, ..fresh.reply() }
     }
     if q.method == "GET" {
         // A request for part of a file goes past the cache, but doesn't change the file (RFC 9111, 4.4).
