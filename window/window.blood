@@ -370,8 +370,8 @@ pub fn Display.lower(mut d: Display, w: Window) {
 }
 
 /// Says how high and wide each of the three buttons is that we draw for the window ourselves, at the right end of its bar, or 0 while there is none.
-/// Windows offers places for the window where the middle one is.
-pub fn Display.tell_buttons(mut d: Display, w: Window, high: f32, wide: f32) { if d.desk.on_windows { want(mut d, .Bar { id: w.id, high, wide }) } }
+/// Windows offers places for the window where the middle one is. On a Mac: whether its own ones may come once the window fills the screen.
+pub fn Display.tell_buttons(mut d: Display, w: Window, high: f32, wide: f32) { if !std.os.linux() { want(mut d, .Bar { id: w.id, high, wide }) } }
 
 /// Opens the menu that the desktop has for windows, at a place in ours, in CSS pixels.
 pub fn Display.open_menu(mut d: Display, w: Window, x: f32, y: f32) {

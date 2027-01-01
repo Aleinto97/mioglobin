@@ -1487,8 +1487,24 @@ test "the mouse and the keys put bookmarks and folders in order in the menu of a
 test "the settings ask where to import bookmarks from, as the list of bookmarks does" {
     let (state, answers) = settings_shown()
     answers.push(("ui.others", "[\"Firefox\"]"))
-    let (asked, wrong, here) = interface_told([state], answers, [], 1000.0, "⌕import book\t\n↓\n")
-    assert "$wrong ${here.contains("Import bookmarks")} ${asked.any({ x => x.contains("ui.import_stars") && x.contains("\"from\":\"Firefox\"") })}" == " true true"
+    // The menu bar of a Mac leads there, too.
+    for (news, keys) in [("null", "⌕import book\t\n↓\n"), ("\"to-bring\"", "↓\n")] {
+        let (asked, wrong, here) = interface_told([state.clone(), "{\"name\":\"settings\",\"data\":$news}"], answers, [], 1000.0, keys)
+        assert "$wrong ${here.contains("Import bookmarks")} ${asked.any({ x => x.contains("ui.import_stars") && x.contains("\"from\":\"Firefox\"") })}" == " true true"
+    }
+}
+
+test "whoever closes the settings and opens them again begins at the top, and whoever was in another tab goes on where they were" {
+    let (_, answers) = settings_shown()
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => $('settings').querySelector('[name=quiet]').focus())")
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "about:blank", title: "", has_settings: true, session: Map.new(), told: Set.new() }
+    t.arrive(.Push, "about:blank", .None, 1)
+    let both = [move t, hemo.Tab { id: 2, page: 2, live: 2, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }]
+    let states = ["{\"name\":\"state\",\"data\":${describe(0, both[from..], [], active, false, false, false, ["null"], "on")}}" for (from, active) in [(0u64, 1u32), (0, 2), (1, 2)]]
+    for (other, heard) in [(1u64, "Block ads and trackers"), (2, "Settings")] {
+        let (_, wrong, here) = interface_told([states[0].clone(), "{\"name\":\"try\",\"data\":null}", states[other].clone(), states[0].clone()], answers, [], 1000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
+        assert "$wrong$heard ${here.contains(heard)}" == "$heard true"
+    }
 }
 
 test "the menu of browsers to import bookmarks from leaves the list behind it" {
@@ -1972,6 +1988,14 @@ test "finding a tab gives a reader just the changes of the first match" {
     let said = ""
     for x in asked { if x.contains("\"ui.says\"") { said.push("${std.json.Value.parse(x)?.get("params")?.get("name")?.as_str() ?? ""}, ") } }
     assert "$wrong$said" == "T3, T2, Nothing matches., "
+}
+
+test "a reader hears of a line below the address once the arrows go there, and not of what is typed" {
+    let answers = [("\"text\":\"\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.suggest\"", "{\"go\":{\"url\":\"https://s.example/\",\"search\":true},\"found\":[${describe_place(hemo.Suggestion { url: "https://b.example/", title: "Tea", tab: 0 })}],\"last\":[]}")]
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); addEventListener('keyup', () => setTimeout(() => { const all = [...$('suggest').children]; run('ui.says', { lit: all.findIndex(e => e.matches('.on')), read: all.findIndex(e => e.ariaSelected === 'true') }) }, 500))")
+    let (asked, wrong, _) = interface_told([state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":false}"], answers, [], 1000.0, "te↓↑", 1, .None, 0, "top 240", 600.0, 1.0, false, html)
+    let said = [std.json.Value.parse(x)?.get("params")? for x in asked if x.contains("\"ui.says\"")]
+    assert wrong == "" && std.text.join(["${v.get("lit")?.as_i64() ?? -9} ${v.get("read")?.as_i64() ?? -9}" for v in said], ", ") == "0 -1, 0 -1, 1 1, 0 -1"
 }
 
 test "with the tabs at the side Ctrl+L after Ctrl+T leaves the question for a new tab, as many are used to press both" {
