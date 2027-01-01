@@ -13,8 +13,8 @@ pub struct Source {
     /// As in `Query`.
     priv stretches: (u16, u16) = AS_DRAWN
     priv italic: bool
-    /// The characters it is for; empty means all. A font wanted for a character has that one here, and as in
-    /// `WantKind.Character` the language.
+    /// The characters it is for; empty means all. A font wanted for a character has that one here, then those that the system has it for as well if it said so, and
+    /// as in `WantKind.Character` the language.
     priv ranges: Vec<(u32, u32)>
     priv language: u32 = 0
     /// It was wanted for a sign by itself: without colours where that is a picture, and whatever letters there are for `Fonts.alone`.
@@ -365,9 +365,10 @@ pub fn Fonts.take_in(mut f: Fonts, own: Fonts, read: Vec<str> -> Option<Vec<u8>>
 
 pub fn Fonts.state(f: Fonts, id: u32) -> State { if f.place_of(id) is .Some(i) { f.sources[i].state } else { .Missing } }
 
-/// Brings a wanted file, or nothing when it couldn't be had.
-pub fn Fonts.loaded(mut f: Fonts, number: u32, move data: Vec<u8>, lacks: Option<u32> = .None) {
+/// Brings a wanted file, or nothing when it couldn't be had. `also`: `page.In.Font.also`.
+pub fn Fonts.loaded(mut f: Fonts, number: u32, move data: Vec<u8>, lacks: Option<u32> = .None, also: Vec<u32> = []) {
     let id = f.place_of(number) ?? return
+    for x in also { f.sources[id].ranges.push((x, x)) }
     if f.sources[id].state != .Asked || f.takes(number, move data, f.now, lacks) { return }
     for i in f.waiting_with(id) {
         f.sources[i].state = .Missing
@@ -821,7 +822,7 @@ priv fn Fonts.look_for(mut f: Fonts, stack: u64, c: u32, need: Need) -> (u32, u3
         // The first one that was found for characters like this is the best for them. One that came for a rare sign, or that other text on the
         // page is in, may have all of them, too, and serves until then.
         let s: view Source = f.sources[i]
-        let is_akin = s.family == NO_NAME && (if alone { s.plain && s.ranges[0].0 == c } else { goes_with(c, s.ranges[0].0) && !(s.plain && is_shared(s.ranges[0].0)) }) && (s.language == language || f.fonts[n].knows(language))
+        let is_akin = s.family == NO_NAME && (if alone { s.plain && s.ranges[0].0 == c } else { s.serves(c) && !(s.plain && is_shared(s.ranges[0].0)) }) && (s.language == language || f.fonts[n].knows(language))
         if is_akin { far = 0 } else if s.family == NO_NAME { far += 50_000 }
         // A sign that isn't meant as a picture only is one if no other font has it.
         if f.fonts[n].colors != .None {
@@ -1018,6 +1019,9 @@ fn Fonts.want_character(mut f: Fonts, c: u32, q: Query, plain: bool = false) {
     f.sources.push(Source { family: NO_NAME, weights: (400, 400), italic: false, ranges: [(c, c)], language, plain, declared: false, urls: [], state: .New })
     f.ask_source((f.sources.len() - 1).to_u32())
 }
+
+/// Whether a font that was wanted for a character is the one for `c`, too. Each block of signs has some from several fonts.
+priv fn Source.serves(s: Source, c: u32) -> bool { goes_with(c, s.ranges[0].0) && (s.ranges.len() == 1 || script_group(c) < 6 || c is 0x964 | 0x965 || within(s.ranges, c)) }
 
 /// Signs of Chinese and Japanese texts that belong to no script, such as 、 「 and ・.
 fn is_shared(c: u32) -> bool { c > 0x3000 && c < 0x3040 && !(c is 0x3005 | 0x3007) && !(c >= 0x3021 && c < 0x3030) || c == 0x30FB }

@@ -1,7 +1,7 @@
 namespace font
 
 /// The sample font with glyphs for these characters: glyph 1, 2, 3, 1, 2 and so on.
-priv fn sample_for(chars: str) -> Vec<u8> {
+pub fn sample_for(chars: str) -> Vec<u8> {
     let codes: Vec<u32> = []
     for c: u32 in chars.chars() { codes.push(c) }
     codes.sort()
@@ -765,6 +765,21 @@ test "signs come from as many fonts as that takes" {
         while asked(f) != 0 { f.loaded(asked(f), []) }
     }
     assert wants == "6 U+10003 400;7 U+8704 400;8 U+10007 400;9 U+8707 400;10 U+10008 400;11 U+8708 400;"
+}
+
+test "a sign waits for its own font where the system has another one for the rest of its block" {
+    let f = Fonts.new()
+    let q = Query { families: 0, weight: 400, italic: false }
+    let _ = faces_of(mut f, q, "A")
+    f.loaded(0, sample_for("A"))
+    let _ = (faces_of(mut f, q, "→"), take_wants(mut f))
+    f.loaded(1, sample_for("→↗↦"), .None, ['→', '↗'])
+    // Until it comes, what is there shows it.
+    let faces = faces_of(mut f, q, "→↗↦")
+    assert faces[0] == faces[1] && faces[0] == faces[2] && take_wants(mut f) == "2 U+8614 400;"
+    f.loaded(2, sample_for("↦→"), .None, ['↦'])
+    let faces = faces_of(mut f, q, "→↗↦")
+    assert faces[0] == faces[1] && faces[0] != faces[2] && take_wants(mut f) == ""
 }
 
 test "the full stop of India comes from the font of the letters around it" {
