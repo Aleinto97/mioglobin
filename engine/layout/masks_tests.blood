@@ -98,6 +98,12 @@ test "the colour of a box that is all border shows between its lines, also with 
     }
 }
 
+test "a background picture without a size leaves the colour below it, also in a box with round corners" {
+    for (size, want) in [("0 0", "r"), ("0", "r"), ("100% 0", "r"), ("0 50%", "r"), ("100%", "b"), ("9px", "b")] {
+        assert looks("<div style='width: 60px; height: 60px; border-radius: 9px; background: linear-gradient(blue, blue) 0 0 / $size red'></div>", [(30, 30)]) == want
+    }
+}
+
 test "a dot that is all border has no hole in its middle in any size" {
     for (width, round) in [(5u32, 0u32), (12, 0), (7, 7)] {
         for scale in ["0.5", "0.7", "0.8", "0.9", "1.1", "1.25", "1.3", "1.5", "1.7"] {

@@ -628,6 +628,9 @@ priv fn Painter.hides_all(mut p: Painter, w: Scene, l: css.Background, which: cs
     // A box that is all border has no room for the picture.
     let place = match l.origin { .BorderBox => f.outer, .ContentBox => f.content, _ => f.inner }
     if l.clip != which || l.local || l.fixed || place.right <= place.left || place.bottom <= place.top { return false }
+    // `background-size: 0 0` leaves nothing of it.
+    let (wide, high) = shown_size(w.s.c, Natural { width: 1.0, height: 1.0, ratio: 1.0 }, l.size, place.right - place.left, place.bottom - place.top)
+    if !(wide > 0.0 && high > 0.0) { return false }
     let is_bare = f.border.top + f.border.right + f.border.bottom + f.border.left == 0.0 && l.origin != .ContentBox
     let fills = l.repeat_x is .Repeat | .Round && l.repeat_y is .Repeat | .Round || is_bare && l.size is .Cover
     match l.image {
