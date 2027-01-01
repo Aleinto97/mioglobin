@@ -447,7 +447,7 @@ priv fn Traffic.flush(mut t: Traffic) -> bool needs { Outside } fails { Error } 
 }
 
 /// Opens new streams, goes on with bodies, and passes on what the jobs did meanwhile.
-fn Traffic.look_around(mut t: Traffic, n: Net) needs { std.sys.Fs, std.sys.Clock } {
+fn Traffic.look_around(mut t: Traffic, n: Net) needs { std.sys.Fs, std.os.Libc, std.sys.Clock } {
     let i: u64 = 0
     while i < t.lanes.len_linear() {
         let (taken, dropped) = std.sync.Shared.with_mutex(t.lanes[i].stream, { mut s => (std.mem.replace(mut s.taken, 0), s.end is .Dropped) })
@@ -588,7 +588,7 @@ priv fn Traffic.can_send(t: Traffic) -> bool {
     false
 }
 
-priv fn Traffic.send_frame(mut t: Traffic, n: Net, i: u64, most: u64) needs { std.sys.Fs, std.sys.Clock } fails { Error } {
+priv fn Traffic.send_frame(mut t: Traffic, n: Net, i: u64, most: u64) needs { std.sys.Fs, std.os.Libc, std.sys.Clock } fails { Error } {
     let from = t.lanes[i].sent
     let data = t.lanes[i].body.piece(from, most)?
     let sent = from + data.len()
