@@ -105,7 +105,7 @@ fn Driver.tell_events(mut d: Driver, mut b: hemo.Browser, is_early: bool = false
         } else { d.talk.tasks.push(t) }
     }
     let realms = d.all_realms(b)
-    for (place, number, box, name) in realms { d.tell_realm(b, place, number, box, name) }
+    for (place, number, box, name) in realms { if box == 0 { d.tell_page(b, place, number) } else { d.tell_realm(b, place, number, box, name) } }
     if is_early { return }
     let before = std.mem.replace(mut d.talk.known, now)
     for k in before {
@@ -132,9 +132,22 @@ priv fn Driver.tell_new(mut d: Driver, b: hemo.Browser, now: Vec<Known>, coming:
         }
         if k.opener == "" || k.waits { continue }
         // What a script opened to fill it itself is there already. Playwright 1.66 waits for that word, and 1.67 takes it for granted.
-        let about = "{\"context\":\"${k.place.name()}\",\"navigation\":null,\"timestamp\":${std.sys.Clock.wall().ns / 1_000_000},\"url\":\"about:blank\",\"userContext\":\"${user_name(k.user)}\"}"
-        for name in ["domContentLoaded", "load"] { d.tell(b, "browsingContext.$name", k.place, k.user, about) }
+        d.tell_empty(b, k.place, k.user)
     }
+}
+
+/// An empty document is there that came on no way.
+priv fn Driver.tell_empty(mut d: Driver, b: hemo.Browser, place: Place, user: u32) needs { std.os.Libc, std.sys.Clock } {
+    let about = "{\"context\":\"${place.name()}\",\"navigation\":null,\"timestamp\":${std.sys.Clock.wall().ns / 1_000_000},\"url\":\"about:blank\",\"userContext\":\"${user_name(user)}\"}"
+    for name in ["domContentLoaded", "load"] { d.tell(b, "browsingContext.$name", place, user, about) }
+}
+
+/// Tells of the realm of a page that is there. That of a frame without an address says no more itself when it lives with the page around it, and Firefox tells
+/// that it has loaded: exp/tools/js-pw/js-ppwire.mjs blank.
+priv fn Driver.tell_page(mut d: Driver, b: hemo.Browser, place: Place, number: u32) needs { std.os.Libc, std.sys.Clock } {
+    let is_new = !d.talk.realms.any({ x => x.2 == realm_name(number, 0) })
+    d.tell_realm(b, place, number, 0, "")
+    if is_new && place.around != 0 && is_blank(b.url_of_page(number)) && b.host_of(number) == b.host_of(place.around) { d.tell_empty(b, place, user_at(b, place.tab)) }
 }
 
 /// An event that waits for its turn, or the answer to `socket`. `frame`: it says that this one is new in `of`. Without that, `of` has another document now.

@@ -233,10 +233,29 @@ priv fn bidi_code(code: str) -> str {
     }
 }
 
+const COMING: u64 = 2_000_000_000
+
+/// Whether a script, or a search, is for a window or a frame that has no document yet.
+priv fn is_awaited(b: hemo.Browser, t: Task) -> bool {
+    let at = match t.name {
+        "script.evaluate" | "script.callFunction" => t.params.get("target") ?? std.json.Value.Null
+        "browsingContext.locateNodes" => t.params.clone()
+        _ => { return false }
+    }
+    let r = try place_of(b, text_at(at, "context"))
+    r is .Ok(p) && page_there(b, p).is_none() && b.tab(p.tab) is .Some(i) && b.tabs[i].crashed == ""
+}
+
 /// Goes on with a task, if it can.
 priv fn Driver.step_task(mut d: Driver, mut b: hemo.Browser, mut t: Task) -> Step needs { hemo.Machine } fails { Failure } {
     match t.phase {
-        .Begins => d.begin_task(mut b, mut t)?
+        .Begins => {
+            // The first document of a frame or a window is there in a moment. Nobody waits for it longer than that: its server may never answer.
+            if t.due == std.u64.MAX { t.due = std.sys.Clock.now() + COMING }
+            if std.sys.Clock.now() < t.due && is_awaited(b, t) { return .Wait }
+            t.due = std.u64.MAX
+            d.begin_task(mut b, mut t)?
+        }
         .Asked => {
             let i = b.replies.find_index({ r => r.0 == t.page && r.1 == t.asked }) ?? {
                 if b.page(t.page) is .Some(i) && b.pages[i].is_open { return .Wait }
