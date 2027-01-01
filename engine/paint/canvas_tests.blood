@@ -580,6 +580,53 @@ test "a blur keeps the sum and spreads as far as asked" {
     }
 }
 
+/// A white canvas of this scale that only lets through what is in a box with round corners.
+priv fn rounded_canvas(scale: f32) -> Canvas {
+    let c = Canvas.new(60, 40)
+    c.clear(css.WHITE)
+    c.transform(Matrix { a: scale, d: scale, ..IDENTITY })
+    c.clip_rounded(box(1.0, 1.0, 60.0 / scale - 2.0, 40.0 / scale - 3.0), round(5.0))
+    c
+}
+
+test "a layer that is put down at many places looks as if each had one of its own" {
+    for (scale, sigma) in [(1.0f32, 0.0f32), (1.0, 0.5), (2.0, 1.0), (2.0, 3.0)] {
+        // Beyond the edges, nowhere near the canvas, and twice at the same place.
+        let places: Vec<(i32, i32)> = [(0, 0), (2, 0), (1, -1), (-12, 7), (50, 30), (400, 0), (0, 0)]
+        let seen = box(3.0, 2.0, 11.0, 9.0)
+        let (one, many) = (rounded_canvas(scale), rounded_canvas(scale))
+        for (right, down) in places {
+            one.save()
+            one.translate(right.to_f32() / scale, down.to_f32() / scale)
+            one.clip_rect(seen)
+            one.push_layer(1.0, [.Blur(sigma)])
+            one.fill_rect(box(4.25, 3.5, 6.0, 5.0), color(0x2040_80C0))
+            one.pop_layer()
+            one.restore()
+        }
+        many.push_stamps([.Blur(sigma)], seen, places)
+        many.fill_rect(box(4.25, 3.5, 6.0, 5.0), color(0x2040_80C0))
+        many.pop_layer()
+        assert one.bitmap.pixels == many.bitmap.pixels && at(one, 9, 7) != 0xFFFF_FFFF && many.layers.is_empty() && many.now.clip == one.now.clip
+    }
+}
+
+test "black is blurred as far as any colour" {
+    for (w, h) in [(0u32, 5u32), (5, 0), (1, 1), (7, 3), (8, 8), (21, 13), (33, 30)] {
+        for (sx, sy) in [(0.0f32, 0.0f32), (0.5, 0.5), (1.0, 0.0), (0.0, 2.5), (1.6, 7.0), (40.0, 40.0)] {
+            let (black, white) = (new_bitmap(w, h), new_bitmap(w, h))
+            for i in 0..black.pixels.len() {
+                let k = (i * i * 31 % 256).to_u32() * (i % 3 / 2).to_u32()
+                black.pixels[i] = k << 24
+                white.pixels[i] = k * 0x0101_0101
+            }
+            blur(mut black, sx, sy)
+            blur(mut white, sx, sy)
+            assert black.pixels == [p & 0xFF00_0000 for p in white.pixels]
+        }
+    }
+}
+
 priv fn plain(filters: [css.Filter]) -> Vec<Effect> { [.Plain(f) for f in filters] }
 
 test "what is below can be filtered in place" {

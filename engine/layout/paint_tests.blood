@@ -411,6 +411,26 @@ priv fn painted_at(rules: str, markup: str, y: f32) -> paint.Canvas {
     out
 }
 
+/// Letters that can be seen, with these shadows and these other styles.
+priv fn shaded(shadows: str, more: str) -> paint.Canvas {
+    let fonts = font.Fonts.new()
+    fonts.install(font.large_font()) catch { font.BadFont { message } => { assert message == "the test font is fine" } }
+    let (d, c, t) = page_in(mut fonts, "p { margin: 5px; color: #fff; font-size: 60px; text-shadow: $shadows; $more }", "<p>ABBA<p>AB", css.Viewport { width: 200.0, height: 100.0, ..PAGE_VIEW })
+    let out = paint.Canvas.new(200, 100)
+    paint_page(mut t, d, c, mut fonts, Images.new(), no_selection(), mut out)
+    out
+}
+
+test "the same shadow on four sides of a text looks as if each was painted for itself" {
+    let sides: Vec<str> = ["1px 0 1px #024", "0 1px 1px #024", "0 -1px 1px #024", "-1px 0 1px #024"]
+    for more in ["", "text-decoration: underline", "-webkit-text-stroke: 1px red", "writing-mode: vertical-rl", "transform: rotate(9deg)", "zoom: 1.5", "zoom: 2; margin: -9px"] {
+        // One that falls far away stands between two of them.
+        let (once, apart) = (shaded(std.text.join(sides, ", "), more), shaded(std.text.join(sides, ", 9000px 0 1px red, "), more))
+        assert once.bitmap.pixels == apart.bitmap.pixels
+        assert once.bitmap.pixels.any({ x => x & 0xFF_FFFF != 0xFF_FFFF })
+    }
+}
+
 test "text in a drawing that is selected or found has the colour for that behind it" {
     let fonts = even_fonts()
     let markup = "<svg width=200 height=100 font-size=20 style='display: block'><text x=10 y=30 fill=red>abcd</text><text x=100 y=30 style='user-select: none'>ab</text><text x=100 y=60 transform='rotate(90 100 60)'>ab</text></svg>"
