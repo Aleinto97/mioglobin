@@ -615,25 +615,19 @@ priv fn item(mut a: Asm, lay: Layout) {
 /// `js.seen_prop`. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Gives 9, if it knows, and goes to `no` if it doesn't. Uses 10, too, for how many more
 /// prototypes it looks at.
 priv fn seen(mut a: Asm, lay: Layout, no: Label) {
-    let (round, plain, up, nothing, exotic, yes) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
+    let (round, plain, up, nothing, exotic) = (a.label(), a.label(), a.label(), a.label(), a.label())
     a.set(10, 8)
     a.place(round)
     lookup(mut a, lay, no)
     a.load8(8, 11, lay.flags)
     a.tbnz(8, 2, exotic)
     a.place(plain)
-    a.load32(8, 16, 8)
+    a.load32_two(8, 17, 16, 8)
     a.add32_n(16, 8, 1)
     a.cbz32(16, up)
+    a.cbnz32(17, no)
     a.add32(13, 13, 8)
     a.load_at(9, SLOTS, 13)
-    a.cmp(9, TAG)
-    a.b_if(.Lower, yes)
-    a.cell(16, 9)
-    a.load8(16, 16, lay.kind)
-    a.cmp32_n(16, lay.accessor)
-    a.b_if(.Equal, no)
-    a.place(yes)
     a.knows()
     a.place(up)
     a.load(16, VM, lay.of_vm.shapes)
@@ -1799,7 +1793,7 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.ret()
 }
 
-/// Where `Vm.lookups` has something about the shape in 12 and the name in 14, in 16. Goes to `no` if it knows nothing. Uses 8.
+/// Where `Vm.lookups` has something about the shape in 12 and the name in 14, in 16. Goes to `no` if it knows nothing. Uses 8 and 17.
 priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
     a.set(8, 0x9E37_79B1)
     a.mul32(8, 12, 8)
@@ -1808,13 +1802,10 @@ priv fn lookup(mut a: Asm, lay: Layout, no: Label) {
     a.xor32(8, 8, 16)
     a.right32(8, 8, 32 - js.LOOKUP_BITS)
     a.load(16, VM, lay.of_vm.lookups)
-    a.add(8, 8, 8, 1)
-    a.add(16, 16, 8, 2)
-    a.load32(8, 16)
-    a.cmp32(8, 12)
-    a.b_if(.NotEqual, no)
-    a.load32(8, 16, 4)
-    a.cmp32(8, 14)
+    a.add(16, 16, 8, 4)
+    a.load(8, 16)
+    a.or(17, 12, 14, 32)
+    a.cmp(8, 17)
     a.b_if(.NotEqual, no)
 }
 
