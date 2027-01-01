@@ -11,7 +11,7 @@ pub const SOURCE_BIDI: str = r##"
 const window = globalThis
 const { List, Map, Object, isObject, resolved, then, define, described } = $.use('base')
 const { fire } = $.use('events')
-const { refuse, setHere, where, nameOf, numbered } = $.use('refs')
+const { refuse, setHere, where, windowNamed, nameOf, numbered } = $.use('refs')
 const { Array: RealArray, Date: RealDate, Map: RealMap, Set: RealSet, RegExp: RealRegExp, BigInt } = window
 const { set } = RealMap.prototype, { add } = RealSet.prototype, { toUpperCase } = window.String.prototype
 const REAL = { Array: RealArray, Date: RealDate, Map: RealMap, Set: RealSet, RegExp: RealRegExp, Object: window.Object }
@@ -107,7 +107,12 @@ const describe = (value, box, options, isOwned, seen, depth = 0) => {
   const out = { type: 'symbol' }
   if (isOwned) handles.set(out.handle = newName('h'), { value, box })
   if (typeof value === 'symbol') return out
-  const at = box && value === box.global ? [false, where()[0]] : $.windowName(value, where()[0], where()[1])
+  if (value === window && !window.document) {
+    // That of a Worker is no window.
+    out.type = 'object'
+    return out
+  }
+  const at = box && value === box.global ? [false, where()[0]] : windowNamed(value)
   if (at) {
     out.type = 'window'
     out.text = `{"context":${$.quote(at[1])}}`

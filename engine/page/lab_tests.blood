@@ -5244,6 +5244,18 @@ test "what a test suite has run before the scripts of a page doesn't run in Work
     }
 }
 
+test "a Worker that logs itself logs no window for a test suite" {
+    let l = lab_of([("https://a.example/", "console.log(self)")], Opening { kind: .Worker, driven: .Some("{\"here\":\"1\",\"page\":1,\"scripts\":[]}"), ..Opening.blank() })
+    let said: Vec<str> = []
+    for _ in 0..20 {
+        let _ = l.p.work(l.now)
+        for m in l.p.out { if m is .Event { name, text } && name == "log.entryAdded" { said.push(text.clone()) } }
+        l.hear()
+        l.now += 5.0
+    }
+    assert said.len() == 1 && said[0].contains("\"args\":[{\"type\":\"object\"}]")
+}
+
 test "a page that logs no end of text while a test suite listens says the beginning of what doesn't fit" {
     let words = "{\"here\":\"1\",\"page\":1,\"scripts\":[{\"functionDeclaration\":\"() => 1\"}]}"
     let l = lab_of([("https://a.example/", "<script>const long = 'x'.repeat(50000), all = []; for (let i = 0; i < 1000; i++) all.push(long); console.log(all, 'y')</script>")], Opening { driven: .Some(words), ..Opening.blank() })

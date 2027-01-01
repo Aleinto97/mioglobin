@@ -2036,6 +2036,25 @@ test "a test suite gets a node in a frame of the same origin, and may hand it to
     }
 }
 
+test "a test suite hears which window it is, also in a frame of a frame" {
+    let l = lab("<iframe id=f srcdoc='<iframe id=g></iframe>'></iframe>")
+    l.is_near = true
+    l.run(1000.0)
+    // The empty frame inside is there once somebody looks at it.
+    assert l.eval("frames[0][0].document.body.localName") == "\"body\""
+    l.run(100.0)
+    let inner = l.numbers[l.numbers.len() - 1].2
+    for (number, name) in [(1u32, "f21-1"), (inner, "f28-1")] {
+        l.p.hear(.For(number), l.now)
+        let _ = l.ask(.Drive { name: "evaluate", params: "{\"here\":\"$name\",\"page\":28,\"params\":{\"expression\":\"1\"}}" })
+    }
+    l.p.hear(.For(0), l.now)
+    for (expression, name) in [("window", "w1"), ("frames[0]", "f21-1"), ("frames[0][0]", "f28-1")] {
+        let got = l.ask(.Drive { name: "evaluate", params: "{\"here\":\"w1\",\"page\":21,\"params\":{\"expression\":\"$expression\"}}" })
+        assert (if got.contains("\"type\":\"window\",\"value\":{\"context\":\"$name\"}") { "" } else { "$expression: $got" }) == ""
+    }
+}
+
 test "the scripts that a test suite wants first have run in an empty window or frame before the next line of whoever made it" {
     let words = "{\"here\":\"w1\",\"page\":0,\"scripts\":[{\"functionDeclaration\":\"() => { window.first = (window.first ?? 0) + 1 }\"}]}"
     let l = lab_of([("https://a.example/", "<p>")], Opening { driven: .Some(words.clone()), may_open: true, ..Opening.blank() })
