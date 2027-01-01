@@ -1,0 +1,1 @@
+mkdir -p lab-out; export BLOOD_TEST_TIMEOUT_MS=300000; blood check 2>&1 | tail -60; blood test engine/web/canvas_tests.blood engine/font engine/paint $(git grep -l "canvas" -- "engine/page/*_tests.blood") 2>&1 | grep -v "^skipped" | tail -60
