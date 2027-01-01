@@ -2914,6 +2914,29 @@ test "one menu takes the place of another without the page in between, and a cli
     }
 }
 
+test "the right button beside a menu closes that and opens the one of the page at once" {
+    let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
+    let news = ["{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}", "{\"name\":\"menu\",\"data\":{\"link\":\"https://b.example/\",\"x\":20,\"y\":90}}"]
+    // In the page, in the menu, on the bar, and with the left button.
+    for (place, button, wanted) in [((400.0f32, 500.0f32), 2u8, true), ((60.0, 110.0), 2, false), ((700.0, 18.0), 2, false), ((400.0, 500.0), 0, false)] {
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 0, .Some(place), button)
+        assert wrong == "" && asked.any({ x => x.contains("\"ui.press\",\"params\":{\"x\":400,\"y\":500}") }) == wanted
+    }
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, hemo.window.Memory, hemo.Jail, std.Unsafe, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let (_, page) = b.pretend_tab("https://a.example/", 0, 1)
+            let bar = paint.Rect { x: 0.0, y: 0.0, w: 800.0, h: 80.0 }
+            // While the button is down, after it, and where something of ours lies over the page.
+            for (is_held, y, wanted) in [(true, 300u32, "Down 2 "), (false, 300, "Down 2 Up 0 "), (true, 40, "")] {
+                let (s, d, heard) = (Shell { is_focused: true, is_held, over_face: true, covered: [bar], live: page, shown: page, ..plain_shell(1) }, Desktop { display: hemo.window.Display.new(-1), wishes: hemo.window.Wishes.open() }, "")
+                let _ = serve(mut s, mut d, mut b, "ui.press", std.json.Value.parse("{\"x\":400,\"y\":$y}") ?? .Null)
+                for m in b.sent(page) { if m is .Mouse(m) { heard.push("${if m.kind is .Down { "Down" } else { "Up" }} ${m.buttons} ") } }
+                assert heard == wanted && s.is_held == is_held && s.over_face == (wanted == "")
+            }
+        }
+    } }
+}
+
 test "the bar for finding begins with what the user looked for in another program" {
     let t = hemo.Tab { id: 1, page: 1, live: 1, url: "https://a.example/", title: "A", session: Map.new(), told: Set.new() }
     let state = "{\"name\":\"state\",\"data\":${describe(0, [t], [], 1, false, false, false, [])}}"

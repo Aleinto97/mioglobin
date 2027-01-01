@@ -1520,6 +1520,16 @@ priv fn serve(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, name: str, p: s
             // The developer tools are only beside the page with the keyboard.
             for x in s.beside { b.leave_room(x.tab, 0.0, 0.0) }
         }
+        // The right button came down on a sheet that is gone by now, and the page is what was meant.
+        "ui.press" => {
+            let (x, y, was) = (number(p.get_view("x")), number(p.get_view("y")), std.mem.replace(mut s.is_held, false))
+            if s.covers(x, y) { s.is_held = was }
+            else {
+                s.move_mouse(mut d, mut b, page.Mouse { kind: .Down, x, y, button: 2, buttons: 2, clicks: 1, mods: 0 })
+                // Whoever was quick has let go of it meanwhile.
+                if !was { s.move_mouse(mut d, mut b, page.Mouse { kind: .Up, x, y, button: 2, buttons: 0, clicks: 1, mods: 0 }) }
+            }
+        }
         "ui.tools" => {
             if p.get_view("keep").is_some() { b.keep_tools_place(word(p, "keep")) }
             else if p.get_view("tab").is_some() { b.open_tools(number(p.get_view("tab")).to_u32(), is_on(p, "on")) }

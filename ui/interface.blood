@@ -3265,6 +3265,8 @@ addEventListener('mousedown', e => {
     shut_actions()
     if ($(open).contains(e.target) || return_to?.contains(e.target)) return
     close_sheet()
+    // The page below has a menu as well, and nobody wants to click twice for that.
+    if (e.button === 2 && e.target === document.body) run('ui.press', { x: e.clientX, y: e.clientY })
     // The page has the keyboard by now, and a field wants it.
     if (e.target.closest('input, #tools *')) run('ui.focus', { to: 'interface' })
 }, true)
