@@ -450,23 +450,45 @@ priv fn cannot_use(d: dom.Dom, n: dom.NodeId) -> bool {
     false
 }
 
-/// Whether someone who looks at the page could see an element.
+/// Whether an element is displayed for WebDriver, as Firefox has it: exp/tools/js-pw/js-seldispfuzz.py.
 priv fn is_seen(mut p: page.Page, n: dom.NodeId) -> bool {
     p.update_layout()
-    if p.dom.is_tag(n, .Body) { return true }
     if p.dom.nodes[n.i].tag is .Option | .Optgroup {
+        // Pages lay a menu of their own over a list that lets everything through.
         let list = list_around(p.dom, n)
-        return p.dom.is_tag(list, .Select) && is_seen(mut p, list)
+        return p.dom.is_tag(list, .Select) && is_spread(mut p, list)
     }
-    if p.dom.is_tag(n, .Noscript) || !is_visible(p, n) { return false }
-    let at = n
+    let at = if p.dom.is_tag(n, .Body) { dom.NONE } else { n }
     while at.is_some() {
         if p.css.style(at).opacity == 0.0 { return false }
         at = shown_in(p.dom, at)
     }
-    // What has no size itself shows when something in it does.
-    if !has_size(mut p, n) && !shown_elements(p.dom, n).any({ x => x != n && is_visible(p, x) && p.tree.rects(p.dom, p.css, x).any({ r => r.w > 0.0 && r.h > 0.0 }) }) { return false }
-    !is_cut_off(mut p, n)
+    is_spread(mut p, n)
+}
+
+/// The same for one that lets everything through.
+priv fn is_spread(mut p: page.Page, n: dom.NodeId) -> bool {
+    if p.dom.is_tag(n, .Body) { return true }
+    let s: view css.Style = p.css.style(n)
+    if s.visibility != .Visible || s.skips() && !s.away || p.dom.is_tag(n, .Noscript) { return false }
+    // Where it has no box itself, that of the one around it counts.
+    let at = n
+    while at.is_some() && p.css.style(at).display == .Contents { at = shown_in(p.dom, at) }
+    is_visible(p, at) && has_extent(mut p, n) && !is_cut_off(mut p, n)
+}
+
+/// Whether an element has a size, or else text in it that it doesn't cut off. That may be a space or hidden.
+priv fn has_extent(mut p: page.Page, n: dom.NodeId) -> bool {
+    let work: Vec<dom.NodeId> = [n]
+    while work.try_pop() is .Some(at) {
+        if p.dom.kind(at) == .Text && p.dom.nodes[at.i].text != "" { return true }
+        if !p.dom.is_element(at) { continue }
+        let s: view css.Style = p.css.style(at)
+        let (is_line, cuts) = (p.dom.nodes[at.i].space == .Svg && !(s.stroke is .None), s.overflow_x == .Hidden && s.overflow_y == .Hidden)
+        if rects(mut p, at).any({ r => r.w > 0.0 && r.h > 0.0 || is_line && r.w + r.h > 0.0 }) { return true }
+        if !cuts { work.append_move(css.flat_children(p.dom, at)) }
+    }
+    false
 }
 
 /// Whether something around `n` hides what is outside of it, and `n` lies there for good.
@@ -475,13 +497,16 @@ priv fn is_cut_off(mut p: page.Page, n: dom.NodeId) -> bool {
     let at = shown_in(p.dom, n)
     let position = p.css.style(n).position
     while at.is_some() && !(p.dom.nodes[at.i].tag is .Html | .Body) && position != .Fixed {
-        let (x, y) = (p.css.style(at).overflow_x, p.css.style(at).overflow_y)
-        if x is .Hidden | .Clip || y is .Hidden | .Clip {
-            let b = box_bounds(p, at)
-            let is_out = r.x >= b.x + b.w || r.x + r.w <= b.x || r.y >= b.y + b.h || r.y + r.h <= b.y
-            if is_out && r.w > 0.0 && r.h > 0.0 { return true }
+        let s: view css.Style = p.css.style(at)
+        // An open menu can hang on something further out.
+        if position != .Absolute || layout.holds_placed(s, false, s.display == .Inline, false) {
+            if s.overflow_x is .Hidden | .Clip || s.overflow_y is .Hidden | .Clip {
+                let b = box_bounds(p, at)
+                let is_out = r.x >= b.x + b.w || r.x + r.w <= b.x || r.y >= b.y + b.h || r.y + r.h <= b.y
+                if is_out && (r.w > 0.0 && r.h > 0.0 || b.w <= 0.0 || b.h <= 0.0) { return true }
+            }
+            position = s.position
         }
-        position = p.css.style(at).position
         at = shown_in(p.dom, at)
     }
     // Nobody can scroll there.
