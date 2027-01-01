@@ -62,9 +62,9 @@ pub fn Cascade.style_for(
 pub fn Css.style_unseen(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, pseudo: Pseudo) -> Style {
     if n.i >= c.of_node.len() || c.of_node[n.i] == 0 { return Style.inherit(c.style(n)) }
     let k = c.take_cascade()
-    let _ = k.find_again(mut c, d, mut fonts, n)
-    let s = k.part_style(mut c, d, mut fonts, n, pseudo, c.of_node[n.i])
-    c.cascade = move k
+    let _ = k[0].find_again(mut c, d, mut fonts, n)
+    let s = k[0].part_style(mut c, d, mut fonts, n, pseudo, c.of_node[n.i])
+    c.give_cascade(move k)
     s
 }
 
@@ -100,23 +100,23 @@ pub fn Css.style_as_new(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.No
     if links == 0 { return .None }
     let real: Option<Style> = if pseudo == .None { .None } else if c.pseudo(n, pseudo) is .Some(i) { .Some(c.styles[i]) } else { .Some(c.style_unseen(d, mut fonts, n, pseudo)) }
     let k = c.take_cascade()
-    k.as_new = true
+    k[0].as_new = true
     let up = flat_parent(d, path[links - 1])
     let style = if up.is_some() { c.of_node[up.i] } else { 0 }
     for i in 0..links {
         let x = path[links - 1 - i]
-        let list = k.find_again(mut c, d, mut fonts, x)
-        k.around = k.container_at(d, flat_parent(d, x))
-        let from = k.around(mut c, d, x, list, style, style)
-        let plain = k.style_for(mut c, d, mut fonts, x, list, .None, from)
-        style = k.shown_as(mut c, d, mut fonts, x, list, from, plain)
+        let list = k[0].find_again(mut c, d, mut fonts, x)
+        k[0].around = k[0].container_at(d, flat_parent(d, x))
+        let from = k[0].around(mut c, d, x, list, style, style)
+        let plain = k[0].style_for(mut c, d, mut fonts, x, list, .None, from)
+        style = k[0].shown_as(mut c, d, mut fonts, x, list, from, plain)
     }
     let out = if real is .Some(s) {
-        let part = k.part_style(mut c, d, mut fonts, n, pseudo, style)
+        let part = k[0].part_style(mut c, d, mut fonts, n, pseudo, style)
         c.colored_as(s, part)
     } else { c.styles[style] }
-    k.as_new = false
-    c.cascade = move k
+    k[0].as_new = false
+    c.give_cascade(move k)
     .Some(out)
 }
 

@@ -102,11 +102,11 @@ pub fn Css.says(c: Css, s: Style, p: Prop, word: str) -> bool { c.word_of(s, p) 
 fn Css.adjusts(c: Css, s: Style) -> bool { s.extra.kept == 0 || c.says(s, .ForcedColorAdjust, "auto") }
 
 pub fn Css.theme(c: Css, s: Style) -> Option<Forced> {
-    let f = c.cascade.view?.forced?
+    let f = c.cascade[0].view?.forced?
     if c.adjusts(s) { .Some(f) } else { .None }
 }
 
-pub fn Css.high_contrast(c: Css) -> bool { c.cascade.view is .Some(v) && v.contrast && v.forced.is_none() }
+pub fn Css.high_contrast(c: Css) -> bool { c.cascade[0].view is .Some(v) && v.contrast && v.forced.is_none() }
 
 priv fn Extra.word(x: Extra, p: Prop) -> str {
     let i = p.hint() ?? return ""

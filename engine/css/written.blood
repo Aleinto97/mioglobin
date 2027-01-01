@@ -208,7 +208,7 @@ priv fn Css.written_color(mut c: Css, v: [Token], depth: u32) -> Option<str> {
     // These are always the same colour, unless a calculation in them waits for the element.
     let is_old = name is "rgb" | "rgba" | "hsl" | "hsla" | "hwb"
     if name == "" || is_old && !v.any({ t => t.kind == .Dimension && (t.unit.is_of_font() || t.unit.is_of_view()) || t.kind == .Function && is_counting(c.words.text(t.word)) }) {
-        let r = Reader.new(Cx.new(Style.initial(), c.cascade.scratch.view), .Color, v)
+        let r = Reader.new(Cx.new(Style.initial(), c.cascade[0].scratch.view), .Color, v)
         return if (try r.color(mut c)) is .Ok(color) { .Some(c.color_text(color)) } else { .None }
     }
     let (space, full) = channels_of(name) ?? return .None

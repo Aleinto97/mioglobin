@@ -6,7 +6,7 @@ test "items of a list get the rules that each would get by itself, whatever chan
     let (all_known, all_met) = (0u64, 0u64)
     for _ in 0..12u64 {
         let p = paper("html\n body\n  ul#a")
-        p.c.cascade.doubts = true
+        p.c.cascade[0].doubts = true
         let rules = [
             "li:last-child i", ".b:checked + i", ".b:checked ~ i", "li:hover .a", "i:hover", "li:nth-child(2n) > p", "[title]", "[title=b] i", "input:disabled", "p:empty", ".a:not(:first-child)", "li:has(:checked)", "li:has(+ .b) i", ":lang(it) p", "i:focus", "* + *", ".a ~ *",
             "p:only-child", "i:is(.a, li .b)", ".c::before", "li:focus-within p", "input:required", "p + .c + i", "li:not(.a, .b) i:not(li.b i)", "input[type=checkbox]", "li.b > p > i",
@@ -29,8 +29,8 @@ test "items of a list get the rules that each would get by itself, whatever chan
         }
         for _ in 0..10 {
             p.update()
-            all_known += p.c.cascade.alike.all.len()
-            all_met += p.c.cascade.known_alike
+            all_known += p.c.cascade[0].alike.all.len()
+            all_met += p.c.cascade[0].known_alike
             let n = nodes[chance(mut r, nodes.len())]
             if !p.d.is_element(n) { continue }
             match chance(mut r, 12) {

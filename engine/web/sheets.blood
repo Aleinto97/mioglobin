@@ -122,7 +122,7 @@ pub fn set_sheet(mut p: page.Page, n: dom.NodeId, source: str, base: str, secret
 
 /// Gives a `<link>` the stylesheet that `Cascade.keep` has for whoever asks so, if there is one.
 pub fn give_kept_sheet(mut p: page.Page, n: dom.NodeId, ask: str) -> bool {
-    let .Some(secret) = p.css.cascade.give_kept(p.dom, n, ask, p.now) else { return false }
+    let .Some(secret) = p.css.cascade[0].give_kept(p.dom, n, ask, p.now) else { return false }
     forget_sheet(mut p, n)
     if secret { p.web.sheets.foreign.insert(n.i) } else { let _ = p.web.sheets.foreign.remove(n.i) }
     true
@@ -132,7 +132,7 @@ pub fn give_kept_sheet(mut p: page.Page, n: dom.NodeId, ask: str) -> bool {
 pub fn drop_sheet(mut p: page.Page, n: dom.NodeId) {
     if p.web.sheets.of_node.remove(n.i) is .Some(number) && p.web.sheets.known.get_cloned(number) is .Some(i) {
         // A script has it, and may go on with it.
-        p.css.cascade.sheets[i].users += 1
+        p.css.cascade[0].sheets[i].users += 1
     }
     let _ = p.web.sheets.addresses.remove(n.i)
     p.css.remove_sheet(n)
@@ -149,14 +149,14 @@ priv fn read_styles(mut p: page.Page) -> Vec<dom.NodeId> {
     for i in 0..p.dom.news.len() {
         let n = p.dom.news[i]
         // Links have their say about sets before their sheets are here.
-        p.css.cascade.note_set(p.dom, n)
+        p.css.cascade[0].note_set(p.dom, n)
         // A `style` attribute that no script wrote through `element.style`.
         if limits_attributes && p.dom.is_element(n) && p.dom.nodes[n.i].flags & (dom.STYLE_FINE | dom.STYLE_OFF) == 0 && p.dom.has_attr(n, "style") {
             let is_let = in_own_tree(p, n) || p.allows(page.PolicyAsk { directive: "style-src-attr", text: p.dom.attr_or_empty(n, "style"), node: n })
             p.dom.nodes[n.i].flags |= if is_let { dom.STYLE_FINE } else { dom.STYLE_OFF }
         }
         if p.dom.tag_name(n) != "style" || p.loader.parser.fills(n) || p.web.api.writings.any({ w => w.parser.fills(n) }) { continue }
-        let known = p.css.cascade.owned.find_index { o => o.node == n }
+        let known = p.css.cascade[0].owned.find_index { o => o.node == n }
         let type = p.dom.attr_or_empty(n, "type")
         if !p.dom.is_connected(n) || type != "" && !type.eq_ignore_ascii_case("text/css") {
             if known.is_some() { drop_sheet(mut p, n) }
@@ -176,17 +176,17 @@ priv fn read_styles(mut p: page.Page) -> Vec<dom.NodeId> {
         // A change to an attribute doesn't undo what scripts did to the rules, but one to what is in there does.
         let again = p.dom.again.contains(n)
         p.dom.again.retain { x => x != n }
-        if !again && known is .Some(k) && p.css.cascade.sheets[p.css.cascade.owned[k].sheet].texts[0] == text { continue }
+        if !again && known is .Some(k) && p.css.cascade[0].sheets[p.css.cascade[0].owned[k].sheet].texts[0] == text { continue }
         set_sheet(mut p, n, text, base_address(p))
         out.push(n)
     }
     out
 }
 
-priv fn has_sheet(p: page.Page, n: dom.NodeId) -> bool { p.css.cascade.owned.any { o => o.node == n } }
+priv fn has_sheet(p: page.Page, n: dom.NodeId) -> bool { p.css.cascade[0].owned.any { o => o.node == n } }
 
 /// `styleElement.disabled`
-priv fn is_sheet_off(p: page.Page, n: dom.NodeId) -> bool { p.css.cascade.owned.any { o => o.node == n && p.css.cascade.sheets[o.sheet].off } }
+priv fn is_sheet_off(p: page.Page, n: dom.NodeId) -> bool { p.css.cascade[0].owned.any { o => o.node == n && p.css.cascade[0].sheets[o.sheet].off } }
 
 priv fn turn_off(mut p: page.Page, n: dom.NodeId, off: bool) {
     if own_sheet(mut p, n) is .Some(i) { turn_sheet(mut p, i, off) }
@@ -195,8 +195,8 @@ priv fn turn_off(mut p: page.Page, n: dom.NodeId, off: bool) {
 /// The sheet of a node. Others with the same text may have shared it; from now on it is this node's alone.
 priv fn own_sheet(mut p: page.Page, n: dom.NodeId) -> Option<u32> {
     let k = p.css.take_cascade()
-    let i = k.own_sheet(mut p.css, mut p.dom, n)
-    p.css.cascade = move k
+    let i = k[0].own_sheet(mut p.css, mut p.dom, n)
+    p.css.give_cascade(move k)
     i
 }
 
@@ -243,12 +243,12 @@ priv fn loose_sheet(mut p: page.Page, n: dom.NodeId) -> u32 {
     let text = own_text(p.dom, n)
     if p.web.sheets.loose.get_cloned(n.i) is .Some((number, known)) && known == text { return number }
     // The first sheets are the browser's own.
-    if p.css.cascade.sheets.is_empty() { p.update_styles() }
-    let changed = p.css.cascade.changed
-    let i = p.css.cascade.put_sheet(css.Sheet.new(base_address(p)))
+    if p.css.cascade[0].sheets.is_empty() { p.update_styles() }
+    let changed = p.css.cascade[0].changed
+    let i = p.css.cascade[0].put_sheet(css.Sheet.new(base_address(p)))
     fill_sheet(mut p, i, text)
-    p.css.cascade.sheets[i].users = 1
-    p.css.cascade.changed = changed
+    p.css.cascade[0].sheets[i].users = 1
+    p.css.cascade[0].changed = changed
     let number = number_sheet(mut p, i)
     p.web.sheets.loose.insert(n.i, (number, text))
     number
@@ -288,7 +288,7 @@ fn Sheets.forget(mut s: Sheets, d: dom.Dom, mut c: css.Cascade) {
 @overflow(wrap)
 priv fn sheets_stamp(p: page.Page) -> js.Value {
     let sum = p.dom.version
-    for o in p.css.cascade.owned { sum = (sum ^ (o.node.i.to_u64() << 32 | o.sheet.to_u64())) * 0x9E37_79B9_7F4A_7C15 }
+    for o in p.css.cascade[0].owned { sum = (sum ^ (o.node.i.to_u64() << 32 | o.sheet.to_u64())) * 0x9E37_79B9_7F4A_7C15 }
     js.Value.num((sum >> 12).to_f64())
 }
 
@@ -302,7 +302,7 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
             if p.vm.arg(a, 1) == stamp { return js.UNDEFINED }
             let root = node_of(p, x)
             let nodes: Vec<dom.NodeId> = []
-            for o in p.css.cascade.owned { if o.node != root && p.dom.root(o.node) == root { nodes.push(o.node) } }
+            for o in p.css.cascade[0].owned { if o.node != root && p.dom.root(o.node) == root { nodes.push(o.node) } }
             if is_unseen(p.dom, root) {
                 let n = p.dom.following(root, root)
                 while n.is_some() {
@@ -320,11 +320,11 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
         }
         .NewSheet => {
             // The first sheets are the browser's own.
-            if p.css.cascade.sheets.is_empty() { p.update_styles() }
+            if p.css.cascade[0].sheets.is_empty() { p.update_styles() }
             let base = text_arg(mut p, a, 0)?
             let s = css.Sheet.new(if base == "" { base_address(p) } else { full_url(p, base) })
-            p.css.cascade.renew(mut s)
-            let i = p.css.cascade.put_sheet(move s)
+            p.css.cascade[0].renew(mut s)
+            let i = p.css.cascade[0].put_sheet(move s)
             js.Value.int(number_sheet(mut p, i).to_u64())
         }
         .HoldSheet => p.vm.add_obj(js.NO_OBJECT, .Host { class: SHEET, id: js.to_uint32(mut p, x)? }, 0).value()
@@ -339,18 +339,18 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
             // A Worker has a document, too, but its scripts can't name it.
             let root = if x.is_obj() { node_of(p, x) } else { dom.DOCUMENT }
             let numbers = p.vm.objs[p.vm.arg(a, 1).obj_or_none().id].items.clone()
-            p.css.cascade.owned.retain { o => o.node != root }
+            p.css.cascade[0].owned.retain { o => o.node != root }
             for v in numbers {
                 let i = p.web.sheets.known.get_cloned(js.to_uint32(mut p, v)?) ?? continue
-                p.css.cascade.owned.push(css.Owned { node: root, sheet: i, media: "", on: true })
+                p.css.cascade[0].owned.push(css.Owned { node: root, sheet: i, media: "", on: true })
             }
-            p.css.cascade.changed = true
+            p.css.cascade[0].changed = true
             js.UNDEFINED
         }
         .SheetOff => {
             let i = p.web.sheets.known.get_cloned(js.to_uint32(mut p, x)?) ?? return js.FALSE
             if a.len > 1 { turn_sheet(mut p, i, p.vm.to_bool(p.vm.arg(a, 1))) }
-            js.Value.bool(p.css.cascade.sheets[i].off)
+            js.Value.bool(p.css.cascade[0].sheets[i].off)
         }
         .RuleStyle => {
             let r = js.to_uint32(mut p, p.vm.arg(a, 2))?
@@ -469,45 +469,45 @@ priv fn rule_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fail
     if p.web.sheets.secret.contains(number) { fail dom_error(mut p, "SecurityError", "Failed to read the 'cssRules' property from 'CSSStyleSheet': Cannot access rules") }
     let i = p.web.sheets.known.get_cloned(number) ?? return js.UNDEFINED
     let r = js.to_uint32(mut p, p.vm.arg(a, 1))?
-    if r == css.NO_RULE && !(f is .Rules | .InsertRule | .DeleteRule) || r != css.NO_RULE && r >= p.css.cascade.sheets[i].rules.len() { return js.UNDEFINED }
+    if r == css.NO_RULE && !(f is .Rules | .InsertRule | .DeleteRule) || r != css.NO_RULE && r >= p.css.cascade[0].sheets[i].rules.len() { return js.UNDEFINED }
     match f {
         .Rules => {
-            let all = [js.Value.int(x.to_u64()) for x in rules_in(p.css.cascade.sheets[i], r)]
+            let all = [js.Value.int(x.to_u64()) for x in rules_in(p.css.cascade[0].sheets[i], r)]
             p.vm.new_array(move all).value()
         }
-        .RuleKind => text_value(mut p, rule_interface(p.css.cascade.sheets[i].rules[r].kind))
+        .RuleKind => text_value(mut p, rule_interface(p.css.cascade[0].sheets[i].rules[r].kind))
         .RuleText => {
-            let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+            let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
             let text = rule_text(mut p.css, s, r)
-            p.css.cascade.sheets[i] = move s
+            p.css.cascade[0].sheets[i] = move s
             text_value(mut p, move text)
         }
         .RuleHead => {
-            let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+            let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
             let text = rule_head(mut p.css, s, r)
-            p.css.cascade.sheets[i] = move s
+            p.css.cascade[0].sheets[i] = move s
             text_value(mut p, move text)
         }
         .NamedFeatures => {
             let parts: Vec<js.Value> = []
-            for (list, name, values) in p.css.cascade.sheets[i].named_features(p.css, p.css.cascade.sheets[i].rules[r].block) {
+            for (list, name, values) in p.css.cascade[0].sheets[i].named_features(p.css, p.css.cascade[0].sheets[i].rules[r].block) {
                 for text in [css.alternates_name(list), name.clone(), std.text.join(["$x" for x in values], " ")] { parts.push(text_value(mut p, text.clone())) }
             }
             p.vm.new_array(move parts).value()
         }
         .RuleConditions => {
-            if p.css.cascade.sheets[i].rules[r].kind != .Container { return js.UNDEFINED }
-            let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+            if p.css.cascade[0].sheets[i].rules[r].kind != .Container { return js.UNDEFINED }
+            let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
             let all = p.css.container_conditions(s, r)
-            p.css.cascade.sheets[i] = move s
+            p.css.cascade[0].sheets[i] = move s
             let out: Vec<js.Value> = []
             for (name, query) in all { for text in [name.clone(), query.clone()] { out.push(text_value(mut p, text.clone())) } }
             p.vm.new_array(move out).value()
         }
         .ImportedSheet => {
-            if p.css.cascade.sheets[i].rules[r].kind != .Import { return js.UNDEFINED }
-            let import = p.css.cascade.sheets[i].rules[r].import
-            let (sheet, address) = (p.css.cascade.imports[import].sheet, css.address_of(p.css.cascade.imports[import].url).to_owned())
+            if p.css.cascade[0].sheets[i].rules[r].kind != .Import { return js.UNDEFINED }
+            let import = p.css.cascade[0].sheets[i].rules[r].import
+            let (sheet, address) = (p.css.cascade[0].imports[import].sheet, css.address_of(p.css.cascade[0].imports[import].url).to_owned())
             if sheet == css.NOTHING { return js.UNDEFINED }
             let number = number_sheet(mut p, sheet)
             if p.web.sheets.foreign_imports.contains(import) { p.web.sheets.secret.insert(number) }
@@ -515,7 +515,7 @@ priv fn rule_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fail
             p.vm.new_array(move parts).value()
         }
         .ImportParts => {
-            let (address, layer, support, media) = import_parts(p.css.words, p.css.cascade.sheets[i], r)
+            let (address, layer, support, media) = import_parts(p.css.words, p.css.cascade[0].sheets[i], r)
             let parts: Vec<js.Value> = [text_value(mut p, css.address_of(address).to_owned())]
             for x in [layer.clone(), support.clone()] { parts.push(if x is .Some(text) { text_value(mut p, text.clone()) } else { js.NULL }) }
             for text in [media.clone(), css.url_text(address)] { parts.push(text_value(mut p, text.clone())) }
@@ -528,22 +528,22 @@ priv fn rule_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fail
         }
         .SetBlock => {
             let text = text_arg(mut p, a, 2)?
-            let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+            let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
             s.rules[r].block = add_text(mut s, mut p.css, text)
             s.rules[r].text = (s.texts.len() - 1).to_u32()
-            p.css.cascade.sheets[i] = move s
-            p.css.cascade.changed = true
+            p.css.cascade[0].sheets[i] = move s
+            p.css.cascade[0].changed = true
             js.UNDEFINED
         }
         .InsertRule => js.Value.int(insert_rule(mut p, i, r, text_arg(mut p, a, 2)?, js.to_uint32(mut p, p.vm.arg(a, 3))?)?.to_u64())
         _ => {
             let index = js.to_uint32(mut p, p.vm.arg(a, 2))?
-            let all = rules_in(p.css.cascade.sheets[i], r)
+            let all = rules_in(p.css.cascade[0].sheets[i], r)
             let old = all.try_remove(index.to_u64()) ?? fail bad_rule_index(mut p, index)
-            let s: view css.Sheet = p.css.cascade.sheets[i]
+            let s: view css.Sheet = p.css.cascade[0].sheets[i]
             if s.rules[old].kind == .Namespace && all.any({ x => !(s.rules[x].kind is .Import | .Namespace) }) { fail dom_error(mut p, "InvalidStateError", "Failed to delete the rule: there are others than '@import' and '@namespace' rules.") }
-            put_rules(mut p.css.cascade.sheets[i], r, move all)
-            p.css.cascade.changed = true
+            put_rules(mut p.css.cascade[0].sheets[i], r, move all)
+            p.css.cascade[0].changed = true
             js.UNDEFINED
         }
     }
@@ -554,25 +554,25 @@ priv fn bad_rule_index(mut p: page.Page, index: u32) -> js.Throw {
 }
 
 priv fn turn_sheet(mut p: page.Page, i: u32, off: bool) {
-    p.css.cascade.sheets[i].off = off
-    p.css.cascade.changed = true
+    p.css.cascade[0].sheets[i].off = off
+    p.css.cascade[0].changed = true
 }
 
 /// Replaces everything in a sheet that a script made.
 priv fn fill_sheet(mut p: page.Page, i: u32, text: str) {
-    let k = std.mem.replace(mut p.css.cascade, css.Cascade.new())
-    let imports = k.imports.len()
-    let base = k.sheets[i].base.clone()
-    let s = k.read_sheet(mut p.css, mut p.dom, text, base)
+    let k = p.css.take_cascade()
+    let imports = k[0].imports.len()
+    let base = k[0].sheets[i].base.clone()
+    let s = k[0].read_sheet(mut p.css, mut p.dom, text, base)
     // Such a sheet doesn't import others.
-    skip_imports(mut k, imports)
+    skip_imports(mut k[0], imports)
     let top = std.mem.take(mut s.top)
     top.retain { r => s.rules[r].kind != .Import }
     s.top = move top
-    s.off = k.sheets[i].off
-    k.sheets[i] = move s
-    k.changed = true
-    p.css.cascade = move k
+    s.off = k[0].sheets[i].off
+    k[0].sheets[i] = move s
+    k[0].changed = true
+    p.css.give_cascade(move k)
 }
 
 /// Makes sure that nobody loads the imports from number `from` on. Without an address they bring nothing.
@@ -587,19 +587,19 @@ priv fn put_rules(mut s: css.Sheet, r: u32, move all: Vec<u32>) { if r == css.NO
 
 /// Puts a rule into rule `around`, or into the sheet itself for `NO_RULE`, and answers its number.
 priv fn insert_rule(mut p: page.Page, i: u32, around: u32, text: str, index: u32) -> u32 fails { js.Throw } {
-    let all = rules_in(p.css.cascade.sheets[i], around)
+    let all = rules_in(p.css.cascade[0].sheets[i], around)
     if index > all.len() { fail bad_rule_index(mut p, index) }
     let small = text.trim().ascii_lower_str()
     if around != css.NO_RULE && (small.starts_with("@import") || small.starts_with("@namespace")) { fail dom_error(mut p, "HierarchyRequestError", "Failed to insert the rule: it can only be in the sheet itself.") }
     if small.starts_with("@namespace") {
         for x in all {
-            if !(p.css.cascade.sheets[i].rules[x].kind is .Import | .LayerNames | .Namespace) { fail dom_error(mut p, "InvalidStateError", "Failed to insert the rule: there are others than '@import' and '@namespace' rules.") }
+            if !(p.css.cascade[0].sheets[i].rules[x].kind is .Import | .LayerNames | .Namespace) { fail dom_error(mut p, "InvalidStateError", "Failed to insert the rule: there are others than '@import' and '@namespace' rules.") }
         }
     }
-    let k = std.mem.replace(mut p.css.cascade, css.Cascade.new())
-    let (loads, imports) = (k.go_on(i), k.imports.len())
-    let s = std.mem.replace(mut k.sheets[i], css.Sheet.new(""))
-    let made = read_rule(mut k, mut p.css, mut p.dom, mut s, around, text)
+    let k = p.css.take_cascade()
+    let (loads, imports) = (k[0].go_on(i), k[0].imports.len())
+    let s = std.mem.replace(mut k[0].sheets[i], css.Sheet.new(""))
+    let made = read_rule(mut k[0], mut p.css, mut p.dom, mut s, around, text)
     let (fits, is_import) = (false, false)
     if made is .Some(r) {
         // Nothing but the names of layers comes before an `@import`.
@@ -616,12 +616,12 @@ priv fn insert_rule(mut p: page.Page, i: u32, around: u32, text: str, index: u32
             all.push(r)
             all.append_copy(rest)
             put_rules(mut s, around, move all)
-            k.changed = true
+            k[0].changed = true
         }
     }
-    if !fits || !loads { skip_imports(mut k, imports) }
-    k.sheets[i] = move s
-    p.css.cascade = move k
+    if !fits || !loads { skip_imports(mut k[0], imports) }
+    k[0].sheets[i] = move s
+    p.css.give_cascade(move k)
     let r = made ?? fail dom_error(mut p, "SyntaxError", "Failed to parse the rule '$text'.")
     if !fits { fail dom_error(mut p, "HierarchyRequestError", "Failed to insert the rule${if is_import { "" } else { " before an '@import' or '@namespace' rule" }}.") }
     if is_import { p.fetch_imports() }
@@ -677,7 +677,7 @@ priv fn place_of(s: css.Sheet, r: u32) -> (u32, u32) {
 
 /// Changes a descriptor of an `@counter-style` rule, unless that is no value for it or would count in another way.
 priv fn set_descriptor(mut p: page.Page, i: u32, r: u32, name: str, value: str) {
-    let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+    let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
     let scratch = css.Cx.new(css.Style.initial(), css.NO_VIEW)
     let (was, texts) = s.counter_rule(mut p.css, scratch, s.rules[r])
     let (block, source) = (s.rules[r].block, s.rules[r].text)
@@ -686,17 +686,17 @@ priv fn set_descriptor(mut p: page.Page, i: u32, r: u32, name: str, value: str) 
     s.rules[r].text = (s.texts.len() - 1).to_u32()
     let (now, found) = s.counter_rule(mut p.css, scratch, s.rules[r])
     // What closes the rule early, or starts another descriptor, is no value.
-    if found.len() == others.len() + 1 && found.any({ x => x.0 == name }) && was.may_become(now) { p.css.cascade.changed = true } else {
+    if found.len() == others.len() + 1 && found.any({ x => x.0 == name }) && was.may_become(now) { p.css.cascade[0].changed = true } else {
         s.rules[r].block = block
         s.rules[r].text = source
     }
-    p.css.cascade.sheets[i] = move s
+    p.css.cascade[0].sheets[i] = move s
 }
 
 /// Replaces the selectors of a rule, or its condition or name, if the new ones are valid.
 priv fn set_rule_head(mut p: page.Page, i: u32, r: u32, text: str) -> bool {
-    let k = std.mem.replace(mut p.css.cascade, css.Cascade.new())
-    let s = std.mem.replace(mut k.sheets[i], css.Sheet.new(""))
+    let k = p.css.take_cascade()
+    let s = std.mem.replace(mut k[0].sheets[i], css.Sheet.new(""))
     let all = add_text(mut s, mut p.css, text)
     let (from, to) = css.trim(s.tokens, all.from.to_u64(), all.to.to_u64())
     // No media at all are any media.
@@ -708,36 +708,36 @@ priv fn set_rule_head(mut p: page.Page, i: u32, r: u32, text: str) -> bool {
         let (_, parent) = place_of(s, s.rules[r].parent)
         let q = css.Source { words: p.css.words, text: s.texts[s.texts.len() - 1], v: s.tokens, spaces: s.spaces }
         let how = css.Reading { parent, start: if parent == css.NO_LIST { .Free } else { .Parent } }
-        let list = k.sel.read_list(mut p.dom, q, from, to, how)
+        let list = k[0].sel.read_list(mut p.dom, q, from, to, how)
         // The rules inside refer to the list by its number, so that one stays.
-        if list is .Some(new) { k.sel.lists[s.rules[r].list] = k.sel.lists[new] } else { ok = false }
+        if list is .Some(new) { k[0].sel.lists[s.rules[r].list] = k[0].sel.lists[new] } else { ok = false }
     }
     if ok {
         s.rules[r].head = css.span(from, to)
         s.rules[r].head_text = (s.texts.len() - 1).to_u32()
-        if s.rules[r].kind == .Import { k.imports[s.rules[r].import].media = css.span(import_media(p.css.words, s, r), to) }
-        k.renew(mut s)
-        k.changed = true
+        if s.rules[r].kind == .Import { k[0].imports[s.rules[r].import].media = css.span(import_media(p.css.words, s, r), to) }
+        k[0].renew(mut s)
+        k[0].changed = true
     }
     let has_inner = !s.rules[r].rules.is_empty()
-    k.sheets[i] = move s
-    if ok && has_inner { k.read_selectors(p.css, mut p.dom) }
-    p.css.cascade = move k
+    k[0].sheets[i] = move s
+    if ok && has_inner { k[0].read_selectors(p.css, mut p.dom) }
+    p.css.give_cascade(move k)
     ok
 }
 
 /// Another one whenever the declarations of a style rule may be others. Nothing for the other kinds of rules.
 priv fn rule_mark(p: page.Page, sheet: u32, r: u32) -> Option<(u32, u32)> {
-    let s: view css.Sheet = p.css.cascade.sheets[p.web.sheets.known.get_cloned(sheet)?]
+    let s: view css.Sheet = p.css.cascade[0].sheets[p.web.sheets.known.get_cloned(sheet)?]
     if s.rules[r].kind is .Style | .Nested { .Some((s.serial, s.rules[r].serial)) } else { .None }
 }
 
 /// The declarations of a rule, for its CSSStyleDeclaration.
 priv fn rule_declared(mut p: page.Page, sheet: u32, r: u32) -> Vec<Declared> {
     let i = p.web.sheets.known.get_cloned(sheet) ?? return []
-    let s = std.mem.replace(mut p.css.cascade.sheets[i], css.Sheet.new(""))
+    let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
     let all = own_declared(mut p.css, s, r)
-    p.css.cascade.sheets[i] = move s
+    p.css.cascade[0].sheets[i] = move s
     all
 }
 
@@ -784,22 +784,22 @@ priv fn set_rule_declared(mut p: page.Page, sheet: u32, r: u32, text: str) { if 
 /// `i`: which of `css.Cascade.sheets`.
 priv fn declare_rule(mut p: page.Page, i: u32, r: u32, text: str) {
     // shortcut: of the rules with descriptors only those of `@font-face` and `@page` can be changed, until a page changes others
-    if !(p.css.cascade.sheets[i].rules[r].kind is .Style | .Nested | .Keyframe | .PositionTry | .FontFace | .Page | .Margin) { return }
-    let k = std.mem.replace(mut p.css.cascade, css.Cascade.new())
-    let s = std.mem.replace(mut k.sheets[i], css.Sheet.new(""))
-    if s.rules[r].kind is .Style | .Nested { k.change_decls(mut p.css, mut s, r, text) } else {
+    if !(p.css.cascade[0].sheets[i].rules[r].kind is .Style | .Nested | .Keyframe | .PositionTry | .FontFace | .Page | .Margin) { return }
+    let k = p.css.take_cascade()
+    let s = std.mem.replace(mut k[0].sheets[i], css.Sheet.new(""))
+    if s.rules[r].kind is .Style | .Nested { k[0].change_decls(mut p.css, mut s, r, text) } else {
         if s.rules[r].kind is .FontFace | .Page | .Margin {
             let block = s.add(mut p.css, text)
             s.rules[r].block = block
         } else {
-            let decls = k.scratch.read_decls(mut p.css, mut s, text)
+            let decls = k[0].scratch.read_decls(mut p.css, mut s, text)
             s.rules[r].decls = decls
         }
         s.rules[r].text = (s.texts.len() - 1).to_u32()
     }
-    k.sheets[i] = move s
-    k.changed = true
-    p.css.cascade = move k
+    k[0].sheets[i] = move s
+    k[0].changed = true
+    p.css.give_cascade(move k)
 }
 
 // --- Rules as text ------------------------------------------------------------------------------

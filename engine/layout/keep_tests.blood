@@ -925,7 +925,7 @@ test "sizes in letters follow the font once it comes" {
         let id = 0u32
         for x in t.fonts.wanted { if x.what is .Url(_) { id = x.id } }
         t.fonts.loaded(id, even_font(800, 900))
-        assert t.c.cascade.minds_fonts(t.fonts) && t.look() == "" && !t.c.cascade.minds_fonts(t.fonts)
+        assert t.c.cascade[0].minds_fonts(t.fonts) && t.look() == "" && !t.c.cascade[0].minds_fonts(t.fonts)
         assert t.t.boxes[t.box("p").i].width == 160.0
     }
 }

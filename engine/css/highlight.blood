@@ -13,7 +13,7 @@ pub const SPELLING_ERROR: str = "::spelling-error"
 pub const BELOW: Color = Color { rgba: 0xB7E1_0C00 }
 
 /// Whether some rule is about a highlight.
-pub fn Css.knows_highlight(c: Css, d: dom.Dom, name: dom.Word) -> bool { c.cascade.slots.any({ x => x.pseudo == .Highlight && is_lit_by(d, x.name, name) }) }
+pub fn Css.knows_highlight(c: Css, d: dom.Dom, name: dom.Word) -> bool { c.cascade[0].slots.any({ x => x.pseudo == .Highlight && is_lit_by(d, x.name, name) }) }
 
 /// Whether a rule for highlights called `rule` is for the one with this name. `::highlight(*)` has none, and is for all that scripts made.
 fn is_lit_by(d: dom.Dom, rule: dom.Word, name: dom.Word) -> bool { name != dom.NO_WORD && (rule == name || rule == dom.NO_WORD && !d.words.text(name).starts_with("::")) }
@@ -34,18 +34,18 @@ pub fn Css.highlight(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, all: Vec<dom
     for n in all {
         let path: Vec<dom.NodeId> = []
         let at = n
-        while at.is_some() && !k.known_lit.contains((at, name)) {
+        while at.is_some() && !k[0].known_lit.contains((at, name)) {
             path.push(at)
             at = flat_parent(d, at)
         }
-        let style = k.known_lit.get_cloned((at, name)) ?? 0
+        let style = k[0].known_lit.get_cloned((at, name)) ?? 0
         while path.try_pop() is .Some(x) {
-            style = k.lit_style(mut c, d, mut fonts, x, name, style)
-            k.known_lit.insert((x, name), style)
+            style = k[0].lit_style(mut c, d, mut fonts, x, name, style)
+            k[0].known_lit.insert((x, name), style)
         }
         out.push(style)
     }
-    c.cascade = move k
+    c.give_cascade(move k)
     out
 }
 
@@ -53,11 +53,11 @@ pub fn Css.highlight(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, all: Vec<dom
 pub fn Css.highlight_as_read(mut c: Css, d: dom.Dom, mut fonts: font.Fonts, n: dom.NodeId, name: dom.Word) -> Style {
     let new = c.style_as_new(d, mut fonts, n, .None)
     // What is known already is what the user sees.
-    let known: Map<(dom.NodeId, dom.Word), u32> = if new.is_some() { std.mem.take(mut c.cascade.known_lit) } else { Map.new() }
-    c.cascade.as_new = new.is_some()
+    let known: Map<(dom.NodeId, dom.Word), u32> = if new.is_some() { std.mem.take(mut c.cascade[0].known_lit) } else { Map.new() }
+    c.cascade[0].as_new = new.is_some()
     let i = c.highlight(d, mut fonts, [n], name)[0]
-    c.cascade.as_new = false
-    if new.is_some() { c.cascade.known_lit = move known }
+    c.cascade[0].as_new = false
+    if new.is_some() { c.cascade[0].known_lit = move known }
     let own = new ?? c.style(n).to_owned()
     let s = Style.inherit(own).lit_by(c.lit(i))
     if i != 0 { s.vars = c.styles[i].vars }

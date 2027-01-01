@@ -120,7 +120,7 @@ priv fn cast_help(mut p: page.Page, f: CastHelper, a: js.Args) -> js.Value fails
             css.note_turning(mut p.dom)
             ""
         }
-        .MindsNext => { return js.Value.bool(hears(mut p, "pageswap") || p.web.crossing.next is .Some(next) && next.3 && p.css.cascade.turns.is_some()) }
+        .MindsNext => { return js.Value.bool(hears(mut p, "pageswap") || p.web.crossing.next is .Some(next) && next.3 && p.css.cascade[0].turns.is_some()) }
         .Follower => {
             let .Some((entry, came, replaces, turns)) = std.mem.replace(mut p.web.crossing.next, .None) else { return p.vm.new_array([]).value() }
             let parts: Vec<js.Value> = [js.Value.bool(turns), text_value(mut p, kind_of(came, replaces)), entry_value(mut p, entry)]
@@ -128,7 +128,7 @@ priv fn cast_help(mut p: page.Page, f: CastHelper, a: js.Args) -> js.Value fails
         }
         .TurnTypes => {
             p.update_styles()
-            let types = p.css.cascade.turns.clone() ?? return js.NULL
+            let types = p.css.cascade[0].turns.clone() ?? return js.NULL
             if p.hidden || !p.screen.revealed || p.dom.html().is_none() { return js.NULL }
             let all: Vec<js.Value> = [text_value(mut p, x.clone()) for x in types]
             return p.vm.new_array(all).value()

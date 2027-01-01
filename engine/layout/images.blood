@@ -364,7 +364,7 @@ priv fn read_drawing(source: str, mut fonts: font.Fonts, part: str, still: bool,
     // A few steps take it there.
     for _ in 0..4 { if still && out.c.next_move() is .Some(t) { let _ = out.play(mut fonts, t) } }
     // What stands still needs no rules any more. Those of the browser alone take more memory than most drawings.
-    if !html && out.c.next_move().is_none() { out.c.cascade = css.Cascade.new() }
+    if !html && out.c.next_move().is_none() { out.c.cascade[0] = css.Cascade.new() }
     .Some(move out)
 }
 

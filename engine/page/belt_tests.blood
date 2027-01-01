@@ -58,7 +58,7 @@ fn Lab.shown(l: Lab, x: i32, y: i32) -> u32 {
 
 /// Where that isn't what the page would show as a whole, or a row that it painted ahead isn't as it says. `goes`: also while it goes on by itself, since nothing else is new.
 priv fn Lab.wrong(mut l: Lab, goes: bool) -> str {
-    if l.p.looks_different() || !l.p.is_laid_out() || l.p.css.cascade.changed || l.p.effect != .None || l.p.wants_frame() && !(goes && l.p.web.glides.move_on()) { return "" }
+    if l.p.looks_different() || !l.p.is_laid_out() || l.p.css.cascade[0].changed || l.p.effect != .None || l.p.wants_frame() && !(goes && l.p.web.glides.move_on()) { return "" }
     let all = l.p.screen.prints.area()
     let whole = l.p.shot(.None, false, all)
     // Where the box is. After a belt its corners stay as they were with that.

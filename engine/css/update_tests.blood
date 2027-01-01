@@ -225,7 +225,7 @@ test "what may fit :has() is known after the first search, also where that asks 
     let _ = p.sheet(":has(> [title] .x) { width: 1px } :has(i:hover) { height: 1px }")
     p.update()
     // Nobody is asked for a class that no element has.
-    assert p.c.cascade.m.notes.few.len() == 1 && p.style("a").width == .Auto && p.style("a").height == .Auto
+    assert p.c.cascade[0].m.notes.few.len() == 1 && p.style("a").width == .Auto && p.style("a").height == .Auto
     p.d.set_attr(p.id("c"), "class", "x")
     p.d.set_attr(p.id("b"), "title", "t")
     p.d.hover = p.id("c")
@@ -233,14 +233,14 @@ test "what may fit :has() is known after the first search, also where that asks 
     assert p.style("a").width == wide(1.0) && p.style("b").width == .Auto && p.style("b").height == wide(1.0)
     p.d.set_attr(p.id("c"), "class", "")
     p.update()
-    assert p.c.cascade.m.notes.few.len() == 2 && p.style("a").width == .Auto && p.style("a").height == wide(1.0)
+    assert p.c.cascade[0].m.notes.few.len() == 2 && p.style("a").width == .Auto && p.style("a").height == wide(1.0)
 }
 
 test "a :has() that needs a class or an id is right as soon as something inside has it, and no longer once that is gone" {
     let p = paper("html.x\n body\n  div#a\n   p#b\n    i#c")
     let _ = p.sheet("div:has(.x > *) { width: 1px } div:has(#q i) { height: 1px } div:has(:is(.y, .x .z)) { margin-top: 1px } div.k:has(*) { top: 1px }")
     p.update()
-    assert p.c.cascade.m.notes.few.is_empty()
+    assert p.c.cascade[0].m.notes.few.is_empty()
     for (id, name, value, want) in [
         ("b", "class", "x", (true, false, false)), ("b", "class", "", (false, false, false)), ("a", "class", "x y k", (false, false, false)),
         ("b", "id", "q", (false, true, false)), ("q", "id", "b", (false, false, false)), ("c", "class", "z", (false, false, true)),
@@ -407,13 +407,13 @@ test "shadow trees with the same sheet share its rules" {
     }
     p.update()
     let last = p.d.nodes[p.d.nodes[p.d.nodes[body.i].last.i].shadow.i].last
-    assert p.c.style(last).width == wide(3.0) && p.c.styles.len() < 20 && p.c.cascade.sheets.len() < 9
+    assert p.c.style(last).width == wide(3.0) && p.c.styles.len() < 20 && p.c.cascade[0].sheets.len() < 9
     // A script that asks for one can change it, so that one becomes another.
     let first = p.d.nodes[p.d.nodes[p.d.nodes[body.i].first.i].shadow.i].first
     let k = p.c.take_cascade()
-    let own = k.own_sheet(mut p.c, mut p.d, first) ?? 0
-    assert k.sheets[own].users == 1 && k.owned.count({ o => o.sheet == own }) == 1 && k.own_sheet(mut p.c, mut p.d, first) == .Some(own)
-    p.c.cascade = move k
+    let own = k[0].own_sheet(mut p.c, mut p.d, first) ?? 0
+    assert k[0].sheets[own].users == 1 && k[0].owned.count({ o => o.sheet == own }) == 1 && k[0].own_sheet(mut p.c, mut p.d, first) == .Some(own)
+    p.c.give_cascade(move k)
     p.update()
     assert p.c.style(last).width == wide(3.0)
 }
@@ -426,11 +426,11 @@ test "no font comes from a shadow tree" {
         p.d.append(p.d.attach_shadow(p.id(id), 0), style)
         p.c.add_sheet(mut p.d, style, "@font-face { font-family: $id; src: url(x) } $id { width: 1px }", "")
         p.update()
-        assert p.c.cascade.faces.is_empty()
+        assert p.c.cascade[0].faces.is_empty()
     }
     let _ = p.sheet("@font-face { font-family: c; src: url(x) }")
     p.update()
-    assert p.c.cascade.faces.len() == 1
+    assert p.c.cascade[0].faces.len() == 1
 }
 
 test "the host of a shadow tree has the focus along with what is inside" {
@@ -473,8 +473,8 @@ test "tables start over when they have grown too far" {
     p.d.set_attr(p.id("a"), "style", "background: url(x), url(y)")
     p.update()
     let k = p.c.take_cascade()
-    k.start_over(mut p.c)
-    p.c.cascade = move k
+    k[0].start_over(mut p.c)
+    p.c.give_cascade(move k)
     p.d.set_attr(p.id("a"), "style", "background-position: 5px")
     p.update()
     assert p.c.backgrounds[p.style("a").background][0].x.px == 5.0
@@ -488,7 +488,7 @@ test "selectors of sheets that are gone make room" {
         p.c.add_sheet(mut p.d, n, ".x .y:lang(en), b:not(.x, .y) { width: ${i}px }", "")
         p.update()
     }
-    assert p.c.cascade.sel.size < 30_000
+    assert p.c.cascade[0].sel.size < 30_000
     assert p.style("b").width == wide(1.0) && p.style("c").width == wide(4999.0) && p.style("b").height == wide(1.0) && p.style("a").margin.top == wide(1.0)
 }
 
@@ -504,11 +504,11 @@ test "a page that only becomes larger keeps all that it knows" {
         all.push(n)
         text.push(".c$i.c$i.c$i.c$i { height: ${i}px }\n")
     }
-    let whole = p.c.cascade.whole
+    let whole = p.c.cascade[0].whole
     let _ = p.sheet(text)
     p.update()
     assert p.c.is_full() && !p.c.is_waste(p.d) && !p.c.is_full()
-    assert p.c.cascade.whole == whole && p.c.cascade.sel.size > 25_000 && p.c.style(all[7999]).height == wide(7999.0)
+    assert p.c.cascade[0].whole == whole && p.c.cascade[0].sel.size > 25_000 && p.c.style(all[7999]).height == wide(7999.0)
     // What was for elements that are gone is waste.
     for n in all { p.d.remove(n) }
     p.update()
@@ -561,18 +561,18 @@ test "a sheet that comes late leaves elements with the rules they matched" {
     // Now its list isn't the one that it would get if all were matched again.
     p.d.set_attr(p.id("a"), "class", "z")
     p.update()
-    let list = p.c.cascade.rows[p.id("a").i].list
+    let list = p.c.cascade[0].rows[p.id("a").i].list
     let _ = p.sheet(".y { width: 2px }")
     p.update()
-    assert p.c.cascade.rows[p.id("a").i].list == list && p.style("d").width == wide(2.0) && p.style("d").height == wide(1.0)
+    assert p.c.cascade[0].rows[p.id("a").i].list == list && p.style("d").width == wide(2.0) && p.style("d").height == wide(1.0)
     // Only what names the animation looks for it again, and what is measured by a type is worked out anew.
     assert p.c.motions(p.d).is_empty()
     let _ = p.sheet("@keyframes go { to { margin-top: 5px } }")
     p.update()
-    assert p.c.cascade.rows[p.id("a").i].list == list && p.c.motions(p.d).len() == 2
+    assert p.c.cascade[0].rows[p.id("a").i].list == list && p.c.motions(p.d).len() == 2
     let _ = p.sheet("@property --z { syntax: '<length>'; inherits: true; initial-value: 7px }")
     p.update()
-    assert p.c.cascade.rows[p.id("a").i].list == list && p.variable("e", "--z") == "7px"
+    assert p.c.cascade[0].rows[p.id("a").i].list == list && p.variable("e", "--z") == "7px"
     // An element that is there already gets a tree with rules for itself and for what it has in slots, and then others.
     let root = p.d.attach_shadow(p.id("h"), 0)
     let style = p.d.new_element("style")
@@ -580,26 +580,26 @@ test "a sheet that comes late leaves elements with the rules they matched" {
     p.d.append(root, p.d.new_element("slot"))
     p.c.add_sheet(mut p.d, style, ":host { width: 4px } ::slotted(i) { width: 5px } slot { height: 6px }", "")
     p.update()
-    assert p.c.cascade.rows[p.id("a").i].list == list && p.style("h").width == wide(4.0) && p.style("c").width == wide(5.0)
+    assert p.c.cascade[0].rows[p.id("a").i].list == list && p.style("h").width == wide(4.0) && p.style("c").width == wide(5.0)
     p.c.add_sheet(mut p.d, style, ":host { height: 4px } ::slotted(i) { height: 5px } slot { width: 6px }", "")
     p.update()
     assert p.style("h").width == .Auto && p.style("h").height == wide(4.0) && p.style("c").width == .Auto && p.style("c").height == wide(5.0)
     let slot = p.c.style(p.d.nodes[root.i].last)
-    assert p.c.cascade.rows[p.id("a").i].list == list && slot.width == wide(6.0) && slot.height == .Auto
+    assert p.c.cascade[0].rows[p.id("a").i].list == list && slot.width == wide(6.0) && slot.height == .Auto
     // Even with an animation of its own, as each card of some news sites has it, all other rules stay where they are.
-    let whole = p.c.cascade.whole
+    let whole = p.c.cascade[0].whole
     // No notice of this class: the page's animation must not have it matched again either.
     p.d.nodes[p.id("a").i].classes.push(p.d.words.word("y"))
     p.c.add_sheet(mut p.d, style, "@keyframes own { to { margin-top: 9px } } :host { animation: own 1s linear }", "")
     p.update()
     assert p.style("a").height == .Auto
-    assert p.c.cascade.whole == whole && p.c.cascade.rows[p.id("a").i].list == list && p.c.motions(p.d).len() == 3
+    assert p.c.cascade[0].whole == whole && p.c.cascade[0].rows[p.id("a").i].list == list && p.c.motions(p.d).len() == 3
     // Nor do they move when it goes, and when it comes back it moves again.
     for (media, count) in [("print", 2u64), ("all", 3)] {
         p.d.set_attr(style, "media", media.clone())
-        p.c.cascade.changed = true
+        p.c.cascade[0].changed = true
         p.update()
-        assert p.c.cascade.whole == whole && p.c.cascade.rows[p.id("a").i].list == list && p.c.motions(p.d).len() == count
+        assert p.c.cascade[0].whole == whole && p.c.cascade[0].rows[p.id("a").i].list == list && p.c.motions(p.d).len() == count
     }
 }
 
@@ -614,7 +614,7 @@ test "rules of a sheet that comes late are tried only on elements that have arou
     let _ = p.sheet("${std.text.join([".no$i .y { width: 1px } main .x > .no$i i { height: 1px }" for i in 0..50], "")} #m .x .y { width: 2px }")
     p.update()
     // Each of the 100 others would take one step at least.
-    assert p.style("b").width == wide(2.0) && p.c.cascade.m.steps < 100
+    assert p.style("b").width == wide(2.0) && p.c.cascade[0].m.steps < 100
 }
 
 test "a font that comes has only those styles made anew that measure its letters" {
@@ -626,10 +626,10 @@ test "a font that comes has only those styles made anew that measure its letters
     for (q, minds) in [(other, false), (one, true)] {
         let was = p.fonts.version
         for n in p.fonts.declared_for(q, 16.0, "0") { assert p.fonts.takes(n, layout.even_font(500, 900), 0.0) }
-        assert p.fonts.version != was && p.c.cascade.minds_fonts(p.fonts) == minds
+        assert p.fonts.version != was && p.c.cascade[0].minds_fonts(p.fonts) == minds
     }
     p.update()
-    assert p.style("a").width == wide(8.0) && p.style("b").font_size == 16.0 && !p.c.cascade.minds_fonts(p.fonts)
+    assert p.style("a").width == wide(8.0) && p.style("b").font_size == 16.0 && !p.c.cascade[0].minds_fonts(p.fonts)
 }
 
 test "keyframes belong to the tree whose rule names the animation" {
@@ -926,17 +926,17 @@ test "sheets that come, change and go leave the styles of a fresh start" {
         // The elements of sheets, and which text each has.
         let owners: Vec<(dom.NodeId, u64)> = []
         for _ in 0..16 {
-            let before = (p.c.cascade.whole, p.c.cascade.blocks.len())
+            let before = (p.c.cascade[0].whole, p.c.cascade[0].blocks.len())
             p.update()
             if before.1 > 0 {
                 all_changes += 1
-                if p.c.cascade.whole == before.0 { quick += 1 }
+                if p.c.cascade[0].whole == before.0 { quick += 1 }
             }
             let (c, fonts) = (std.mem.replace(mut p.c, Css.new()), std.mem.replace(mut p.fonts, font.Fonts.new()))
             let same = [c.style(n).to_owned() for n in all]
             for (n, i) in owners { p.c.add_sheet(mut p.d, n, texts[i], "") }
             p.update()
-            assert [x.family.clone() for x in c.cascade.faces] == [x.family.clone() for x in p.c.cascade.faces]
+            assert [x.family.clone() for x in c.cascade[0].faces] == [x.family.clone() for x in p.c.cascade[0].faces]
             for i in 0..all.len() {
                 let (a, b) = (same[i], p.c.style(all[i]).to_owned())
                 assert a.width == b.width && a.height == b.height && a.margin == b.margin && a.inset == b.inset
@@ -950,7 +950,7 @@ test "sheets that come, change and go leave the styles of a fresh start" {
                     let place = p.d.nodes[p.d.html().i].first
                     for _ in 0..chance(mut seed, 5) { if place.is_some() { place = p.d.nodes[place.i].next } }
                     if place != owners[k].0 { p.d.insert(p.d.html(), owners[k].0, place) }
-                    p.c.cascade.changed = true
+                    p.c.cascade[0].changed = true
                 }
                 // Another one in the document, somewhere among the others.
                 0 | 1 | 2 => {

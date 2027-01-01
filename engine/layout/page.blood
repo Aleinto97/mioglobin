@@ -1158,7 +1158,7 @@ priv fn Tree.redrawn(t: Tree, m: Memory, d: dom.Dom, c: css.Css, touched: Vec<do
     let (out, known): (Vec<BoxId>, Vec<u32>) = ([], [])
     let all = if c.restyled.len() <= c.of_node.len() { [n.i.to_u64() for n in c.restyled if n.i < m.of_node.len()] } else { [i for i in 0..std.num.min(m.of_node.len(), c.of_node.len())] }
     let news = [dom.NodeId { i: i.to_u32() } for i in all if d.nodes[i].space == .Svg && (!seems_same(c, mut known, m.of_node[i], c.of_node[i]) || hands_on(d, c, i) && !is_same_style(c, m.of_node[i], c.of_node[i]))]
-    for n in c.cascade.redrawn.items_view() { news.push(n) }
+    for n in c.cascade[0].redrawn.items_view() { news.push(n) }
     let (names, met): (Vec<(str, bool)>, Set<dom.NodeId>) = (move renamed, Set.new())
     for n in touched { if d.nodes[n.i].space == .Svg { names.append_move(d.names_around(n, mut met)) } }
     loop {

@@ -122,21 +122,21 @@ priv fn mark_curtain(mut d: dom.Dom) {
 pub fn Css.cast(mut c: Css, name: str, from: str) {
     let k = c.take_cascade()
     let s = Sheet.new("")
-    let sheet = k.put_sheet(Sheet.new(""))
-    let decls = k.scratch.read_decls(mut c, mut s, from)
+    let sheet = k[0].put_sheet(Sheet.new(""))
+    let decls = k[0].scratch.read_decls(mut c, mut s, from)
     let block = Block { sheet, text: (s.texts.len() - 1).to_u32(), decls, flags: s.flags(c, decls), phases: s.phases(decls) }
-    k.next_pose += 1
+    k[0].next_pose += 1
     let word = c.words.word(name)
-    k.casts.push((word, [Pose { at: 0.0, of: .None, block, id: k.next_pose, easing: .None, blend: .None, props: s.posed_props(decls), names: [] }]))
-    k.sheets[sheet] = move s
-    k.add_casts()
-    c.cascade = move k
+    k[0].casts.push((word, [Pose { at: 0.0, of: .None, block, id: k[0].next_pose, easing: .None, blend: .None, props: s.posed_props(decls), names: [] }]))
+    k[0].sheets[sheet] = move s
+    k[0].add_casts()
+    c.give_cascade(move k)
 }
 
 pub fn Css.drop_casts(mut c: Css) {
-    for (name, poses) in std.mem.take(mut c.cascade.casts) {
-        c.cascade.drop_sheet(poses[0].block.sheet)
-        let _ = c.cascade.poses.remove((0, name))
+    for (name, poses) in std.mem.take(mut c.cascade[0].casts) {
+        c.cascade[0].drop_sheet(poses[0].block.sheet)
+        let _ = c.cascade[0].poses.remove((0, name))
     }
 }
 
@@ -146,7 +146,7 @@ fn Cascade.add_casts(mut k: Cascade) { for (name, poses) in k.casts { k.poses.in
 /// Whether something in the tree of `::view-transition` is on its way, or stands still before its end.
 pub fn Css.is_casting(c: Css, d: dom.Dom) -> bool {
     if d.curtain.is_none() { return false }
-    for m in c.cascade.movers {
+    for m in c.cascade[0].movers {
         if d.root(m.node) != d.curtain { continue }
         for y in m.changes { if !y.is_over(c) { return true } }
         for r in m.runs { if r.is_on_its_way(c) { return true } }
@@ -155,7 +155,7 @@ pub fn Css.is_casting(c: Css, d: dom.Dom) -> bool {
 }
 
 /// Whether anything else than that may move.
-pub fn Css.moves_under(c: Css, d: dom.Dom) -> bool { c.cascade.movers.any({ m => d.root(m.node) != d.curtain }) }
+pub fn Css.moves_under(c: Css, d: dom.Dom) -> bool { c.cascade[0].movers.any({ m => d.root(m.node) != d.curtain }) }
 
 priv fn Run.is_on_its_way(r: Run, c: Css) -> bool {
     if r.hand == .Nobody || r.how.timeline != .Auto { return false }

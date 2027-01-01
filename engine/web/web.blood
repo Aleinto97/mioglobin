@@ -889,7 +889,7 @@ pub fn free_nodes(mut p: page.Page) {
     forget_watched(mut p)
     p.web.custom.in_forms.retain { x => p.dom.kind(x.0) != .Free }
     for x in mut p.web.custom.in_forms { if p.dom.kind(x.1) == .Free { x.1 = dom.NONE } }
-    p.css.cascade.owned.retain { o => p.dom.kind(o.node) != .Free }
+    p.css.cascade[0].owned.retain { o => p.dom.kind(o.node) != .Free }
     forget_nodes(mut p)
     p.forget_gone()
     weigh_canvases(mut p)

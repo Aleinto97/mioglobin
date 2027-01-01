@@ -131,7 +131,7 @@ priv fn put_declarations(mut p: page.Page, x: Styled, move all: Vec<Declared>, m
 /// The kind of rule that it is about, if it is about one.
 priv fn rule_kind(p: page.Page, x: Styled) -> Option<css.RuleKind> {
     let .Rule { sheet, rule } = x else { return .None }
-    .Some(p.css.cascade.sheets[p.web.sheets.known.get_cloned(sheet)?].rules[rule].kind)
+    .Some(p.css.cascade[0].sheets[p.web.sheets.known.get_cloned(sheet)?].rules[rule].kind)
 }
 
 /// Whether `name` is a descriptor in there and no property: all in `@font-face`, and what `@page` says about the paper.
@@ -248,7 +248,7 @@ priv fn style_count(mut p: page.Page, x: Styled) -> u64 {
 priv fn var_set(mut p: page.Page, n: dom.NodeId, which: Which) -> u32 {
     p.update_styles()
     let set = style_of(mut p, n, which).vars
-    if set < p.css.cascade.vars.sets.len() { set } else { 0 }
+    if set < p.css.cascade[0].vars.sets.len() { set } else { 0 }
 }
 
 priv fn style_name_at(mut p: page.Page, x: Styled, i: u32) -> Option<str> {
@@ -269,7 +269,7 @@ priv fn style_name_at(mut p: page.Page, x: Styled, i: u32) -> Option<str> {
 /// Notes the custom properties of an element: those that it has, and those with a type that have a value everywhere.
 priv fn list_custom(mut p: page.Page, n: dom.NodeId, which: Which) {
     let set = var_set(mut p, n, which)
-    let vars: view css.Vars = p.css.cascade.vars
+    let vars: view css.Vars = p.css.cascade[0].vars
     let size = vars.sets[set].items.len() << 32 | vars.registered.len()
     if p.web.listed_custom.0 == set && p.web.listed_custom.1 == size { return }
     let known: Set<dom.Word> = Set.new()

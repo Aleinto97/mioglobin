@@ -90,7 +90,7 @@ priv const TOLD: u64 = 64
 /// A declaration, if the name is known and the value fits it.
 priv fn declare(mut p: page.Page, name: str, value: str, important: bool) -> Option<Declared> {
     if value.len() > 24 || name.starts_with("--") || value.contains("(") { return declare_anew(mut p, name, value, important) }
-    let (i, quirks) = (name.hash().rotate_left(9).wrapping_add(value.hash()) % TOLD, p.css.cascade.scratch.quirks)
+    let (i, quirks) = (name.hash().rotate_left(9).wrapping_add(value.hash()) % TOLD, p.css.cascade[0].scratch.quirks)
     if p.web.told.is_empty() { p.web.told = [Told {} for _ in 0..TOLD] }
     let t: view Told = p.web.told[i]
     if t.name == name && t.value == value && t.important == important && t.quirks == quirks { return t.d.clone() }

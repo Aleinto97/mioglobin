@@ -128,10 +128,10 @@ test "elements with the same rules only share what nothing else has a say in" {
     assert p.variable("a", "--l") == "20px" && p.variable("b", "--l") == "40px" && p.variable("a", "--c") == "rgb(255, 0, 0)" && p.variable("b", "--c") == "rgb(0, 0, 255)"
     assert p.variable("a", "--w") == "1px" && p.variable("c", "--w") == "4px" && p.variable("d", "--w") == "3px" && p.variable("e", "--both") == "3px" && p.variable("g", "--both") == "9px"
     // The last two are asked one by one for their languages, and share the fifth.
-    assert p.variable("j", "--m") == "4" && p.variable("k", "--m") == "4" && p.c.cascade.vars.made.len() == 5
+    assert p.variable("j", "--m") == "4" && p.variable("k", "--m") == "4" && p.c.cascade[0].vars.made.len() == 5
     let _ = p.sheet(".x { --same: 8px }")
     p.update()
-    assert p.variable("a", "--same") == "8px" && p.variable("b", "--same") == "8px" && p.variable("i", "--half") == "399px" && p.c.cascade.vars.made.len() == 3
+    assert p.variable("a", "--same") == "8px" && p.variable("b", "--same") == "8px" && p.variable("i", "--half") == "399px" && p.c.cascade[0].vars.made.len() == 3
     p.view.width = 600.0
     p.update()
     assert p.variable("h", "--half") == "299px" && p.variable("i", "--half") == "299px"

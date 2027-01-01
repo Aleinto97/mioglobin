@@ -255,7 +255,7 @@ priv fn Page.dress(mut p: Page, move c: Costume) {
     p.vm.zone_name = c.zone_name.clone()
     let was = std.mem.replace(mut p.opening.costume, move c)
     p.css.told = p.opening.costume.features.clone()
-    p.css.cascade.changed = true
+    p.css.cascade[0].changed = true
     p.screen.resized = true
     if was.is_offline != p.opening.costume.is_offline {
         let window = p.vm.global.value()

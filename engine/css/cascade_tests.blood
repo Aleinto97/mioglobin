@@ -461,7 +461,7 @@ test "an update looks only at what changed" {
 
 priv fn value_of(c: Css, n: dom.NodeId, name: str) -> str {
     let .Some(w) = c.words.find(name) else { return "" }
-    c.cascade.vars.values[c.cascade.vars.get(c.style(n).vars, w)].text.clone()
+    c.cascade[0].vars.values[c.cascade[0].vars.get(c.style(n).vars, w)].text.clone()
 }
 
 /// Checks that the styles are what a fresh start gives.

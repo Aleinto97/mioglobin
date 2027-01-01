@@ -41,11 +41,11 @@ test "nobody asks for the size of a container for the rules of a sheet that went
 
 test "a rule that a script puts beside animations is sorted in alone" {
     let l = played("<style id=s>@keyframes k { from { width: 10px } to { width: 30px } } #a { animation: k 1s linear -0.5s paused }</style><p id=a>x</p><p id=b>y</p>")
-    let whole = l.p.css.cascade.whole
+    let whole = l.p.css.cascade[0].whole
     for (script, widths) in [
         ("insertRule('#b { width: 7px }')", "20px,7px"), ("insertRule('@keyframes k { from { width: 50px } to { width: 70px } }', 3)", "60px,7px"), ("insertRule('#b { width: 8px }', 4)", "60px,8px"),
     ] {
-        assert l.eval("s.sheet.$script; [a, b].map(x => getComputedStyle(x).width).join()") == "\"$widths\"" && l.p.css.cascade.whole == whole
+        assert l.eval("s.sheet.$script; [a, b].map(x => getComputedStyle(x).width).join()") == "\"$widths\"" && l.p.css.cascade[0].whole == whole
     }
     // One that goes has the one before it back.
     assert l.eval("s.sheet.deleteRule(3); [a, b].map(x => getComputedStyle(x).width).join()") == "\"20px,8px\""
