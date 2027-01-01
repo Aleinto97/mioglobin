@@ -356,7 +356,17 @@ test "answers outlast the browser" {
             let script = "https://a.example/large.js"
             let body = Vec.filled<u8>(32 * 1024 * 1024, 32)
             if Stored.of("0 a", script, a, sent, .Public, now) is .Some(s) { net.store(Stored { body: body.clone(), ..s.clone() }) }
-            assert net.remembered("0 a", script, sent) is .Some(hit) && hit.body == body
+            assert net.stored("0 a", script, sent) is .Some(hit) && hit.body == body
+            net.settle(mut l)
+            // Once it is in a file the cache only knows what its request said.
+            assert net.remembered("0 a", script, sent).is_none() && net.stored("0 a", script, sent) is .Some(hit) && hit.body == body && net.stored("0 a", script, [("Cookie", "who=you")]).is_none()
+            assert std.sync.Shared.with_mutex(net.state, { mut s => s.cache.size < 100_000 && s.cache.all.len() == s.cache.marks.len() })
+            // A newer one counts from then on, also before it is in there.
+            if Stored.of("0 a", script, a, sent, .Public, now) is .Some(s) { net.store(Stored { body: b"newer".to_vec(), ..s.clone() }) }
+            assert net.stored("0 a", script, sent) is .Some(hit) && hit.body == b"newer"
+            net.settle(mut l)
+            assert net.stored("0 a", script, sent) is .Some(hit) && hit.body == b"newer"
+            if Stored.of("0 a", script, a, sent, .Public, now) is .Some(s) { net.store(Stored { body: body.clone(), ..s.clone() }) }
             net.settle(mut l)
             net.put_down()
             net.restart()

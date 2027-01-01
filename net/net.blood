@@ -36,7 +36,7 @@ pub struct Net {
     /// With the key of the page.
     priv answers: std.sync.Channel<(u64, page.In)>
     /// For the disk: `Net.file`. It has a lock of its own, so nobody waits for it who needs nothing from there.
-    priv filings: std.sync.Channel<Stored>
+    priv filings: std.sync.Channel<(u64, Stored)>
     priv boxes: std.sync.Shared<std.sync.Mutex<Boxes>>
     /// The descriptor of `Net.ask_guide`, or -1. Whoever has it asks.
     priv guide: std.sync.Shared<std.sync.Mutex<i32>>
@@ -384,7 +384,7 @@ fn Network.note(mut last: Network, n: Net, gap: u64, all: Option<Vec<std.sys.Ipv
 pub fn Net.run(n: Net) needs { Outside, std.tasks.Tasks } {
     scope {
         let hands: Vec<Working> = Vec.new_linear()
-        let files: std.tasks.Task<(), std.tasks.NoError> = fork { while (try n.filings.recv()) is .Ok(x) { n.file(x) } }
+        let files: std.tasks.Task<(), std.tasks.NoError> = fork { while (try n.filings.recv()) is .Ok((mark, x)) { n.file(x, mark) } }
         let asked = Asked {}
         // At once, or the first page would wait for what takes a moment.
         let _ = n.look_for_ways()
@@ -1310,45 +1310,58 @@ fn Net.remembered(n: Net, owner: str, address: str, sent: [(str, str)]) -> Optio
 fn Net.stored(n: Net, owner: str, address: str, sent: [(str, str)]) -> Option<Stored> needs { std.sys.Fs, std.os.Libc, std.sys.Clock } {
     let hit = n.remembered(owner, address, sent)
     if hit.is_some() { return hit }
-    let folder = std.sync.Shared.with_mutex(n.state, { mut s => if s.cache.place(owner, address).is_some() { "" } else { s.cache.folder.clone() } })
+    // One that is here and not in a file yet is newer than what may be there.
+    let folder = std.sync.Shared.with_mutex(n.state, { mut s => if s.cache.place(owner, address) is .Some(at) && (!s.cache.is_away(at) || !s.cache.all[at].is_for(sent)) { "" } else { s.cache.folder.clone() } })
     if folder == "" { return .None }
     let (bytes, is_old) = std.sync.Shared.with_mutex(n.boxes, { mut b =>
         b.be_in(folder)
         b.find(key_of(owner, address))
     }) ?? return .None
     let x = read_stored(bytes.view_of(), owner, address) ?? return .None
-    if is_old { n.store(move x) } else { std.sync.Shared.with_mutex(n.state, { mut s => s.cache.put(x.clone()) }) }
-    n.remembered(owner, address, sent)
+    if is_old { n.store(x.clone()) } else {
+        std.sync.Shared.with_mutex(n.state, { mut s =>
+            // It can have come anew meanwhile.
+            if s.cache.place(owner, address).is_none() {
+                s.cache.put(Stored { body: [], owner: x.owner.clone(), url: x.url.clone(), answer: x.answer.clone(), varied: x.varied.clone(), ..x })
+                s.cache.let_out(s.cache.clock)
+            }
+        })
+    }
+    if x.is_for(sent) { .Some(move x) } else { .None }
 }
 
 /// Keeps an answer, and has it written to the disk if it lasts. No request waits for that.
 fn Net.store(n: Net, move x: Stored) {
     let bytes = x.body.len()
     let is_filed = x.lasts() && bytes <= MAX_STORED
-    if std.sync.Shared.with_mutex(n.state, { mut s =>
+    let mark = std.sync.Shared.with_mutex(n.state, { mut s =>
         s.cache.put(x.clone())
         // With a slow disk they would pile up.
-        if !is_filed || s.cache.folder == "" || s.cache.to_file + bytes > MAX_CACHE { return false }
+        if !is_filed || s.cache.folder == "" || s.cache.to_file + bytes > MAX_CACHE { return Option<u64>.None }
         s.cache.to_file += bytes
-        true
-    }) { let _ = n.filings.try_send(move x) }
+        Option.Some(s.cache.clock)
+    }) ?? return
+    let _ = n.filings.try_send((mark, move x))
 }
 
-/// Writes one, unless somebody wants it gone since.
-fn Net.file(n: Net, x: Stored) needs { std.sys.Fs, std.os.Libc } {
+/// Writes one, unless somebody wants it gone since. Then it needn't be in memory, too: `mark`, by which the cache knows it.
+fn Net.file(n: Net, x: Stored, mark: u64 = 0) needs { std.sys.Fs, std.os.Libc } {
     let (folder, key) = (std.sync.Shared.with_mutex(n.state, { mut s => if s.cache.place(x.owner, x.url).is_none() { "" } else { s.cache.folder.clone() } }), key_of(x.owner, x.url))
+    let is_there = false
     if folder != "" {
         let out: buf<u8> = std.buf.new<u8>()
         x.pack(mut out)
         let others = std.sync.Shared.with_mutex(n.boxes, { mut b =>
             b.be_in(folder)
             b.put(key, key_of(x.owner, origin_in(x.url)), out.view_of())
+            is_there = b.places.contains(key)
             std.mem.take(mut b.others)
         })
         for name in others { std.sys.Fs.remove("$folder/$name") ?? () }
     }
     let is_gone = std.sync.Shared.with_mutex(n.state, { mut s =>
         s.cache.to_file = s.cache.to_file.saturating_sub(x.body.len())
+        if is_there { s.cache.let_out(mark) }
         s.cache.place(x.owner, x.url).is_none()
     })
     if folder != "" && is_gone { std.sync.Shared.with_mutex(n.boxes, { mut b => b.drop(key) }) }
