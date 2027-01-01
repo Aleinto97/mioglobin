@@ -10,7 +10,7 @@ Your agent starts `mio mcp` on your computer. It's a local server (stdio), not a
 |---|---|---|
 | Claude Code | `claude mcp add --scope user mio -- mio mcp` | `/mcp` |
 | Codex CLI | `codex mcp add mio -- mio mcp` | `/mcp verbose` |
-| Gemini CLI | `gemini mcp add --scope user mio hemo mcp` | `/mcp` |
+| Gemini CLI | `gemini mcp add --scope user mio mio mcp` | `/mcp` |
 | OpenCode v2 | `opencode mcp add mio --global -- mio mcp` | `/mcps` |
 
 For an editor, use the file below. If the section is there already, add just the `mio` entry.

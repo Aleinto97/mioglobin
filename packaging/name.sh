@@ -16,3 +16,5 @@ grep -v -e '^package.blood$' -e '^engine/web/script/hemo.blood$' -e '^engine/web
 rm /tmp/mio-files
 # One letter less in a text of which a test looks at the beginning.
 sed -i 's/sent\[24\.\.44\], "new: ID=mio-\${w\.id}"\[\.\.20\]/sent[24..43], "new: ID=mio-${w.id}"[..19]/' window/window_tests.blood
+# The first line of what is kept on the disk has to be as long as before.
+sed -i -E 's/"What Mioglobin keeps, version ([0-9]+) {8}"/"What Mioglobin keeps, version \1         "/' net/boxes.blood net/state_tests.blood
