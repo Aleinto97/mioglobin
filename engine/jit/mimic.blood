@@ -176,7 +176,7 @@ fn mimic(mut p: page.Page, commons: Option<view js.Commons>, helpers: [Helper], 
             let to = c.get(w >> 5)
             if to >> 48 != IN_HELPERS || c.x[0] != IN_PAGE << 48 || c.x[1] != 0xC0_0000 { wrong("it calls", to) }
             let go = helpers[to & 0xFFFF].go
-            if !(to & 0xFFFF is 17 | 20 | 21) && c.x[2] >> 32 != 0 { wrong("it asks for help with", c.x[2]) }
+            if ![QUICKLY, STOCKS, GROWS, LOOKS][..].any({ k => k.to_u64() == to & 0xFFFF }) && c.x[2] >> 32 != 0 { wrong("it asks for help with", c.x[2]) }
             let answer = go(mut p, commons, c.x[2])
             for i in 1..19u64 { c.x[i] = 0xBEEF_0000_0000_0000 + i }
             c.x[30] = 0xBEEF_0000_0000_0000
