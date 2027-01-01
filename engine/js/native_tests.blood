@@ -212,6 +212,35 @@ test "builtins do the same in the middle of machine code that got to know them, 
     }
 }
 
+test "what functions have and lack is the same in machine code, before and after somebody asked for their own properties" {
+    let script = """
+        (() => {
+            const out = [], show = v => typeof v === 'function' || typeof v === 'object' && v ? typeof v + Object.getOwnPropertyNames(v).length : typeof v + String(v)
+            const names = ['name', 'length', 'prototype', 'callee', 'own', 'more', 'toString', 'call', 'childContextTypes', 'constructor', 'hasOwnProperty'], keys = [...names, Symbol.iterator, Symbol.hasInstance, '0', 3]
+            const make = () => [function one(a, b) {}, class Two { static own = 5 }, class Three extends Array {}, () => 1, async x => x, function* four() {}, (function five() {}).bind(null), Math.floor, { own: 1 }, { more: 2, own: 3 }, [1, 2], Object.create(null), new Proxy(function six() {}, {}), 'text', 7, { a: 1, b: 2, c: 3, own: 4 }]
+            const reads = names.map(n => new Function('o', 'return o.' + n)), tests = names.map(n => new Function('o', 'if (o.' + n + ') return 1; return 2')), either = names.map(n => new Function('o', 'return null != (o = o.' + n + ')'))
+            const item = (o, k) => o[k], small = (o, i) => { let n = 0; for (let j = 0; j < 3; j++) if (either[i](o)) n++; return n }
+            const ask = (f, ...a) => { try { out.push(show(f(...a))) } catch (e) { out.push('!' + e.name) } }
+            const round = all => { for (let i = 0; i < names.length; i++) for (const o of all) { ask(reads[i], o); ask(tests[i], o); ask(small, o, i) } for (const k of keys) for (const o of all) ask(item, o, k) }
+            for (let i = 0; i < 12; i++) round(make())
+            const all = make(); for (let i = 0; i < 4; i++) round(all)
+            for (const o of all) try { o.own = 'set'; delete o.name } catch { }
+            round(all)
+            Function.prototype.childContextTypes = 1; Object.prototype.more = 2; round(all); round(make())
+            delete Function.prototype.childContextTypes; round(all); round(make())
+            return out.join()
+        })()
+        """
+    for warm in [1u16, 30] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 12000 && quick.vm.exec.machine.made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "what arrays do with each of their elements is the same in machine code, whatever the function does meanwhile" {
     let script = """
         (() => {

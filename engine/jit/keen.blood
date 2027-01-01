@@ -1210,6 +1210,14 @@ priv fn end_of(x: js.Exec, code: u32) -> u32 { if code.to_u64() + 1 < x.codes.le
 priv const MOST_INNER: u32 = 60
 priv const MOST_OF_THEM: u32 = 500
 
+/// So many strikes an instruction may have and still be made in the second way: `keen_one`.
+priv fn forgiven(k: js.Op) -> u8 {
+    match k {
+        .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropReturn | .GetMethod | .SetProp | .Sub | .Mul | .Div | .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt => 1
+        _ => 0
+    }
+}
+
 /// Whether all that a function does can be done without anybody else: then it needn't be called.
 priv fn can_be_inner(vm: js.Vm, code: u32, strikes: Map<u32, u8>) -> bool {
     let (c, to) = (vm.exec.codes[code], end_of(vm.exec, code))
@@ -1228,7 +1236,7 @@ priv fn can_be_inner(vm: js.Vm, code: u32, strikes: Map<u32, u8>) -> bool {
             _ => false
         }
         let way = goes_to(vm.exec, pc, w, if size == 2 && pc + 1 < to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
-        if !is_fine || way != NOBODY && way <= pc || strikes.contains(pc) { return false }
+        if !is_fine || way != NOBODY && way <= pc || (strikes.get_cloned(pc) ?? 0) > forgiven(w.kind()) { return false }
         pc += size
     }
     true

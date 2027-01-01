@@ -615,7 +615,7 @@ priv fn item(mut a: Asm, lay: Layout) {
 /// `js.seen_prop`. In: a cell in 11, its shape in 12, its first slot in 13, and a name in 14. Gives 9, if it knows, and goes to `no` if it doesn't. Uses 10, too, for how many more
 /// prototypes it looks at.
 priv fn seen(mut a: Asm, lay: Layout, no: Label) {
-    let (round, plain, up, nothing, exotic) = (a.label(), a.label(), a.label(), a.label(), a.label())
+    let (round, plain, up, nothing, exotic, fresh) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
     a.set(10, 8)
     a.place(round)
     lookup(mut a, lay, no)
@@ -646,6 +646,8 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.knows()
     a.place(exotic)
     a.load8(8, 11, lay.kind)
+    a.cmp32_n(8, lay.function)
+    a.b_if(.Equal, fresh)
     a.cmp32_n(8, lay.array)
     a.b_if(.NotEqual, no)
     a.tbnz(14, 31, no)
@@ -653,6 +655,13 @@ priv fn seen(mut a: Asm, lay: Layout, no: Label) {
     a.cmp32(8, 14)
     a.b_if(.NotEqual, plain)
     a.b(no)
+    // A function whose own properties nobody has asked for yet only lacks those that all of them have.
+    a.place(fresh)
+    for k in js.LAZY_NAMES {
+        a.cmp32_to(14, k.bits, 8)
+        a.b_if(.Equal, no)
+    }
+    a.b(plain)
 }
 
 /// How much larger the elements of each of the `VIEW_KINDS` are than a byte, as powers of two, four bits for each.
