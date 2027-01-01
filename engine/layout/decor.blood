@@ -306,13 +306,16 @@ priv fn Scene.add_cells(w: Scene, b: BoxId, level: u32, mut out: Vec<BoxId>) {
 fn Scene.has_glass_apart(w: Scene, b: BoxId) -> bool {
     // shortcut: not for boxes in several pieces, add those once a page has some
     let (x, s): (view Box, view css.Style) = (w.s.t.boxes[b.i], w.style(b))
-    s.backdrop_filter != 0 && (s.filter != 0 || s.blend != .Normal) && x.kind != .Inline && x.cuts.len == 0 && x.node != w.s.d.html() && shows_frame(w.s.t, w.s.d, x, s)
+    // A filter that changes nothing opens no layer: `Css.needs_layer`.
+    s.backdrop_filter != 0 && (s.blend != .Normal || w.s.c.does_filter(s.filter)) && x.kind != .Inline && x.cuts.len == 0 && x.node != w.s.d.html() && shows_frame(w.s.t, w.s.d, x, s)
 }
 
 /// Shows what is below a box through its `backdrop-filter`, and then through the entry `filter` of `Css.filters`.
 fn Painter.glass(mut p: Painter, w: Scene, mut fonts: font.Fonts, b: BoxId, s: css.Style, f: Shape, filter: u32) {
     let effects = w.s.effects(mut fonts, w.images, b, s.backdrop_filter, p.m.scale(), true)
     for e in move w.s.effects(mut fonts, w.images, b, filter, p.m.scale(), true) { if e is .Plain(x) && !(x is .DropShadow(_)) { effects.push(.Plain(x)) } }
+    // What mixes with the glass needs one as well that leaves all as it is.
+    if effects.is_empty() && w.has_glass_apart(b) { effects.push(.Plain(.Opacity(1.0))) }
     p.canvas.filter_below(f.outer.rect(), f.radii, move effects, p.aside == b)
 }
 

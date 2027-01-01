@@ -55,6 +55,8 @@ test "glass in what has a clip-path or a filter sees no farther than that, also 
 test "only what is in a glass box throws its shadow and mixes with what is below, not what shines through" {
     for (how, want) in [
         ("", "b?"), ("filter: drop-shadow(0 20px 0 red)", "b?"), ("filter: drop-shadow(0 20px 0 red); background: green", "gr"), ("filter: opacity(0)", "??"),
+        ("filter: blur(0)", "b?"), ("filter: brightness(1) opacity(100%); background: #0f00", "b?"), ("filter: blur(0); opacity: 0.999", "b?"),
+        ("backdrop-filter: blur(0); filter: invert(1)", "b?"), ("backdrop-filter: blur(0); mix-blend-mode: difference; background: white", "b?"),
         ("mix-blend-mode: multiply", "b?"), ("mix-blend-mode: multiply; background: white", "b?"), ("mix-blend-mode: multiply; background: white; clip-path: inset(0)", "b?"),
     ] {
         for around in ["", "overflow: hidden; border-radius: 1px", "overflow: hidden; transform: translateX(1px)"] {
