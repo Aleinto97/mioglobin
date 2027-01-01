@@ -254,6 +254,14 @@ test "letters become one glyph across a soft hyphen, and are parted where a line
         for g in t.glyphs.slice(0, shown.len()) { letters.push_scalar(std.text.Char(g.id)) }
         assert "$text $width $letters" == "$text $width $shown" && named_boxes(d, c, t)[0].1.h == high
     }
+    // The least width of such text is that of the one glyph.
+    let fonts = fonts_of(even_font(500, 900, [], feature_table("latn", "liga", 4, two)))
+    let (d, c, t) = page_in(mut fonts, "p { width: min-content }", "<p id=a>af&shy;fa</p><p id=b>af&#8203;fa</p><p id=c>af&shy;aaa</p>", PAGE_VIEW)
+    assert "${[(r.w, r.h) for (_, r) in named_boxes(d, c, t)]}" == "[(20.0, 46.0), (20.0, 46.0), (30.0, 46.0)]"
+    // Nor in a word without an end, where it would take the square of its length.
+    let fonts = fonts_of(even_font(500, 900, [], feature_table("latn", "liga", 4, two)))
+    let (_, _, t) = page_in(mut fonts, "", "<p>${"f&shy;".repeat(20000)}</p>", PAGE_VIEW)
+    assert !t.glyphs.any({ g => g.id == 'F' })
 }
 
 test "letters don't join across a box or a line break" {

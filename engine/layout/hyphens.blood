@@ -86,9 +86,12 @@ fn Work.part_letters(mut w: Work, text: str, style: u32, first: u32, to: u32, se
         let places: Vec<u64> = if seam is .Some(x) { [x] } else { [begin + x.to_u64() for x in w.fonts.hyphens(text, begin, end, language, limits)] }
         let at = places[places.find_index({ x => x > a && x < b }) ?? continue]
         let (one, two, space): (Vec<font.Glyph>, Vec<font.Glyph>, Vec<font.Glyph>) = ([], [], [])
-        w.fonts.shape(q, size, text, begin, at, false, mut one)
-        w.fonts.shape(q, size, text, at, end, false, mut two)
-        w.fonts.shape(q, size, " ", 0, 1, false, mut space)
+        // Thousands of them in one endless word would take the square of its length.
+        if end - begin <= font.LONGEST_WORD {
+            w.fonts.shape(q, size, text, begin, at, false, mut one)
+            w.fonts.shape(q, size, text, at, end, false, mut two)
+            w.fonts.shape(q, size, " ", 0, 1, false, mut space)
+        }
         // shortcut: each part has to be one glyph, cut `ffi` in fonts without `fi`, too, once a page shows that
         if one.is_empty() || space.is_empty() || one[one.len() - 1].at != g.at || two.is_empty() || (if two.len() > 1 { two[1].at.to_u64() } else { end }) != b || space[0].face != g.face || k + 1 < all.len && all[k + 1] < b {
             if seam.is_none() { continue }

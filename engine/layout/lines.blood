@@ -1224,6 +1224,12 @@ fn Work.fill_line(
                     if any && word.before {
                         // Text that may be cut anywhere gets as narrow as without it.
                         let extra = if hyphen && !(goal == .Least && w.breaks_anywhere(item.style, space, goal)) { w.hyphen_width(sign) } else { 0.0 }
+                        // As in Chrome, letters that are one glyph across the mark stay that here, without a hyphen.
+                        let g = p.glyph_from(mark)
+                        if goal == .Least && w.double_at(g).is_some() {
+                            extra = 0.0
+                            mark_free = w.t.glyphs[g.to_u64()].advance
+                        }
                         let fits = solid + mark_free + extra <= room + slack
                         if fits { best = .Some(Stop { to: mark, width: w.ended(mark_x + mark_free, hang, trim, room) + mark_tail + extra, trim, hyphen, forced: false, narrow: false, late: NOWHERE }) }
                         else if best.is_none() {
