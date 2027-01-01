@@ -144,7 +144,7 @@ const MAX_FONT_ASKS: u32 = 1000
 priv const MOST_OUTLINES: u64 = 32 * 1024 * 1024
 
 /// Files with as much can have fonts that `font.lean` is for.
-priv const LARGE_FONT: u64 = 3 * 1024 * 1024
+priv const LARGE_FONT: u64 = 1_000_000
 
 /// A file of settings can have so many bytes.
 priv const MAX_SETTINGS: u64 = 256 * 1024
