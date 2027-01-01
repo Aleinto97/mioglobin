@@ -1784,6 +1784,8 @@ test "a right click where the bar is empty opens a menu of ours, and that of the
         ("top 240", (700.0, 18.0), (650.0, 281.0), "\"do\":\"menu\",\"x\":700,\"y\":18"), ("top 240", (700.0, 18.0), (650.0, 313.0), "\"do\":\"close\""),
         // Below the tabs at the side, and beside the page.
         ("side 240", (120.0, 250.0), (180.0, 408.0), "\"how\":\"top\""), ("side 240", (600.0, 3.0), (650.0, 24.0), "\"do\":\"new tab\""),
+        // Without room below it opens upwards, so that the mouse is over none of it.
+        ("side 240", (60.0, 555.0), (150.0, 534.0), "\"do\":\"close\""),
         // The address there has one of its own.
         ("side 240", (100.0, 50.0), (150.0, 71.0), "\"ui.copy\",\"params\":{\"text\":\"https://1.example/\""),
     ] {
