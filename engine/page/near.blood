@@ -1281,5 +1281,7 @@ priv fn Page.weigh_one(p: Page, mut all: Vec<(str, u64)>) {
     for c in p.screen.drafts { drafts += c.bitmap.pixels.cap() * 4 }
     all.push(("screen bands", bands))
     all.push(("screen drafts", drafts))
-    for (f, _) in p.screen.lent { all.append_move(f.weigh("lent")) }
+    for (f, _, _) in p.screen.lent { all.append_move(f.weigh("lent")) }
+    for f in p.near.handed { all.append_move(f.weigh("handed")) }
+    for o in p.near.orders { all.append_move(o.fonts.weigh("orders")) }
 }
