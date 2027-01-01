@@ -186,12 +186,10 @@ priv fn Facts.moved(mut f: Facts, shape: u32, slots: u32) {
 /// A register of the processor that is free, which the instruction at hand has then.
 fn Maker.take(mut m: Maker) -> u32 {
     for _ in 0..2 * ROWS {
-        let used = m.look.pins
-        for k in m.look.now.rows {
-            if k.x != NO { used |= 1u32 << k.x.to_u32() }
-            if k.slots != NO { used |= 1u32 << k.slots.to_u32() }
-        }
-        let free = FREE & ~used
+        // `NO` counts as a bit that nobody asks for.
+        let used = m.look.pins.to_u64()
+        for k in m.look.now.rows { used |= 1u64 << (k.x & 63).to_u32() | 1u64 << (k.slots & 63).to_u32() }
+        let free = FREE & ~(used & 0xFFFF_FFFF).to_u32()
         if free != 0 {
             let x = free.trailing_zeros()
             m.look.pins |= 1u32 << x
@@ -210,9 +208,9 @@ fn Maker.take(mut m: Maker) -> u32 {
 /// The same for a fraction.
 fn Maker.take_f(mut m: Maker) -> u32 {
     for _ in 0..2 * ROWS {
-        let used = m.look.pins_f
-        for k in m.look.now.rows { if k.f != NO { used |= 1u32 << k.f.to_u32() } }
-        let free = FREE_F & ~used
+        let used = m.look.pins_f.to_u64()
+        for k in m.look.now.rows { used |= 1u64 << (k.f & 63).to_u32() }
+        let free = FREE_F & ~(used & 0xFFFF_FFFF).to_u32()
         if free != 0 {
             let f = free.trailing_zeros()
             m.look.pins_f |= 1u32 << f
