@@ -2,7 +2,7 @@ namespace font
 
 
 /// The sample font with a weight from 100 to 900, by itself 400, and a slant from -10 to 0. In bold the
-/// right side of the box moves 60 to the right, and the second part of the third glyph 40 up.
+/// right side of the box moves 60 to the right, and the second part of the third glyph 40 up. Instead of the slant it can have sizes from 8 to 32.
 priv fn variable_font(more: Vec<(str, Vec<u8>)>, named: [i32] = [], second: str = "slnt") -> Vec<u8> {
     let plain = sample(letters())
     let tables: Vec<(str, Vec<u8>)> = []
@@ -14,7 +14,7 @@ priv fn variable_font(more: Vec<(str, Vec<u8>)>, named: [i32] = [], second: str 
     axes.push_bytes(b"wght")
     axes.push_bytes(words([100, 0, 400, 0, 900, 0, 0, 256]))
     axes.push_str(second)
-    axes.push_bytes(words([-10, 0, 0, 0, 0, 0, 0, 257]))
+    axes.push_bytes(words(if second == "opsz" { [8, 0, 14, 0, 32, 0, 0, 257] } else { [-10, 0, 0, 0, 0, 0, 0, 257] }))
     for weight in named { axes.push_bytes(words([2, 0, weight, 0, 0, 0])) }
     // The box: one set of changes, full at weight 1, for points 0 and 1 and the right edge, which is 5.
     // The other two points go along with the one they lie above.
@@ -152,10 +152,10 @@ test "the axis for the size goes by what it is without zoom" {
     let q = Query { families: f.family_list(["V"]), weight: 400, italic: false }
     let _ = f.metrics(q, 16.0)
     f.loaded(0, variable_font([], [], "opsz"))
-    // `faces_of` asks for 10 pixels, and these are quarters.
-    for (zoom, quarters) in [(1000u16, 40u16), (2000, 20), (500, 80), (0, 4000)] {
+    // `faces_of` asks for 10 pixels. Sizes beyond the ends of the axis look the same.
+    for (zoom, size) in [(1000u16, 10.0f32), (2000, 8.0), (500, 20.0), (0, 32.0), (694, 922.0 / 64.0)] {
         let face = faces_of(mut f, Query { zoom, ..q }, "A")[0]
-        assert f.faces[face].look.size == quarters
+        assert "$zoom ${f.faces[face].look.size.to_f32() / 64.0}" == "$zoom $size"
     }
 }
 

@@ -88,7 +88,7 @@ pub struct Face {
 pub struct Look {
     priv font: u32
     /// On the axes of a variable font: the weight, whether it is italic, and the size it is made for in
-    /// quarters of a pixel. 0 where the font has no such axis. The built-in font has a weight too.
+    /// 64ths of a pixel. 0 where the font has no such axis. The built-in font has a weight too.
     priv weight: u16
     priv stretch: u16 = 0
     priv tilted: bool
@@ -587,8 +587,8 @@ priv fn Source.span(s: Source) -> (u16, u16) { if s.weights.1 == 0 { (400, 400) 
 pub fn Fonts.stack(mut f: Fonts, q: Query, size: f32) -> u64 {
     let n = f.stack_for(q, 0)
     if !f.stacks[n].minds_size { return n }
-    // Fonts look different every quarter of a pixel, and small capitals with each size on the screen.
-    let steps = if q.caps != 0 { letter_size(size, f.grid) * 64.0 } else { (size * 4.0 + 0.5).floor() * 16.0 }
+    // Small capitals go by the size on the screen.
+    let steps = if q.caps != 0 { letter_size(size, f.grid) * 64.0 } else { (size * 64.0).round() }
     f.stack_for(q, steps.max(16.0).min(64000.0).to_u16())
 }
 
@@ -615,7 +615,7 @@ priv fn Fonts.stack_for(mut f: Fonts, q: Query, size: u16) -> u64 {
 /// The size of its text as `Look` has it.
 fn Fonts.look_size(f: Fonts, stack: u64) -> u16 {
     let s: view Stack = f.stacks[stack]
-    (s.size.to_f32() / if s.query.caps != 0 { f.grid } else { 1.0 } / 16.0 + 0.5).min(4000.0).to_u16()
+    (s.size.to_f32() / if s.query.caps != 0 { f.grid } else { 1.0 } + 0.5).min(64000.0).to_u16()
 }
 
 /// Works out the faces to try for a query: those of its families in order, then of the default ones.
@@ -734,7 +734,9 @@ fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16, nam
         look.adjust = if share.is_finite() { share.min(1000.0) } else { 1.0 }
         look.scale = look.adjust
     }
-    if x.axis("opsz") is .Some(_) && q.without & NO_OPTICAL == 0 { look.size = (size.to_f32() * look.adjust * 1000.0 / q.zoom.to_f32().max(1.0) + 0.5).min(4000.0).to_u16() }
+    if x.axis("opsz") is .Some(axis) && q.without & NO_OPTICAL == 0 {
+        look.size = (x.on_axis(axis, .Some(size.to_f32() / 64.0 * look.adjust * 1000.0 / q.zoom.to_f32().max(1.0))) * 64.0).round().max(1.0).min(64000.0).to_u16()
+    }
     look.exact = q.without & EXACT != 0
     look.whole = named && std.os.linux() && x.colors == .Strikes
     if q.palette != 0 && x.colors == .Layers { look.paints = f.paints_for(q.palette, f.sources[source].family, font) }
