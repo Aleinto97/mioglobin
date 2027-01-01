@@ -390,7 +390,9 @@ fn Maker.make_keen(mut m: Maker, vm: js.Vm, code: u32, from: u32, to: u32, first
     // Its scope, and what it got this time: who gets a function most likely gets that again.
     for i in 0..first.len { m.guess_is(i.to_u32(), first[i].bits) }
     m.look.roads[0] = .Bare
-    m.look.home = vm.exec.sources[vm.exec.codes[code].source].realm == vm.realm
+    let s: view js.Source = vm.exec.sources[vm.exec.codes[code].source]
+    // All realms share the scripts that are part of the engine.
+    m.look.home = s.realm == vm.realm && !s.builtin
     m.look.parts.push((code, from, to))
     m.find_heads(vm.exec)
     for pc in m.heads { m.look.roads[(pc - from).to_u64()] = .Bare }
