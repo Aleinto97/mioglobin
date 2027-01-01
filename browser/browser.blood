@@ -738,10 +738,13 @@ pub fn with_browser(move options: Options, body: (mut Browser) -> ()) -> Restart
                         let _ = profile.read_from(if id == 0 { name.clone() } else { "space-$id/$name" }, { data => (try network.load_cookies(data, user)).ok() })
                     }
                 }
-                let answers = "${cache_folder()}/answers/${file_name(profile.folder)}"
-                make_private(answers)
-                clean_leftovers(answers)
-                network.keep_answers(answers)
+                // Each start of a test suite has another folder, and nobody would take these away again.
+                if options.driver.is_none() {
+                    let answers = "${cache_folder()}/answers/${file_name(profile.folder)}"
+                    make_private(answers)
+                    clean_leftovers(answers)
+                    network.keep_answers(answers)
+                }
             }
             let installed: std.sync.Channel<(Vec<FontFile>, Vec<(str, str)>, bool)> = std.sync.Channel.new(4)
             let (folders, list) = (font_folders(), "${cache_folder()}/fonts")
