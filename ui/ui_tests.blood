@@ -910,7 +910,7 @@ test "a plugin whose plugin.json is in front is offered, and comes once somebody
         let (asked, wrong, name) = interface_told(and_then(news, plugin.replace("\"had\":null", "\"had\":$had")), [], [], 5000.0, "", 1, .None, 0, "{SIDE}", 600.0, 1.0, false, html)
         assert wrong == "" && asked.any({ x => x.contains("\"says\"") && x.contains(says) && x.contains(more) })
         // Narrator says the name of a question to its end, but of the words in it only the first line, whatever describes it (nine ways, 53054480935; the same in Chrome).
-        assert name.contains("Keys”? ") && name.contains("can: Read pages Send it to b.example")
+        assert name.contains("Keys”? ") && name.contains("can: Read pages. ${if more.contains("b.example") { "New: " } else { "" }}Send it to b.example.")
     }
 }
 
