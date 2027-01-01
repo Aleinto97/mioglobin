@@ -3049,18 +3049,22 @@ test "a finger on the bar: a tap goes to a tab, and else it takes one along, scr
     let cases: Vec<(Vec<str>, Vec<(f32, f32)>, str)> = [
         (few.clone(), [(300.0, 20.0)], "select {\"tab\":2}"), (few.clone(), [(100.0, 20.0), (110.0, 20.0), (250.0, 20.0), (400.0, 20.0)], "move {\"tab\":1,\"to\":1}"),
         (few.clone(), [(700.0, 20.0), (702.0, 20.0), (710.0, 25.0), (740.0, 40.0)], "ui.frame {\"do\":\"move\"}"), (few.clone(), [(100.0, 20.0), (100.0, 55.0), (100.0, 300.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":100,\"y\":300}, ui.put_back {}"),
-        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.put_back {}"), (many.clone(), [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""), (many, [(300.0, 20.0), (260.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
+        (few.clone(), [(100.0, 20.0), (100.0, 300.0), (100.0, 20.0)], "ui.carry {\"tab\":1,\"x\":6,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.put_back {}"), (many.clone(), [(300.0, 20.0), (280.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""), (many.clone(), [(300.0, 20.0), (260.0, 20.0), (200.0, 20.0), (100.0, 20.0)], ""),
         // One that went along with the mouse first hangs from it just as it was taken.
         (few.clone(), [(100.0, 20.0), (150.0, 20.0), (150.0, 300.0)], "ui.carry {\"tab\":1,\"x\":56,\"y\":5,\"width\":224,\"height\":31,\"left\":6,\"top\":5}, ui.let_go {\"x\":150,\"y\":300}, ui.put_back {}"),
     ]
-    for (states, places, want) in cases {
-        let (asked, wrong) = interface_with(states, places)
+    // At the side, where many scroll down.
+    let beside: Vec<(Vec<str>, Vec<(f32, f32)>, str)> = [
+        (few, [(100.0, 98.0), (100.0, 110.0), (100.0, 140.0), (100.0, 142.0)], "move {\"tab\":1,\"to\":1}, move {\"tab\":1,\"to\":1}"), (many, [(100.0, 300.0), (100.0, 260.0), (100.0, 200.0), (100.0, 150.0)], ""),
+    ]
+    for (side, all_of) in [("{SIDE}", cases), ("side 240", beside)] { for (states, places, want) in all_of {
+        let (asked, wrong, _) = interface_told(["{\"name\":\"state\",\"data\":$x}" for x in states], [], places, 1000.0, "", 1, .None, 0, side)
         let all = [std.json.Value.parse(x)? for x in asked]
         let found = ["${x.get("name")?.as_str() ?? ""} ${x.get("params")?.encode()}" for x in all if x.get("name")?.as_str() is .Some(name) && name is "select" | "move" | "ui.frame" | "ui.carry" | "ui.let_go" | "ui.put_back"]
         assert "$wrong${std.text.join(found, ", ")}" == want
         // The keyboard is the page's again.
         assert asked.any({ x => x.contains("ui.focus") })
-    }
+    } }
 }
 
 test "the icon is the logo in every size" {
