@@ -34,8 +34,10 @@ pub fn made_ahead(name: str, source: str) -> str {
         put_text(mut out, hidden)
         if hidden == "" { put_chars(mut out, whole.strs[whole.atoms[i].text.id].chars) }
     }
-    put(mut out, whole.strs.len() - KNOWN_TEXTS)
-    for s in whole.strs.view_of()[KNOWN_TEXTS..] {
+    // Behind them are cells that wait for more.
+    let texts = whole.strs.len() - whole.free_strs.len()
+    put(mut out, texts - KNOWN_TEXTS)
+    for s in whole.strs.view_of()[KNOWN_TEXTS..texts] {
         put(mut out, s.key.bits.to_u64())
         if s.key == NO_KEY { put_chars(mut out, s.chars) }
     }

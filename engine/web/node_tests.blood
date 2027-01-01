@@ -238,7 +238,7 @@ test "elements with a class are found in order, also hundreds of them that came 
     assert d.run(r##"
         document.body.innerHTML = '<ul id=l></ul><ol id=o></ol>'
         const wrong = [], check = what => { for (const root of [document, l, o]) { const want = [...root.querySelectorAll('*')].filter(e => e.classList.contains('t')), got = [...root.querySelectorAll('.t')]
-          if (want.length !== got.length || want.some((e, i) => e !== got[i]) || root.querySelector('.t') !== (want[0] ?? null) || [...root.querySelectorAll('li.t')].join() !== want.join()) wrong.push(what) } }
+          if (want.length !== got.length || want.some((e, i) => e !== got[i]) || root.querySelector('.t') !== (want[0] ?? null) || [...root.querySelectorAll('li.t')].some((e, i, all) => all.length !== want.filter(e => e.localName === 'li').length || e !== want.filter(e => e.localName === 'li')[i])) wrong.push(what) } }
         const add = (n, to = l) => { for (let i = 0; i < n; i++) { const e = document.createElement('li'); e.innerHTML = '<b class=t></b><i>x</i>'; e.className = i % 3 ? 't u' : 'u'; to.append(e) } }
         add(20); check('few'); add(100); check('more'); l.prepend(l.lastChild); check('one in front')
         for (let i = 0; i < 30; i++) l.children[i].remove(); check('some gone'); add(60); check('new ones with the numbers of others'); add(150, o); check('many')
