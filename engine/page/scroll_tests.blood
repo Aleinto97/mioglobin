@@ -246,6 +246,21 @@ test "a page comes back to its place, also when a picture above that comes late"
     }
 }
 
+test "under a driver each turn of the wheel gets all of its way, whatever comes below the mouse meanwhile" {
+    // The box could only scroll to the side, or takes the turns that come once it is there.
+    for inner in ["width: 3000px; height: 10px", "height: 9000px"] {
+        let html = "<style>body { margin: 0; height: 9000px } #top { height: 60px } #box { height: 3000px; overflow: auto }</style><div id=top></div><div id=box><p style='margin: 0; $inner'></div>"
+        let l = lab_of([("https://a.example/", html)], Opening { driven: .Some(""), ..Opening.blank() })
+        l.run(1000.0)
+        for _ in 0..10 {
+            l.roll(140.0, 0)
+            l.run(7.0)
+        }
+        l.run(1000.0)
+        assert "$inner ${l.eval("scrollY + box.scrollTop")}" == "$inner 1400"
+    }
+}
+
 /// How far the page is scrolled after so many milliseconds.
 priv fn Lab.at(mut l: Lab, ms: f64) -> f64 {
     l.run(ms)
