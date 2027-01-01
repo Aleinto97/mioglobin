@@ -1989,6 +1989,7 @@ pub fn Browser.answer(mut b: Browser, id: u32, text: Option<str>, password: str 
 /// Shows an address that somebody typed. If only what is behind the # is another, the page that is there scrolls to it.
 pub fn Browser.visit(mut b: Browser, id: u32, address: str, lead: Option<net.Initiator> = .None) needs { Machine } {
     let t = b.tab(id) ?? return
+    b.tabs[t].is_brought = false
     if b.tabs[t].going.is_some() || b.tabs[t].crashed != "" || !b.moves_page(b.tabs[t].live, typed(address)) { b.load(id, .None, typed(address), .Push, false, lead) }
 }
 

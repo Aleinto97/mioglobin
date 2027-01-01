@@ -131,6 +131,9 @@ test "the tabs of the last time wait while the user only looks at what another p
             b.newer.again = true
             assert [p.visits[0].0.clone() for p in b.tabs_to_keep() if p.was_open] == ["https://b.example/letter"]
             b.newer.again = false
+            // An address typed into that tab is where they went themselves.
+            b.visit(letter, "https://a.example/typed")
+            assert b.has_begun()
             let _ = b.pretend_tab("https://a.example/c")
             assert b.has_begun() && [p.visits[0].0.clone() for p in b.tabs_to_keep() if p.was_open] == ["https://b.example/letter", "https://a.example/c"]
             // Whoever never wants them back doesn't collect those of all days.
