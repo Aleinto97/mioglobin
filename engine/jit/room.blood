@@ -699,7 +699,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     if std.bytes.load_u64_le(bytes, x.free_objs.to_u64() + 8) != p.vm.free_objs.len() || std.mem.size_of<Vec<u32>>() != 24 || p.vm.free_slots.len() < 5 { return false }
     if std.bytes.load_u64_le(bytes, x.made.to_u64() + 8) != made + 1 || std.bytes.load_u64_le(bytes, x.made.to_u64() + 16) != made_room { return false }
     for k in 1..5u64 { if peek(lists + k * 24) != of_ids(p.vm.free_slots[k]) || peek(lists + k * 24 + 8) != p.vm.free_slots[k].len() { return false } }
-    if std.bytes.load_u64_le(bytes, x.code_len.to_u64()) != p.vm.exec.code.len() { return false }
+    if std.bytes.load_u64_le(bytes, x.code_len.to_u64()) != words + 1 { return false }
     is_found && bytes.len() <= 16_384 && x.itself < 1 << 24 && std.bytes.load_u64_le(bytes, x.places.to_u64() + 8) == p.vm.exec.machine.places.len()
 }
 
