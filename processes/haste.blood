@@ -23,8 +23,8 @@ struct Clamp {
 /// Of the first thread of a process, or of the one that calls it for 0. Those that it starts are for themselves. A kernel that doesn't know this leaves it as it was.
 pub fn hurry(pid: i32, on: bool) needs { Pairs } {
     if !(std.os.target() is .Linux) { return }
-    // `sched_setattr`. Only what it counts as at least, and not for the threads that come from it.
-    let (call, own, keeps, least) = (if std.os.host_cpu() is .Aarch64 { 274i64 } else { 314 }, 0x01u64, 0x18u64, 0x20u64)
+    // `sched_setattr`, for an ordinary thread as it is: only what it counts as at least, and not for the threads that come from it. The kernel minds the last of these only if it hears what sort of thread that is.
+    let (call, own, keeps, least) = (if std.os.host_cpu() is .Aarch64 { 274i64 } else { 314 }, 0x01u64, 0x10u64, 0x20u64)
     let _ = try Pairs.syscall(call, pid.to_i64(), Clamp { flags: own | keeps | least, least: if on { 1024u32 } else { 0 } }, 0)
 }
 
