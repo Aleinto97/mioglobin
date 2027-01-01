@@ -275,6 +275,8 @@ pub struct Dom {
     pub ties: u64 = 0
     /// How often in a row HTML from scripts was nothing for `htm.read_plain`.
     pub strange: u32 = 0
+    /// And for `htm.read_plain_page`.
+    pub strange_pages: u32 = 0
     /// Goes up only when something changes that layout reads by itself: text, what is in controls, and
     /// attributes that aren't just for selectors.
     pub content_version: u64

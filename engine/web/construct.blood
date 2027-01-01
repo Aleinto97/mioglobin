@@ -281,6 +281,12 @@ priv fn need_html(mut p: page.Page, doc: dom.NodeId, name: str) fails { js.Throw
 /// Parses `text` as the HTML of a document that scripts made. Its scripts never run. `is_new`: for `parseHTML` and its kin, where templates can
 /// become shadow roots.
 priv fn write_to(mut p: page.Page, doc: dom.NodeId, text: str, is_new: bool, how: Reading = Reading {}) {
+    // Most of what scripts have read is rows of what goes into the page then: see `parse_html`.
+    if !is_new && !how.cleans && (p.dom.strange_pages < 4 || p.dom.strange_pages % 8 == 0) && p.dom.nodes[doc.i].first.is_none() && htm.read_plain_page(mut p.dom, text, doc) {
+        p.dom.strange_pages = 0
+        return
+    }
+    p.dom.strange_pages = p.dom.strange_pages.wrapping_add(1)
     let parser = htm.Parser.new()
     parser.root = doc
     if is_new { parser.allow_shadows() }

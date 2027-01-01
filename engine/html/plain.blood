@@ -120,19 +120,39 @@ priv fn read_attrs(text: str, from: u64, is_void: bool, mut attrs: Vec<dom.Attr>
 
 /// A fragment with what `text` means inside an element that `is_plain_around` something, or `None` if that takes a whole parser.
 pub fn read_plain(mut d: dom.Dom, text: str, doc: dom.NodeId) -> Option<dom.NodeId> {
-    let (before, loads): (u64, Vec<dom.NodeId>) = (d.news.len(), [])
-    let made = read_all(mut d, text, doc, mut loads)
+    let (before, loads, root): (u64, Vec<dom.NodeId>, dom.NodeId) = (d.news.len(), [], d.add(.Fragment))
+    let is_plain = read_all(mut d, text, 0, root, doc, mut loads).is_some()
     // The page only hears of what loads outside of the tree, too, and of that only if all of it is for here.
     d.news.truncate(before)
-    if made.is_some() { d.news.append_move(move loads) }
-    made
+    if !is_plain { return .None }
+    d.news.append_move(move loads)
+    .Some(root)
 }
 
-priv fn read_all(mut d: dom.Dom, text: str, doc: dom.NodeId, mut loads: Vec<dom.NodeId>) -> Option<dom.NodeId> {
+/// The same for a whole document, `doc`, that has nothing in it yet, if all that `text` says belongs into its body. Answers whether that was so.
+pub fn read_plain_page(mut d: dom.Dom, text: str, doc: dom.NodeId) -> bool {
     let b: [u8] = text
-    let at: u64 = 0
+    // Blanks in front of everything are nothing. What can be in a head as well would go there, and a reference could stand for a blank.
+    let from = skip_spaces(b, 0)
+    if from == b.len() || b[from] == '&' || text.matches_at(from, "<!") || text.matches_at(from, "<style") { return false }
+    let (before, body): (u64, dom.NodeId) = (d.news.len(), d.new_element("body"))
+    let is_plain = read_all(mut d, text, from, body, doc, mut []).is_some()
+    d.news.truncate(before)
+    if !is_plain { return false }
+    let (html, head) = (d.new_element("html"), d.new_element("head"))
+    d.append_new(html, head)
+    d.append_new(html, body)
+    // Without a doctype.
+    d.nodes[doc.i].flags |= dom.QUIRKY
+    d.append(doc, html)
+    true
+}
+
+/// Reads what stands from `from` on into `root`, which is new.
+priv fn read_all(mut d: dom.Dom, text: str, from: u64, root: dom.NodeId, doc: dom.NodeId, mut loads: Vec<dom.NodeId>) -> Option<()> {
+    let b: [u8] = text
+    let at = from
     if std.bytes.find_byte2(b, 0, b.len(), '\r', 0) < b.len() { return .None }
-    let root = d.add(.Fragment)
     let (open, inside): (Vec<(dom.NodeId, dom.Tag)>, dom.NodeId) = ([(root, .Other)], root)
     while at < b.len() {
         if b[at] != '<' {
@@ -193,5 +213,5 @@ priv fn read_all(mut d: dom.Dom, text: str, doc: dom.NodeId, mut loads: Vec<dom.
     }
     d.tree_version += 1
     d.version += 1
-    .Some(root)
+    .Some(())
 }
