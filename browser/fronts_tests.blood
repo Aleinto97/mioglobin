@@ -374,6 +374,20 @@ test "the tabs of the last time come back in their windows" {
     } }
 }
 
+test "a page that can't be opened leaves the tab the name that it had" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        with_lab(true) { mut b =>
+            let (id, number) = b.pretend_tab("https://a.example/rota")
+            b.say(number, .Title("Rota"))
+            b.reload(id)
+            let next = if b.tabs[b.tab(id) ?? 0].going is .Some(g) { g.page } else { 0 }
+            b.arrive(next, .Failed { id: 0, message: "Could not connect to a.example" })
+            b.say(next, .Title("Can't open it"))
+            assert b.tabs[b.tab(id) ?? 0].name() == "Can't open it" && [p.visits[0].1.clone() for p in b.tabs_to_keep()] == ["Rota"]
+        }
+    } }
+}
+
 test "the next window is as the last one was" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sockets, Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         with_lab(true) { mut b =>
