@@ -5026,11 +5026,13 @@ function draw_parts() {
     if (had) list.querySelector('[aria-current]')?.focus()
 }
 const is_calm = matchMedia('(prefers-reduced-motion: reduce)')
+let own_part = null
 function mark_part() {
     const all = [...$('parts').firstChild.children], top = settings.getBoundingClientRect().top + 90, is_end = settings.scrollTop + settings.clientHeight >= settings.scrollHeight - 2
-    // At the end several stand below one another. There it is the one that somebody went to, if they did.
-    const own = document.activeElement.closest('#settings section'), is_seen = own?.getBoundingClientRect().top > top - 90
-    const now = is_end && settings.scrollTop ? all.find(e => is_seen && e.section === own) ?? all.at(-1) : all.findLast(e => e.section.getBoundingClientRect().top < top) ?? all[0]
+    // At the end several stand below one another. There it is the one that somebody went to last, if they did, also while a menu has the keyboard.
+    own_part = document.activeElement.closest('#settings section') ?? own_part
+    const is_seen = own_part?.getBoundingClientRect().top > top - 90
+    const now = is_end && settings.scrollTop ? all.find(e => is_seen && e.section === own_part) ?? all.at(-1) : all.findLast(e => e.section.getBoundingClientRect().top < top) ?? all[0]
     for (const e of all) e === now ? e.setAttribute('aria-current', 'true') : e.removeAttribute('aria-current'), e.tabIndex = e === now ? 0 : -1
 }
 for (const kind of ['scroll', 'focusin']) $('settings').addEventListener(kind, mark_part)
