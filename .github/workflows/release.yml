@@ -28,6 +28,9 @@ jobs:
         run: |
           tar -xzf out/mioglobin.tar.gz -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/bin/mio" --once open "data:text/html,<button>Hello</button>" | tee /dev/stderr | grep -q 'button "Hello"'
+          # A loop that takes half a second without machine code for scripts, and some 30 ms with it.
+          took=$("$RUNNER_TEMP/bin/mio" --once open about:blank then eval "(() => { const f = n => { let s = 0; for (let i = 0; i < n; i++) s += i & 7; return s }; const t = performance.now(); f(2e7); return (performance.now() - t).toFixed(0) + ' ms' })()" | grep -o '[0-9]* ms')
+          echo "$took"; [ "${took%% *}" -lt 250 ]
           [ "$GITHUB_REF_TYPE" != tag ] || [ "$("$RUNNER_TEMP/bin/mio" --version)" = "mio ${GITHUB_REF_NAME#v}" ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref_type != 'tag'
