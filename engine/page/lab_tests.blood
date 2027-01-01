@@ -5364,6 +5364,13 @@ test "scripts hear of the mouse once for each picture, and of all the places whe
     assert l.eval("[moves.length > 4 && moves.length < 9, moves.at(-1), all.length, clicks].join()") == "\"true,120,101,1\""
 }
 
+test "a link or another piece of a line goes along with the mouse with its words, on each of its lines, and without those beside it" {
+    let l = played("<style>* { margin: 0 } p { font-size: 60px; color: #00a } a { color: #a00 } mark { background: #0a0 }</style><p>Some <mark><a id=a href=/b>words<br>and</a></mark> more")
+    let (_, b) = l.p.capture(l.p.dom.by_id("a", dom.DOCUMENT), std.f32.INFINITY, 800.0)
+    let (half, reds) = (b.pixels.len() / 2, [i for i in 0..b.pixels.len() if b.pixels[i] == 0xFFAA_0000])
+    assert reds.len() > 0 && reds[0] < half && reds[reds.len() - 1] >= half && !b.pixels.contains(0xFF00_00AA) && !b.pixels.contains(0xFF00_AA00)
+}
+
 test "what goes along with the mouse is how something looked when the drag began, or what setDragImage says" {
     let l = played("<style>* { margin: 0 } div { width: 60px; height: 40px; background: #0a0 } .lifted { position: absolute; top: 0; width: 30px; height: 40px }</style><div id=a draggable=true></div><div id=b draggable=true style='background: #00a; box-shadow: 10px 0 #a00'></div><div draggable=true style='width: 2000px'></div>
         <div draggable=true style='position: relative; background: none'><i class=lifted style='z-index: 1; left: 30px; background: #a00'></i><i class=lifted style='z-index: -1; left: 0; background: #00a'></i></div>
