@@ -121,15 +121,18 @@ priv fn Lab.device_does(mut l: Lab, type: str, devices: str, actions: str, numbe
     devices
 }
 
-test "a test suite types on without a frame for each letter, also where something moves all the time" {
+test "a test suite types and clicks on without a frame for each letter and step, also where something moves all the time" {
     let l = played("<input id=t><script>const go = () => { t.title = performance.now(); requestAnimationFrame(go) }; go()</script>")
     let _ = l.eval("t.focus()")
     let null = std.json.Value.Null
-    let plan = std.json.Value.parse(l.ask(.Drive { name: "actions", params: r##"{"devices":null,"actions":[{"type":"key","id":"k","actions":[{"type":"keyDown","value":"a"}]}]}"## }, 20.0)) ?? null.clone()
-    let (devices, tick) = ((plan.get("devices") ?? null.clone()).encode(), ((plan.get("ticks") ?? null.clone()).at_view(0) ?? null).encode())
-    let took: Vec<f64> = []
-    for goes_on in [true, false] { took.push(l.time_of(.Drive { name: "tick", params: "{\"devices\":$devices,\"tick\":$tick,\"goesOn\":$goes_on}" }, 1.0)) }
-    assert took[0] < 5.0 && took[1] > 10.0 && l.eval("t.value") == "\"aa\""
+    for (type, action) in [("key", "{\"type\":\"keyDown\",\"value\":\"a\"}"), ("pointer", to(5, 5))] {
+        let plan = std.json.Value.parse(l.ask(.Drive { name: "actions", params: "{\"devices\":null,\"actions\":[{\"type\":\"$type\",\"id\":\"k\",\"actions\":[$action]}]}" }, 20.0)) ?? null.clone()
+        let (devices, tick) = ((plan.get("devices") ?? null.clone()).encode(), ((plan.get("ticks") ?? null.clone()).at_view(0) ?? null).encode())
+        let took: Vec<f64> = []
+        for goes_on in [true, false] { took.push(l.time_of(.Drive { name: "tick", params: "{\"devices\":$devices,\"tick\":$tick,\"goesOn\":$goes_on}" }, 1.0)) }
+        assert took[0] < 5.0 && took[1] > 10.0
+    }
+    assert l.eval("t.value") == "\"aa\""
 }
 
 test "a key that a test suite presses with Shift is told as the suite named it" {
