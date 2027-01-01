@@ -687,6 +687,10 @@ priv fn edit_host(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> bool
     let at = point_in(f, p.dom, from)
     // Behind a picture, text goes on in the same formatting.
     if from == to && ends(p) is .Some(s) && p.dom.is_element(s.1.node) && s.1.at > 0 && is_object(p, p.dom.child_at(s.1.node, s.1.at - 1)) { at = s.1 }
+    if from == to && !is_delete && type != "insertParagraph" && ends(p) is .Some(s) && s.0 == s.1 {
+        let box = empty_box(mut p, s.1.node, n)
+        if box.is_some() { at = dom.Point { node: box, at: 0 } }
+    }
     if from != to {
         // A link goes with its text, unless other text takes that place and only that.
         let before = if first is .Some(x) { look_around(mut p, n, x.node, !is_delete && !(type is "insertParagraph" | "insertLineBreak")) } else { [] }
@@ -740,6 +744,18 @@ priv fn edit_host(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> bool
     p.web.input.goal = .None
     keep(mut p, n)
     true
+}
+
+/// The empty box in a line around `n`, such as the place for a formula in an editor, if it shows. As in Chrome what is typed there stays in it: site/js/emptybox2.html.
+priv fn empty_box(mut p: page.Page, n: dom.NodeId, root: dom.NodeId) -> dom.NodeId {
+    let at = n
+    while at.is_some() && at != root && !(has_style(p, at) && p.css.style(at).display is .InlineBlock | .InlineFlex | .InlineGrid) { at = p.dom.nodes[at.i].parent }
+    if at.is_none() || at == root || p.css.style(at).visibility != .Visible { return dom.NONE }
+    let pieces = flatten(p, at).pieces
+    if pieces.len() != 1 || pieces[0].kind != .Empty || pieces[0].node != at { return dom.NONE }
+    p.update_layout()
+    let b = p.tree.of_node.get_cloned(at.i.to_u64()) ?? return dom.NONE
+    if b.is_some() && p.tree.boxes[b.i].width > 0.0 && p.tree.boxes[b.i].height > 0.0 { at } else { dom.NONE }
 }
 
 /// The link around `n` that goes once somebody types over all of it. As in Chrome one stays that is a single text right behind other text
