@@ -1700,7 +1700,7 @@ test "with the tabs at the side the bookmarks of the bar are behind one row, if 
     let there = [("${hemo.BAR}/Work", ""), ("${hemo.BAR}/Work", "https://a.example/"), (hemo.BAR, "https://b.example/")]
     let all = [hemo.Pin { folder: folder.clone(), is_folder: url == "", url: url.clone(), title: "", icon: "", is_shut: false } for (folder, url) in there]
     let (some, none) = ("{\"name\":\"kept\",\"data\":${describe_kept(all, [hemo.Space {}])}}", "{\"name\":\"kept\",\"data\":${describe_kept([], [hemo.Space {}])}}")
-    let (keys, tries) = ("{\"name\":\"bar\",\"data\":null}", "{\"name\":\"try\",\"data\":null}")
+    let (kept, keys, tries) = (some.clone(), "{\"name\":\"bar\",\"data\":null}", "{\"name\":\"try\",\"data\":null}")
     let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => { run('ui.says', { row: $('books').offsetHeight > 0 }); $('books').click() })")
     let cases: Vec<(str, Vec<str>, str, str, str)> = [
         ("side 240 bar", [some.clone(), tries.clone()], "\"row\":true", "", "Work"), ("side 240 bar", [some.clone(), tries.clone()], "\"row\":true", "→", "a.example"),
@@ -1713,6 +1713,13 @@ test "with the tabs at the side the bookmarks of the bar are behind one row, if 
         let (asked, wrong, here) = interface_told(told, [], [], 1000.0, typed, 1, .None, 0, side, 600.0, 1.0, false, html)
         assert "$wrong${asked.any({ x => x.contains("ui.says") && x.contains(row) })} ${here.contains(heard)} $side$typed" == "true true $side$typed"
     }
+    // A link of a page goes in there as well, and so does the button in front of the address.
+    for (x, y, wanted) in [(60u32, 94u32, "\"ui.pin\",\"params\":{\"what\":\"https://c.example/\",\"into\":\"Bookmark bar\""), (60, 300, "\"ui.open\""), (400, 94, "\"ui.open\"")] {
+        let (asked, wrong, _) = interface_told([state.clone(), kept.clone(), "{\"name\":\"dropped\",\"data\":{\"url\":\"https://c.example/\",\"name\":\"See\",\"x\":$x,\"y\":$y}}"], [], [], 1000.0, "", 1, .None, 0, "side 240 bar")
+        assert wrong == "" && asked.count({ x => x.contains("ui.pin") || x.contains("ui.open") }) == 1 && asked.any({ x => x.contains(wanted) })
+    }
+    let (asked, wrong, _) = interface_told([state, kept], [], [(26.0, 58.0), (40.0, 70.0), (60.0, 94.0)], 1000.0, "", 0, .None, 0, "side 240 bar")
+    assert wrong == "" && asked.any({ x => x.contains("\"ui.pin\",\"params\":{\"tab\":1,\"into\":\"Bookmark bar\"") })
 }
 
 test "whoever holds a tab sees where the first one goes that stays, and nothing moves for that" {

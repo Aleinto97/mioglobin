@@ -3106,8 +3106,8 @@ priv fn Shell.move_mouse(mut s: Shell, mut d: Desktop, mut b: hemo.Browser, m: p
     s.hold_over(mut b, if is_ours && pulls { .Some((m.x, m.y)) } else { .None })
     // The page beside this one gets it as another program does.
     if pulls && (s.is_outside(d, m.x, m.y) || !is_ours && s.page_of(s.tab_at(m.x)) != s.under()) && s.give_away(mut d, mut b) { return }
-    // The bar of bookmarks shows where a link would go.
-    if m.kind == .Move && d.side.bar && m.y < s.top + 60.0 && s.drags is .Some(x) && x.url != "" { s.tell(mut b, "hovers", "{\"x\":${m.x},\"y\":${m.y}}") }
+    // The bar of bookmarks shows where a link would go, and so does their row at the side.
+    if m.kind == .Move && d.side.bar && (m.y < s.top + 60.0 || m.x < s.left + 60.0) && s.drags is .Some(x) && x.url != "" { s.tell(mut b, "hovers", "{\"x\":${m.x},\"y\":${m.y}}") }
     let (x, y) = s.place(b, m.x, m.y)
     b.send(s.under(), .Mouse(page.Mouse { x, y, clicks: if m.kind == .Down { std.num.max(m.clicks, 1) } else { m.clicks }, ..m }))
 }
