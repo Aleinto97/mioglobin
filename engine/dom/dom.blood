@@ -251,8 +251,8 @@ pub struct Dom {
     pub tags: Map<str, Tag>
     /// Elements by id, in no particular order; `by_id` picks the first in the tree. And those that somebody looks for by their name.
     priv ids: Map<u32, Vec<NodeId>>
-    /// Those with a class, by its word, as long as they are few. `[NONE]` for all others. Scripts look for some of them again and again, in pages with 10,000 elements.
-    priv few_of: Map<u32, Vec<NodeId>> = Map.new()
+    /// Those with a class, by its word, as long as they are few. Scripts look for some of them again and again, in pages with 10,000 elements.
+    priv few_of: Map<u32, Few> = Map.new()
     /// Those with one of the attributes that somebody looked for by its value last: programs find the row of a table by its `data-id`, one after the other. See `with_attr`.
     priv having: Vec<Having> = []
     /// Documents without a proper doctype use old rules for sizes and unitless lengths.
@@ -1091,30 +1091,56 @@ pub fn Dom.called(d: Dom, word: Word, root: NodeId) -> Vec<NodeId> {
 
 priv fn Dom.has_name(d: Dom, n: NodeId, word: Word) -> bool { d.nodes[n.i].space == .Html && d.attr(n, "name") is .Some(name) && name == d.words.text(word) }
 
-/// The same for a class.
-pub fn Dom.with_class(d: Dom, class: Word, root: NodeId) -> Option<Vec<NodeId>> {
-    let out: Vec<NodeId> = []
-    let .Some(found) = d.few_of.get_view(class.id) else { return .Some(out) }
-    for i in 0..found.len() {
-        let n = found[i]
-        if n.is_none() { return .None }
-        if d.has_class(n, class) && d.is_inside(n, root) && !out.contains(n) { out.push(n) }
+/// The same for a class. Nothing if more than `most` have it, or had it lately.
+pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLASS) -> Option<Vec<NodeId>> {
+    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
+    let .Some(few) = d.few_of.get_view(class.id) else { return .Some(out) }
+    if few.most == 0 || few.nodes.len() > most { return .None }
+    // Most came one after the other, and it only takes a look at the ways up from both to see that.
+    let (in_order, steps) = (true, 0u64)
+    for n in few.nodes {
+        if !d.has_class(n, class) { continue }
+        way.clear()
+        let at = n
+        while at.is_some() && at != root {
+            way.push(at)
+            at = d.nodes[at.i].parent
+        }
+        if at.is_none() { continue }
+        in_order = in_order && (out.is_empty() || d.goes_on(last, way, mut steps))
+        out.push(n)
+        std.mem.swap(mut last, mut way)
     }
-    // Most came one after the other.
-    let (i, last): (u64, Vec<NodeId>) = (1, if out.len() > 1 { d.path(out[0]) } else { [] })
-    while i < out.len() {
-        let next = d.path(out[i])
-        if !d.parts_before(last, next) { break }
-        last = move next
-        i += 1
-    }
-    if i < out.len() {
+    if !in_order {
+        // Some are there more than once.
+        out.sort_by { a, b => a.i.cmp(b.i) }
+        out.dedup()
         // Whoever goes through all of the tree has them as soon.
         if out.len() > MOST_SORTED { return .None }
         out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } }
     }
     .Some(out)
 }
+
+/// Whether a node comes after another one in the document, by the ways up from both to the same root, without that. `steps` counts those over siblings: there may be many.
+priv fn Dom.goes_on(d: Dom, last: [NodeId], way: [NodeId], mut steps: u64) -> bool {
+    let (i, k) = (last.len, way.len)
+    while i > 0 && k > 0 && last[i - 1] == way[k - 1] {
+        i -= 1
+        k -= 1
+    }
+    if i == 0 || k == 0 { return k > 0 }
+    let at = d.nodes[last[i - 1].i].next
+    while at.is_some() && steps < 20_000 {
+        if at == way[k - 1] { return true }
+        at = d.nodes[at.i].next
+        steps += 1
+    }
+    false
+}
+
+/// The elements that got a class, in the order in which they did, and how many of them make it time to look which are gone. 0 once they are too many to be kept.
+priv struct Few { nodes: Vec<NodeId> = [], most: u64 = 128 }
 
 /// For `Dom.having`: the elements with an attribute.
 priv struct Having {
@@ -1955,8 +1981,8 @@ pub fn Dom.index_id(mut d: Dom, n: NodeId) {
     if d.nodes[n.i].space == .Html { d.index_word(n, d.words.loose_word(d.attr_or_empty(n, "name"))) }
 }
 
-/// With more elements than this in one class, or half of that once some are gone, looking at each in the document is as quick.
-const FEW_OF_CLASS: u64 = 256
+/// With more elements than this in one class looking at each in the document is as quick.
+pub const MOST_OF_CLASS: u64 = 2048
 const MOST_SORTED: u64 = 48
 
 /// How many names of fields that scripts asked for stay at the most.
@@ -1994,17 +2020,19 @@ pub fn Dom.forget_words(mut d: Dom) {
 pub fn Dom.index_classes(mut d: Dom, n: NodeId) {
     for k in 0..d.nodes[n.i].classes.len() {
         let word = d.nodes[n.i].classes[k]
-        let i = d.few_of.ensure(word.id, [])
-        let count = d.few_of.values_view()[i].len()
-        if count > 0 && d.few_of.values_view()[i][0].is_none() { continue }
-        if count < FEW_OF_CLASS {
-            d.few_of.push_at(i, n)
-            continue
-        }
+        let (enough, is_out) = (false, false)
+        let _ = d.few_of.ensure(word.id, Few {})
+        let _ = d.few_of.modify(word.id, { mut f =>
+            is_out = f.most == 0
+            if !is_out { f.nodes.push(n) }
+            enough = !is_out && f.nodes.len() >= f.most
+        })
+        if !enough { continue }
         // Elements that are gone, or have other classes by now, are still in the list, and some more than once.
-        let kept: Vec<NodeId> = [n]
-        for x in d.few_of.values_view()[i] { if d.has_class(x, word) && !kept.contains(x) { kept.push(x) } }
-        d.few_of.insert(word.id, if kept.len() > FEW_OF_CLASS / 2 { [NONE] } else { move kept })
+        let (kept, seen): (Vec<NodeId>, Set<u32>) = ([], Set.new())
+        if d.few_of.get_view(word.id) is .Some(f) { for x in f.nodes { if d.has_class(x, word) && seen.insert(x.i) { kept.push(x) } } }
+        let most = 2 * kept.len()
+        d.few_of.insert(word.id, if most > 2 * MOST_OF_CLASS { Few { nodes: [], most: 0 } } else { Few { nodes: move kept, most: std.num.max(most, 128) } })
     }
 }
 
