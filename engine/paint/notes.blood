@@ -52,7 +52,7 @@ priv enum Note {
     Layer { opacity: f32, effects: Vec<Effect>, place: Matrix, ground: Ground }
     PopMixed(u64)
     PopMask(bool, u64)
-    JoinMasks(css.Composite, bool)
+    JoinMasks(css.Composite, bool, Option<(Rect, Radii)>)
     FilterBelow { r: Rect, radii: Radii, effects: Vec<Effect>, own: bool }
     /// From one place in `Notes.letters` up to another. With a `width` that is above 0 only their edges, and with `flat` in one colour.
     Letters { from: u64, to: u64, size: f32, x: f32, y: f32, width: f32, color: css.Color, flat: bool }
@@ -259,7 +259,7 @@ pub fn Canvas.play(mut c: Canvas, n: Notes, mut fonts: font.Fonts) {
             .PopMixed(how) => c.pop_mixed(how)
             .PopMask(bright, key) => c.pop_mask(bright, key)
             .Recall(key, behind) => if behind > i && c.recall_mask(key) { i = behind }
-            .JoinMasks(how, bright) => c.join_masks(how, bright)
+            .JoinMasks(how, bright, own) => c.join_masks(how, bright, own)
             .FilterBelow { r, radii, effects, own } => c.filter_below(r, radii, effects.clone(), own)
             .Letters { from, to, size, x, y, width, color, flat } => {
                 let glyphs = n.letters.view_of()[from..to]

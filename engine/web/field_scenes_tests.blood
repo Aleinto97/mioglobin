@@ -790,6 +790,8 @@ test "a number that a script calculated is on its step, though it is beside it b
 = yes 3.31,yes 435.01,yes 0.31,no 3.31,yes 1001.5
 > by('n').step = 2; by('n').max = 5; [5.5, 9].map(x => { by('n').value = x; by('n').stepUp(); return by('n').value }).join()
 = 4,4
+> const f = by('n'); f.max = ''; f.value = 4; f.stepUp(undefined); const up = f.value; f.stepDown(undefined); f.stepDown(undefined); [up, f.value].join()
+= 6,2
 "##) == ""
 }
 
@@ -1222,9 +1224,16 @@ key Backspace
 """) == ""
     // One that comes first, with something behind it. A place that a script names there means what comes next.
     assert play("""
-$look<div id=e contenteditable><table id=t><tr><td>a<td>b</table><p id=p>two</p></div>
+$look<div id=e contenteditable><table id=t><colgroup><col><col></colgroup><tr><td>a<td>b</table><p id=p>two</p></div>
 $more
 > getSelection().collapse(cell(0), 0)
+key ArrowLeft
+> at()
+= e 0
+key ArrowRight
+> at()
+= a 0
+> document.querySelector('colgroup').remove()
 key ArrowLeft
 > at()
 = e 0
@@ -1247,4 +1256,12 @@ key z
 > html()
 = x<table id="t">ab</table><p id="p">ztwo</p>
 """) == ""
+}
+
+test "an output that says the same already keeps its text node" {
+    assert play(r##"
+<form id=f><output id=o>a</output></form>
+> const o = by('o'), t = o.firstChild; by('f').reset(); o.value = 'a'; const same = o.firstChild === t; o.value = 'b'; by('f').reset(); [same, o.firstChild === t, o.textContent].join()
+= true,false,a
+"##) == ""
 }

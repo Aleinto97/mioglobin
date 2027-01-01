@@ -119,6 +119,18 @@ test "scripts build and take apart a tree" {
     assert d.get(ul, "firstChild")? == js.NULL
 }
 
+test "a copy of an attribute has its value, and is nobody's" {
+    let d = Desk.new()
+    let one = d.add(d.body, "p")?
+    d.put(one, "title", "a b")?
+    let own = d.ask(one, "getAttributeNode", ["title"])?
+    for copy in [d.call(own, "cloneNode", [])?, d.call(d.document, "importNode", [own])?] {
+        assert d.text(copy, "name")? == "title" && d.text(copy, "value")? == "a b" && d.get(copy, "ownerElement")? == js.NULL
+        d.put(copy, "value", "c")?
+        assert d.text(one, "title")? == "a b"
+    }
+}
+
 test "what can't be in the tree fails with the right error" {
     let d = Desk.new()
     let div = d.add(d.body, "div")?
@@ -424,6 +436,8 @@ test "tables make their parts" {
     let cell = d.call(row, "insertCell", [])?
     let _ = d.call(row, "insertCell", [js.ZERO])?
     assert d.text(cell, "cellIndex")? == "1" && d.text(d.get(row, "cells")?, "length")? == "2"
+    let last = d.call(row, "insertCell", [js.UNDEFINED])?
+    assert d.text(last, "cellIndex")? == "2"
     let head = d.call(table, "createTHead", [])?
     let top = d.call(head, "insertRow", [])?
     assert d.get(table, "firstChild")? == head && d.text(top, "rowIndex")? == "0" && d.text(row, "rowIndex")? == "1"
@@ -506,6 +520,10 @@ test "the text of an element is what the page shows" {
         ("<style>p { display: inline }</style><div><p>Note</p>\n<p>In <b>this</b></p> case</div>", "Note\n\n \n\nIn this\n\n case"), ("<style>p { display: inline }</style><div><p>\na\n</p>\n<p> b </p></div>c", "a \n\nb\n\nc"),
         ("<div style='visibility: hidden'><p><b style='visibility: visible'>a</b></p>\n<div style='visibility: visible'>b</div></div>", "a\nb"),
         ("a<optgroup>b</optgroup>c", "a\nb\nc"), ("<table style='white-space: pre'> <td>a</td> </table>", "a"), ("<script style='display: block'>a</script>", "a"),
+        // The line goes on around a float and an absolute box, with its spaces, but not in a flex box.
+        ("foo <i style='float: left'>bar</i> baz", "foo \nbar\nbaz"), ("foo <i style='position: absolute'>a <i style='float: left'>b</i> c</i> baz <i style='float: left'>d</i> ", "foo \na \nb\nc\nbaz\nd"),
+        ("a<i style='float: left'></i> <i style='float: left'></i>b<i style='float: left'></i> c", "a\n \nb\n c"), ("a <i style='float: left'>b</i><br>c <i style='float: left; visibility: hidden'>x</i> d", "a\nb\n\nc d"),
+        ("<div style='display: flex'>a <i style='position: absolute'>b</i> c</div>", "a\nb\nc"),
         // What is hidden ends no line and no cell.
         ("x<span style='visibility: hidden'>a<br><b style='visibility: visible'>b</b><br>c</span>y<br style='visibility: hidden'>z", "xbyz"), ("x<table style='visibility: hidden'><tr><td>a<td>b<tr><td>c</table>y", "xy"),
         ("<table style='visibility: hidden'><tr><td>a<td style='visibility: visible'>b<tr><td style='visibility: visible'>c<td>d</table>", "bc\t"),
@@ -589,11 +607,19 @@ test "XML in and out" {
     let b = d.p.dom.first_element(a)
     assert d.p.dom.space_text(a) == "urn:x" && d.p.dom.space_text(b) == "urn:l" && d.p.dom.tag_name(b) == "b" && d.p.dom.full_name(b) == "l:b"
     assert d.p.dom.attr_or_empty(b, "c") == "<A" && d.p.dom.text_content(a) == "t<&"
-    assert d.p.dom.to_xml(doc) == "<!DOCTYPE a><a xmlns=\"urn:x\" xmlns:l=\"urn:l\"><l:b c=\"&lt;A\"/>t<![CDATA[<&]]><!--c--></a>"
-    for bad in ["<a>", "<a></b>", "<a b></a>", "<a/><b/>", "x", "<a>&nbsp;</a>", "<x:a/>", "<a b='1' b='2'/>", "", "<a", "<a b='"] {
+    assert d.p.dom.to_xml(doc) == "<?xml version=\"1.0\"?><!DOCTYPE a><a xmlns=\"urn:x\" xmlns:l=\"urn:l\"><l:b c=\"&lt;A\"/>t<![CDATA[<&]]><!--c--></a>"
+    for bad in ["<a>", "<a></b>", "<a b></a>", "<a/><b/>", "x", "<a>&nbsp;</a>", "<x:a/>", "<a b='1' b='2'/>", "", "<a", "<a b='",
+        // What Chrome calls an error as well: .work/exp/tmp/lang/frames/xmlbad.js.
+        "\n<?xml version='1.0'?><a/>", "<?xml?><a/>", "<?xml version='2.0'?><a/>", "<?xml version=1.0?><a/>", "<?xml version='1.0' standalone='x'?><a/>", "<a><?XML x?></a>", "<a><?1?></a>", "<a><!-- -- --></a>", "<a><!--a---></a>",
+        "<a>]]></a>", "<a b='<'/>", "<a>\u{1}</a>", "<a b='\u{C}'/>", "<a$$b/>", "<a b$$='1'/>", "<a xmlns:x=''/>", "<a xmlns='${dom.XMLNS_SPACE}'/>", "<a xmlns:x='${dom.XML_SPACE}'/>", "<xmlns:a/>", "<a/><![CDATA[x]]>", "<a/>&#32;", "<!DOCTYPE a><!DOCTYPE a><a/>",
+    ] {
         let r = try d.p.dom.parse_xml(d.p.dom.new_document("text/xml"), bad)
         assert r.is_err()
     }
+    // Lines in a value are spaces, unless a number stands for them.
+    let made = d.p.dom.new_document("text/xml")
+    d.p.dom.parse_xml(made, "\u{FEFF}<?xml version='1.1' encoding = \"latin1\" standalone='yes' ?><é-1 b='1\r\n2\t3&#10;&gt;]]>' xmlns='' xmlns:xml='${dom.XML_SPACE}'>4\r\n5&#13;]]&gt;</é-1>")?
+    assert d.p.dom.to_xml(made) == "<?xml version=\"1.1\" encoding=\"latin1\" standalone=\"yes\"?><é-1 b=\"1 2 3&#10;&gt;]]&gt;\">4\n5\r]]&gt;</é-1>"
     let svg = d.p.dom.new_element_of(dom.SVG_SPACE, "svg")
     let link = d.p.dom.new_element_of(dom.SVG_SPACE, "use")
     d.p.dom.set_attr_in(link, d.p.dom.words.word(dom.XLINK_SPACE), "xlink:href", "#a")

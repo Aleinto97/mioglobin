@@ -253,6 +253,8 @@ test "a frame that goes to an empty page, or to another place in the document, l
         ("heard = []; f.src = '/in.html'; ''", ""), ("heard.join('|')", "<p>in</p>"), ("heard = []; f.src = ''; '' + heard.length", "0"), ("heard.join('|') + heard.length", "1"),
         // Only a script stays where it is.
         ("heard = []; f.contentDocument.body.innerHTML = 'c'; f.src = 'javascript:void(document.body.append(1))'; ''", ""), ("text()", "c1"),
+        // One that is gone by then hears of nothing.
+        ("heard = []; f.src = 'about:blank'; f.remove(); ''", ""), ("'' + heard.length", "0"),
     ]) == ""
 }
 
@@ -865,6 +867,26 @@ test "memory is cleaned up once nobody scrolls any more" {
     assert l.p.vm.debt >= debt
     l.run(4000.0)
     assert l.p.vm.debt < debt
+}
+
+test "what is old and gone goes at rest, however little is new" {
+    let l = lab("<p>x")
+    l.run(20_000.0)
+    let _ = l.eval("var all = Array.from({ length: 200000 }, (_, i) => ({ i }))")
+    js.collect_new(mut l.p)
+    // When it last looked at everything it had three quarters of that.
+    let live = l.p.vm.live
+    l.p.vm.live_limit = live / 2 * 3
+    let _ = l.eval("all = 0")
+    assert live > 10_000_000 && l.p.vm.debt < live / 8
+    l.p.tidying_soon(l.now)
+    l.run(20_000.0)
+    assert l.p.vm.live < live / 2
+    // Once is enough.
+    let again = l.p.vm.live
+    l.p.tidying_soon(l.now)
+    l.run(20_000.0)
+    assert l.p.vm.live == again && l.p.vm.ahead.is_empty()
 }
 
 test "the page that a frame has until its own comes holds nobody up" {
