@@ -22,6 +22,8 @@ pub struct Driver {
     devices: Map<u32, str>
     /// The last tick of actions in a tab, if its page went away before it answered.
     lost: Map<u32, str>
+    /// The page that took too long to load. Commands go on without it, and whoever gave them may stop it.
+    given_up: u32 = 0
     /// What a prompt gets when it is accepted.
     typed: Option<str> = .None
     /// The window as it is when it neither fills the screen nor is minimized, and how it is now.
@@ -268,13 +270,13 @@ priv fn Driver.follow(mut d: Driver, mut b: hemo.Browser, mut j: Job, move next:
 }
 
 /// Goes on with a job, if it can.
-priv fn Driver.go_on(mut d: Driver, mut b: hemo.Browser, mut j: Job) -> Option<Next> needs { hemo.Machine } fails { Failure } {
+fn Driver.go_on(mut d: Driver, mut b: hemo.Browser, mut j: Job) -> Option<Next> needs { hemo.Machine } fails { Failure } {
     let now = std.sys.Clock.now()
     match j.stage {
         .Arriving => {
             if d.tab == 0 { d.tab = b.active() }
             if !(j.verb is .DeleteSession | .GetTimeouts | .SetTimeouts | .GetWindow | .GetWindows | .SwitchToWindow | .CloseWindow | .NavigateTo) && !d.has_arrived(b) {
-                if now >= j.due { fail Failure { code: "timeout", message: "The page took too long to load" } }
+                if now >= j.due { fail d.give_up(b) }
                 return .None
             }
             j.begun = now
@@ -303,7 +305,7 @@ priv fn Driver.go_on(mut d: Driver, mut b: hemo.Browser, mut j: Job) -> Option<N
             // Going back can bring frames something else, too.
             let is_back = j.verb is .Back | .Forward && b.tab(d.tab) is .Some(t) && !b.children_of(b.tabs[t].live).all({ n => b.page(n) is .Some(i) && (b.pages[i].kind is .Worker || b.pages[i].reached is .Some(.Loaded)) })
             if d.dialog(b).is_none() && (is_back || !d.has_arrived(b)) {
-                if now >= j.due { fail Failure { code: "timeout", message: "The page took too long to load" } }
+                if now >= j.due { fail d.give_up(b) }
                 return .None
             }
             .Some(d.arrived(mut b, mut j)?)
@@ -340,6 +342,18 @@ priv fn Driver.page_now(d: Driver, b: hemo.Browser) -> u32 fails { Failure } {
     b.pages[i].number
 }
 
+/// The page that is to show what commands are about.
+priv fn Driver.awaited(d: Driver, b: hemo.Browser) -> u32 {
+    let t = b.tab(d.tab) ?? return 0
+    if d.frames.is_empty() { return if b.tabs[t].going is .Some(g) { g.page } else { b.tabs[t].live } }
+    if frame_page(b, d.frames[d.frames.len() - 1]) is .Some(i) { b.pages[i].number } else { 0 }
+}
+
+priv fn Driver.give_up(mut d: Driver, b: hemo.Browser) -> Failure {
+    d.given_up = d.awaited(b)
+    Failure { code: "timeout", message: "The page took too long to load" }
+}
+
 /// Whether the document that commands are about has come as far as they want.
 priv fn Driver.has_arrived(d: Driver, b: hemo.Browser) -> bool {
     let t = b.tab(d.tab) ?? return true
@@ -347,9 +361,12 @@ priv fn Driver.has_arrived(d: Driver, b: hemo.Browser) -> bool {
     // The first one of a tab has to be there anyway.
     if b.tabs[t].live == 0 { return b.tabs[t].going.is_none() && !b.is_setting_out(t) }
     if d.wants.strategy is .None { return true }
-    if b.is_setting_out(t) || d.frames.is_empty() && b.tabs[t].going.is_some() { return false }
+    if b.is_setting_out(t) { return false }
+    let is_late = d.given_up != 0 && d.given_up == d.awaited(b)
+    if d.frames.is_empty() && b.tabs[t].going.is_some() { return is_late }
     let i = if d.frames.is_empty() { b.page(b.tabs[t].live) } else { frame_page(b, d.frames[d.frames.len() - 1]) } ?? return true
     if !b.pages[i].is_open { return false }
+    if is_late { return true }
     match b.pages[i].reached { .Some(.Loaded) => true, .Some(.Parsed) => d.wants.strategy is .Eager, .None => false }
 }
 

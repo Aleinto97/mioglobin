@@ -20,6 +20,25 @@ test "a command after a dialog that closed the tab has no window, not another ta
     } }
 }
 
+test "a page that took too long holds up no other command, but the next page does" {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
+        hemo.with_lab(true) { mut b =>
+            let d = Driver { orders: std.VecDeque.new(), wants: Wants {}, greeting: "", devices: Map.new(), lost: Map.new(), normal: (Wants {}).view, talk: Talk {} }
+            for address in ["https://a.example/", "https://b.example/"] {
+                d.tab = b.pretend_tab(address, 0, 1).0
+                let t = b.tab(d.tab) ?? 0
+                let i = b.page(b.tabs[t].live) ?? 0
+                b.pages[i].reached = .None
+                let j = Job { id: 1, verb: .GetUrl, path: ["session", "s", "url"], params: std.json.Value.Null, begun: 0, due: 0 }
+                let late = try d.go_on(mut b, mut j)
+                assert late is .Err(e) && e.code == "timeout"
+                let then = try d.go_on(mut b, mut j)
+                assert then is .Ok(.Some(.Done(text))) && text == "\"$address\""
+            }
+        }
+    } }
+}
+
 test "the window is as large as with its bar, and what a suite doesn't say of it stays" {
     provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, hemo.Sockets, hemo.Paper, std.tasks.PoolTasks } { provide { std.sys.Env.Test } {
         hemo.with_lab(true) { mut b =>
