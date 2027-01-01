@@ -250,7 +250,8 @@ priv fn Driver.step_task(mut d: Driver, mut b: hemo.Browser, mut t: Task) -> Ste
                     // The page left before it looked at them: Enter sent a form, and then the key goes up.
                     if n != t.page { return d.begin_task(mut b, mut t)? }
                 }
-                let why = if b.tab(t.place.tab) is .Some(k) && b.tabs[k].crashed != "" { "crashed: ${b.tabs[k].crashed}" } else { "went away" }
+                // Suites look for these words to try again with the next document: `getBadError` of Puppeteer.
+                let why = if b.tab(t.place.tab) is .Some(k) && b.tabs[k].crashed != "" { "crashed: ${b.tabs[k].crashed}" } else { "went away: Execution context was destroyed" }
                 fail Failure { code: "unknown error", message: "The page $why" }
             }
             let .Some((_, _, reply)) = b.replies.try_remove(i) else { return .Wait }
