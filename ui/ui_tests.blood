@@ -1798,6 +1798,20 @@ test "with the tabs above the page others stand beside it as well: with the mous
     assert wrong == "" && !asked.any({ a => a.contains("ui.beside") })
 }
 
+test "one of the tabs beside each other has room for its name, also behind another one, and the letters of the spaces differ" {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); hemo.on('try', () => run('ui.says', { all: [...document.querySelectorAll('.part')].map(e => e.offsetWidth >= 100 && e.children[1].offsetWidth > 40 ? 1 : 0).join('') + ' ' + [...document.querySelectorAll('#dots .dot')].map(e => e.textContent).join(' ') }))")
+    let spaces = [hemo.Space { id: i.to_u32(), name: name.clone(), ..hemo.Space {} } for (i, name) in [(0u64, "Home"), (1, "Studio"), (2, "my Study"), (3, "study"), (4, "Garden")]]
+    // In front is the second of them, and then a tab that is alone.
+    for (side, many, parts, wanted) in [("side 240", 4u32, 3u32, "010 H Si M Sy G"), ("side 180", 3, 2, "01 H Si M Sy G"), ("top 240", 24, 3, "010 H Si M Sy G")] {
+        let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "Tea $id", session: Map.new(), told: Set.new(), row: if id <= parts { 7 } else { 0 } } for id in 1..=many]
+        let news: Vec<str> = ["{\"name\":\"kept\",\"data\":${describe_kept([], spaces)}}"]
+        for on in [2u32, many] { news.push("{\"name\":\"state\",\"data\":${describe(0, tabs, [], on, false, false, false, [])}}"); news.push("{\"name\":\"try\",\"data\":null}") }
+        let (asked, wrong, _) = interface_told(news, [], [], 1000.0, "", 1, .None, 0, side, 600.0, 1.0, false, html)
+        let says = [x.clone() for x in asked if x.contains("ui.says")]
+        assert "$wrong${says.len()} $side${says.all({ x => x.contains("\"all\":\"$wanted\"") })}" == "2 ${side}true"
+    }
+}
+
 test "two quick clicks on a tab don't close it, though it has its cross there after the first one" {
     let tabs = [hemo.Tab { id, page: 1, live: 1, url: "https://$id.example/", title: "T$id", session: Map.new(), told: Set.new(), row: 7 } for id in 1..=3u32]
     let states = ["{\"name\":\"state\",\"data\":${describe(0, tabs, [], on, false, false, false, [])}}" for on in [1u32, 3]]

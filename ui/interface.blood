@@ -171,6 +171,8 @@ html:not(.side) .tab.part:not(.first)::before { content: ''; position: absolute;
 html:not(.side) .part:hover { background: var(--hover); }
 html:not(.side) .part.shows { background: var(--bar); }
 html:not(.side) .part.shows[aria-selected=true] { background: var(--this-word) var(--bar); }
+/* When it gets narrow the others give way first, so that this one keeps its name. */
+html:not(.side) .leads { min-width: 110px; }
 .tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab button { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: var(--corner-s); color: var(--soft); visibility: hidden; }
 .tab:hover button, .tab[aria-selected=true] button { visibility: visible; }
@@ -385,8 +387,10 @@ html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot,
 .side #lists.roomy { overflow: visible; }
 .side :is(#tabs, #pins) { display: flex; flex-flow: row wrap; gap: 2px 0; padding: 0; clip-path: none; }
 .side .tab { flex: none; width: 100%; height: 32px; padding: 0 8px; color: var(--ink); }
-/* Tabs beside each other are one row. Of three or four only the one in front has room for its name. */
-.side .part { width: calc(100% / var(--parts)); min-width: 0; background: var(--field); }
+/* Tabs beside each other are one row. Of three or four only one has room for its name, as of two where the side is narrow. */
+.side .part { --lead: max(100% / var(--parts), min(110px, 100% - 38px)); width: calc((100% - var(--lead)) / (var(--parts) - 1)); min-width: 0; background: var(--field); }
+.side .many { --lead: calc(100% - 38px * (var(--parts) - 1)); }
+.side .leads { width: var(--lead); }
 .side #tabs .part:not(.last) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .side #tabs .part:not(.first) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .side #tabs .part:not(.first, [aria-selected=true])::before { display: block; content: ''; position: absolute; left: 0; top: 8px; width: 1px; height: 16px; background: var(--soft); opacity: 0.3; }
@@ -394,10 +398,8 @@ html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot,
 .side .tab.shows:not([aria-selected=true]) { color: var(--soft); }
 .side .many.shows:not([aria-selected=true], :hover) .sign { opacity: var(--pale); }
 .side .part:not(.shows):hover { background: var(--press); }
-.side .many.shows { width: 38px; }
-.side .many.shows[aria-selected=true] { width: calc(100% - 38px * (var(--parts) - 1)); }
-.side .many:not([aria-selected=true]) { justify-content: center; gap: 4px; }
-.side .many:not([aria-selected=true]) > :is(span, em) { display: none; }
+.side .many:not(.leads) { justify-content: center; gap: 4px; }
+.side .many:not(.leads) > :is(span, em) { display: none; }
 .side .tab button { margin-right: -2px; }
 /* Room for two rows, once there are two. */
 .side #lists:has(.tab:not(:first-child, .part:not(.first))) { min-height: 66px; }
@@ -438,7 +440,7 @@ html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot,
 .invites #faves:empty::before { content: 'Favourites'; }
 .invites #pins:empty::before { content: 'Pinned'; }
 .invites :is(#faves, #pins).aims { border-color: transparent; color: var(--ink); }
-/* Which space this is, as soon as there are several, and a dot for each at the bottom. */
+/* Which space this is, as soon as there are several, and the letter of each at the bottom. */
 #here { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; margin: -2px 0 4px; padding: 0 8px; color: var(--soft); text-align: left; }
 #here:hover { color: var(--ink); background: var(--hover); }
 #here span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -447,10 +449,11 @@ html:not(.side) :is(#sheet, #bar > #slot, #faves, #here, #lists, #agents, #foot,
 /* They are in the middle by themselves, without the sign for more. */
 #dots:has([role=tab]) { padding-left: 24px; }
 #dots button { width: 24px; height: 28px; display: grid; place-items: center; }
-#dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 3.5px var(--ink); }
+#dots .dot { width: 20px; height: 20px; margin: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--dot) 40%, transparent); color: var(--ink); font: 600 10px/1 system-ui; }
+#dots [aria-selected=true] .dot { box-shadow: 0 0 0 1.5px var(--ink); }
 @media (prefers-contrast: more) {
     #dots .dot { box-shadow: 0 0 0 1px var(--ink); }
-    #dots [aria-selected=true] .dot { box-shadow: 0 0 0 2px var(--strip), 0 0 0 4px var(--ink); }
+    #dots [aria-selected=true] .dot { box-shadow: 0 0 0 2.5px var(--ink); }
 }
 #more-spaces { color: var(--soft); opacity: 0; }
 #bar:hover #more-spaces, #more-spaces:focus-visible { opacity: 1; }
@@ -1466,8 +1469,11 @@ function under(e) {
     return document.elementFromPoint(e.clientX, e.clientY) ?? e.target
 }
 
+/// Which tab of each row was in front last. That one shows its name, also while another row is in front.
+const leads = new Map
 function draw_tabs() {
     const list = $('tabs'), old = new Map([...list.children].map(e => [e.dataset.id, e])), mine = in_list()
+    if (tab()?.row) leads.set(tab().row, state.active)
     mine.forEach((t, i) => {
         const e = old.get(String(t.id)) ?? new_row()
         e.dataset.id = t.id
@@ -1476,7 +1482,7 @@ function draw_tabs() {
         // With its place, as Orca leaves out what is called like the page. VoiceOver, NVDA and Narrator count them themselves.
         const all = row_of(t), row = all.filter(x => mine.includes(x)), n = row.length, others = all.filter(x => x !== t).map(name_of).join(', ')
         dress(e, t, name_of(t), (others ? `, beside ${others}` : '') + (mine.length > 1 && !on_mac && !on_windows ? `, ${i + 1} of ${mine.length}` : ''))
-        for (const [name, on] of [['part', n > 1], ['first', n > 1 && row[0] === t], ['last', n > 1 && row[n - 1] === t], ['many', n > 2], ['shows', others && all.includes(tab())]]) e.classList.toggle(name, !!on)
+        for (const [name, on] of [['part', n > 1], ['first', n > 1 && row[0] === t], ['last', n > 1 && row[n - 1] === t], ['many', n > 2], ['leads', n > 1 && t === (row.find(x => x.id === leads.get(t.row)) ?? row[0])], ['shows', others && all.includes(tab())]]) e.classList.toggle(name, !!on)
         e.style.setProperty('--parts', n)
     })
     if (old.size) mark_rows()
@@ -2283,6 +2289,11 @@ $('bar').addEventListener('keydown', e => {
 const COLOURS = ['sand', 'moss', 'sea', 'sky', 'plum', 'honey']
 /// Nothing shows of them as long as there is only one, but how to get more, while the mouse is at the side.
 let space_shown = 0, spaces_drawn = ''
+/// The first letter of its name. Where others begin with that as well, the next one that none of them has there stands behind it.
+function letter_of(s) {
+    const mine = [...s.name], is = (a, b) => a?.toLowerCase() === b?.toLowerCase(), others = spaces.filter(x => x !== s).map(x => [...x.name]).filter(x => is(x[0], mine[0]))
+    return mine[0].toUpperCase() + (others.length && mine.find((c, i) => i && c !== ' ' && !others.some(x => is(x[i], c))) || '')
+}
 function draw_spaces() {
     const now = space(), list = $('dots'), at = spaces.indexOf(now), was = spaces.findIndex(s => s.id === space_shown), key = JSON.stringify([side, now.id, spaces])
     // Whoever is about to click on one still finds it there.
@@ -2294,7 +2305,7 @@ function draw_spaces() {
     $('here').lastChild.textContent = now.name
     $('here').title = now.apart ? 'Its name and colour. Its sign-ins are its own' : 'Its name and colour'
     list.replaceChildren(...spaces.length < 2 ? [] : spaces.map((s, i) => {
-        const e = make('button', { type: 'button', title: `${s.name}${s.apart ? ', with sign-ins of its own' : ''}`, ariaLabel: `${s.name}, ${i + 1} of ${spaces.length}`, innerHTML: '<i class="dot"></i>', space: s })
+        const e = make('button', { type: 'button', title: `${s.name}${s.apart ? ', with sign-ins of its own' : ''}`, ariaLabel: `${s.name}, ${i + 1} of ${spaces.length}`, space: s }, make('i', { className: 'dot', textContent: letter_of(s) }))
         e.dataset.colour = s.colour
         e.setAttribute('role', 'tab')
         e.setAttribute('aria-selected', s === now)
