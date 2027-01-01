@@ -998,7 +998,12 @@ priv fn Change.label(y: Change, c: Css) -> str {
 }
 
 /// The time in a change since its delay was over.
-priv fn Change.time(y: Change, c: Css) -> f64 { (y.held ?? if y.fresh { 0.0 } else { (c.now - y.start) * y.rate }) - y.delay }
+priv fn Change.time(y: Change, c: Css) -> f64 { just_there((y.held ?? if y.fresh { 0.0 } else { (c.now - y.start) * y.rate }) - y.delay, y.duration, 1.0e-3) }
+
+/// An end that is less than `near` milliseconds away is there. Scripts have the same rule (`script/animate.blood`): if only they saw it, whoever listens would have the promise of an animation
+/// now and its event with the next frame, or never, if the promise had them take away what moves.
+@inline(always)
+priv fn just_there(t: f64, end: f64, near: f64) -> f64 { if t < end && t > end - near { end } else { t } }
 
 /// Whether it takes ages in a page without motion.
 priv fn Change.lasts(y: Change, c: Css) -> bool { c.still && !y.paced && y.duration >= AGES }
@@ -1106,7 +1111,7 @@ fn Run.place(r: Run, c: Css, at_end: bool = false) -> (Stage, f64, Option<(f64, 
 fn Run.time(r: Run, c: Css) -> f64 {
     if r.held is .Some(time) { return time }
     match r.how.timeline {
-        .Auto => if r.fresh { 0.0 } else { (c.now - r.start) * r.rate }
+        .Auto => if r.fresh { 0.0 } else { just_there((c.now - r.start) * r.rate, r.length(), if r.is_scripted() { 1.0e-6 } else { 1.0e-3 }) }
         .None => 0.0
         _ => {
             let .Some(s) = r.seen else { return std.f64.NAN }
