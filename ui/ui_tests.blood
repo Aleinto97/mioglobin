@@ -1016,6 +1016,23 @@ test "the address finds a hidden plugin panel by name and opens that one, not a 
     } }
 }
 
+test "what somebody has already says which keys take it, while Enter still does what was typed" {
+    let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); new MutationObserver(() => run('ui.says', { all: [...$('suggest').children].map(e => e.querySelectorAll('kbd svg').length).join('') + $('suggest').textContent })).observe($('suggest'), { childList: true })")
+    let spaces: Vec<hemo.Space> = [hemo.Space {}, hemo.Space { id: 1, name: "Garden", ..hemo.Space {} }]
+    let news = [state_at("https://a.example/", false), "{\"name\":\"kept\",\"data\":${describe_kept([], spaces)}}", "{\"name\":\"address\",\"data\":true}"]
+    let one = hemo.Suggestion { url: "https://b.example/", title: "Trains", tab: 0 }
+    let root = spaces[1].root()
+    for (side, x, keys, shows) in [
+        ("top 240", hemo.Suggestion { tab: 9, ..one.clone() }, "tr", "02"), ("top 240", hemo.Suggestion { starred: true, ..one.clone() }, "tr", "02"), ("top 240", one.clone(), "tr", "00"),
+        ("top 240", hemo.Suggestion { starred: true, ..one.clone() }, "tr↓", "01"), ("side 240", hemo.Suggestion { starred: true, folder: root.clone(), ..one.clone() }, "tr", "02"),
+    ] {
+        let (asked, wrong, _) = interface_told(news, [("\"text\":\"\"", "{\"go\":null,\"found\":[],\"last\":[]}"), ("\"ui.suggest\"", "{\"go\":{\"url\":\"https://s.example/\",\"search\":true},\"found\":[${describe_place(x)}],\"last\":[]}")], [], 1000.0, keys, 1, .None, 0, side, 600.0, 1.0, false, html)
+        let last = ""
+        for a in asked { if a.contains("\"ui.says\"") { last = a.clone() } }
+        assert "$wrong$keys ${last.contains("\"all\":\"$shows")} ${last.contains("Pinned in Garden")}" == "$keys true ${side == "side 240"}"
+    }
+}
+
 test "at the side the address finds what the browser can do also by what others call it" {
     let news = [state_at("https://a.example/", false), "{\"name\":\"address\",\"data\":true}"]
     let html = INTERFACE.replace("run('ui.ready')", "run('ui.ready'); new MutationObserver(() => run('ui.says', { all: $('suggest').textContent })).observe($('suggest'), { childList: true })")

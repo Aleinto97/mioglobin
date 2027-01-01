@@ -655,10 +655,16 @@ html:not(.side) .fresh :is(#row:has(#home[hidden]) #reload, #home) { margin-righ
 .row:hover .forget, .row.on .forget, .row:focus .forget { visibility: visible; }
 .row .forget:hover { color: var(--ink); }
 .row .star { flex: none; }
+/* The keys that take it. */
+.row kbd { order: 1; flex: none; display: flex; gap: 2px; margin-left: auto; color: var(--soft); }
+.row .end ~ kbd, .row kbd ~ .end { margin-left: 0; }
+.row:hover kbd, .row:not(:hover, .on) kbd ~ .forget { display: none; }
+.row kbd svg { width: 18px; height: 18px; padding: 3px; border-radius: var(--corner-s); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 /* Beside each other the name would be cut to nothing. */
 @media (max-width: 400px) {
     #suggest .row:has(> .sign):has(> .soft) { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; padding: 6px 12px; }
     #suggest .row:has(> .sign) > .soft { grid-area: 2 / 2 / auto / 4; max-width: none; }
+    .row kbd { display: none; }
 }
 
 /* A low window is no reason to lose the last entries. */
@@ -3058,6 +3064,7 @@ function add_own(text) {
     const acts = is_beside ? [] : acts_in(commands(), text), is_name = panels.some(p => p.name.toLowerCase() === text.toLowerCase())
     offers = [...first, ...is_name ? acts : [], ...others.filter(o => o.tab), ...tabs, ...is_name ? [] : acts, ...others.filter(o => !o.tab)].slice(0, 10)
 }
+const DOWN = drawing('M8 3v10M4 9l4 4 4-4'), ENTER = drawing('M13 3.5V9H3.5M6.5 6l-3 3 3 3')
 const is_pinned = o => side && !!o.folder && [FAVES, ...spaces.map(s => s.root)].includes(root_of(o.folder))
 /// Where a tab is that is open already.
 const whose_tab = o => {
@@ -3066,15 +3073,17 @@ const whose_tab = o => {
     return [s || !t ? o.folder : '', t ? '' : 'Other window'].filter(x => x).join(', ')
 }
 
+const whose_pin = o => { const s = spaces.find(s => s.root === root_of(o.folder)); return s && s !== space() ? `Pinned in ${s.name}` : 'Pinned' }
+
 function draw_offers() {
     // Screen readers read the line that the arrow keys went to. What is typed they have read already.
     const box = $('suggest'), field = $('field').getBoundingClientRect(), read = chosen < 0 || offers[chosen].is_typed || offers[chosen].is_whole ? -1 : chosen
     if (asking === 'tab' && !offers.length) start_list(box, 'Nothing matches.')
     else box.replaceChildren(...offers.map((o, i) => {
         let e = o.is_whole ? line(letters(o.title), o.names, o.tab ? 'Open tab' : '') : o.is_typed ? line(letters(typed.trim()), o.search ? `Search on ${new URL(o.url).host.replace(/^www\./, '')}` : '', '')
-            : o.is_guess ? line(o.title, '', '') : line(o.title || short(o.url), o.names ?? (o.title ? short(o.url) : ''), o.tab ? whose_tab(o) : is_pinned(o) ? 'Pinned' : o.keys ?? '')
-        // Two tabs can have the same address.
-        const key = asking === 'tab' ? o.tab : o.url
+            : o.is_guess ? line(o.title, '', '') : line(o.title || short(o.url), o.names ?? (o.title ? short(o.url) : ''), o.tab ? whose_tab(o) : is_pinned(o) ? whose_pin(o) : o.keys ?? '')
+        // Two tabs can have the same address, and so can bookmarks in two folders.
+        const key = asking === 'tab' ? o.tab : `${o.url} ${o.folder ?? ''}`
         let picture = signs.get(key)
         if (o.is_last) picture = sign('again')
         else if (o.from) picture = sign('star')
@@ -3090,6 +3099,8 @@ function draw_offers() {
         e.id = `offer${i}`
         e.classList.toggle('on', i === chosen)
         e.classList.toggle('typed', !!o.is_typed)
+        // Enter does what was typed. The first of somebody's own things below that says how to get there.
+        if (i === 1 && chosen < 2 && asking !== 'tab' && (offers[0].is_typed || offers[0].is_whole) && (o.tab || o.starred || o.act && !o.keys || is_pinned(o))) e.insertAdjacentHTML('beforeend', `<kbd aria-hidden="true">${chosen ? '' : DOWN}${ENTER}</kbd>`)
         if (o.starred) e.insertAdjacentHTML('beforeend', SIGNS.star)
         if (!o.is_typed && !o.is_whole && !o.is_guess && !o.from && !o.act && !o.tab && !is_pinned(o)) e.insertAdjacentHTML('beforeend', cross(o.starred ? 'Remove bookmark' : 'Forget this'))
         e.onmousedown = m => {
