@@ -6968,6 +6968,9 @@ test "a test suite finds by role and name only what isn't hidden" {
         let got = l.ask(.Drive { name: "locate", params: "{\"params\":{\"locator\":{\"type\":\"accessibility\",\"value\":{$by}}}}" })
         assert got.split("\"localName\"").len() == 2 && got.contains("\"id\":\"c\"")
     }
+    for (how, want) in [("css selector", "'' is not a valid selector"), ("tag name", "[]")] {
+        assert l.ask(.Drive { name: "find", params: "{\"using\":\"$how\",\"value\":\"\",\"all\":true}" }).contains(want)
+    }
 }
 
 test "a test suite waits for whatever has a then, such as the promises of Zone.js" {

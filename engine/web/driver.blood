@@ -384,9 +384,7 @@ priv fn is_collection(p: page.Page, v: js.Value) -> bool {
 /// The elements that a locator means, in the order of the document. Fails when `text` is no selector.
 priv fn look(mut p: page.Page, how: str, text: str, root: dom.NodeId) -> Vec<dom.NodeId> fails { js.Throw } {
     let from = if root.is_some() { root } else { dom.DOCUMENT }
-    let selector = match how { "css selector" => text.clone(), "link text" | "partial link text" => "a", _ => "" }
-    if selector == "" {
-        // By its name.
+    if how == "tag name" {
         let out: Vec<dom.NodeId> = []
         let at = p.dom.following(from, from)
         while at.is_some() {
@@ -395,7 +393,7 @@ priv fn look(mut p: page.Page, how: str, text: str, root: dom.NodeId) -> Vec<dom
         }
         return out
     }
-    let found = p.css.select(mut p.dom, from, selector, false) catch { css.BadSelector { message } => fail dom_error(mut p, "SyntaxError", message) }
+    let found = p.css.select(mut p.dom, from, if how == "css selector" { text.clone() } else { "a" }, false) catch { css.BadSelector { message } => fail dom_error(mut p, "SyntaxError", message) }
     if how == "css selector" { return found }
     let out: Vec<dom.NodeId> = []
     for n in found {
