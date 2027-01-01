@@ -140,7 +140,8 @@ test "a script that JSON runs on the way changes what comes after it" {
         const own = [1, 2]; own.toJSON = () => 'mine'
         const loop = { a: [{}] }; loop.a[0].b = loop
     "##)
-    assert eval_text(mut p, "out") == r#"[{"id":1,"list":[1],"text":"é1"},[{"id":2,"list":[2],"text":"é2"}],"turned",7,"list",7,"turned",{"id":5,"list":[5],"text":"é5"},[[{"id":6,"list":[6],"text":"é6"}]]]"#
+    // `eval_text` cuts what is long.
+    assert eval_text(mut p, r##"out == '[{"id":1,"list":[1],"text":"é1"},[{"id":2,"list":[2],"text":"é2"}],"turned",7,"list",7,"turned",{"id":5,"list":[5],"text":"é5"},[[{"id":6,"list":[6],"text":"é6"}]]]'"##) == "true"
     assert eval_text(mut p, "JSON.stringify({ a: [own, [3]], b: own })") == r#"{"a":["mine",[3]],"b":"mine"}"#
     assert eval_text(mut p, "try { JSON.stringify([loop]) } catch (e) { e.message.split('\\n')[0] }") == "Converting circular structure to JSON"
 }
