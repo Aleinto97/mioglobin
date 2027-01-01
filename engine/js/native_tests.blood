@@ -640,11 +640,14 @@ test "getters do the same in machine code, whatever they are and whatever has th
             return out.join()
         })()
         """
-    let (quick, slow) = (page.Page.new(), page.Page.new())
-    jit.open_mimic(mut quick)
-    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
-    assert want.len() == got.len() && want.len() > 5000 && quick.vm.exec.machine.made > 10
-    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    for warm in [600u16, 3] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 5000 && quick.vm.exec.machine.made > 10
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
 }
 
 test "getters of nodes answer the same in machine code, whatever has them and whatever comes to the tree meanwhile" {

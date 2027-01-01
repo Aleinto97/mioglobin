@@ -721,6 +721,61 @@ priv fn Maker.keen_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, keep
     m.guess_is(to, guess.bits)
 }
 
+/// a = b.name, where the prototypes of b have a getter of a script for that, always the same one. Answers whether it is such a one.
+priv fn Maker.keen_getter(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, all_strikes: Map<u32, u8>) -> bool {
+    let (s, of, first) = (seen_by(vm.exec, w, more), m.reg(w.b), vm.exec.codes[m.code].registers)
+    let (one, other) = (getter_in(vm, s.first), if s.second.shape == js.NO_SHAPE { js.EMPTY } else { getter_in(vm, s.second) })
+    if s.many || !one.is_obj() || s.second.shape != js.NO_SHAPE && s.second.slot != s.first.slot || other != js.EMPTY && other != one || s.second.shape != js.NO_SHAPE && other == js.EMPTY || first > 900 { return false }
+    let .Some(code) = callee(vm, one) else { return false }
+    let .Function(g) = vm.objs[one.index()].kind else { return false }
+    if vm.objs[one.index()].realm != vm.realm { return false }
+    let (out, c, x) = (m.out(), s.first, m.value(of))
+    if other == js.EMPTY {
+        let _ = m.slots_of(of, c.shape & ~js.GETTER_SHAPE)
+    } else {
+        let (_, fine) = (m.shape_of(of), m.a.label())
+        m.a.cmp32_to(12, c.shape & ~js.GETTER_SHAPE, 8)
+        m.a.b_if(.Equal, fine)
+        m.must_be(12, s.second.shape & ~js.GETTER_SHAPE)
+        m.a.place(fine)
+    }
+    // It may have something of its own that no shape tells.
+    m.a.cell(11, x)
+    m.a.load8(8, 11, m.lay.flags)
+    m.a.tbnz(8, js.EXOTIC.trailing_zeros().to_u32(), out)
+    m.same_epoch(vm)
+    m.a.set(8, c.slot.to_u64())
+    m.a.load_at(9, SLOTS, 8)
+    m.a.cell(11, 9)
+    m.a.load(10, 11, m.lay.get)
+    let f = m.take()
+    m.a.set(f, one.bits)
+    m.a.cmp(10, f)
+    m.look.holds.push((one.index(), m.a.len()))
+    m.a.b_if(.NotEqual, out)
+    // Its registers begin where those of this function end.
+    m.pass_on(first + 1, of)
+    let call = js.Word { b: first.to_u16(), c: 0, ..w }
+    if code != m.code && m.look.words < MOST_OF_THEM && can_be_inner(vm, code, all_strikes) {
+        m.give(first, f, .Object)
+        while m.look.guesses.len() <= first.to_u64() { m.look.guesses.push(0) }
+        m.guess_is(first, one.bits)
+        m.keen_inner(vm, call, code, all_strikes)
+        return true
+    }
+    m.a.set(15, g.scope.value().bits)
+    m.enter_known(vm, call, code, f, m.lay.near)
+    m.know_nothing()
+    m.back_here()
+    true
+}
+
+/// The getter of a script that an instruction remembers, if that still holds, or `EMPTY`.
+priv fn getter_in(vm: js.Vm, c: js.Cache) -> js.Value {
+    if c.shape == js.NO_SHAPE || c.shape & js.GETTER_SHAPE == 0 || c.epoch != vm.epoch || c.slot.to_u64() >= vm.slots.len() { return js.EMPTY }
+    if vm.objs[vm.slots[c.slot].obj_or_none().id].kind is .Accessor { get, .. } { get } else { js.EMPTY }
+}
+
 /// Notes for the collector that the object in a register of the script refers to something else now, if it doesn't know. `x`: the register of the processor that has it.
 priv fn Maker.keen_note(mut m: Maker, r: u32, x: u32) {
     let i = m.look.now.row(r)
@@ -1638,6 +1693,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         // --- Properties
         .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn if strikes < 2 => m.keen_prop(vm, w, more, false, strikes)
         .GetMethod | .GetMethodCall if strikes < 2 => m.keen_prop(vm, w, more, true, strikes)
+        .GetByGetter if strikes == 0 && m.look.inner.is_none() => { if !m.keen_getter(vm, w, more, all_strikes) { m.plainly(vm, w, more) } }
         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
