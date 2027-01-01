@@ -6946,6 +6946,16 @@ test "a sandbox of a test suite has the classes that the page takes away, and on
     for (box, want) in [("", "undefined,number,number,number"), ("\"sandbox\":\"x\",", "function,function,function,function")] {
         assert l.ask(.Drive { name: "evaluate", params: "{$box\"params\":{\"expression\":\"[typeof Node, typeof Element, typeof SVGPathElement, typeof Range].join()\"}}" }).contains(want)
     }
+    let _ = l.eval("window.Event = window.MouseEvent = undefined")
+    assert l.ask(.Drive { name: "evaluate", params: "{\"sandbox\":\"x\",\"params\":{\"expression\":\"[new Event('a').type, new MouseEvent('b').type].join()\"}}" }).contains("a,b")
+}
+
+test "a test suite finds by role and name only what isn't hidden" {
+    let l = played("<button id=a style='display: none'>OK</button><div hidden><button id=b aria-label=OK></button></div><button id=c>OK</button>")
+    for by in ["\"role\":\"button\"", "\"name\":\"OK\""] {
+        let got = l.ask(.Drive { name: "locate", params: "{\"params\":{\"locator\":{\"type\":\"accessibility\",\"value\":{$by}}}}" })
+        assert got.split("\"localName\"").len() == 2 && got.contains("\"id\":\"c\"")
+    }
 }
 
 test "a test suite waits for whatever has a then, such as the promises of Zone.js" {

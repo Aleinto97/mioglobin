@@ -386,7 +386,8 @@ const withText = (nodes, locator, depth, out) => {
 
 const withRole = ({ role, name }, root) => {
   const inside = $.look('tag name', '*', root), out = new List
-  const look = node => { if ((role === undefined || $.roleOf(node) === role) && (name === undefined || $.labelOf(node) === name)) out.push(node) }
+  // What is hidden has neither: https://w3c.github.io/accname/#comp_hidden_not_referenced
+  const look = node => { if ((role === undefined || $.roleOf(node) === role) && (name === undefined || $.labelOf(node) === name) && $.isShown(node)) out.push(node) }
   if ($.isElement(root)) look(root)
   for (let i = 0; i < inside.length; i++) look(inside[i])
   return out
