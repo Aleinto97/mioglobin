@@ -1008,7 +1008,7 @@ fn Fonts.wait(mut f: Fonts, stack: u64, source: u32, c: u32, need: Need = .Lette
 pub fn neighbours(c: u32) -> u32 { if c < 0x80 { 0 } else if c < 0x2E80 || c >= 0xA4D0 && c < 0xAC00 { c } else { c >> 12 } }
 
 /// Asks for a system font that has a character no font here has, one by one for a script, since one font may not have all of it. Three
-/// questions in vain are enough. As in Chrome it is a regular one, which bold and italic text changes itself.
+/// questions in vain are enough, and sixteen for signs, as those don't belong together. As in Chrome it is a regular one, which bold and italic text changes itself.
 fn Fonts.want_character(mut f: Fonts, c: u32, q: Query, plain: bool = false) {
     let group = script_group(c)
     if group == NO_SCRIPT { return }
@@ -1020,7 +1020,7 @@ fn Fonts.want_character(mut f: Fonts, c: u32, q: Query, plain: bool = false) {
         is_first = false
         if !(s.state is .Here(n) && f.fonts[n].colors == .None && f.fonts[n].glyph(s.ranges[0].0) != 0) { in_vain += 1 }
     }
-    if in_vain >= 3 { return }
+    if in_vain >= if c >= 0x2070 && c < 0x2E80 { 16 } else { 3 } { return }
     // The best font for Han has this one. Else it would depend on which sign a page shows first what the others look like.
     let c = if is_first && group == HAN && !plain { '中' } else { c }
     f.sources.push(Source { family: NO_NAME, weights: (400, 400), italic: false, ranges: [(c, c)], language, plain, declared: false, urls: [], state: .New })
