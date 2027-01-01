@@ -3037,7 +3037,7 @@ async function look() {
     if (again) return look()
     if (typed.trim() !== text || shown + asking !== at) return
     if (asking === 'tab') return offers = r.found, chosen = offers.length ? 0 : -1, draw_offers()
-    const n = text ? 0 : r.last?.length
+    const n = text || asking === 'beside' ? 0 : r.last?.length
     offers = r.go ? [{ ...r.go, is_typed: true }, ...r.found] : r.found
     whole = r.go?.more ? typed + r.go.more : ''
     if (whole && may_complete && !/\s$/.test(typed)) {
