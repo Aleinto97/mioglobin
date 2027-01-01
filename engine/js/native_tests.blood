@@ -579,6 +579,42 @@ test "getters of nodes answer the same in machine code, whatever has them and wh
     for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
 }
 
+test "getters of elements and events answer the same in machine code, also once something else is there" {
+    let script = """
+        (() => {
+            const out = [], names = ['parentElement', 'nextElementSibling', 'previousElementSibling', 'firstElementChild', 'tagName', 'nodeName', 'localName', 'className', 'id', 'type', 'title', 'checked', 'style', 'dataset', 'classList', 'children', 'childNodes', 'data', 'nodeValue', 'target', 'currentTarget', 'detail', 'bubbles', 'defaultPrevented', 'clientX', 'isTrusted', 'timeStamp']
+            const known = new Map, id = n => { if (!known.has(n)) known.set(n, known.size); return n.constructor.name + known.get(n) }
+            const show = v => v && typeof v === 'object' ? id(v) : typeof v + v
+            const box = document.createElement('div'); (document.documentElement ?? document).append(box)
+            box.innerHTML = '<input type=CheckBox class="a b" id=one title=first><input type=radio checked name=r><my-own data-x=1>text</my-own><svg class=s id=two><g/></svg><button>go</button>'
+            const [one, two, own, drawing, button] = box.children
+            const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 7 }), told = new CustomEvent('told', { detail: { a: 1 } }), plain = new Event('plain')
+            const all = [box, one, two, own, own.firstChild, drawing, button, document, click, told, plain, document.createTextNode('loose'), Object.create(one), Object.create(click), HTMLInputElement.prototype, Event.prototype, {}, window, 5, 'text', null, undefined]
+            const read = {}
+            for (const n of names) read[n] = [0, 1].map(i => eval('(o => { const before = ' + i + ', v = o.' + n + '; return before === ' + i + ' ? v : "lost" })'))
+            const ask = (f, o) => { try { out.push(read.timeStamp.includes(f) ? typeof f(o) : show(f(o))) } catch (e) { out.push('!' + e.name) } }
+            const round = () => { for (const n of names) { for (let i = 0; i < 5; i++) ask(read[n][0], n in click ? click : n in told ? told : one); for (const o of all) for (let i = 0; i < 3; i++) ask(read[n][1], o) } }
+            round()
+            one.checked = true; one.className = 'c'; one.type = 'text'; two.type = 'nonsense'; own.id = 'x,y'.slice(0, 1); own.remove(); button.before(own, 'between'); round()
+            const heard = []
+            box.addEventListener('click', e => { heard.push(e); if (heard.length === 1) { e.preventDefault(); round() } })
+            button.dispatchEvent(click); told.initCustomEvent('again', true, true, 'other'); round()
+            const old = Object.getOwnPropertyDescriptor(Element.prototype, 'className')
+            Object.defineProperty(Element.prototype, 'className', { get() { return 'mine' }, configurable: true }); Object.defineProperty(told, 'detail', { value: 'its own' }); round()
+            Object.defineProperty(Element.prototype, 'className', old); one.style.color = 'red'; one.dataset.a = 'b'; one.classList.add('d'); round()
+            // The getter of one class for something else.
+            for (const [c, n] of [[HTMLInputElement, 'checked'], [HTMLElement, 'style'], [CustomEvent, 'detail'], [Event, 'target']]) Object.defineProperty(Object.prototype, n, Object.getOwnPropertyDescriptor(c.prototype, n))
+            round()
+            return out.join()
+        })()
+        """
+    let (quick, slow) = (page.Page.new(), page.Page.new())
+    jit.open_mimic(mut quick)
+    let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+    assert want.len() == got.len() && want.len() > 8000 && quick.vm.exec.machine.made > 10
+    for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+}
+
 test "what goes through a list behind a proxy asks its handler what the standard says, in that order, and the answers count" {
     let script = """
         (() => {
