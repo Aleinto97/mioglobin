@@ -1,6 +1,6 @@
 /// What stays at the side of the window: favourites, and pinned tabs, which can be in folders. They are bookmarks. In the file with those the name of a folder stands
 /// in brackets before what is in it: `[Favourites]`, `[Pinned]`, `[Pinned/Recipes]`, and for the pinned tabs of other spaces than the first their name: `[Work]`,
-/// `[Work/Tickets]`. What is in `[Bookmark bar]` shows below the address while the tabs are above the page. At the end come all others behind `[Bookmarks]`, where versions that know no folders put new ones, too. A file without such names has only
+/// `[Work/Tickets]`. What is in `[Bookmark bar]` shows below the address while the tabs are above the page, and behind one row at the side. At the end come all others behind `[Bookmarks]`, where versions that know no folders put new ones, too. A file without such names has only
 /// those. Whoever has one of the side open has a tab with that address as its `home`, one in each space of a window at most. Until then it is a line in a file and
 /// costs nothing.
 namespace hemo
@@ -171,7 +171,12 @@ fn Browser.keeps(b: Browser) -> bool { b.has_side && b.may_keep() }
 /// Whether the window has a place for what is in this folder.
 priv fn Browser.shows_in(b: Browser, folder: str) -> bool { b.shown_roots().contains(root_in(folder)) }
 
-priv fn Browser.shown_roots(b: Browser) -> Vec<str> { if !b.may_keep() { [] } else if b.has_side { b.side_roots() } else { [BAR.clone()] } }
+priv fn Browser.shown_roots(b: Browser) -> Vec<str> {
+    if !b.may_keep() { return [] }
+    let out = if b.has_side { b.side_roots() } else { [] }
+    out.push(BAR.clone())
+    out
+}
 
 /// The windows have their tabs at the side now, or above the page.
 pub fn Browser.show_side(mut b: Browser, on: bool) needs { Machine } {
@@ -271,13 +276,17 @@ fn Browser.let_go(mut b: Browser, t: u64) {
 }
 
 /// Those with a place at the side stand before all others in the strip, in the order of that, and those of a row together. So the keys go through them as somebody
-/// sees them.
-fn Browser.sort_tabs(mut b: Browser) {
+/// sees them. The row of the tab `moved` goes where that is.
+fn Browser.sort_tabs(mut b: Browser, moved: u32 = 0) {
     if b.sorts_later || !b.tabs.any({ t => t.row != 0 }) && (!b.keeps() || !b.tabs.any({ t => t.home != "" })) { return }
     let places = if b.keeps() { b.places_at_side() } else { [] }
     let ranks: Vec<(u64, u64)> = [(if b.tabs[i].home == "" { std.u64.MAX } else { places.find_index({ p => p.0 == b.tabs[i].space && p.1 == b.tabs[i].home }) ?? std.u64.MAX }, i) for i in 0..b.tabs.len()]
-    let firsts = [(if x.row == 0 { std.u64.MAX } else { b.tabs.find_index({ y => y.row == x.row && y.window == x.window }) ?? std.u64.MAX }) for x in b.tabs]
-    js.sort_by(mut ranks, { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else if std.num.min(firsts[a.1], a.1) != std.num.min(firsts[b.1], b.1) { std.num.min(firsts[a.1], a.1).cmp(std.num.min(firsts[b.1], b.1)) } else { a.1.cmp(b.1) } })
+    let firsts: Vec<u64> = []
+    for i in 0..b.tabs.len() {
+        let (row, window) = (b.tabs[i].row, b.tabs[i].window)
+        firsts.push(if row == 0 { i } else { b.tabs.find_index({ y => y.id == moved && y.row == row && y.window == window }) ?? b.tabs.find_index({ y => y.row == row && y.window == window }) ?? i })
+    }
+    js.sort_by(mut ranks, { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else if firsts[a.1] != firsts[b.1] { firsts[a.1].cmp(firsts[b.1]) } else { a.1.cmp(b.1) } })
     let old: Vec<Option<Tab>> = []
     for t in move std.mem.take(mut b.tabs) { old.push(.Some(t)) }
     for (_, i) in ranks { if move std.mem.replace(mut old[i], .None) is .Some(t) { b.tabs.push(t) } }
@@ -287,13 +296,14 @@ fn Browser.sort_tabs(mut b: Browser) {
 /// where it was. `name`: what something new is called.
 pub fn Browser.pin(mut b: Browser, tab: u32, what: str, into: str, before: str, from: str = "", name: str = "") needs { Machine } {
     if !b.shows_in(into) { return }
-    let (what, title, space) = (what.clone(), name.clone(), b.space_with(into))
-    if b.has_side { b.leave_row(tab) }
+    // What goes into the bar leaves its tab as it is.
+    let (what, title, space, stays) = (what.clone(), name.clone(), b.space_with(into), b.has_side && b.stays_in(into))
+    if stays { b.leave_row(tab) }
     if b.tab(tab) is .Some(t) {
         if !can_star(b.tabs[t].url) || b.tabs[t].agent != 0 { return }
         what = b.tabs[t].url.clone()
         title = if b.tabs[t].origin_failed { "" } else { b.tabs[t].title.clone() }
-        if b.has_side {
+        if stays {
             // There can be another one in this window that stands for it already.
             for i in 0..b.tabs.len() { if b.tabs[i].window == b.tabs[t].window && b.tabs[i].home == what && b.tabs[i].space == space { b.let_go(i) } }
             b.tabs[t].home = what.clone()
@@ -311,7 +321,7 @@ pub fn Browser.unpin(mut b: Browser, what: str, folder: str, window: u32) needs 
     let i = all.find_index({ x => b.shows_in(x.folder) && x.key() == what && (x.is_folder || folder == "" || x.folder == folder) }) ?? return
     let title = if all[i].is_folder { "" } else { all[i].line[what.len()..].clone().trim() }
     let (space, is_open) = (b.space_with(all[i].folder), false)
-    if !all[i].is_folder && b.has_side { for t in 0..b.tabs.len() { if b.tabs[t].home == what && b.tabs[t].space == space { b.let_go(t); is_open = true } } }
+    if !all[i].is_folder && b.has_side && b.stays_in(all[i].folder) { for t in 0..b.tabs.len() { if b.tabs[t].home == what && b.tabs[t].space == space { b.let_go(t); is_open = true } } }
     b.shelve_again(take_off_shelf(all, what, folder))
     if window != 0 && !is_open && can_star(what) { let _ = b.open_past(PastTab { visits: [(what.clone(), title, 0.0)], at: 0, space: b.space_of(window) }, false, 0, window) }
 }
