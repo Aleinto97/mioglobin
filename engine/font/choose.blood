@@ -566,8 +566,8 @@ priv fn lean_distance(leans: (i16, i16), wanted: i16) -> u32 {
     far.to_u32()
 }
 
-/// All that together: how wide it is counts most, and its weight least. Of two that are equally near, the file for one weight
-/// comes before one for many, as in Chrome in nearly all cases, whatever the order of the rules.
+/// All that together: how wide it is counts most, and its weight least. Of two that are equally near, the file for one weight comes before one for many, whatever the
+/// order of the rules, but not one for 200 or 300, nor before a file for 300 to 900 or 400 to 700. Chrome does so in nearly all cases: tmp/lang/frames/fw3.js.
 priv fn Source.far_from(s: Source, q: Query) -> u64 {
     let own: (u16, u16) = if s.stretches == AS_DRAWN { (400, 400) } else { s.stretches }
     let (lo, hi, w) = (own.0.to_u32(), own.1.to_u32(), q.stretch.to_u32())
@@ -577,7 +577,12 @@ priv fn Source.far_from(s: Source, q: Query) -> u64 {
     else { 2000 + w - hi }
     let lean = lean_distance(s.fitting.leans ?? if s.italic { (ITALIC, ITALIC) } else { (0, 0) }, q.angle())
     let (light, heavy) = s.span()
-    ((far.to_u64() * 10_000 + lean.to_u64()) * 10_000 + distance((light, heavy), false, q.weight, false).to_u64()) * 1000 + std.num.min(heavy - light, 999).to_u64()
+    let after: u16 = match (light, heavy) {
+        (300, 900) | (400, 700) => 0
+        (200, 200) | (300, 300) => 1001
+        _ => 1 + std.num.min(heavy - light, 999)
+    }
+    ((far.to_u64() * 10_000 + lean.to_u64()) * 10_000 + distance((light, heavy), false, q.weight, false).to_u64()) * 2000 + after.to_u64()
 }
 
 priv fn Source.span(s: Source) -> (u16, u16) { if s.weights.1 == 0 { (400, 400) } else { s.weights } }
