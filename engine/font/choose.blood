@@ -745,7 +745,8 @@ fn Fonts.face_for(mut f: Fonts, font: u32, source: u64, q: Query, size: u16, nam
         look.adjust = if share.is_finite() { share.min(1000.0) } else { 1.0 }
         look.scale = look.adjust
     }
-    if x.axis("opsz") is .Some(axis) && q.without & NO_OPTICAL == 0 {
+    // One that only helps out with a sign is asked without a size, and stays as it is drawn.
+    if x.axis("opsz") is .Some(axis) && size != 0 && q.without & NO_OPTICAL == 0 {
         look.size = (x.on_axis(axis, .Some(size.to_f32() / 64.0 * look.adjust * 1000.0 / q.zoom.to_f32().max(1.0))) * 64.0).round().max(1.0).min(64000.0).to_u16()
     }
     look.exact = q.without & EXACT != 0
