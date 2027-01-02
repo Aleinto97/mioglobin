@@ -41,7 +41,9 @@ const HAS: u32 = 31
 /// The unit of a text at a place, and `l.push(x)`.
 const UNIT: u32 = 32
 const PUSH: u32 = 33
-const STUBS: u64 = 34
+/// `a + b` for two texts.
+const JOIN: u32 = 34
+const STUBS: u64 = 35
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -437,6 +439,9 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.mov(8, ZERO)
     a.knows_not()
     // In: 9 and 10, of which one isn't a number that is equal to itself. Out: a NaN as the script has it in 0 of the fractions, and 0 in 8, if both are numbers or `undefined`.
+    // In: two values in 9 and 10. Out: what comes of them in 0, as the bits of a fraction, if it knows.
+    a.place(labels[JOIN])
+    join(mut a, lay, labels[ODD])
     a.place(labels[ODD])
     let strange = a.label()
     a.sub_n(8, YES, 3)
@@ -1864,6 +1869,83 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.place(gives)
     a.store_at(9, REGS, 13)
     a.ret()
+}
+
+/// `a + b` for two texts that are long together: what comes of them only says which two these are, as in `js.Vm.concat`. In: both in 9 and 10. Out: 0, as the bits of a fraction. Goes to `other` if one is no
+/// text. Uses 8 and 11 to 17.
+priv fn join(mut a: Asm, lay: Layout, other: Label) {
+    let (no, ready, noted, x) = (a.label(), a.label(), a.label(), lay.of_vm)
+    a.set(16, js.STRING >> 48)
+    for r in [9u32, 10] {
+        a.right(8, r, 48)
+        a.cmp32(8, 16)
+        a.b_if(.NotEqual, other)
+    }
+    a.text(11, 9, lay)
+    a.text(12, 10, lay)
+    a.load32(13, 11, lay.text_len)
+    a.load32(14, 12, lay.text_len)
+    a.cbz32(13, no)
+    a.cbz32(14, no)
+    a.add32(13, 13, 14)
+    // Shorter ones are put together at once.
+    a.cmp32_n(13, 24)
+    a.b_if(.Lower, no)
+    a.set(8, js.MAX_STR_LEN)
+    a.cmp32(13, 8)
+    a.b_if(.Higher, no)
+    a.load(8, VM, x.ahead)
+    a.cbnz(8, no)
+    a.load(15, VM, x.debt)
+    a.add_n(15, 15, 48)
+    a.load(8, VM, x.limit)
+    a.cmp(15, 8)
+    a.b_if(.NotLower, no)
+    a.load(17, VM, x.free_strs + 8)
+    a.cbz(17, no)
+    // While a builtin waits for a script, the number of the cell goes onto a list as well.
+    a.byte_of_vm(12, x.waits)
+    a.cbz32(12, ready)
+    a.load(14, VM, x.made + 32)
+    a.load(8, VM, x.made + 40)
+    a.cmp(14, 8)
+    a.b_if(.NotLower, no)
+    a.place(ready)
+    a.store(15, VM, x.debt)
+    a.sub_n(17, 17, 1)
+    a.load(8, VM, x.free_strs)
+    a.load32_at(16, 8, 17)
+    a.store(17, VM, x.free_strs + 8)
+    a.cbz32(12, noted)
+    a.load(8, VM, x.made + 24)
+    a.add(8, 8, 14, 2)
+    a.store32(16, 8)
+    a.add_n(14, 14, 1)
+    a.store(14, VM, x.made + 32)
+    a.place(noted)
+    a.load(8, VM, x.used_strs)
+    a.right32(14, 16, 6)
+    a.add_half(8, 8, 14, 3)
+    a.load(14, 8)
+    a.set(17, 1)
+    a.left_by(17, 17, 16)
+    a.or(14, 14, 17)
+    a.store(14, 8)
+    a.set(8, js.STRING)
+    a.or(17, 8, 16)
+    a.text(11, 17, lay)
+    a.set(8, lay.rope.to_u64())
+    a.store8(8, 11, lay.chars)
+    a.store32_two(9, 10, 11, lay.letters)
+    a.store32(13, 11, lay.text_len)
+    a.set(8, js.NO_KEY.bits.to_u64())
+    a.store32(8, 11, lay.text_key)
+    a.set(8, 0)
+    a.store32(8, 11, lay.text_hash)
+    a.f_from_bits(0, 17)
+    a.knows()
+    a.place(no)
+    a.knows_not()
 }
 
 /// Where `Vm.lookups` has something about the shape in 12 and the name in 14, in 16. Goes to `no` if it knows nothing. Uses 8 and 17.

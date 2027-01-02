@@ -50,6 +50,8 @@ const KEEPS_LITTLE: str = "MallocLargeCache=0"
 /// by itself unless this is there. With the last one all threads take it from one place, as in `main`: twenty tabs had 750 MB after 400 changes
 /// from one to another, and have 340.
 const LARGE_PAGES: str = "GLIBC_TUNABLES=glibc.malloc.hugetlb=1:glibc.malloc.mmap_threshold=33554432:glibc.malloc.trim_threshold=67108864:glibc.malloc.arena_max=1"
+/// The same without the large pieces, where the pages of Linux have more than 4 KB, as on Macs: what comes along with a piece would have 32 MB there. The threads that paint had some 5 MB each that never went back.
+const ONE_PLACE: str = "GLIBC_TUNABLES=glibc.malloc.mmap_threshold=33554432:glibc.malloc.trim_threshold=67108864:glibc.malloc.arena_max=1"
 
 /// Both ends of a new socket for another process of ours, which close when a program starts.
 fn new_line() -> (i32, i32) needs { std.os.Libc, Sockets } fails { std.os.Errno } {

@@ -700,7 +700,7 @@ const MAX_ICON: u64 = 256 * 1024
 /// Pictures don't get larger than this, in device pixels.
 const MAX_SIDE: u32 = 16384
 
-pub const VERSION: str = "0.4.0"
+pub const VERSION: str = "0.5.0"
 
 /// Many sites serve only names they know: fonts.googleapis.com its good fonts, others anything at all. So this is the string of the
 /// browser that most know, as in all others, with our own name in the first brackets: at the end WhatsApp takes none that it doesn't know.
@@ -1152,7 +1152,7 @@ fn Browser.give_process(mut b: Browser, number: u32, picture: page.Picture) -> b
     let hands = std.num.clamp(std.os.cpu_count(), 5, MOST_HANDS) + 5
     let env: Vec<str> = ["BLOOD_THREADS=$hands"]
     // Where the usual pieces are larger than 4 KB, large ones have up to 512 MB.
-    if std.os.target() is .Linux { if Paper.getpagesize() == 4096 { env.push(LARGE_PAGES.clone()) } }
+    if std.os.target() is .Linux { env.push(if Paper.getpagesize() == 4096 { LARGE_PAGES.clone() } else { ONE_PLACE.clone() }) }
     // Scripts have machine code in this browser, unless whoever starts it says otherwise: `HEMO_CODE=0`.
     let how = std.sys.Env.var(MAKES_CODE) ?? "1"
     if how != "0" { env.push("$MAKES_CODE=$how") }
