@@ -1,0 +1,432 @@
+From fa38b4379b8895267e4ccd81de9b3c6e8d41ae64 Mon Sep 17 00:00:00 2001
+From: Aleinto97 <79146749+Aleinto97@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 03:37:57 +0100
+Subject: [PATCH] wip: second code makes small arrays by itself
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ engine/jit/keen.blood        | 44 ++++++++++++++++++++++++++++++++++--
+ engine/jit/maker.blood       |  3 ++-
+ engine/jit/mimic.blood       | 39 ++++++++++++++++++++++++++++++--
+ engine/jit/room.blood        | 25 ++++++++++++++++----
+ engine/jit/stubs.blood       |  9 ++++++--
+ engine/js/elements.blood     |  4 ++++
+ engine/js/help.blood         |  4 ++++
+ engine/js/native_tests.blood | 28 +++++++++++++++++++++++
+ engine/js/object.blood       |  2 ++
+ 9 files changed, 147 insertions(+), 11 deletions(-)
+
+diff --git a/engine/jit/keen.blood b/engine/jit/keen.blood
+index 4ea119cbc..24cfac845 100644
+--- a/engine/jit/keen.blood
++++ b/engine/jit/keen.blood
+@@ -936,6 +936,44 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
+             for i in 0..n.to_u32() { m.store_value(from + i, 13, i * 8) }
+             m.give_made(to, .Object, shape, n > 0)
+         }
++        .MakeArray => {
++            let (n, shape, x) = (w.c.to_u32(), root_of(vm, vm.proto(.Array)), m.lay.of_vm)
++            if shape == 0 || n > MOST_LISTED { return false }
++            let size: u32 = if n <= 4 { 0 } else if n <= 8 { 1 } else { 2 }
++            let (flags, out) = ((js.EXTENSIBLE | js.EXOTIC).to_u32(), m.out())
++            if n != 0 {
++                // A list with room, as `js.Vm.take_room` finds it. By the time that one is taken there can only be more.
++                let (again, empty) = (m.a.label(), m.a.label())
++                m.a.place(again)
++                m.a.load(8, VM, x.spare + 24 * size + 8)
++                m.a.cbz(8, empty)
++                m.asides.push(Aside { at: empty, asks: ROOMS, what: .Some((16, size)), back: again, out })
++            }
++            m.keen_make(vm, shape, 0, flags)
++            m.a.set(8, m.lay.array.to_u64())
++            m.a.store8(8, 11, m.lay.kind)
++            if n != 0 {
++                m.a.load(8, VM, x.spare + 24 * size + 8)
++                m.a.load(17, VM, x.spare + 24 * size)
++                m.a.sub_n(8, 8, 1)
++                m.a.add(17, 17, 8, 3)
++                m.a.add(17, 17, 8, 4)
++                m.a.load(13, 17)
++                m.a.load(14, 17, 16)
++                m.a.store(8, VM, x.spare + 24 * size + 8)
++                m.a.store(13, 11, m.lay.items)
++                for i in 0..n { m.store_value(from + i, 13, i * 8) }
++                m.a.set(8, n.to_u64())
++                m.a.store_two(8, 14, 11, m.lay.items + 8)
++                m.a.load(8, VM, x.debt)
++                m.a.add_n(8, 8, 8 * n)
++                m.a.store(8, VM, x.debt)
++            }
++            m.give_made(to, .Object, shape, false)
++            let i = m.look.now.row(to)
++            m.look.now.rows[i].listed = true
++            m.look.now.rows[i].open = true
++        }
+         .NewObject => {
+             // Most get some properties soon.
+             let shape = root_of(vm, vm.proto(.Object))
+@@ -984,6 +1022,8 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
+     true
+ }
+ 
++/// Longer lists get room of their own.
++priv const MOST_LISTED: u32 = 16
+ /// `js.Quick.Script`, as `QUICKS` has it.
+ priv const AS_SCRIPT: u32 = 1
+ 
+@@ -1305,7 +1345,7 @@ priv fn can_be_inner(vm: js.Vm, code: u32, strikes: Map<u32, u8>) -> bool {
+                 | .GreaterEq | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq | .JumpEq | .JumpSame
+                 | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpSameInt | .JumpEqInt | .JumpBits | .JumpSameText | .JumpSpecial | .JumpTypeOf | .GetProp | .GetMethod | .GetTwo | .GetPropTest
+                 | .GetPropSet | .GetPropReturn | .GetLength | .GetLengthLess | .SetProp | .GetItem | .GetIndex | .SetItem | .SetItemStrict | .CoerceThis | .Return | .TypeOf | .SetOuter | .GetPrivate | .SetPrivate
+-                | .MakeObject | .NewObject | .NewScope | .Closure => true
++                | .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray => true
+             _ => false
+         }
+         let way = goes_to(vm.exec, pc, w, if size == 2 && pc + 1 < to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
+@@ -1715,7 +1755,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word,
+         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
+         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
+         .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
+-        .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
++        .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
+         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
+             let puts = w.kind() is .SetItem | .SetItemStrict
+             if strikes == 0 && view_guess(vm, m.guess(if puts { ra } else { rb })) is .Some(kind) && !(puts && kind == .U8Clamped) {
+diff --git a/engine/jit/maker.blood b/engine/jit/maker.blood
+index 1900f8e28..8e7d3e1f1 100644
+--- a/engine/jit/maker.blood
++++ b/engine/jit/maker.blood
+@@ -41,7 +41,7 @@ priv struct Exit { at: Label, pc: u32, size: u32, who: u32, first: bool, inner:
+ /// Asks one of the shared pieces from `at` on, and goes on at `back`, or at `out` if that doesn't know. `with` and `also`: in which register it gets which one of the script, if any, and `number` in which
+ /// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another.
+ @derive(Copy)
+-priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, fraction: u32 = 0, back: Label, out: Label }
++priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, what: Option<(u32, u32)> = .None, fraction: u32 = 0, back: Label, out: Label }
+ 
+ fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
+     m.a.clear()
+@@ -96,6 +96,7 @@ fn Maker.finish_pieces(mut m: Maker, of: Machine) {
+         m.a.place(s.at)
+         for w in [s.with, s.also] { if w is .Some((to, r)) { m.a.load(to, REGS, r.to_u32() * 8) } }
+         if s.number is .Some((to, n)) { m.a.set(to, n.to_bits()) }
++        if s.what is .Some((to, n)) { m.a.set(to, n.to_u64()) }
+         m.a.ask(s.asks)
+         m.a.b_if(.NotEqual, s.out)
+         if s.fraction != 0 { m.a.mov_f(s.fraction, 0) }
+diff --git a/engine/jit/mimic.blood b/engine/jit/mimic.blood
+index 3dc1c1f0b..632231572 100644
+--- a/engine/jit/mimic.blood
++++ b/engine/jit/mimic.blood
+@@ -34,6 +34,9 @@ priv const IN_ADDED: u64 = 28
+ priv const IN_FREE_STRS: u64 = 29
+ priv const IN_USED_STRS: u64 = 30
+ priv const IN_MADE_STRS: u64 = 31
++/// The lists in `Vm.spare`, and the elements of the one that was taken from there last.
++priv const IN_SPARE: u64 = 32
++priv const IN_TAKEN: u64 = 33
+ /// Where a call comes back to that began it all.
+ priv const AT_END: u64 = 18
+ 
+@@ -44,7 +47,7 @@ priv const MIMICKED: Layout = Layout {
+     text: 48, text_len: 32, text_key: 36, letters: 8, ascii: 1, wide: 2, rope: 3, part: 4, text_hash: 40, form: 56, proto: 24, names: 28, near: 1, each: 2, construct: 3, heat: 58, room: 56, converts: true,
+     of_vm: InVm {
+         objs: 0, slots: 8, strs: 16, shapes: 24, lookups: 32, kept: 40, stack: 48, frames: 56, words: 64, codes: 72, sites: 80, pc: 96, base: 100, top: 104, epoch: 108, depth: 112, fuel: 120,
+-        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 352, free_strs: 336, used_strs: 360, code_len: 312, itself: 0x5008,
++        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 352, free_strs: 336, used_strs: 360, spare: 368, code_len: 312, itself: 0x5008,
+     },
+ }
+ 
+@@ -80,6 +83,9 @@ priv struct Chip {
+     /// Whose elements or bytes the last addresses of some are.
+     items: [u32; 64] = [0; 64]
+     lent: u64 = 0
++    /// What `IN_TAKEN` is about: the list, and then the cell that got it.
++    taken: Option<Vec<js.Value>> = .None
++    taker: u32 = 0
+ }
+ 
+ /// Something is wrong with the machine code.
+@@ -553,6 +559,13 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
+             let all: view Vec<u32> = p.vm.free_slots[at >> 40 & 0xFF]
+             all[only(place_in(at & 0xFF_FFFF_FFFF, size, all.len() * 4), size, 4, at)].to_u64()
+         }
++        IN_SPARE => {
++            let all: view Vec<Vec<js.Value>> = p.vm.spare[at >> 40 & 0xFF]
++            let i = only(place_in(at & 0xFF_FFFF_FFFF, size, all.len() * 24), size, 8, at)
++            // Only the last one goes.
++            if i / 3 + 1 != all.len() || !all[i / 3].is_empty() { return nothing_there(at) }
++            match i % 3 { 0 => IN_TAKEN << 48, 2 => all[i / 3].cap(), _ => nothing_there(at) }
++        }
+         IN_USED => p.vm.used_objs.words[only(place_in(at, size, p.vm.used_objs.words.len() * 8), size, 8, at)]
+         IN_ROOM => x.machine.room[only(place_in(at, size, x.machine.room.len() * 4), size, 4, at)].to_u64()
+         IN_LEFT => x.machine.is_left(only(place_in(at, size, x.machine.left.len() * 8), size, 1, at).to_u32()).to_u64()
+@@ -605,6 +618,8 @@ priv fn load_vm(vm: js.Vm, at: u64, size: u64) -> u64 {
+         (336, 8) => IN_FREE_STRS << 48
+         (344, 8) => vm.free_strs.len()
+         (360, 8) => IN_USED_STRS << 48
++        (368, 8) | (392, 8) | (416, 8) => IN_SPARE << 48 | (i - 368) / 24 << 40
++        (376, 8) | (400, 8) | (424, 8) => vm.spare[(i - 376) / 24].len()
+         (288, 8) => vm.fresh.made[0].len()
+         (296, 8) => vm.fresh.made[0].cap()
+         (88, 8) => vm.exec.sites.len()
+@@ -635,6 +650,12 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
+             (216, 4) => { p.vm.exec.machine.leaving = v.to_u32() }
+             (232, 8) if v + 1 == p.vm.free_objs.len() => p.vm.free_objs.truncate(v)
+             (344, 8) if v + 1 == p.vm.free_strs.len() => p.vm.free_strs.truncate(v)
++            (376, 8) | (400, 8) | (424, 8) => {
++                let k = ((at & 0xFFFF_FFFF_FFFF) - MIMICKED.of_vm.itself.to_u64() - 376) / 24
++                if v + 1 != p.vm.spare[k].len() { wrong("it changes how many lists there are:", v) }
++                c.taken = p.vm.spare[k].try_pop()
++                c.taker = 0
++            }
+             (312, 8) => { if v != p.vm.fresh.made[1].len() { wrong("it changes how many new texts there are:", v) } }
+             // The number of the cell is there already.
+             (288, 8) => { if v != p.vm.fresh.made[0].len() { wrong("it changes how many new cells there are:", v) } }
+@@ -654,7 +675,7 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
+                 // Of a new one. What else its kind has comes behind this.
+                 (24, 1) => {
+                     if !(p.vm.objs[i / 64].kind is .Free) { wrong("it changes the kind of", at) }
+-                    p.vm.objs[i / 64].kind = match v & 0xFF { 40 => .Plain, 5 => .Function(js.Func { code: 0, scope: js.NO_OBJECT, home: js.NO_OBJECT }), 24 => .Scope { parent: js.NO_OBJECT, names: 0 }, _ => .Free }
++                    p.vm.objs[i / 64].kind = match v & 0xFF { 40 => .Plain, 2 => .Array, 5 => .Function(js.Func { code: 0, scope: js.NO_OBJECT, home: js.NO_OBJECT }), 24 => .Scope { parent: js.NO_OBJECT, names: 0 }, _ => .Free }
+                 }
+                 (28, 4) | (32, 4) | (36, 4) => {
+                     let n = v.to_u32()
+@@ -667,6 +688,15 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
+                         _ => .Free
+                     }
+                 }
++                // An array that is new gets its list.
++                (0, 8) => match move std.mem.replace(mut c.taken, .None) {
++                    .Some(list) if v == IN_TAKEN << 48 && p.vm.objs[i / 64].items.cap() == 0 => {
++                        p.vm.objs[i / 64].items = move list
++                        c.taker = (i / 64).to_u32()
++                    }
++                    _ => wrong("it writes to", at)
++                }
++                (16, 8) => { if v != p.vm.objs[i / 64].items.cap() { wrong("it changes how much room there is:", v) } }
+                 // A new element is there already: see below.
+                 (8, 8) => { if v != p.vm.objs[i / 64].items.len() { wrong("it changes how many elements there are:", v) } }
+                 _ => wrong("it writes to", at)
+@@ -678,6 +708,11 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
+             // The first place that is free takes another one, if there is room.
+             if k == p.vm.objs[o].items.len() && k < p.vm.objs[o].items.cap() { p.vm.objs[o].items.push(js.Value { bits: v }) } else { p.vm.objs[o].items[k] = js.Value { bits: v } }
+         }
++        IN_TAKEN => {
++            let k = only(place_in(at, size, std.u64.MAX), size, 8, at)
++            if c.taker == 0 || k != p.vm.objs[c.taker].items.len() || k >= p.vm.objs[c.taker].items.cap() { wrong("it writes to", at) }
++            p.vm.objs[c.taker].items.push(js.Value { bits: v })
++        }
+         // A new text, which says of which two it is. What it is at all comes first.
+         IN_STRS => {
+             let i = place_in(at, size, p.vm.strs.len() * 48)
+diff --git a/engine/jit/room.blood b/engine/jit/room.blood
+index f474b8c5c..ced01d5f8 100644
+--- a/engine/jit/room.blood
++++ b/engine/jit/room.blood
+@@ -28,13 +28,14 @@ pub struct Door {
+     pub buffers: fn([js.Buffer]) -> u64
+     pub ids: fn([u32]) -> u64
+     pub lists: fn([Vec<u32>]) -> u64
++    pub rooms: fn([Vec<js.Value>]) -> u64
+     pub vm: fn(js.Vm) -> u64
+     pub page: fn(page.Page) -> u64
+ }
+ 
+ /// The code behind the door: where each of the functions of a `Door` begins, in their order, and what `enter` and `put` lead to, and where the address of the room goes at which it can be
+ /// written, all counted in words.
+-pub struct DoorCode { pub words: Vec<u32>, pub starts: [u32; 18], pub enter: u32, pub put: u32, pub address: u32 }
++pub struct DoorCode { pub words: Vec<u32>, pub starts: [u32; 19], pub enter: u32, pub put: u32, pub address: u32 }
+ 
+ // --- The way in ---------------------------------------------------------------------------------
+ 
+@@ -118,6 +119,8 @@ const OFTEN: u32 = 19
+ /// Like `QUICKLY` these two get something else than an instruction, and what they do changes nothing that machine code knows: there are free cells and slots of this class again, and the object whose
+ /// number is in the lower half has room for so many properties.
+ const STOCKS: u32 = 20
++/// From here on that is about a list of `Vm.spare`.
++pub const ROOMS_FROM: u64 = 64
+ const GROWS: u32 = 21
+ const LOOKS: u32 = 23
+ /// A property that no slot has: what the document says of itself comes from getters of the browser.
+@@ -260,6 +263,8 @@ struct InVm {
+     made: u32 = 0
+     /// `Vm.added`
+     added: u32 = 0
++    /// `Vm.spare`: three lists of empty lists with room, one behind the other.
++    spare: u32 = 0
+     /// `Machine.globals`
+     globals: u32 = 0
+     realm: u32 = 0
+@@ -654,6 +659,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
+     p.vm.fresh.made[0].push(0)
+     let more = p.vm.fresh.made[1].len()
+     p.vm.fresh.made[1].push(0)
++    for k in 0..3u64 { p.vm.spare[k][0].push(js.TRUE) }
+     let bytes = bytes_of_vm(d, p.vm)
+     p.vm.realm = 0x5B
+     let again = bytes_of_vm(d, p.vm)
+@@ -678,16 +684,26 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
+     p.vm.silent_epoch = silent.1
+     p.vm.exec.new_target = target
+     let (of_values, of_words, of_lookups, of_numbers, of_places, of_vm, of_page) = (d.values, d.words, d.lookups, d.numbers, d.places, d.vm, d.page)
++    let of_rooms = d.rooms
+     let (of_cells, of_texts, of_shapes, of_frames, of_codes, of_sites, of_buffers, of_ids, of_lists, of_added) = (d.cells, d.texts, d.shapes, d.frames, d.codes, d.sites, d.buffers, d.ids, d.lists, d.added)
+-    let found: [Option<u32>; 36] = [
++    let found: [Option<u32>; 37] = [
+         find64(bytes, of_cells(p.vm.objs)), find64(bytes, of_values(p.vm.slots)), find64(bytes, of_texts(p.vm.strs)), find64(bytes, of_shapes(p.vm.shapes)), find64(bytes, of_lookups(p.vm.lookups)),
+         find64(bytes, of_numbers(p.vm.kept.changed.words)), find64(bytes, of_values(p.vm.exec.stack)), find64(bytes, of_frames(p.vm.exec.frames)), find64(bytes, of_words(p.vm.exec.code)),
+         find64(bytes, of_codes(p.vm.exec.codes)), find64(bytes, of_sites(p.vm.exec.sites)), find64(bytes, of_places(p.vm.exec.machine.places)),
+         find32(bytes, 0x1617_1801), find32(bytes, 0x1617_1802), find32(bytes, 0x1617_1803), find32(bytes, 0x1617_1804), find64(bytes, 0x1617_1805_1617_1806), find64(bytes, 0x1617_1807_1617_1808),
+         find64(bytes, 0x1617_1809_1617_180A), find64(bytes, 0x1617_180B_1617_180C), find64(bytes, 0x1617_180D_1617_180E), find64(bytes, of_buffers(p.vm.buffers.cells)),
+         find32(bytes, 0x1617_180F), find32(bytes, 0x1617_1810), find32(bytes, 0x1617_1811), find32(bytes, 0x1617_1812), find64(bytes, 0x1617_1813_1617_1814), find64(bytes, of_numbers(p.vm.exec.machine.left)), find32(bytes, 0x1617_1815),
+-        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)),
++        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_rooms(p.vm.spare[0])),
+     ]
++    // Three lists, and of the lists in there how long each is, and how long it can be, stands behind its address.
++    let (rooms, look, are_there) = (found[36] ?? 0, d.peek, found[36].is_some())
++    for k in 0..3u64 {
++        let first = of_rooms(p.vm.spare[k])
++        are_there = are_there && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k) == first && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k + 8) == p.vm.spare[k].len()
++            && look(look(first)) == js.TRUE.bits && look(first + 8) == 1 && look(first + 16) == p.vm.spare[k][0].cap() && look(first + 24 + 8) == 0 && look(first + 24 + 16) == p.vm.spare[k][1].cap()
++        p.vm.spare[k][0].clear()
++    }
++    if !are_there { return false }
+     let (made_room, more_room, more_at) = (p.vm.fresh.made[0].cap(), p.vm.fresh.made[1].cap(), of_ids(p.vm.fresh.made[1]))
+     p.vm.fresh.made[0].truncate(made)
+     p.vm.fresh.made[1].truncate(more)
+@@ -701,7 +717,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
+         objs: at[0], slots: at[1], strs: at[2], shapes: at[3], lookups: at[4], kept: at[5], stack: at[6], frames: at[7], words: at[8], codes: at[9], sites: at[10], places: at[11],
+         pc: at[12], base: at[13], top: at[14], epoch: at[15], depth: at[16], fuel: at[17], debt: at[18], limit: at[19], globals: at[20], buffers: at[21], bare_proto: at[22], bare_epoch: at[23],
+         silent_proto: at[24], silent_epoch: at[25], new_target: at[26], left: at[27], leaving: at[28],
+-        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35],
++        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35], spare: at[36],
+         code_len: at[8] + 8,
+         itself: (of_vm(p.vm) - of_page(p)).to_u32(),
+     }
+@@ -766,6 +782,7 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
+     lay.parent = find32(all[6], 0x7474_7474) ?? return false
+     lay.scope_names = find32(all[6], 0x7575_7575) ?? return false
+     lay.items = find_items(d, cells, all) ?? return false
++    if std.bytes.load_u64_le(all[1], lay.items.to_u64() + 16) != cells[1].items.cap() { return false }
+     let again = cells_as_bytes(d, samples()) ?? return false
+     lay.kind = find_kind(lay, all, again) ?? return false
+     lay.array = all[1][lay.kind].to_u32()
+diff --git a/engine/jit/stubs.blood b/engine/jit/stubs.blood
+index 81a8bbd41..507dd4290 100644
+--- a/engine/jit/stubs.blood
++++ b/engine/jit/stubs.blood
+@@ -43,7 +43,9 @@ const UNIT: u32 = 32
+ const PUSH: u32 = 33
+ /// `a + b` for two texts.
+ const JOIN: u32 = 34
+-const STUBS: u64 = 35
++/// There are lists with room for new arrays again, of the size in 16.
++const ROOMS: u32 = 35
++const STUBS: u64 = 36
+ 
+ /// The stack, where an instruction reads that.
+ const SP: u32 = 31
+@@ -158,7 +160,7 @@ priv const ROOM: u32 = 448
+ 
+ pub fn door_code() -> DoorCode {
+     let a = Asm {}
+-    let (room, address, starts) = (a.label(), a.label(), [0u32; 18])
++    let (room, address, starts) = (a.label(), a.label(), [0u32; 19])
+     a.place(room)
+     // `enter`: a list comes with its length behind it, and then the place where that begins.
+     a.address(8, room)
+@@ -361,6 +363,9 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
+     append(mut a, lay)
+     a.place(labels[MAKE])
+     make(mut a, lay)
++    a.place(labels[ROOMS])
++    a.with_all_kept(x, STOCKS, { mut a => a.add32_n(2, 16, ROOMS_FROM.to_u32()) })
++    a.ret()
+     a.place(labels[GROW])
+     a.with_all_kept(x, GROWS, { mut a => { a.mov32(2, 9); a.or(2, 2, 10, 32) } })
+     a.ret()
+diff --git a/engine/js/elements.blood b/engine/js/elements.blood
+index 4acf7f6b2..829482261 100644
+--- a/engine/js/elements.blood
++++ b/engine/js/elements.blood
+@@ -344,6 +344,10 @@ fn Vm.take_room(mut vm: Vm, n: u64) -> Vec<Value> {
+     vm.spare[size].try_pop() ?? Vec.with_capacity(4 << size)
+ }
+ 
++/// Has some of them ready: machine code takes them from there, too.
++@inline(never)
++fn Vm.stock_rooms(mut vm: Vm, size: u64) { for _ in 0..16 { vm.spare[size].push(Vec.with_capacity(4 << size)) } }
++
+ /// Keeps the list of an array that is gone for `take_room`, if it has one of those sizes.
+ fn Vm.give_room(mut vm: Vm, move items: Vec<Value>) {
+     let cap = items.cap()
+diff --git a/engine/js/help.blood b/engine/js/help.blood
+index d09ada4e9..4be6ebc8a 100644
+--- a/engine/js/help.blood
++++ b/engine/js/help.blood
+@@ -128,6 +128,10 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) ->
+ /// There is a free cell again, slots of this class, and room on the list for what is new. These two change nothing that machine code knows.
+ @inline(never)
+ priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64 {
++    if class >= jit.ROOMS_FROM {
++        p.vm.stock_rooms(class - jit.ROOMS_FROM)
++        return 0
++    }
+     if p.vm.fresh.on && p.vm.fresh.made[0].len() == p.vm.fresh.made[0].cap() { p.vm.fresh.made[0].reserve(256) }
+     if p.vm.free_objs.is_empty() { p.vm.stock_cells() }
+     if class != 0 && p.vm.free_slots[class].is_empty() { p.vm.stock_slots(class.to_u8()) }
+diff --git a/engine/js/native_tests.blood b/engine/js/native_tests.blood
+index 6c28f31d8..0f16fc22f 100644
+--- a/engine/js/native_tests.blood
++++ b/engine/js/native_tests.blood
+@@ -212,6 +212,34 @@ test "builtins do the same in the middle of machine code that got to know them,
+     }
+ }
+ 
++test "arrays are made in machine code as everywhere else, however many there are" {
++    let script = """
++        (() => {
++            const out = [], show = l => l.length + Object.keys(l).join('') + l.map(String).join(';') + Array.isArray(l) + (Object.getPrototypeOf(l) === Array.prototype) + Object.isExtensible(l)
++            const pair = (a, b) => [a, b], none = () => [], one = a => [a], holes = a => [a, , a], nine = a => [a, a + 1, a, a, a, a, a, a, [a]], sixteen = a => [a, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 'end'], more = a => [a, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
++            const inside = a => { const [x, y] = [a, a * 2], l = [[x], [y, [x]]]; l.push(x); l[0].push(y); l[1][2] = l.length; return l }, grows = a => { const l = [a]; for (let i = 0; i < 20; i++) l.push(i); l[21] = a; return l }, state = a => { const s = pair(a, v => v + a); return [s[1](s[0]), s.length] }
++            const fs = [pair, none, one, holes, nine, sixteen, more, inside, grows, state], kept = []
++            for (let round = 0; round < 90; round++) for (const f of fs) { const l = f(round % 7 ? round : 't' + round, round / 2); if (round % 10 === 0) kept.push(l); if (round % 30 === 5) out.push(show(l)) }
++            // So many that the collector gives back what they had, and others get it.
++            let sum = 0; for (let i = 0; i < 30000; i++) { const l = [i, i + 1, i % 3 ? i : 'x'], k = [l, l.length, 3, 4, 5]; sum += k[0][1] + k[1]; if (i % 5000 === 0) kept.push(k, l) }
++            for (const l of kept) out.push(show(l))
++            const frozen = Object.freeze([1, 2]), other = (() => { const l = [1, 2]; l.x = 3; l.length = 1; return l.x + show(l) })()
++            Object.defineProperty(Array.prototype, 2, { configurable: true, set() { out.push('setter') }, get() { return 'up' } }); for (let i = 0; i < 40; i++) { const l = [i, 1]; if (i > 37) out.push(l[2], show(l)); const m = [i, 1, 2]; if (i > 37) out.push(show(m)) } delete Array.prototype[2]
++            out.push(sum, other, show(frozen), (() => { try { 'use strict'; frozen.push(1) } catch (e) { return e.name } })())
++            return out.join()
++        })()
++        """
++    for warm in [0u16, 5, 40] {
++        let (quick, slow) = (page.Page.new(), page.Page.new())
++        jit.open_mimic(mut quick)
++        quick.vm.exec.machine.hot = 2
++        quick.vm.exec.machine.warm = warm
++        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
++        assert want.len() == got.len() && want.len() > 100 && (warm == 0 || quick.vm.exec.machine.keen_made > 5)
++        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
++    }
++}
++
+ test "what functions have and lack is the same in machine code, before and after somebody asked for their own properties" {
+     let script = """
+         (() => {
+diff --git a/engine/js/object.blood b/engine/js/object.blood
+index 9c11a1a8a..33a52c356 100644
+--- a/engine/js/object.blood
++++ b/engine/js/object.blood
+@@ -213,6 +213,8 @@ fn Vm.stock_cells(mut vm: Vm) {
+ pub fn Vm.stock_for_machine(mut vm: Vm) {
+     if vm.free_objs.is_empty() { vm.stock_cells() }
+     for class in 1..5u8 { if vm.free_slots.len() <= class || vm.free_slots[class].is_empty() { vm.stock_slots(class) } }
++    // `jit` looks at two of them.
++    for size in 0..vm.spare.len { if vm.spare[size].len() < 2 { vm.stock_rooms(size) } }
+ }
+ 
+ /// `{}`
+-- 
+2.56.1
+

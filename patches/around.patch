@@ -1,0 +1,71 @@
+From 99f8e9aec67f23c7b02be6361f1b27c0434d9b85 Mon Sep 17 00:00:00 2001
+From: Aleinto97 <79146749+Aleinto97@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 03:46:34 +0100
+Subject: [PATCH] wip: a frame hands its picture over without that the pages
+ change places
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ engine/page/near.blood | 29 +++++++++++------------------
+ 1 file changed, 11 insertions(+), 18 deletions(-)
+
+diff --git a/engine/page/near.blood b/engine/page/near.blood
+index ce68a17db..5373e52fb 100644
+--- a/engine/page/near.blood
++++ b/engine/page/near.blood
+@@ -466,41 +466,34 @@ fn Page.picture_around(p: Page) -> Option<(u8, u32)> {
+     if p.near.seats[home].held && p.opening[0].kind == .Frame && p.is_known(p.realm) && p.of_realm(home).node_of_child(id).is_some() { .Some((home, id)) } else { .None }
+ }
+ 
++// Nothing of what these four do is about scripts, so the page there gets it where it lies: to change places takes longer.
++
+ /// Takes it from there to paint on, if it is still as large.
+ fn Page.take_from_around(mut p: Page, width: u32, height: u32) -> Option<paint.Bitmap> {
+     let (home, id) = p.picture_around()?
+     if !p.of_realm(home).has_picture_of(id, width, height) { return .None }
+-    let own = p.realm
+-    js.turn(mut p, home)
+-    let b = p.lend_picture(id)
+-    js.turn(mut p, own)
+-    b
++    let k = p.near.page_away(home)?
++    p.near.away[k].lend_picture(id)
+ }
+ 
+ /// Gives it back. These parts are new, and the page there shows them in the same frame if it can.
+ fn Page.give_around(mut p: Page, home: u8, id: u32, move b: paint.Bitmap, parts: Vec<paint.Area>) {
+-    let own = p.realm
+-    js.turn(mut p, home)
+-    p.keep_picture(id, move b, parts)
+-    if p.joins_frame() { p.enter_frame(.Paint, p.vm.now) }
+-    js.turn(mut p, own)
++    let (k, now) = (p.near.page_away(home) ?? return, p.vm.now)
++    p.near.away[k].keep_picture(id, move b, parts)
++    if p.near.away[k].joins_frame() { p.near.away[k].enter_frame(.Paint, now) }
+ }
+ 
+ /// Moves it there, all but these parts.
+ fn Page.shift_around(mut p: Page, home: u8, id: u32, x: i32, y: i32, but: Vec<Patch>, pane: Option<(u32, u32)>) {
+-    let own = p.realm
+-    js.turn(mut p, home)
+-    p.child_shift(id, x, y, but, pane)
+-    js.turn(mut p, own)
++    let k = p.near.page_away(home) ?? return
++    p.near.away[k].child_shift(id, x, y, but, pane)
+ }
+ 
+ /// Tells the page there what this one says about a film below it.
+ fn Page.shine_around(mut p: Page, shine: Shine) {
+     let (home, id) = p.picture_around() ?? return
+-    let own = p.realm
+-    js.turn(mut p, home)
+-    p.child_below(id, shine)
+-    js.turn(mut p, own)
++    let k = p.near.page_away(home) ?? return
++    p.near.away[k].child_below(id, shine)
+ }
+ 
+ /// The realm of the page that the rest of the tab knows as `window`, if that lives here.
+-- 
+2.56.1
+

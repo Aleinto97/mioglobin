@@ -1,0 +1,205 @@
+From 7bf20c4cf02c3e84209067a5de2f814b4636fa23 Mon Sep 17 00:00:00 2001
+From: Aleinto97 <79146749+Aleinto97@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 03:33:15 +0100
+Subject: [PATCH] wip: second code calls functions that it knows at their door
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ engine/jit/arm64.blood |  9 +++++++++
+ engine/jit/keen.blood  | 21 ++++++++++++++++-----
+ engine/jit/maker.blood |  2 ++
+ engine/jit/room.blood  | 11 ++++++++++-
+ engine/jit/stubs.blood |  3 +--
+ 5 files changed, 38 insertions(+), 8 deletions(-)
+
+diff --git a/engine/jit/arm64.blood b/engine/jit/arm64.blood
+index 46af45396..1f575ca77 100644
+--- a/engine/jit/arm64.blood
++++ b/engine/jit/arm64.blood
+@@ -28,6 +28,8 @@ pub struct Asm {
+     priv jumps: Vec<Jump> = []
+     /// Jumps to what all functions share: where each is, and which of these.
+     priv outs: Vec<(u32, u32)> = []
++    /// And to places in the room.
++    priv fars: Vec<(u32, u32)> = []
+     /// Something didn't fit into an instruction. Then all of it is of no use.
+     pub fails: bool = false
+ }
+@@ -39,6 +41,7 @@ pub fn Asm.clear(mut a: Asm) {
+     a.places.clear()
+     a.jumps.clear()
+     a.outs.clear()
++    a.fars.clear()
+     a.fails = false
+ }
+ 
+@@ -88,12 +91,16 @@ priv fn Asm.jump(mut a: Asm, word: u32, to: Label, bits: u32) {
+ /// Goes to one of the things that all functions share, by its number, and with `bl` comes back.
+ pub fn Asm.go(mut a: Asm, to: u32) { a.outs.push((a.words.len().to_u32(), to)); a.put(0x1400_0000) }
+ pub fn Asm.ask(mut a: Asm, to: u32) { a.outs.push((a.words.len().to_u32(), to)); a.put(0x9400_0000) }
++/// The same for a place in the room.
++pub fn Asm.ask_at(mut a: Asm, place: u32) { a.fars.push((a.words.len().to_u32(), place)); a.put(0x9400_0000) }
+ 
+ /// Gives those their way, once it is known where this begins and where these are.
+ @overflow(wrap)
+ pub fn Asm.link(mut a: Asm, at: u32, places: [u32]) {
+     for (i, to) in a.outs { a.words[i] = a.words[i] & 0xFC00_0000 | (places[to] - at - i) & 0x03FF_FFFF }
+     a.outs.clear()
++    for (i, to) in a.fars { a.words[i] = 0x9400_0000 | (to - at - i) & 0x03FF_FFFF }
++    a.fars.clear()
+ }
+ 
+ /// A number that goes into so many bits of an instruction, after `size` divides it.
+@@ -181,6 +188,8 @@ pub fn Asm.cmp32(mut a: Asm, x: u32, y: u32) { a.put(0x6B00_001F | y << 16 | x <
+ /// With any number, which goes into `room` first if it is a large one.
+ pub fn Asm.cmp32_to(mut a: Asm, x: u32, n: u32, room: u32) {
+     if n < 4096 { return a.cmp32_n(x, n) }
++    // A number of 12 bits can also stand 12 bits further up.
++    if n & 0xFFF == 0 && n >> 12 < 4096 { return a.put(0x7140_001F | n >> 12 << 10 | x << 5) }
+     a.set(room, n.to_u64())
+     a.cmp32(x, room)
+ }
+diff --git a/engine/jit/keen.blood b/engine/jit/keen.blood
+index bbb018a60..4ea119cbc 100644
+--- a/engine/jit/keen.blood
++++ b/engine/jit/keen.blood
+@@ -1238,8 +1238,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
+     m.a.sub(12, REGS, 8)
+     m.a.right(12, 12, 3)
+     m.a.add_far(13, 12, first + c.registers)
+-    m.a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
+-    m.a.cmp32(13, 8)
++    m.a.cmp32_to(13, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
+     m.a.b_if(.Higher, out)
+     // From here on it is under way.
+     if kind == m.lay.construct { m.a.store(f, VM, x.new_target) }
+@@ -1272,6 +1271,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
+             }
+         }
+     }
++    if vm.exec.machine.gates.get_cloned(c.start) is .Some(gate) { return m.a.ask_at(gate) }
+     m.a.set(13, c.start.to_u64())
+     m.a.ask(ENTERED)
+ }
+@@ -1883,8 +1883,7 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
+     } else { note_keen(mut vm.exec, code) }
+     if !c.is_native || to <= c.start || to - c.start > MOST_KEEN || c.flags & (js.CODE_ASYNC | js.CODE_GENERATOR) != 0 { return }
+     if i is .Some(i) {
+-        for (pc, first) in vm.exec.machine.keens[i].places { vm.exec.machine.places[pc].store(first, .Relaxed) }
+-        let _ = try vm.exec.machine.keens.swap_remove(i)
++        if (try vm.exec.machine.keens.swap_remove(i)) is .Ok(k) { vm.exec.machine.close(k) }
+     }
+     let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
+     // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
+@@ -1923,6 +1922,10 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
+             let door: [u32; 1] = [0x1400_0000 | (at + place - d) & 0x03FF_FFFF]
+             m.put_words(d, door)
+         }
++        if m.gates.get_cloned(pc) is .Some(g) {
++            let gate: [u32; 1] = [0x1400_0000 | (at + place - g) & 0x03FF_FFFF]
++            m.put_words(g, gate)
++        }
+     }
+     m.keens.push(move k)
+     true
+@@ -1945,8 +1948,16 @@ pub fn Machine.forget_keen(mut m: Machine, mut codes: Vec<js.Code>) {
+ 
+ priv fn Machine.drop_keen(mut m: Machine, mut codes: Vec<js.Code>, k: Keen) {
+     codes[k.code].heat = std.num.max(m.warm, 1)
+-    for (pc, first) in k.places { m.places[pc].store(first, .Relaxed) }
++    m.close(k)
++}
++
++/// Nobody gets to this code any more.
++priv fn Machine.close(mut m: Machine, k: Keen) {
+     let closed: [u32; 1] = [NOTHING]
++    for (pc, first) in k.places {
++        m.places[pc].store(first, .Relaxed)
++        if m.gates.get_cloned(pc) is .Some(g) { m.put_words(g, closed) }
++    }
+     for pc in k.heads { if m.doors.get_cloned(pc) is .Some(d) { m.put_words(d, closed) } }
+ }
+ 
+diff --git a/engine/jit/maker.blood b/engine/jit/maker.blood
+index f3bf71d69..1900f8e28 100644
+--- a/engine/jit/maker.blood
++++ b/engine/jit/maker.blood
+@@ -69,6 +69,8 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
+         m.out = .None
+         m.who = ANY
+         m.starts.push((pc, m.a.len()))
++        // The first one begins with room for a jump as well: `Machine.gates`.
++        if pc == from && m.counts { m.a.nothing() }
+         if pc == from { m.count(pc) }
+         let l = m.label_of(pc)
+         m.a.place(l)
+diff --git a/engine/jit/room.blood b/engine/jit/room.blood
+index 6ee6a9069..f474b8c5c 100644
+--- a/engine/jit/room.blood
++++ b/engine/jit/room.blood
+@@ -302,6 +302,8 @@ pub struct Machine {
+     held: js.Bits = js.Bits { words: [] }
+     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
+     doors: Map<u32, u32> = Map.new()
++    /// The same at the beginning of each function, by its first instruction. Second code that knows whom it calls comes in here: nobody has to look for the place.
++    gates: Map<u32, u32> = Map.new()
+     /// How often such code was wrong about what comes to an instruction.
+     strikes: Map<u32, u8> = Map.new()
+     pub keen_made: u64 = 0
+@@ -367,6 +369,7 @@ pub fn Machine.forget(mut m: Machine, mut codes: Vec<js.Code>) {
+     m.keens.clear()
+     m.held.words.clear()
+     m.doors = Map.new()
++    m.gates = Map.new()
+     for (from, to) in m.ranges { for i in from..to { m.places[i].store(0, .Relaxed) } }
+     m.ranges.clear()
+     m.used = m.first
+@@ -404,6 +407,7 @@ pub fn Machine.forget_from(mut m: Machine, mut codes: Vec<js.Code>, pc: u64) {
+     for (from, to) in m.ranges { if to.to_u64() > pc { for i in from..to { m.places[i].store(0, .Relaxed) } } }
+     m.ranges.retain({ r => r.1.to_u64() <= pc })
+     m.doors.retain { at, _ => at.to_u64() < pc }
++    m.gates.retain { at, _ => at.to_u64() < pc }
+ }
+ 
+ priv fn lies_in(at: u64, from: u64, to: u64) -> bool { at >= from && at < to }
+@@ -419,10 +423,14 @@ pub fn Machine.forget_between(mut m: Machine, mut codes: Vec<js.Code>, from: u64
+     for (a, b) in m.ranges { if lies_in(a.to_u64(), from, to) { for i in a..b { m.places[i].store(0, .Relaxed) } } }
+     m.ranges.retain({ r => !lies_in(r.0.to_u64(), from, to) })
+     m.doors.retain { at, _ => !lies_in(at.to_u64(), from, to) }
++    m.gates.retain { at, _ => !lies_in(at.to_u64(), from, to) }
+ }
+ 
+ /// Where the first machine code of an instruction begins, behind a door.
+-fn Machine.first_place(m: Machine, pc: u32) -> u32 { if m.doors.get_cloned(pc) is .Some(d) { d + 1 } else { m.place(pc.to_u64()) } }
++fn Machine.first_place(m: Machine, pc: u32) -> u32 {
++    for all in [m.doors.get_cloned(pc), m.gates.get_cloned(pc)] { if all is .Some(d) { return d + 1 } }
++    m.place(pc.to_u64())
++}
+ 
+ /// Makes room in `places` for that many instructions.
+ priv fn Machine.reach(mut m: Machine, to: u64) {
+@@ -527,6 +535,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
+         x.machine.reach(to.to_u64())
+         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
+         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
++        if maker.counts { x.machine.gates.insert(from, x.machine.used + maker.starts[0].1) }
+         x.machine.ranges.push((from, to))
+         x.machine.used += n
+         x.machine.made += 1
+diff --git a/engine/jit/stubs.blood b/engine/jit/stubs.blood
+index 9ec49cfa6..81a8bbd41 100644
+--- a/engine/jit/stubs.blood
++++ b/engine/jit/stubs.blood
+@@ -1502,8 +1502,7 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
+     a.sub(8, 10, stack)
+     a.right(8, 8, 3)
+     a.add32(15, 8, 15)
+-    a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
+-    a.cmp32(15, 8)
++    a.cmp32_to(15, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
+     a.b_if(.Higher, no)
+     a.load32(8, 12, 16)
+     for flag in [js.CODE_CLASS, js.CODE_UNUSED, js.CODE_READER, js.CODE_TABLE] { a.tbnz(8, flag.trailing_zeros(), no) }
+-- 
+2.56.1
+
