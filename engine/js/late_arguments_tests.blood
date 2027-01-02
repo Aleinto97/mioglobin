@@ -1,0 +1,38 @@
+namespace js
+
+test "arguments that are made late are the same as ever" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const sum = (...a) => a.length + ':' + a.map(String).join('|'), many = f => { let out; for (let i = 0; i < 90; i++) out = f(); return out }
+        const calls = f => [f(), f(1), f(1, 2), f(1, 2, 3), f(1, 2, 3, 4), f(1, 2, 3, 4, 5), f(1, 2, 3, 4, 5, 6, 7), f(undefined), f(1, undefined), f.call({ t: 1 }, 'a', 'b'), f.apply(null, [7, 8, 9])].map(String).join(' ')
+        const fs = {
+            length() { return arguments.length }, none(a, b) { return arguments.length + a }, first() { return arguments[0] }, fourth(a) { return arguments[3] + '' + a }, fifth() { return arguments[4] }, far() { return arguments[9] },
+            loop() { let s = ''; for (let i = 0; i < arguments.length; i++) s += arguments[i] + ','; return s }, beyond() { let s = ''; for (let i = 0; i <= arguments.length; i++) s += arguments[i] + ','; return s },
+            back(a, b) { let n = arguments.length, s = ''; while (n--) s += arguments[n]; return s + a + b }, odd() { return [arguments[-1], arguments[0.5], arguments['0'], arguments['length'], arguments[undefined], arguments['x']].join() },
+            hand() { return sum.apply(this, arguments) }, hand2(a, b) { return sum.apply(null, arguments) + a + b }, own() { return own.apply(this, arguments) }, over() { return sum.apply(arguments[0], arguments, arguments[1]) }, twice() { return sum.apply(0, arguments) + sum.apply(1, arguments) },
+            slice() { return [].slice.call(arguments, 1).join('/') }, slice2(a) { return Array.prototype.slice.call(arguments).length + arguments[0] + arguments.length }, mixed(a) { const s = [].slice.call(arguments); return sum.apply(a, arguments) + s.length + arguments[1] },
+            spread() { return sum(...arguments) }, whole() { return Array.from(arguments).join() }, kind() { return typeof arguments + Object.prototype.toString.call(arguments) + (arguments === arguments) }, kept() { const a = arguments; return a.length + String(a[0]) + (a === arguments) },
+            inner() { return (() => arguments.length + String(arguments[0]))() }, writes(a) { a = 9; return arguments[0] }, writes2(a) { arguments[0] = 9; return String(a) }, strict(a) { 'use strict'; a = 9; return String(arguments[0]) + a }, strict2() { 'use strict'; return sum.apply(this, arguments) + arguments.length },
+            fewer(a, b, c, d, e, f) { return arguments.length + String(f) + arguments[5] }, called() { return sum.apply(this, arguments) === sum(...arguments) }, longer() { arguments.length = 1; return sum.apply(0, arguments) + arguments.length }, gone() { delete arguments[0]; return String(arguments[0]) + arguments.length },
+            param(a) { var a; return arguments[0] + String(a) }, hoisted(a) { function a() {} return typeof a + typeof arguments[0] }, name(arguments) { return String(arguments) }, local() { var arguments = 5; return arguments }, eval() { return eval('arguments.length') },
+            callee() { return typeof arguments.callee }, iterate() { let s = 0; for (const x of arguments) s += x; return s }, keys() { return Object.keys(arguments).join() + ('0' in arguments) }, get() { return arguments?.length + String(arguments?.[1]) }, nested() { return String(arguments[arguments.length - 1]) },
+        }
+        function own() { return 'own' + arguments.length + arguments[1] }
+        own.apply = function () { return 'mine' + arguments.length + typeof arguments[1] + arguments[1].length }
+        const names = Object.keys(fs), said = many(() => names.map(n => n + '=' + calls(fs[n])).join('\n')), first = names.map(n => n + '=' + calls(fs[n])).join('\n')
+        function Made() { this.n = arguments.length; this.x = arguments[1]; if (arguments.length > 5) return { n: 'other' } } const made = many(() => [new Made, new Made(1, 2), new Made(1, 2, 3, 4, 5, 6)].map(m => m.n + String(m.x)).join())
+        function Base() { this.all = sum.apply(this, arguments) } function Derived() { Base.apply(this, arguments); this.more = arguments.length } const derived = many(() => { const d = new Derived(4, 5); return d.all + d.more })
+        const each = many(() => { const out = []; [5, 6].forEach(function () { out.push(arguments.length, arguments[1], arguments[2].length) }); return out.join() }), sorted = [3, 1, 2].sort(function () { return arguments[0] - arguments[1] }).join()
+        const event = many(() => { let n; const f = function () { return n = f2.apply(this, arguments) }, f2 = function (e) { return e + arguments.length }; f('e', 1); return n })
+        const deep = (function f(n) { return n ? f.apply(null, [n - 1, ...arguments].slice(0, 6)) : arguments.length })(300)
+        const bound = many(() => (function () { return sum.apply(this, arguments) }).bind(0, 1)(2, 3)), viaReflect = many(() => Reflect.apply(fs.hand, 0, [1, 2])), proxied = many(() => new Proxy(fs.hand, {})(1, 2))
+        function counts() { return arguments.length + other() } function other() { return counts.arguments.length + String(counts.arguments[1]) } const late = many(() => counts(6, 7))
+        Object.prototype[3] = 'up'; const inherited = many(() => calls(fs.fourth)); delete Object.prototype[3]
+        const thrown = many(() => { try { (function () { return (5).apply(0, arguments) })() } catch (e) { return e.name } }), nobody = many(() => { try { (function () { return sum.apply.apply(null, arguments) })() } catch (e) { return e.name } })
+    "##)
+    assert eval_text(mut p, "first === said") == "true"
+    assert eval_text(mut p, "[...said].reduce((h, c) => (h * 31 + c.charCodeAt()) | 0, 7) + ' ' + said.length") == "1422843513 4042"
+    assert eval_text(mut p, "[made, derived, each, sorted, event, deep].join(' ')") == "0undefined,22,otherundefined 2:4|52 3,0,2,3,1,2 1,2,3 e2 6"
+    assert eval_text(mut p, "[bound, viaReflect, proxied, late, inherited].join(' ') == '3:1|2|3 2:1|2 2:1|2 227 upundefined up1 up1 up1 41 41 41 upundefined up1 upa up7'") == "true"
+    assert eval_text(mut p, "[thrown, nobody].join(' ')") == "TypeError TypeError"
+}

@@ -94,6 +94,20 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
             p.vm.collect_arguments(w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
             return at + 1
         }
+        .CollectLate if p.vm.exec.called().count > w.b.to_u32() => {
+            p.vm.collect_arguments(w.a.to_u32(), 0, 0)
+            return at + 1
+        }
+        .Collected => {
+            let _ = p.vm.collect_here(w.a.to_u32())
+            return at + 1
+        }
+        .HandOn => {
+            let list = p.vm.exec.stack[base + w.b.to_u64()]
+            if list == EMPTY && !is_apply(p.vm.objs, p.vm.exec.stack[base + w.c.to_u64()]) { list = p.vm.collect_here(w.b.to_u32()) }
+            p.vm.exec.stack[to] = list
+            return at + 1
+        }
         .Concat => { if p.vm.join_short(base + w.b.to_u64(), w.c.to_u64(), to) { return at + 1 } }
         .Iterate => {
             let x = p.vm.exec.stack[base + w.b.to_u64()]

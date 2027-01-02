@@ -205,7 +205,7 @@ pub fn gen_expr(mut vm: Vm, mut c: Compiler, a: Ast, at: NodeId, to: u32) {
 /// The register of a variable that holds nothing but its value: whoever reads it needs no
 /// instruction.
 pub fn Compiler.plain(c: Compiler, v: u32) -> Option<u32> {
-    if v == 0 { return .None }
+    if v == 0 || v == c.late { return .None }
     let x = c.variables[v]
     if x.captured || x.checked || x.kind == .Import || c.may_hide(v) || c.given(v).is_some() { .None } else { .Some(x.place) }
 }
@@ -1171,7 +1171,8 @@ pub fn Compiler.mark_value(mut c: Compiler, a: Ast, value: NodeId, at: u32) -> u
 
 /// The function and `this` for a call live in two registers in a row, and so do the arguments
 /// behind them, but those `from` tells of. Answers how many there are, or `NOWHERE` when they are in an array instead.
-pub fn gen_arguments(mut vm: Vm, mut c: Compiler, a: Ast, args: List, from: u64) -> u32 {
+/// `apply`: the register with the function if the second argument is an `arguments` that it may take from the registers, or 0.
+pub fn gen_arguments(mut vm: Vm, mut c: Compiler, a: Ast, args: List, from: u64, apply: u32 = 0) -> u32 {
     let n = args.len
     let spread = n > 250
     for i in 0..n.to_u64() { if a.node(a.items(args)[i]) is .Spread(_) { spread = true } }
@@ -1194,7 +1195,7 @@ pub fn gen_arguments(mut vm: Vm, mut c: Compiler, a: Ast, args: List, from: u64)
     }
     for i in 0..n.to_u64() {
         let r = c.temp()
-        if i > 3 || from >> (16 * i) & 0xFFFF == 0 { gen_expr(mut vm, mut c, a, a.items(args)[i], r) }
+        if apply != 0 && i == 1 { c.emit(.HandOn, r, c.variables[c.late].place, apply) } else if i > 3 || from >> (16 * i) & 0xFFFF == 0 { gen_expr(mut vm, mut c, a, a.items(args)[i], r) }
     }
     n
 }
@@ -1227,6 +1228,19 @@ priv fn gen_chain(mut vm: Vm, mut c: Compiler, a: Ast, id: NodeId, to: u32, call
     let called = if alone { callee } else { is_call(a, c.spine[c.spine.len() - 1]) }
     let little = called && !alone && c.takes(a, c.spine[c.spine.len() - 1])
     match a.node(at) {
+        .Ident(_) if c.late != 0 && c.refs[at.i] == c.late && !alone && reads_late(a, c.spine.view_of()[from..], callee) => {
+            let n = c.spine.pop() ?? NO_NODE
+            x = if c.spine.len() == from && !callee { to } else { this }
+            let list = c.variables[c.late].place
+            if a.node(n) is .Index { index, .. } {
+                let k = gen_value(mut vm, mut c, a, index)
+                c.mark(a.start(n))
+                c.emit(.GetArgument, x, list, k)
+            } else {
+                c.mark(a.start(n))
+                c.emit(.CountArguments, x, list, 0)
+            }
+        }
         .Ident(_) if little => {
             let n = c.spine.pop() ?? NO_NODE
             x = if c.spine.len() == from && !callee { to } else { this }
@@ -1340,6 +1354,13 @@ priv fn gen_chain(mut vm: Vm, mut c: Compiler, a: Ast, id: NodeId, to: u32, call
     }
 }
 
+/// Whether the first thing that happens to `arguments` in this chain, whose inner parts come last, is that somebody asks how many there are, or for one of them, and doesn't call that.
+priv fn reads_late(a: Ast, chain: [NodeId], callee: bool) -> bool {
+    let n = chain.len
+    if if n > 1 { is_call(a, chain[n - 2]) } else { callee } { return false }
+    a.node(chain[n - 1]) is .Index { .. } || a.node(chain[n - 1]) is .Member { name, .. } && name == Name.Length.key()
+}
+
 priv fn is_call(a: Ast, id: NodeId) -> bool { a.node(id) is .Call { .. } | .TaggedTemplate { .. } }
 
 /// `to = object[index]`
@@ -1367,7 +1388,9 @@ priv fn gen_call(mut vm: Vm, mut c: Compiler, a: Ast, id: NodeId, args: List, f:
         return
     }
     let from = c.spare_registers(a, args, c.refs[id.i] != 0)
-    let n = gen_arguments(mut vm, mut c, a, args, from)
+    // `f.apply(x, arguments)`
+    let hands_on = c.late != 0 && args.len > 1 && a.node(callee) is .Member { name, .. } && name == Name.Apply.key() && a.node(a.items(args)[1]) is .Ident(_) && c.refs[a.items(args)[1].i] == c.late
+    let n = gen_arguments(mut vm, mut c, a, args, from, if hands_on { f } else { 0 })
     c.mark_call(a.start(id), c.text_start(a, callee))
     if n == NOWHERE {
         if !method { c.special(f + 1, SPECIAL_UNDEFINED) }

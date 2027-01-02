@@ -1323,6 +1323,42 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
                 pc += 1
                 return true
             }
+            .CollectLate => {
+                if calls[vm.exec.depth - 1 & (CALLS - 1)].count <= w.b.to_u32() { registers[w.a] = EMPTY } else {
+                    vm.collect_arguments(w.a.to_u32(), 0, 0)
+                    pc += 1
+                    return true
+                }
+            }
+            .Collected => if registers[w.a] == EMPTY {
+                let _ = vm.collect_here(w.a.to_u32())
+                pc += 1
+                return true
+            }
+            .CountArguments => {
+                let x = registers[w.b]
+                if x == EMPTY { registers[w.a] = Value.int(calls[vm.exec.depth - 1 & (CALLS - 1)].count.to_u64()) } else {
+                    if vm.objs[x.index()].flags & LAZY == 0 { return false }
+                    registers[w.a] = Value.int(vm.objs[x.index()].items.len())
+                }
+            }
+            .GetArgument => {
+                let first = FIRST_PARAMETER.to_u64()
+                let count = if registers[w.b] == EMPTY { calls[vm.exec.depth - 1 & (CALLS - 1)].count.to_u64() } else { 0 }
+                let v = easy_argument(vm.objs, registers[w.b], registers[w.c], registers[first..first + count])
+                if v == EMPTY { return false }
+                registers[w.a] = v
+            }
+            .HandOn => {
+                if registers[w.b] == EMPTY && !is_apply(vm.objs, registers[w.c]) {
+                    let to = base + w.a.to_u64()
+                    let v = vm.collect_here(w.b.to_u32())
+                    vm.exec.stack[to] = v
+                    pc += 1
+                    return true
+                }
+                registers[w.a] = registers[w.b]
+            }
             .Concat => {
                 let (to, from, count) = (base + w.a.to_u64(), base + w.b.to_u64(), w.c.to_u64())
                 if !vm.join_short(from, count, to) { return false }
@@ -1759,6 +1795,11 @@ priv fn interpret_rest(mut p: page.Page, w: Word) -> bool fails { Throw } {
             if ra != 0 { p.vm.exec.pc += 1 }
         }
         .Follow => p.vm.follow(p.vm.exec.stack[a].as_obj(), p.vm.exec.stack[b].as_obj(), rc.to_u64(), next_word(mut p).to_u32())
+        .CountArguments => {
+            let list = p.vm.collect_here(rb)
+            p.vm.exec.stack[a] = get_name(mut p, list.as_obj(), .Length)?
+        }
+        .GetArgument => read_argument(mut p, rb, p.vm.exec.stack[c], ra)?
         .Callee => { p.vm.exec.stack[a] = p.vm.exec.called().f.value() }
         .NewTarget => { p.vm.exec.stack[a] = if p.vm.exec.called().kind == .Construct { p.vm.exec.new_target } else { UNDEFINED } }
         .Home => {

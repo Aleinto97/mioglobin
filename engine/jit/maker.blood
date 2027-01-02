@@ -1084,7 +1084,38 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.set(14, m.pc.to_u64())
             m.a.go(GIVE)
         }
-        .In | .InstanceOf | .Collect | .Concat | .Iterate => m.help(OFTEN)
+        .In | .InstanceOf | .Collect | .HandOn | .Concat | .Iterate => m.help(OFTEN)
+        .CollectLate | .Collected | .CountArguments | .GetArgument => {
+            m.who = OFTEN
+            let out = m.out()
+            // The frame of this call says how many there are.
+            m.a.sub_n(10, FRAME, 32)
+            m.a.load32(14, 10, 24)
+            m.a.add_n(8, YES, 1)
+            if w.kind() == .CollectLate {
+                m.a.cmp32_n(14, w.b.to_u32())
+                m.a.b_if(.Higher, out)
+                return m.put(8, w.a)
+            }
+            m.get(9, if w.kind() == .Collected { w.a } else { w.b })
+            m.a.cmp(9, 8)
+            if w.kind() == .Collected { return m.a.b_if(.Equal, out) }
+            m.a.b_if(.NotEqual, out)
+            if w.kind() == .CountArguments {
+                m.a.f_from_whole32_unsigned(0, 14)
+                return m.put_f(0, w.a)
+            }
+            m.get_f(0, w.c)
+            m.a.whole32_unsigned(10, 0)
+            m.a.f_from_whole32_unsigned(1, 10)
+            m.a.cmp_f(0, 1)
+            m.a.b_if(.NotEqual, out)
+            m.a.cmp32(10, 14)
+            m.a.b_if(.NotLower, out)
+            m.a.add_n(11, REGS, js.FIRST_PARAMETER * 8)
+            m.a.load_at(9, 11, 10)
+            m.put(9, w.a)
+        }
 
         // --- Iteration
         .Step => {
