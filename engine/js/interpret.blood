@@ -1415,7 +1415,11 @@ fn Vm.call_getter(mut vm: Vm, pc: u64, base: u64) -> u32 {
     vm.exec.pc = pc.to_u32() + 2
     if vm.objs[x.index()].kind is .Proxy { .. } { return vm.call_trap(x, vm.exec.name_here(), pc.to_u32() + 2, w.a.to_u32()) }
     let f = vm.known_getter(x.as_obj())
-    if f == EMPTY { f = seen_prop(vm.objs, vm.slots, vm.shapes, vm.lookups, x, vm.exec.name_here(), true) }
+    if f == EMPTY {
+        let key = vm.exec.name_here()
+        f = seen_prop(vm.objs, vm.slots, vm.shapes, vm.lookups, x, key, true)
+        if f != EMPTY { vm.learn_getter(x.as_obj(), key) }
+    }
     if !f.is_obj() || vm.objs[f.index()].realm != vm.realm { return NOWHERE }
     let .Function(g) = vm.objs[f.index()].kind else { return NOWHERE }
     let (c, at) = (vm.exec.codes[g.code], vm.exec.top)

@@ -181,7 +181,15 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
             if count == 1 && u.to_f64() == x.as_num() { vm.unit_str(u).value() } else { EMPTY }
         }
         .TextItself => if this.is_str() { this } else { EMPTY }
-        .NumberText => if this.is_num() && count == 0 { vm.number_str(this.as_num()).value() } else { EMPTY }
+        .NumberText => {
+            if !this.is_num() { return EMPTY }
+            if count == 0 { return vm.number_str(this.as_num()).value() }
+            // `n.toString(16)` for a single digit: whoever makes an id out of random numbers does it for each of them.
+            let (n, base) = (this.as_num(), x.as_num())
+            if !x.is_num() || !(base >= 2.0 && base <= 36.0 && n >= 0.0 && n < base.trunc()) || n.trunc() != n { return EMPTY }
+            let digit = n.to_u64()
+            vm.ascii_strs[if digit < 10 { 48 + digit } else { 87 + digit }].value()
+        }
         .Lower | .Upper | .Trim => {
             if !this.is_str() { return EMPTY }
             let s = this.as_str()

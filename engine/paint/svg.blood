@@ -234,7 +234,7 @@ priv fn draw_element(mut c: Canvas, d: dom.Dom, s: css.Css, mut fonts: font.Font
     mask_with(mut c, d, s, mut fonts, mut walk, n, name, l)
     c.way = way
     // One colour can fade by itself. Anything more has to do it as a whole.
-    let outline = shape_of(d, s, n, name, l, own.font_size, mut walk.left)
+    let outline: Option<Path> = if name == "path" && s.shape(n).d.is_none() { .Some(c.path_of(d, n, mut walk.left)) } else { shape_of(d, s, n, name, l, own.font_size, mut walk.left) }
     if outline is .Some(path) && path.commands.is_empty() { return c.restore() }
     let alone = outline.is_some() && (l.fill is .None || l.stroke is .None) && l.markers == [0; 3]
     // What is in a group with a clip or a mask mixes with nothing outside of it.
@@ -268,6 +268,22 @@ priv fn draw_element(mut c: Canvas, d: dom.Dom, s: css.Css, mut fonts: font.Font
     if layer { c.pop_mixed(layout.mix_of(own.blend)) }
     if !(own.outline_style is .None | .Hidden) && l.visible { draw_outline(mut c, d, s, mut fonts, mut walk, n, l) }
     c.restore()
+}
+
+/// So many paths a canvas remembers, and none that is longer than this.
+priv const PATHS_KNOWN: u64 = 8
+priv const LONGEST_KNOWN: u64 = 2000
+
+/// The path that the attributes of `n` describe. A list shows the same few icons once in each row, and to read them takes longer than to draw them.
+priv fn Canvas.path_of(mut c: Canvas, d: dom.Dom, n: dom.NodeId, mut left: i64) -> Path {
+    let text: view str = d.shown(n, "d") ?? return Path.new()
+    left -= text.len().to_i64() / 100
+    if text.len() > LONGEST_KNOWN { return path_data(text) }
+    if c.known_paths.find_index({ x => x.0 == text }) is .Some(i) { return c.known_paths[i].1.clone() }
+    let path = path_data(text)
+    if c.known_paths.len() == PATHS_KNOWN { let _ = c.known_paths.try_remove(0) }
+    c.known_paths.push((text.to_owned(), path.clone()))
+    path
 }
 
 /// Draws the `outline` of an element, around all that it shows.

@@ -104,6 +104,8 @@ pub struct Canvas {
     /// What filters made that takes long, and the last masks that had a key.
     priv kept: Vec<Kept>
     priv known_masks: Vec<KnownMask> = []
+    /// The paths that drawings had last, by their text: `path_of`.
+    known_paths: Vec<(str, Path)> = []
     /// Pictures that were drawn smaller than they are.
     priv shrunk: Vec<Shrunk> = []
     pub grid: Grid = Grid {}

@@ -487,6 +487,8 @@ priv fn assign_from(mut p: page.Page, to: Object, from: Value) fails { Throw } {
         if is_plain && p.vm.copy_twin(to, o, empty, shape) || is_plain && p.vm.inherits_none(to, shape) && p.vm.copy_whole(to, o) { return }
         let base = p.vm.objs[o.id].base.to_u64()
         let (done, count) = (0u64, p.vm.props_of(shape).len())
+        // Room for all that is new at once, and not for four, then eight, then sixteen.
+        if is_plain && count > 4 && p.vm.find_slot(empty, p.vm.props_of(shape)[0].key) == NO_SLOT { p.vm.reserve_slots(to, p.vm.props_of(empty).len() + count) }
         // As long as nothing but slots of `to` change, `o` stays as it is.
         while done < count {
             let key = p.vm.props_of(shape)[done].key

@@ -132,6 +132,24 @@ priv fn Vm.expect_getter(mut vm: Vm, get: Value) {
     if vm.is_script_function(get) && vm.exec.code[at].kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetPropReturn { vm.exec.code[at].turn(.GetByGetter) }
 }
 
+/// Has the instruction at hand remember once more where objects like `from` have the getter `key`. Some prototype is another one since it found that, and most likely not this one. `Vm.lookups` knows it.
+fn Vm.learn_getter(mut vm: Vm, from: Object, key: Key) {
+    let shape = vm.objs[from.id].shape
+    if vm.exec.code[vm.exec.pc - 2].c != HAS_SITE || vm.shapes[shape].owned || vm.is_exotic(from) || vm.is_numeric_key(key) { return }
+    let holder = from
+    for _ in 0..8 {
+        let own = vm.objs[holder.id].shape
+        let hit = vm.lookups[lookup_place(own, key)]
+        if hit.shape != own || hit.key != key { return }
+        if hit.slot != NO_SLOT {
+            if holder != from { vm.exec.learn(Cache { shape: shape | GETTER_SHAPE, slot: vm.objs[holder.id].base + hit.slot, holder, epoch: vm.epoch }) }
+            return
+        }
+        holder = vm.shapes[own].proto
+        if holder.is_none() || vm.is_exotic(holder) { return }
+    }
+}
+
 /// Has the instruction at hand remember that it found `key` of `x` in a slot of `holder`.
 priv fn Vm.remember_read(mut vm: Vm, x: Value, from: Object, holder: Object, slot: u32, key: Key) {
     if vm.exec.code[vm.exec.pc - 2].kind() == .GetByGetter { vm.exec.code[vm.exec.pc - 2].turn(.GetProp) }

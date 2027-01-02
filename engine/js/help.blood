@@ -40,6 +40,14 @@ priv fn help(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
     let (pc, base) = (at, p.vm.exec.base.to_u64())
     if !p.vm.exec.code[at].kind().is_never_quick() && run_quick(mut p.vm, commons, mut pc, mut base, true, true) { return pc }
     if is_late(p.vm) { return jit.because(jit.NOT_DONE, pc) }
+    if p.vm.exec.code[pc].kind() == .Each {
+        p.vm.exec.pc = pc.to_u32() + 1
+        let on = p.vm.begins_each()
+        if on != NOWHERE {
+            p.vm.exec.fuel -= 1
+            return on.to_u64()
+        }
+    }
     help_slowly(mut p, pc)
 }
 
@@ -271,6 +279,13 @@ priv fn help_return(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
     if kind == .Each && p.vm.goes_round(v) {
         p.vm.exec.fuel -= 1
         return p.vm.exec.pc.to_u64()
+    }
+    if kind == .Each {
+        let on = p.vm.ends_each(v)
+        if on != NOWHERE {
+            p.vm.exec.fuel -= 1
+            return on.to_u64()
+        }
     }
     if kind is .Plain | .Construct && to != NOWHERE && p.vm.exec.frames[n].realm == p.vm.realm {
         if kind == .Construct && !v.is_obj() {
