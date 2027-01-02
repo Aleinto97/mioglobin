@@ -196,7 +196,7 @@ pub fn show_feed(mut p: page.Page, id: u32, move picture: media.Picture) {
 /// The last picture of a source, or a dark one as large.
 pub fn feed_picture(p: page.Page, id: u32, is_dark: bool) -> Option<media.Picture> {
     let feeds: view Feeds = p.web.api[0].feeds
-    if feeds.all[feeds.place(id)?].picture is .Some(x) { .Some(if is_dark { x.darkened() } else { x.to_owned() }) } else { .None }
+    if feeds.all[feeds.place(id)?].picture is .Some(x) { .Some(if is_dark { x.darkened() } else { x.clone() }) } else { .None }
 }
 
 /// The script that ran is over: takes the next picture of a canvas that it changed. `false` if there is none.

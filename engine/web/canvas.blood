@@ -2203,7 +2203,10 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
 }
 
 /// Where the number of an ImageBitmap leads to its pixels: with the page that made it.
-priv fn api_of(p: page.Page, o: js.Object) -> view Api from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api[0] }
+priv fn api_of(p: page.Page, o: js.Object) -> view Api from { p } {
+    let q: view page.Page = p.of_realm(p.vm.objs[o.id].realm)
+    q.web.api[0]
+}
 
 /// Lets go of the pixels of an ImageBitmap, if `o` is one.
 priv fn close_bitmap(mut p: page.Page, o: js.Object) {
