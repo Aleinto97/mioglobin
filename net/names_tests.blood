@@ -179,7 +179,7 @@ test "a remembered address is used, but not by a page that may not go there" {
 }
 
 test "reloading by hand forgets just the address of that page" {
-    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, std.tasks.PoolTasks } {
+    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, tls.Unaudited, std.tasks.PoolTasks } {
         assert online { net, mut l, site, _ =>
             let _ = open(net, mut l, 1, "$site/")
             // Stop before dialling so that we can see what the next lookup would do.

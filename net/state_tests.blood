@@ -808,7 +808,7 @@ test "whoever watches hears of requests in the order in which a page asked for t
 }
 
 test "whoever watches hears of the cache only when no request went out" {
-    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, std.tasks.PoolTasks } {
+    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, tls.Unaudited, std.tasks.PoolTasks } {
         assert online { net, mut l, site, _ =>
             let _ = open(net, mut l, 1, "$site/")
             net.watch(true, 0, 0, 0)
