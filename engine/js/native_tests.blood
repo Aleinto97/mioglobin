@@ -788,6 +788,41 @@ test "whoever goes through Maps, Sets and lists sees the same in machine code, w
     }
 }
 
+test "what machine code read a moment ago is read again as soon as somebody may have written there" {
+    let script = """
+        (() => {
+            const out = []
+            const twice = (a, b, v) => { const one = a.x; b.x = v; const two = a.x; b.y = two; return [one, two, a.y, b.y, a.x === a.x].join() }
+            const chain = (n, m) => { const s = n.in.a + n.in.b; m.in = { a: s, b: 1 }; return s + n.in.a + n.in.b + m.in.a }
+            const adds = (a, b, k) => { const s = a.x; b.late = k; return [s, a.x, a.late, b.late, Object.keys(a).length].join() }
+            const swaps = a => { const t = a.x; a.x = a.y; a.y = t; const u = a.x; a.x = a.y; a.y = u; return [a.x, a.y, t, u].join() }
+            let count = 0, other = 'o'; const up = () => { count++ }, set = v => { other = v; return v }
+            const calls = v => { const a = count, b = other; up(); set(v); up(); const c = count; count = c + 10; return [count - a, b === other, other, count - c].join() }
+            const inner = (() => { let hidden = 1, last; return v => { const was = hidden, put = x => { hidden = x; last = was }; put(v); const now = hidden; (() => { hidden += 1 })(); return [was, now, hidden, last].join() } })()
+            class P { #a = 1; b = 2; turn(q) { const x = this.#a, y = this.b; q.#a = x + 1; q.b = y + 1; return [x, this.#a, y, this.b].join() } get both() { return this.b + this.b } set both(v) { this.b = v } sum(v) { const s = this.b; this.both = v; return s + ',' + this.b + ',' + this.both } }
+            const loop = (o, n) => { let s = 0; for (let i = 0; i < n; i++) { s += o.list.length; s += o.list[i % o.list.length]; if (i === 30) o.list = [5, 6]; if (i === 40) o.list.push(7) } return s }
+            const drops = (o, k) => { const a = o.x; delete o[k]; return [a, o.x, 'x' in o].join() }
+            const deep = (o, p) => { const a = o.in.x; p.in = { x: a + 1 }; const b = o.in.x; p.in.x = 9; return [a, b, o.in.x, p.in.x].join() }
+            const sizes = [[1, 2], 'four', [], new Uint8Array(3), { length: 'x' }], long = x => x.length + x.length
+            for (let i = 0; i < 80; i++) {
+                const o = { x: i, y: -i }, q = { x: 'q' + i, y: 0 }; out.push(twice(o, i % 3 ? q : o, 'v' + i), twice(o, q, i), swaps(o), adds(o, i % 2 ? o : q, i), calls(i), inner(i), loop({ list: [1, 2, 3] }, 20 + i % 40), drops({ x: i, z: 1 }, i % 4 ? 'z' : 'x'))
+                const n = { in: { a: 1, b: i } }, m = i % 5 ? { in: null } : n; out.push(chain(n, m), deep({ in: { x: i } }, { in: 0 })); const d = { in: { x: i } }; out.push(deep(d, d))
+                const s = new P, t = i % 2 ? s : new P; out.push(s.turn(t), t.turn(s), s.sum(i), long(sizes[i < 50 ? 0 : i % 5]))
+            }
+            return out.join('|')
+        })()
+        """
+    for warm in [0u16, 5, 40] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+        assert want.len() == got.len() && want.len() == 80 * 15 && (warm == 0 || quick.vm.exec.machine.keen_made > 5)
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
     let script = """
         (() => {

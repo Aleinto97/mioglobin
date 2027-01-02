@@ -77,7 +77,7 @@ fn Maker.only_view(mut m: Maker, r: u32, view: u8) {
 }
 
 /// The elements of the array in the registers `r` of the script and `o` of the processor: where they are in 12 and how many in 13, and its cell in 11. Leaves if it is none, or lies elsewhere. Uses 8.
-priv fn Maker.elements_of(mut m: Maker, r: u32, o: u32) {
+fn Maker.elements_of(mut m: Maker, r: u32, o: u32) {
     let out = m.out()
     if m.sort_of(r) != .Object {
         m.a.cmp(o, TAG)
