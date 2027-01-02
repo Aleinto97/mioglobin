@@ -156,7 +156,7 @@ pub fn pack(mut p: page.Page, v: js.Value, transfer: [js.Value], kept: bool) -> 
     }
     for x in transfer {
         if p.vm.objs[x.obj_or_none().id].kind is .Buffer(id) && p.vm.buffers.cells[id].detached { fail dom_error(mut p, "DataCloneError", "An ArrayBuffer is detached and could not be cloned.") }
-        if p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && drawing_of(p, x.as_obj()).bitmaps.cells[id].width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
+        if p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && api_of(p, x.as_obj()).drawing.bitmaps.cells[id].width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
     }
     for x in transfer {
         detach(mut p, x)
@@ -372,15 +372,15 @@ priv fn pack_object(
             work.push(.Values { all: [items[1], items.get_cloned(2) ?? js.UNDEFINED, items.get_cloned(3) ?? js.UNDEFINED], at: 0 })
         }
         .Host { class: BITMAP, id } => {
-            let drawing: view Drawing = drawing_of(p, o)
-            let b: view paint.Bitmap = drawing.bitmaps.cells[id]
+            let api: view Api = api_of(p, o)
+            let b: view paint.Bitmap = api.drawing.bitmaps.cells[id]
             if b.width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
             if b.secret { fail dom_error(mut p, "DataCloneError", "Non-origin-clean ImageBitmap cannot be cloned.") }
             out.bytes.push(C_BITMAP)
             out.bytes.push_u32_le(b.width)
             out.bytes.push_u32_le(b.height)
             // 2 is one whose colours have no alpha in them.
-            let plain = drawing.plain.get_view(id)
+            let plain = api.drawing.plain.get_view(id)
             out.bytes.push(if plain is .Some(_) { 2 } else if b.opaque { 1 } else { 0 })
             out.bytes.push_bytes(color_bytes(if plain is .Some(all) { all.view_of() } else { b.pixels.view_of() }))
         }

@@ -1601,7 +1601,7 @@ priv fn Board.fill_pattern(mut b: Board, p: page.Page, o: js.Object, path: paint
     let place = b.pen.matrix.after(paint.Matrix { a: v[0], b: v[1], c: v[2], d: v[3], e: v[4], f: v[5] })
     let picture = p.vm.objs[o.id].items[0].as_obj()
     let .Host { id, .. } = p.vm.objs[picture.id].kind else { return }
-    let tile: view paint.Bitmap = drawing_of(p, picture).bitmaps.cells[id]
+    let tile: view paint.Bitmap = api_of(p, picture).drawing.bitmaps.cells[id]
     let (across, down) = (p.vm.objs[o.id].items[1] == js.TRUE, p.vm.objs[o.id].items[2] == js.TRUE)
     let (kx, ky) = (place.a.hypot(place.b), place.c.hypot(place.d))
     if kx.min(ky) < 0.5 {
@@ -2203,7 +2203,7 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
 }
 
 /// Where the number of an ImageBitmap leads to its pixels: with the page that made it.
-priv fn drawing_of(p: page.Page, o: js.Object) -> view Drawing from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api[0].drawing }
+priv fn api_of(p: page.Page, o: js.Object) -> view Api from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api[0] }
 
 /// Lets go of the pixels of an ImageBitmap, if `o` is one.
 priv fn close_bitmap(mut p: page.Page, o: js.Object) {

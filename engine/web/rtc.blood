@@ -167,7 +167,7 @@ priv fn rtc_help(mut p: page.Page, f: RtcHelper, a: js.Args) -> js.Value fails {
             let (section, feed) = (js.to_uint32(mut p, x)?.to_u64(), js.to_uint32(mut p, p.vm.arg(a, 2))?)
             let is_dark = p.vm.to_bool(p.vm.arg(a, 3))
             let some: Vec<media.Picture> = []
-            if feed_picture(p, feed) is .Some(last) { some.push(if is_dark { last.darkened() } else { last.to_owned() }) }
+            if feed_picture(p, feed, is_dark) is .Some(last) { some.push(last) }
             .Show(section, some.try_pop() ?? return js.UNDEFINED)
         }
         .RtcLimit => {

@@ -510,7 +510,7 @@ priv fn release_sound(mut p: page.Page, class: u16, id: u32) {
     match class {
         GRAPH => {
             // Its nodes had to go before it. What they used goes with them.
-            for n in p.web.api[0].sounds.graphs.cells[id].graph.nodes { if n.clip is .Some(c) { drop_clip(mut p, c) } }
+            for clip in [n.clip for n in p.web.api[0].sounds.graphs.cells[id].graph.nodes] { if clip is .Some(c) { drop_clip(mut p, c) } }
             p.web.api[0].sounds.graphs.remove(id)
             p.web.api[0].sounds.films.retain({ _, at => at.0 != id })
         }
