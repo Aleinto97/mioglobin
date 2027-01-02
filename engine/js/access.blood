@@ -487,6 +487,9 @@ priv fn delete_global(mut p: page.Page, more: u64) -> bool fails { Throw } {
     delete(mut p, global, key)?
 }
 
+/// Has an object make those of its own properties that it only makes when somebody asks for them.
+priv fn ask_for(mut p: page.Page, o: Object, names: Vec<Key>) fails { Throw } { for k in names { let _ = has_own(mut p, o, k)? } }
+
 /// Declares what a script shares with all others, and makes the cell for its `let` and `const`.
 priv fn declare_shared(mut p: page.Page, which: u64) fails { Throw } {
     let (slots, names) = (p.vm.exec.shared[which].slots, p.vm.exec.shared[which].names)
@@ -495,8 +498,8 @@ priv fn declare_shared(mut p: page.Page, which: u64) fails { Throw } {
     let attributes = if p.vm.exec.shared[which].deletable { OPEN } else { WRITABLE | ENUMERABLE }
     let global = p.vm.global
     // Much of what `window` has is only made when somebody asks for it.
-    for k in functions { let _ = has_own(mut p, global, k)? }
-    for k in vars { let _ = has_own(mut p, global, k)? }
+    ask_for(mut p, global, functions)?
+    ask_for(mut p, global, vars)?
     // `this` can be in the same cell, but nobody declared it.
     let lexical = if slots > 0 { [n for n in p.vm.exec.names[names].names if n.kind != .Hidden] } else { [] }
     // First everything that can go wrong.
