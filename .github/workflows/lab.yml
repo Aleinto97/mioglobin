@@ -1,0 +1,31 @@
+# Only in this fork: each push to a branch lab/NAME runs .github/lab.sh on a machine with arm64, and keeps what that writes to lab-out/.
+name: lab
+on:
+  push:
+    branches: ["lab/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  lab:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (sudo fallocate -l 20G /mnt/room || sudo fallocate -l 12G /mnt/room) && sudo chmod 600 /mnt/room && sudo mkswap -q /mnt/room && sudo swapon /mnt/room
+      - run: sh .github/blood.sh
+      - run: sh .github/left.sh take test
+      - run: blood pkg fetch
+      - run: mkdir -p lab-out && sh .github/lab.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab
+          path: lab-out
