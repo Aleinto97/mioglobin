@@ -370,13 +370,13 @@ priv fn Page.refuse(mut p: Page, i: u64, k: u64, a: PolicyAsk) {
         }
         if a.directive == "require-trusted-types-for" { what = "take text that no TrustedTypePolicy made (${a.text})" } else if a.directive == "trusted-types" { what = "make the TrustedTypePolicy \"${a.text}\"" }
         let text = "${if source.reports { "Report only: refused" } else { "Refused" }} to $what because of the Content-Security-Policy of the page: \"$rule\""
-        p.out.push(.Console(Message { level: .Error, text, url: if file == "" { p.opening.url.clone() } else { file.clone() }, line, column }))
+        p.out.push(.Console(Message { level: .Error, text, url: if file == "" { p.opening[0].url.clone() } else { file.clone() }, line, column }))
     }
     let u = try url.parse(a.address, .None)
     let blocked = if a.address == "" { "inline" } else if a.directive == "frame-src" && u is .Ok(x) && x.origin() != p.own_server() { x.origin() } else { for_report(a.address) }
     let sample = if a.directive is "require-trusted-types-for" | "trusted-types" { a.text.clone() } else if a.text != "" && says(p.policies[i].rules[k].1, "'report-sample'") { a.text[..a.text.floor_char_boundary(std.num.min(40, a.text.len()))].clone() } else { "" }
     let facts = [
-        ("document-uri", "documentURI", for_report(p.opening.url)), ("referrer", "referrer", for_report(p.opening.referrer)), ("violated-directive", "violatedDirective", a.directive.clone()),
+        ("document-uri", "documentURI", for_report(p.opening[0].url)), ("referrer", "referrer", for_report(p.opening[0].referrer)), ("violated-directive", "violatedDirective", a.directive.clone()),
         ("effective-directive", "effectiveDirective", a.directive.clone()), ("original-policy", "originalPolicy", source.text.clone()), ("disposition", "disposition", if source.reports { "report" } else { "enforce" }),
         ("blocked-uri", "blockedURI", blocked), ("script-sample", "sample", sample), ("source-file", "sourceFile", for_report(file)), ("line-number", "lineNumber", "$line"), ("column-number", "columnNumber", "$column"),
         ("status-code", "statusCode", "200"),

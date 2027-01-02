@@ -279,7 +279,7 @@ test "class lists" {
 
 test "properties show attributes by the table" {
     let d = Desk.new()
-    d.p.opening.url = "https://example.com/a/b?c"
+    d.p.opening[0].url = "https://example.com/a/b?c"
     let a = d.add(d.body, "a")?
     d.put(a, "href", "../x?y=1#z")?
     assert d.text(a, "href")? == "https://example.com/x?y=1#z" && d.text(a, "pathname")? == "/x"

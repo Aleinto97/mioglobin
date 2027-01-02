@@ -61,10 +61,10 @@ priv fn guest_help(mut p: page.Page, f: GuestHelper, a: js.Args) -> js.Value fai
             let n = film_meant(mut p)
             wrap(mut p, n)
         }
-        .KeptText => text_value(mut p, p.opening.kept.clone())
-        .InPanel => js.Value.bool(p.opening.in_panel)
+        .KeptText => text_value(mut p, p.opening[0].kept.clone())
+        .InPanel => js.Value.bool(p.opening[0].in_panel)
         .LeavesPanel => {
-            if p.opening.in_panel { p.out.push(.KeyIdle { key: "Escape", mods: 0 }) }
+            if p.opening[0].in_panel { p.out.push(.KeyIdle { key: "Escape", mods: 0 }) }
             js.UNDEFINED
         }
     }
@@ -89,7 +89,7 @@ priv fn guest_hears(mut p: page.Page, n: dom.NodeId, name: str) -> js.Value {
         }
         "value" => {
             // In its panel the plugin asked for that itself.
-            if p.dom.is_private(n) && !p.opening.in_panel { return js.NULL }
+            if p.dom.is_private(n) && !p.opening[0].in_panel { return js.NULL }
             if p.dom.is_tag(n, .Input) && p.dom.input_type(n) is .Checkbox | .Radio { return js.Value.bool(p.dom.is_checked(n)) }
             if p.dom.nodes[n.i].tag is .Input | .Textarea | .Select { text_value(mut p, p.dom.value(n)) } else { said_at(mut p, n, name) }
         }
@@ -133,7 +133,7 @@ priv fn put_guest(mut p: page.Page, host: dom.NodeId, html: str, place: str, by:
             "before" => (p.dom.nodes[by.i].parent, by)
             "after" => (p.dom.nodes[by.i].parent, p.dom.nodes[by.i].next)
             "inside" => (by, dom.NONE)
-            _ if p.opening.in_panel => (p.dom.body(), dom.NONE)
+            _ if p.opening[0].in_panel => (p.dom.body(), dom.NONE)
             _ => {
                 // Pages have heads and questions of their own that lie above all else.
                 p.dom.set_attr(n, "style", "all: initial !important; position: fixed !important; top: 0 !important; left: 0 !important; z-index: 2147483647 !important")

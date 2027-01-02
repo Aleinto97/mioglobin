@@ -432,7 +432,7 @@ test "the wheel stays with the box that it began in" {
     assert l.at(300.0) == 0.0 && l.eval("box.scrollTop") == "150"
     // It is for a test suite, which turns a new wheel each time.
     let suite = played(source)
-    suite.p.opening.driven = .Some("{}")
+    suite.p.opening[0].driven = .Some("{}")
     for _ in 0..3u32 {
         suite.roll(120.0)
         suite.run(100.0)

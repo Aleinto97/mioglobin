@@ -3,7 +3,7 @@ namespace web
 /// A canvas of 4 by 2 pixels.
 priv fn small_board(mut p: page.Page) -> u32 {
     let proto = p.vm.new_object()
-    let id = p.web.api.drawing.boards.add(Board.default())
+    let id = p.web.api[0].drawing.boards.add(Board.default())
     let _ = p.vm.add_obj(proto, .Host { class: BOARD, id }, js.EXTENSIBLE)
     assert resize_board(mut p, id, 4, 2)
     id
@@ -14,8 +14,8 @@ test "pixels go in and out of a canvas" {
     let id = small_board(mut p)
     let bytes: Vec<u8> = [255, 0, 0, 255, 200, 100, 50, 128]
     // Two pixels, one row, at (1, 1).
-    put_pixels(mut p.web.api.drawing.boards.cells[id], bytes, [2, 1, 1, 1, 0, 0, 2, 1])
-    let b: view paint.Bitmap = p.web.api.drawing.boards.cells[id].canvas.bitmap
+    put_pixels(mut p.web.api[0].drawing.boards.cells[id], bytes, [2, 1, 1, 1, 0, 0, 2, 1])
+    let b: view paint.Bitmap = p.web.api[0].drawing.boards.cells[id].canvas.bitmap
     assert b.pixels[5] == 0xFFFF_0000 && b.pixels[4] == 0 && b.pixels[7] == 0
     let back = read_pixels(b, 1, 1, 3, 2)
     assert back.slice(0, 4) == [255, 0, 0, 255] && back[7] == 128 && back.slice(8, 24).all({ x => x == 0 })
@@ -26,7 +26,7 @@ test "pixels go in and out of a canvas" {
 test "text on a canvas that nobody gave a font is in the one that it names" {
     let p = page.Page.new()
     let id = small_board(mut p)
-    assert p.web.api.drawing.boards.cells[id].pen.query.families == p.fonts.family_list(["sans-serif"])
+    assert p.web.api[0].drawing.boards.cells[id].pen.query.families == p.fonts.family_list(["sans-serif"])
 }
 
 priv fn mixed(name: str) -> u32 { paint.mix_pixel(0xFFFF_0000, 0x8000_0080, word_place(MIXES, name) ?? 0) }
@@ -82,15 +82,15 @@ test "slow frames leave less and less room for the next, until one is quick or t
     let after = [std.u64.MAX, 2_000_000_000, 1_000_000_000, SLOW, SLOW]
     for room in after {
         assert room_to_draw(mut p) == room
-        p.web.api.drawing.work = 1_000_000_000
+        p.web.api[0].drawing.work = 1_000_000_000
         end_drawing(mut p)
     }
     // What the frame took so far counts.
-    p.web.api.drawing.work = 100_000_000
+    p.web.api[0].drawing.work = 100_000_000
     assert room_to_draw(mut p) == SLOW - 100_000_000
     end_drawing(mut p)
     assert room_to_draw(mut p) == std.u64.MAX
-    p.web.api.drawing.work = 4_000_000_000
+    p.web.api[0].drawing.work = 4_000_000_000
     end_drawing(mut p)
     assert room_to_draw(mut p) == SLOW
     p.vm.now += 1001.0
@@ -105,12 +105,12 @@ test "canvases that a script lets go don't pile up, and only those on the page a
         // It is in use each time.
         js.collect_new(mut p)
     }
-    assert p.web.api.drawing.size() < 40 << 20
-    assert !has_new_canvas(p) && show_canvases(mut p).is_empty() && p.images.nodes.is_empty()
+    assert p.web.api[0].drawing.size() < 40 << 20
+    assert !has_new_canvas(p) && show_canvases(mut p).is_empty() && p.images[0].nodes.is_empty()
     let _ = ran(mut p, "here.append(last)")
     // As long as nobody looks, that is no news for long, and nothing is drawn.
-    assert has_new_canvas(p) && show_canvases(mut p, false).is_empty() && !has_new_canvas(p) && p.images.nodes.is_empty()
-    assert show_canvases(mut p).len() == 1 && p.images.nodes.len() == 1 && !has_new_canvas(p)
+    assert has_new_canvas(p) && show_canvases(mut p, false).is_empty() && !has_new_canvas(p) && p.images[0].nodes.is_empty()
+    assert show_canvases(mut p).len() == 1 && p.images[0].nodes.len() == 1 && !has_new_canvas(p)
 }
 
 test "a canvas that is too large has no pixels, whatever is done with it" {
@@ -202,7 +202,7 @@ test "clearRect takes away as much as somebody who rubs out the same rectangle" 
         let _ = ran(mut p, "step($seed, ${seed % 7 == 0}, ${seed % 2 == 0})")
         let i = if seed % 7 == 0 { 2 } else { 0 }
         for k in 0..2 { draw_now(mut p, (i + k).to_u32()) }
-        let (a, b) = (p.web.api.drawing.boards.cells[i].canvas.bitmap.clone(), p.web.api.drawing.boards.cells[i + 1].canvas.bitmap.clone())
+        let (a, b) = (p.web.api[0].drawing.boards.cells[i].canvas.bitmap.clone(), p.web.api[0].drawing.boards.cells[i + 1].canvas.bitmap.clone())
         // What a clip cuts is rounded once instead of twice, and a colour goes another way than nothing along edges that lean.
         assert "$seed: ${furthest(a, b) <= (if seed % 2 == 0 || seed % 4 == 1 { 1u32 } else { 0 })}" == "$seed: true"
         assert a.opaque == (seed % 7 == 0) && a.opaque == b.opaque
@@ -230,14 +230,14 @@ test "the page takes only what changed of a canvas, and has the same picture" {
             }
         }"##)
     assert show_canvases(mut p).len() == 1
-    let (n, few) = (p.web.api.drawing.boards.cells[0].node, 0u64)
+    let (n, few) = (p.web.api[0].drawing.boards.cells[0].node, 0u64)
     for round in 0..400u64 {
-        let before = p.images.nodes.get_cloned(n.i) ?? paint.Bitmap.default()
+        let before = p.images[0].nodes.get_cloned(n.i) ?? paint.Bitmap.default()
         let _ = ran(mut p, "for (let i = 0; i < ${1 + round % 4}; i++) step()")
         let parts: Vec<paint.Rect> = []
         for (_, all) in show_canvases(mut p) { parts = if all.is_empty() { [paint.Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }] } else { all.clone() } }
-        let now = p.images.nodes.get_cloned(n.i) ?? paint.Bitmap.default()
-        assert now.pixels.len() == 3000 && p.web.api.drawing.boards.cells[0].canvas.bitmap.pixels.is_empty()
+        let now = p.images[0].nodes.get_cloned(n.i) ?? paint.Bitmap.default()
+        assert now.pixels.len() == 3000 && p.web.api[0].drawing.boards.cells[0].canvas.bitmap.pixels.is_empty()
         let size: f32 = 0.0
         for a in parts { size += a.w * a.h }
         if size < 0.3 { few += 1 }

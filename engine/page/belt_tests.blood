@@ -59,7 +59,7 @@ fn Lab.shown(l: Lab, x: i32, y: i32) -> u32 {
 /// Where that isn't what the page would show as a whole, or a row that it painted ahead isn't as it says. `goes`: also while it goes on by itself, since nothing else is new.
 priv fn Lab.wrong(mut l: Lab, goes: bool) -> str {
     if l.p.looks_different() || !l.p.is_laid_out() || l.p.css.cascade[0].changed || l.p.effect != .None || l.p.wants_frame() && !(goes && l.p.web.glides.move_on()) { return "" }
-    let all = l.p.screen.prints.area()
+    let all = l.p.screen[0].prints.area()
     let whole = l.p.shot(.None, false, all)
     // Where the box is. After a belt its corners stay as they were with that.
     let (n, k, (_, top)) = (l.p.dom.by_id("s", dom.DOCUMENT), l.p.view.scale, web.page_scroll(l.p))
@@ -165,7 +165,7 @@ test "what scrolls in a box lies below the rest of the page like it lies in it, 
         l.run(1000.0)
         for _ in 0..6 {
             let _ = l.eval("s.scrollTop = ${r.below(900)}; for (const x of document.querySelectorAll('.in')) x.scrollTop = ${r.below(90)}; scrollTo(0, ${r.below(4) * 60})", 10.0)
-            let all = l.p.screen.prints.area()
+            let all = l.p.screen[0].prints.area()
             let Some((belt, at)) = l.p.belt_at("s") else {
                 none += 1
                 continue
@@ -232,9 +232,9 @@ priv fn walked(seed: u64) -> (str, u32, u64) {
     l.run(1000.0)
     for _ in 0..40u32 {
         // As if the last picture had taken a while, a moment ago.
-        l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-        l.p.screen.painted = l.now
-        l.p.screen.alone_until = 0.0
+        l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].alone_until = 0.0
         let (is_calm, did) = (!l.p.wants_frame(), l.random_step(mut r))
         steps.push(did.clone())
         if l.p.belt.node.is_some() { on += 1 }

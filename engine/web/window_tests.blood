@@ -2,7 +2,7 @@ namespace web
 
 priv fn page_at(address: str) -> page.Page {
     let p = page.Page.new()
-    p.opening.url = address.clone()
+    p.opening[0].url = address.clone()
     opened(mut p)
     p
 }
@@ -40,7 +40,7 @@ test "pushState changes the address within the origin only" {
     p.vm.put(o, "n", js.Value.int(1))
     let f = p.vm.new_native("f", 0, .Web(.Api(.Window(.ChangeHistory)))).value()
     let _ = js.call(mut p, f, js.UNDEFINED, [o.value(), text_value(mut p, "/other"), js.FALSE])?
-    assert page_address(p) == "https://a.example/other" && p.web.api.history_length == 2
+    assert page_address(p) == "https://a.example/other" && p.web.api[0].history_length == 2
     let state = history_state(mut p)
     assert state != o.value() && state == history_state(mut p)
     let r = try js.call(mut p, f, js.UNDEFINED, [js.NULL, text_value(mut p, "https://b.example/"), js.TRUE])
@@ -59,7 +59,7 @@ test "going to a fragment stays in the document" {
 
 test "the page's copy of its cookies" {
     let p = page_at("https://a.example/x/y")
-    p.opening.cookies = page.SeenCookies { text: "b=2; a=1", homes: ["a.example/x", "a.example/"], heard: 0 }
+    p.opening[0].cookies = page.SeenCookies { text: "b=2; a=1", homes: ["a.example/x", "a.example/"], heard: 0 }
     set_cookie(mut p, "a=3; path=/; max-age=100")
     set_cookie(mut p, "c=4; path=/other")
     set_cookie(mut p, "d=5; domain=b.example")
@@ -67,23 +67,23 @@ test "the page's copy of its cookies" {
     set_cookie(mut p, "f=7=8; path=/x; domain=.a.example")
     // Nobody has cookies for all of these.
     set_cookie(mut p, "g=9; domain=example")
-    assert p.opening.cookies.text == "b=2; f=7=8; a=3"
+    assert p.opening[0].cookies.text == "b=2; f=7=8; a=3"
     p.vm.now = 1_700_000_000_000.0
     set_cookie(mut p, "b=; expires=Thu, 01 Jan 1970 00:00:00 GMT")
     // One for this host and one for all below it are two, as are those of two folders.
     set_cookie(mut p, "f=; Max-Age=0")
     set_cookie(mut p, "f=9; path=/; domain=a.example")
     set_cookie(mut p, "a=; path=/; Max-Age=0")
-    assert p.opening.cookies.text == "f=7=8; f=9" && p.opening.cookies.homes == [".a.example/x", ".a.example/"] && p.out.len() == 10
+    assert p.opening[0].cookies.text == "f=7=8; f=9" && p.opening[0].cookies.homes == [".a.example/x", ".a.example/"] && p.out.len() == 10
     // The longest path first.
     set_cookie(mut p, "f=1; path=/x/")
     set_cookie(mut p, "h=1; path=/x")
-    assert p.opening.cookies.text == "f=1; f=7=8; h=1; f=9"
+    assert p.opening[0].cookies.text == "f=1; f=7=8; h=1; f=9"
     // What the browser said before it heard of all that is old.
     change_cookies(mut p, page.SeenCookies { text: "old=1", homes: ["a.example/"], heard: 11 })
-    assert p.opening.cookies.text == "f=1; f=7=8; h=1; f=9"
+    assert p.opening[0].cookies.text == "f=1; f=7=8; h=1; f=9"
     change_cookies(mut p, page.SeenCookies { text: "new=1", homes: ["a.example/"], heard: 12 })
-    assert p.opening.cookies.text == "new=1"
+    assert p.opening[0].cookies.text == "new=1"
 }
 
 test "who may see what is secure" {
@@ -96,8 +96,8 @@ test "who may see what is secure" {
         ("blob:http://a.example/1", "http://a.example", "http://a.example", false), ("https://a.example/", "https://a.example", "http://b.example", false), ("data:text/html,x", "null", "https://a.example", true),
     ] {
         let p = page_at(address)
-        p.opening.origin = origin.clone()
-        p.opening.ancestors = [around.clone()]
+        p.opening[0].origin = origin.clone()
+        p.opening[0].ancestors = [around.clone()]
         assert is_secure(p) == want
     }
 }

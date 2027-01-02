@@ -21,7 +21,7 @@ pub fn cut_aim(mut address: str) -> str {
 /// another origin around it, or one that opened it and still knows its window.
 pub fn keep_aim(mut p: page.Page, move aim: str) {
     let own = page_origin(p)
-    let watched = p.opening.ancestors.any({ x => x != own }) || p.opening.has_opener && !has_own_origin(p, p.opening.referrer)
+    let watched = p.opening[0].ancestors.any({ x => x != own }) || p.opening[0].has_opener && !has_own_origin(p, p.opening[0].referrer)
     p.web.highlights.wanted = if watched { "" } else { move aim }
     p.web.highlights.version += 1
     p.web.highlights.aimed.clear()
@@ -79,7 +79,7 @@ priv fn point_of(d: dom.Dom, x: layout.Place) -> dom.Point { dom.Point { node: x
 /// Looks again for a page that brings its text late, as long as the user is at its start.
 pub fn aim_again(mut p: page.Page) {
     if p.web.highlights.wanted == "" { return }
-    let loaded = p.web.api.moments[Moment.index(.Complete)]
+    let loaded = p.web.api[0].moments[Moment.index(.Complete)]
     if loaded > 0.0 && since_start(p) > loaded + LATE { p.web.highlights.wanted = "" } else if loaded > 0.0 && page_scroll(p).1 == 0.0 {
         scroll_to_fragment(mut p, (parse_url(page_address(p)) ?? return).fragment ?? "", false)
     }
@@ -89,7 +89,7 @@ pub fn aim_again(mut p: page.Page) {
 fn show_target(mut p: page.Page, n: dom.NodeId, pace: Pace) {
     scroll_into_view(mut p, n, "start", "nearest", pace)
     // shortcut: a frame goes there once, or each time would scroll the page around it as well; have it leave that alone once a website misses it
-    if p.loader.stage != .Loaded && p.opening.kind != .Frame { p.web.went = .Some([scroll_of(p.dom, s) for s in scrollers_around(p, n)]) }
+    if p.loader[0].stage != .Loaded && p.opening[0].kind != .Frame { p.web.went = .Some([scroll_of(p.dom, s) for s in scrollers_around(p, n)]) }
 }
 
 /// Whether the page goes there again after a layout. As in Chrome it does so until everything is loaded, unless somebody scrolled meanwhile, but not to a text:
@@ -97,7 +97,7 @@ fn show_target(mut p: page.Page, n: dom.NodeId, pace: Pace) {
 priv fn still_aims(mut p: page.Page) -> bool {
     let was = std.mem.take(mut p.web.went) ?? return false
     let around = scrollers_around(p, p.dom.target)
-    p.loader.stage != .Loaded && p.dom.is_connected(p.dom.target) && was == [scroll_of(p.dom, s) for s in around] && !p.web.glides.all.any({ g => around.contains(g.node) })
+    p.loader[0].stage != .Loaded && p.dom.is_connected(p.dom.target) && was == [scroll_of(p.dom, s) for s in around] && !p.web.glides.all.any({ g => around.contains(g.node) })
 }
 
 /// Scrolls the middle of a stretch of text into the middle of the view, or its start to the top if there is no room for all of it.

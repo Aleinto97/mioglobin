@@ -307,21 +307,21 @@ priv fn Pen.trace(x: Pen, mut m: js.Marker) {
 priv fn release_drawing(mut p: page.Page, class: u16, id: u32) {
     match class {
         BOARD => {
-            let n = p.web.api.drawing.boards.cells[id].node
-            if n.is_some() { let _ = p.images.nodes.remove(n.i) }
-            p.web.api.drawing.boards.remove(id)
+            let n = p.web.api[0].drawing.boards.cells[id].node
+            if n.is_some() { let _ = p.images[0].nodes.remove(n.i) }
+            p.web.api[0].drawing.boards.remove(id)
         }
-        PATH => p.web.api.drawing.paths.remove(id)
+        PATH => p.web.api[0].drawing.paths.remove(id)
         BITMAP => {
-            p.web.api.drawing.bitmaps.remove(id)
-            let _ = p.web.api.drawing.plain.remove(id)
-            if p.web.api.drawing.passing is .Some((last, _)) && last == id { p.web.api.drawing.passing = .None }
+            p.web.api[0].drawing.bitmaps.remove(id)
+            let _ = p.web.api[0].drawing.plain.remove(id)
+            if p.web.api[0].drawing.passing is .Some((last, _)) && last == id { p.web.api[0].drawing.passing = .None }
         }
         SCENE => {
-            let n = if p.web.api.drawing.scenes.cells[id].is_empty() { dom.NONE } else { p.web.api.drawing.scenes.cells[id][0].node }
-            if n.is_some() { let _ = p.images.nodes.remove(n.i) }
-            for s in mut p.web.api.drawing.scenes.cells[id] { s.gl.lose() }
-            p.web.api.drawing.scenes.remove(id)
+            let n = if p.web.api[0].drawing.scenes.cells[id].is_empty() { dom.NONE } else { p.web.api[0].drawing.scenes.cells[id][0].node }
+            if n.is_some() { let _ = p.images[0].nodes.remove(n.i) }
+            for s in mut p.web.api[0].drawing.scenes.cells[id] { s.gl.lose() }
+            p.web.api[0].drawing.scenes.remove(id)
         }
         _ => {}
     }
@@ -333,17 +333,17 @@ fn Drawing.size(d: Drawing) -> u64 { 4 * (d.boards.cells.fold(0u64, { sum, b => 
 /// Called after each collection. What was in use at one and no longer is goes only when the collector looks at everything, and it
 /// doesn't count pixels. So it does that next once there are twice as many as were left the last time.
 priv fn weigh_canvases(mut p: page.Page) {
-    let size = p.web.api.drawing.size()
-    if p.web.api.drawing.room == 0 {
-        p.web.api.drawing.room = std.num.max(FIRST_ROOM, 2 * size)
-    } else if size > p.web.api.drawing.room && p.vm.live_limit != 0 {
-        p.web.api.drawing.room = 0
+    let size = p.web.api[0].drawing.size()
+    if p.web.api[0].drawing.room == 0 {
+        p.web.api[0].drawing.room = std.num.max(FIRST_ROOM, 2 * size)
+    } else if size > p.web.api[0].drawing.room && p.vm.live_limit != 0 {
+        p.web.api[0].drawing.room = 0
         p.vm.live_limit = 1
     }
 }
 
 /// Whether a script drew on a canvas of the page since the last time.
-pub fn has_new_canvas(p: page.Page) -> bool { !p.dom.sized.is_empty() || p.web.api.drawing.boards.cells.any({ b => b.fresh && p.dom.is_connected(b.node) }) || has_new_scene(p) }
+pub fn has_new_canvas(p: page.Page) -> bool { !p.dom.sized.is_empty() || p.web.api[0].drawing.boards.cells.any({ b => b.fresh && p.dom.is_connected(b.node) }) || has_new_scene(p) }
 
 /// Hands canvases that changed to whoever paints the page. The page calls it before it does. Answers
 /// which, and in which parts, as shares of their width and height: none means all of it. One that isn't on the page waits until it is,
@@ -351,15 +351,15 @@ pub fn has_new_canvas(p: page.Page) -> bool { !p.dom.sized.is_empty() || p.web.a
 pub fn show_canvases(mut p: page.Page, looks: bool = true) -> Vec<(dom.NodeId, Vec<paint.Rect>)> {
     clear_canvases(mut p)
     let news = [(n, Vec.new<paint.Rect>()) for n in show_scenes(mut p)]
-    for i in 0..p.web.api.drawing.boards.cells.len() {
-        let n = p.web.api.drawing.boards.cells[i].node
-        if !p.web.api.drawing.boards.cells[i].fresh && !(looks && p.web.api.drawing.boards.cells[i].unseen) || !p.dom.is_connected(n) { continue }
+    for i in 0..p.web.api[0].drawing.boards.cells.len() {
+        let n = p.web.api[0].drawing.boards.cells[i].node
+        if !p.web.api[0].drawing.boards.cells[i].fresh && !(looks && p.web.api[0].drawing.boards.cells[i].unseen) || !p.dom.is_connected(n) { continue }
         if looks { draw_now(mut p, i.to_u32()) }
-        p.web.api.drawing.boards.cells[i].fresh = false
-        p.web.api.drawing.boards.cells[i].unseen = !looks
+        p.web.api[0].drawing.boards.cells[i].fresh = false
+        p.web.api[0].drawing.boards.cells[i].unseen = !looks
         if !looks { continue }
-        let (is_new, parts) = (std.mem.replace(mut p.web.api.drawing.boards.cells[i].is_new, false), std.mem.take(mut p.web.api.drawing.boards.cells[i].parts))
-        let (w, h) = (p.web.api.drawing.boards.cells[i].canvas.bitmap.width.to_f32(), p.web.api.drawing.boards.cells[i].canvas.bitmap.height.to_f32())
+        let (is_new, parts) = (std.mem.replace(mut p.web.api[0].drawing.boards.cells[i].is_new, false), std.mem.take(mut p.web.api[0].drawing.boards.cells[i].parts))
+        let (w, h) = (p.web.api[0].drawing.boards.cells[i].canvas.bitmap.width.to_f32(), p.web.api[0].drawing.boards.cells[i].canvas.bitmap.height.to_f32())
         let shares: Vec<paint.Rect> = []
         if !is_new { for a in parts {
             // Where it is scaled, the pixels beside them have something of them.
@@ -374,50 +374,50 @@ pub fn show_canvases(mut p: page.Page, looks: bool = true) -> Vec<(dom.NodeId, V
 
 /// Whoever paints the page gets the pixels of its canvases, with all that waits on them, until a script draws there again or reads them.
 pub fn lend_canvases(mut p: page.Page) {
-    for i in 0..p.web.api.drawing.boards.cells.len() {
-        let n = p.web.api.drawing.boards.cells[i].node
-        if p.web.api.drawing.boards.cells[i].lent && p.web.api.drawing.boards.cells[i].later.is_empty() || !p.dom.is_connected(n) { continue }
+    for i in 0..p.web.api[0].drawing.boards.cells.len() {
+        let n = p.web.api[0].drawing.boards.cells[i].node
+        if p.web.api[0].drawing.boards.cells[i].lent && p.web.api[0].drawing.boards.cells[i].later.is_empty() || !p.dom.is_connected(n) { continue }
         draw_now(mut p, i.to_u32())
-        let b = std.mem.replace(mut p.web.api.drawing.boards.cells[i].canvas.bitmap, paint.Bitmap.default())
-        p.web.api.drawing.boards.cells[i].canvas.bitmap = paint.Bitmap { width: b.width, height: b.height, opaque: b.opaque, ..paint.Bitmap.default() }
-        p.web.api.drawing.boards.cells[i].lent = true
-        p.images.nodes.insert(n.i, move b)
+        let b = std.mem.replace(mut p.web.api[0].drawing.boards.cells[i].canvas.bitmap, paint.Bitmap.default())
+        p.web.api[0].drawing.boards.cells[i].canvas.bitmap = paint.Bitmap { width: b.width, height: b.height, opaque: b.opaque, ..paint.Bitmap.default() }
+        p.web.api[0].drawing.boards.cells[i].lent = true
+        p.images[0].nodes.insert(n.i, move b)
     }
 }
 
 priv fn take_back(mut p: page.Page, id: u32) {
-    if !std.mem.replace(mut p.web.api.drawing.boards.cells[id].lent, false) { return }
-    let n = p.web.api.drawing.boards.cells[id].node
-    if p.images.nodes.get_view(n.i) is .Some(b) && b.order != 0 { p.await_orders() }
-    let b = p.images.nodes.remove(n.i) ?? paint.Bitmap.default()
-    let (width, height) = (p.web.api.drawing.boards.cells[id].canvas.bitmap.width, p.web.api.drawing.boards.cells[id].canvas.bitmap.height)
+    if !std.mem.replace(mut p.web.api[0].drawing.boards.cells[id].lent, false) { return }
+    let n = p.web.api[0].drawing.boards.cells[id].node
+    if p.images[0].nodes.get_view(n.i) is .Some(b) && b.order != 0 { p.await_orders() }
+    let b = p.images[0].nodes.remove(n.i) ?? paint.Bitmap.default()
+    let (width, height) = (p.web.api[0].drawing.boards.cells[id].canvas.bitmap.width, p.web.api[0].drawing.boards.cells[id].canvas.bitmap.height)
     // Somebody may have let go of them.
     if (b.width, b.height) != (width, height) || b.pixels.is_empty() { b = paint.Canvas.new(width, height).bitmap }
     // The layout still goes by its size.
-    p.images.nodes.insert(n.i, paint.Bitmap { width, height, opaque: b.opaque, ..paint.Bitmap.default() })
-    p.web.api.drawing.boards.cells[id].canvas.bitmap = move b
+    p.images[0].nodes.insert(n.i, paint.Bitmap { width, height, opaque: b.opaque, ..paint.Bitmap.default() })
+    p.web.api[0].drawing.boards.cells[id].canvas.bitmap = move b
 }
 
 /// Finish drawing with the old page's fonts and take back any pixels it lent to the painter.
 priv fn bring_board(mut p: page.Page, context: js.Object, id: u32, node: dom.NodeId) {
     let home = go_to(mut p, context)
     draw_now(mut p, id)
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
-    let _ = p.images.nodes.remove(b.node.i)
-    p.web.api.drawing.boards.remove(id)
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
+    let _ = p.images[0].nodes.remove(b.node.i)
+    p.web.api[0].drawing.boards.remove(id)
     come_home(mut p, home)
     b.node = node
     b.fresh = true
     b.is_new = true
-    let here = p.web.api.drawing.boards.add(move b)
+    let here = p.web.api[0].drawing.boards.add(move b)
     p.vm.objs[context.id].kind = .Host { class: BOARD, id: here }
     p.vm.objs[context.id].realm = p.realm
 }
 
 /// An OffscreenCanvas that changed, if a `<canvas>` shows its pictures. The page asks once the script that drew is over.
 pub fn take_drawn(mut p: page.Page) -> Option<js.Object> {
-    for b in mut p.web.api.drawing.boards.cells { if b.shown.is_some() && std.mem.replace(mut b.fresh, false) { return .Some(b.shown) } }
-    for s in mut p.web.api.drawing.scenes.cells { if !s.is_empty() && s[0].shown.is_some() && std.mem.replace(mut s[0].gl.is_drawn, false) { return .Some(s[0].shown) } }
+    for b in mut p.web.api[0].drawing.boards.cells { if b.shown.is_some() && std.mem.replace(mut b.fresh, false) { return .Some(b.shown) } }
+    for s in mut p.web.api[0].drawing.scenes.cells { if !s.is_empty() && s[0].shown.is_some() && std.mem.replace(mut s[0].gl.is_drawn, false) { return .Some(s[0].shown) } }
     .None
 }
 
@@ -441,13 +441,13 @@ priv fn resize_board(mut p: page.Page, id: u32, width: u32, height: u32) -> bool
     let fits = width.to_u64() * height.to_u64() <= MAX_BOARD
     let canvas = if fits { paint.Canvas.new(width, height) } else { paint.Canvas.new(0, 0) }
     canvas.grid = p.grid()
-    if p.web.api.drawing.boards.cells[id].opaque { canvas.clear(css.BLACK) } else { canvas.grid.stripes = .None }
+    if p.web.api[0].drawing.boards.cells[id].opaque { canvas.clear(css.BLACK) } else { canvas.grid.stripes = .None }
     p.vm.debt += canvas.bitmap.pixels.len() * 4
-    let ground = p.web.api.drawing.boards.cells[id].ground
+    let ground = p.web.api[0].drawing.boards.cells[id].ground
     let pen = Pen { matrix: ground, ..Pen.new() }
     pen.query.families = p.fonts.family_list(["sans-serif"])
-    p.web.api.drawing.boards.cells[id] = Board {
-        ground, pen: move pen, canvas: move canvas, size: (width, height), node: p.web.api.drawing.boards.cells[id].node, opaque: p.web.api.drawing.boards.cells[id].opaque, shown: p.web.api.drawing.boards.cells[id].shown,
+    p.web.api[0].drawing.boards.cells[id] = Board {
+        ground, pen: move pen, canvas: move canvas, size: (width, height), node: p.web.api[0].drawing.boards.cells[id].node, opaque: p.web.api[0].drawing.boards.cells[id].opaque, shown: p.web.api[0].drawing.boards.cells[id].shown,
         // What is drawn on it first can be drawn by whoever begins with an empty one.
         fresh: true, later: if fits { [.Clear(0)] } else { [] }, ..Board.default()
     }
@@ -483,9 +483,9 @@ fn style_with(mut p: page.Page, id: Option<u32>, prop: css.Prop, text: str) -> O
     if word is "inherit" | "initial" | "unset" | "revert" | "revert-layer" | "revert-rule" { return .None }
     let v = css.tokenize(mut p.css.words, text.trim())
     if v.is_empty() { return .None }
-    let (n, size) = if id is .Some(i) { (p.web.api.drawing.boards.cells[i].node, p.web.api.drawing.boards.cells[i].pen.size) } else { (dom.NONE, 10.0f32) }
+    let (n, size) = if id is .Some(i) { (p.web.api[0].drawing.boards.cells[i].node, p.web.api[0].drawing.boards.cells[i].pen.size) } else { (dom.NONE, 10.0f32) }
     // What draws for `paint()` knows neither a font nor a window.
-    let is_painting = p.web.api.drawing.painted.is_some()
+    let is_painting = p.web.api[0].drawing.painted.is_some()
     let asks = prop == .Font || word.contains("currentcolor") || word.contains("light-dark")
     let is_styled = asks && n.is_some() && p.dom.is_connected(n)
     if is_styled { p.update_styles() }
@@ -511,36 +511,36 @@ fn font_of(mut p: page.Page, x: css.Cx) -> font.Query {
 }
 
 priv fn read_color(mut p: page.Page, id: Option<u32>, text: str) -> Option<css.Color> {
-    if p.web.api.drawing.colors_from != p.css.restarts || p.web.api.drawing.colors.len() >= 1000 {
-        p.web.api.drawing.colors_from = p.css.restarts
-        p.web.api.drawing.colors = Map.new()
+    if p.web.api[0].drawing.colors_from != p.css.restarts || p.web.api[0].drawing.colors.len() >= 1000 {
+        p.web.api[0].drawing.colors_from = p.css.restarts
+        p.web.api[0].drawing.colors = Map.new()
     }
     // Charts set the same few for each point.
-    if p.web.api.drawing.colors.get_cloned_str(text) is .Some(c) { return .Some(c) }
+    if p.web.api[0].drawing.colors.get_cloned_str(text) is .Some(c) { return .Some(c) }
     let c = style_with(mut p, id, .Color, text)?.s.color
     let word = text.ascii_lower_str()
-    if !word.contains("currentcolor") && !word.contains("light-dark") { p.web.api.drawing.colors.insert(text.clone(), c) }
+    if !word.contains("currentcolor") && !word.contains("light-dark") { p.web.api[0].drawing.colors.insert(text.clone(), c) }
     .Some(c)
 }
 
 /// The language of the text that comes. With `inherit` it is that of the canvas, which attributes can change.
 priv fn text_language(mut p: page.Page, id: u32) -> u32 {
-    let (n, lang) = (p.web.api.drawing.boards.cells[id].node, p.web.api.drawing.boards.cells[id].pen.lang.clone())
+    let (n, lang) = (p.web.api[0].drawing.boards.cells[id].node, p.web.api[0].drawing.boards.cells[id].pen.lang.clone())
     let is_own = lang != "inherit"
     let now = if is_own { std.u64.MAX } else { p.dom.content_version }
-    if p.web.api.drawing.boards.cells[id].pen.language.0 != now {
+    if p.web.api[0].drawing.boards.cells[id].pen.language.0 != now {
         if !is_own { lang = css.language_of(p.dom, if n.is_some() { n } else { p.dom.html() }) }
-        p.web.api.drawing.boards.cells[id].pen.language = (now, font.language(lang))
+        p.web.api[0].drawing.boards.cells[id].pen.language = (now, font.language(lang))
     }
-    p.web.api.drawing.boards.cells[id].pen.language.1
+    p.web.api[0].drawing.boards.cells[id].pen.language.1
 }
 
 /// Reads the spacing of letters or words again, whose lengths may go by the font.
 priv fn space_text(mut p: page.Page, id: u32) {
-    let (letters, words) = p.web.api.drawing.boards.cells[id].pen.spacing_text.clone()
+    let (letters, words) = p.web.api[0].drawing.boards.cells[id].pen.spacing_text.clone()
     let a = if style_with(mut p, .Some(id), .LetterSpacing, letters) is .Some(x) { x.s.letter_spacing } else { 0.0 }
     let b = if style_with(mut p, .Some(id), .WordSpacing, words) is .Some(x) { x.s.word_spacing } else { 0.0 }
-    p.web.api.drawing.boards.cells[id].pen.spacing = (a, b)
+    p.web.api[0].drawing.boards.cells[id].pen.spacing = (a, b)
 }
 
 /// `#ff0000`, or `rgba(255, 0, 0, 0.5)` when something shows through.
@@ -551,7 +551,7 @@ priv fn board_color_text(c: css.Color) -> str {
 
 priv fn board_get(mut p: page.Page, x: BoardProp, this: js.Value) -> js.Value fails { js.Throw } {
     let id = this_board(mut p, this)?
-    let pen: view Pen = p.web.api.drawing.boards.cells[id].pen
+    let pen: view Pen = p.web.api[0].drawing.boards.cells[id].pen
     let text = match x {
         .FillStyle | .StrokeStyle => match if x is .FillStyle { pen.fill } else { pen.stroke } {
             .Color(c) => {
@@ -607,50 +607,50 @@ priv fn board_set(mut p: page.Page, x: BoardProp, this: js.Value, v: js.Value) f
                 .Color(read_color(mut p, .Some(id), text) ?? return)
             }
             // Who draws with a picture of another site gives away the canvas, even before.
-            if ink is .Object(o) && p.vm.objs[o.id].items[0].is_obj() && is_secret(p, picture_of(mut p, p.vm.objs[o.id].items[0]) ?? .Missing) { p.web.api.drawing.boards.cells[id].is_secret = true }
+            if ink is .Object(o) && p.vm.objs[o.id].items[0].is_obj() && is_secret(p, picture_of(mut p, p.vm.objs[o.id].items[0]) ?? .Missing) { p.web.api[0].drawing.boards.cells[id].is_secret = true }
             // The styles don't keep such a number for long.
             let said = if ink is .Color(c) && c.wide != 0 { p.css.color_text(c) } else { "" }
             if x is .FillStyle {
-                p.web.api.drawing.boards.cells[id].pen.fill = ink
-                p.web.api.drawing.boards.cells[id].pen.said.0 = move said
+                p.web.api[0].drawing.boards.cells[id].pen.fill = ink
+                p.web.api[0].drawing.boards.cells[id].pen.said.0 = move said
             } else {
-                p.web.api.drawing.boards.cells[id].pen.stroke = ink
-                p.web.api.drawing.boards.cells[id].pen.said.1 = move said
+                p.web.api[0].drawing.boards.cells[id].pen.stroke = ink
+                p.web.api[0].drawing.boards.cells[id].pen.said.1 = move said
             }
         }
-        .ImageSmoothingEnabled => { p.web.api.drawing.boards.cells[id].pen.smooth = p.vm.to_bool(v) }
+        .ImageSmoothingEnabled => { p.web.api[0].drawing.boards.cells[id].pen.smooth = p.vm.to_bool(v) }
         .GlobalAlpha | .LineWidth | .MiterLimit | .LineDashOffset | .ShadowBlur | .ShadowOffsetX | .ShadowOffsetY => {
             let n = js.to_number(mut p, v)?.to_f32()
             if !n.is_finite() { return }
             match x {
-                .GlobalAlpha => { if n >= 0.0 && n <= 1.0 { p.web.api.drawing.boards.cells[id].pen.alpha = n } }
-                .LineWidth => { if n > 0.0 { p.web.api.drawing.boards.cells[id].pen.width = n } }
-                .MiterLimit => { if n > 0.0 { p.web.api.drawing.boards.cells[id].pen.miter = n } }
-                .LineDashOffset => { p.web.api.drawing.boards.cells[id].pen.dash_offset = n }
-                .ShadowBlur => { if n >= 0.0 { p.web.api.drawing.boards.cells[id].pen.shadow.blur = n } }
-                .ShadowOffsetX => { p.web.api.drawing.boards.cells[id].pen.shadow.x = n }
-                _ => { p.web.api.drawing.boards.cells[id].pen.shadow.y = n }
+                .GlobalAlpha => { if n >= 0.0 && n <= 1.0 { p.web.api[0].drawing.boards.cells[id].pen.alpha = n } }
+                .LineWidth => { if n > 0.0 { p.web.api[0].drawing.boards.cells[id].pen.width = n } }
+                .MiterLimit => { if n > 0.0 { p.web.api[0].drawing.boards.cells[id].pen.miter = n } }
+                .LineDashOffset => { p.web.api[0].drawing.boards.cells[id].pen.dash_offset = n }
+                .ShadowBlur => { if n >= 0.0 { p.web.api[0].drawing.boards.cells[id].pen.shadow.blur = n } }
+                .ShadowOffsetX => { p.web.api[0].drawing.boards.cells[id].pen.shadow.x = n }
+                _ => { p.web.api[0].drawing.boards.cells[id].pen.shadow.y = n }
             }
         }
         .ShadowColor => {
             let text = js.to_text(mut p, v)?
             let c = read_color(mut p, .Some(id), text) ?? return
-            p.web.api.drawing.boards.cells[id].pen.shadow.color = c
-            p.web.api.drawing.boards.cells[id].pen.said.2 = if c.wide != 0 { p.css.color_text(c) } else { "" }
+            p.web.api[0].drawing.boards.cells[id].pen.shadow.color = c
+            p.web.api[0].drawing.boards.cells[id].pen.said.2 = if c.wide != 0 { p.css.color_text(c) } else { "" }
         }
         .Filter => {
             let text = js.to_text(mut p, v)?
             let .Some(made) = style_with(mut p, .Some(id), .Filter, text) else { return }
             let filters = p.css.filters[made.s.filter].clone()
-            let n = p.web.api.drawing.boards.cells[id].node
+            let n = p.web.api[0].drawing.boards.cells[id].node
             if n.is_none() || !p.dom.is_connected(n) { n = p.dom.html() }
             // shortcut: what the `<filter>` of an address does now, look again with each drawing once pages change it afterwards
             if filters.any({ f => f is .Url(_) }) { p.update_styles() }
-            let all = p.web.api.drawing.boards.cells[id].canvas.bitmap.area_rect()
+            let all = p.web.api[0].drawing.boards.cells[id].canvas.bitmap.area_rect()
             // Without its pictures: one of another site could be read from the canvas.
             let effects = paint.effects_of(p.dom, p.css, mut p.fonts, Map.new(), .None, n, filters, paint.Units { box: all, view: all })
-            p.web.api.drawing.boards.cells[id].pen.filter = move text
-            p.web.api.drawing.boards.cells[id].pen.effects = move effects
+            p.web.api[0].drawing.boards.cells[id].pen.filter = move text
+            p.web.api[0].drawing.boards.cells[id].pen.effects = move effects
         }
         .Font => {
             let text = js.to_text(mut p, v)?
@@ -661,41 +661,41 @@ priv fn board_set(mut p: page.Page, x: BoardProp, this: js.Value, v: js.Value) f
             if made.s.font_weight != 400.0 { out.push(if made.s.font_weight == 700.0 { "bold " } else { "${css.number_text(made.s.font_weight)} " }) }
             out.push("${css.px_text(made.s.font_size)} ")
             out.push(css.families_text(p.css.families[made.family]))
-            p.web.api.drawing.boards.cells[id].pen.font = move out
-            p.web.api.drawing.boards.cells[id].pen.size = made.s.font_size
-            p.web.api.drawing.boards.cells[id].pen.query = font_of(mut p, made)
-            p.web.api.drawing.boards.cells[id].pen.plain[plain_words(.FontVariantCaps).0] = 0
+            p.web.api[0].drawing.boards.cells[id].pen.font = move out
+            p.web.api[0].drawing.boards.cells[id].pen.size = made.s.font_size
+            p.web.api[0].drawing.boards.cells[id].pen.query = font_of(mut p, made)
+            p.web.api[0].drawing.boards.cells[id].pen.plain[plain_words(.FontVariantCaps).0] = 0
             space_text(mut p, id)
         }
         .Lang => {
-            p.web.api.drawing.boards.cells[id].pen.lang = js.to_text(mut p, v)?
-            p.web.api.drawing.boards.cells[id].pen.language = UNKNOWN
+            p.web.api[0].drawing.boards.cells[id].pen.lang = js.to_text(mut p, v)?
+            p.web.api[0].drawing.boards.cells[id].pen.language = UNKNOWN
         }
         .LetterSpacing | .WordSpacing => {
             let text = js.to_text(mut p, v)?.trim().ascii_lower_str()
             if text == "normal" || style_with(mut p, .Some(id), .LetterSpacing, text).is_none() { return }
             if x is .LetterSpacing {
-                p.web.api.drawing.boards.cells[id].pen.spacing_text.0 = move text
+                p.web.api[0].drawing.boards.cells[id].pen.spacing_text.0 = move text
             } else {
-                p.web.api.drawing.boards.cells[id].pen.spacing_text.1 = move text
+                p.web.api[0].drawing.boards.cells[id].pen.spacing_text.1 = move text
             }
             space_text(mut p, id)
         }
         .FontKerning | .FontStretch | .FontVariantCaps | .TextRendering => {
             let text = js.to_text(mut p, v)?
             let (i, words) = plain_words(x)
-            p.web.api.drawing.boards.cells[id].pen.plain[i] = word_place(words, text) ?? return
+            p.web.api[0].drawing.boards.cells[id].pen.plain[i] = word_place(words, text) ?? return
         }
         _ => {
             let text = js.to_text(mut p, v)?
             match x {
-                .GlobalCompositeOperation => p.web.api.drawing.boards.cells[id].pen.mix = word_place(MIXES, text) ?? return
-                .LineCap => p.web.api.drawing.boards.cells[id].pen.cap = word_place(CAPS, text) ?? return
-                .LineJoin => p.web.api.drawing.boards.cells[id].pen.join = word_place(JOINS, text) ?? return
-                .TextAlign => p.web.api.drawing.boards.cells[id].pen.align = word_place(ALIGNS, text) ?? return
-                .TextBaseline => p.web.api.drawing.boards.cells[id].pen.baseline = word_place(BASELINES, text) ?? return
-                .Direction => p.web.api.drawing.boards.cells[id].pen.direction = word_place(DIRECTIONS, text) ?? return
-                _ => p.web.api.drawing.boards.cells[id].pen.quality = word_place(QUALITIES, text) ?? return
+                .GlobalCompositeOperation => p.web.api[0].drawing.boards.cells[id].pen.mix = word_place(MIXES, text) ?? return
+                .LineCap => p.web.api[0].drawing.boards.cells[id].pen.cap = word_place(CAPS, text) ?? return
+                .LineJoin => p.web.api[0].drawing.boards.cells[id].pen.join = word_place(JOINS, text) ?? return
+                .TextAlign => p.web.api[0].drawing.boards.cells[id].pen.align = word_place(ALIGNS, text) ?? return
+                .TextBaseline => p.web.api[0].drawing.boards.cells[id].pen.baseline = word_place(BASELINES, text) ?? return
+                .Direction => p.web.api[0].drawing.boards.cells[id].pen.direction = word_place(DIRECTIONS, text) ?? return
+                _ => p.web.api[0].drawing.boards.cells[id].pen.quality = word_place(QUALITIES, text) ?? return
             }
         }
     }
@@ -719,24 +719,24 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
     let count = BoardDo.length(BoardDo.index(x)).to_u32()
     match x {
         .Save => {
-            let pen = p.web.api.drawing.boards.cells[id].pen.clone()
+            let pen = p.web.api[0].drawing.boards.cells[id].pen.clone()
             draw_later(mut p, id, .Save)
-            p.web.api.drawing.boards.cells[id].saved.push(move pen)
+            p.web.api[0].drawing.boards.cells[id].saved.push(move pen)
         }
         .Restore => {
-            if p.web.api.drawing.boards.cells[id].saved.try_pop() is .Some(pen) {
-                p.web.api.drawing.boards.cells[id].pen = move pen
+            if p.web.api[0].drawing.boards.cells[id].saved.try_pop() is .Some(pen) {
+                p.web.api[0].drawing.boards.cells[id].pen = move pen
                 draw_later(mut p, id, .Restore)
             }
         }
         .Reset => {
-            let (w, h) = p.web.api.drawing.boards.cells[id].size
+            let (w, h) = p.web.api[0].drawing.boards.cells[id].size
             let _ = resize_board(mut p, id, w, h)
         }
         .Scale | .Rotate | .Translate | .Transform | .SetTransform | .ResetTransform => {
             let m = board_matrix_arg(mut p, x, a)? ?? return js.UNDEFINED
-            let old = if x is .SetTransform | .ResetTransform { p.web.api.drawing.boards.cells[id].ground } else { p.web.api.drawing.boards.cells[id].pen.matrix }
-            p.web.api.drawing.boards.cells[id].pen.matrix = old.after(m)
+            let old = if x is .SetTransform | .ResetTransform { p.web.api[0].drawing.boards.cells[id].ground } else { p.web.api[0].drawing.boards.cells[id].pen.matrix }
+            p.web.api[0].drawing.boards.cells[id].pen.matrix = old.after(m)
         }
         .ClearRect => {
             let v = finite_args(mut p, a, count)? ?? return js.UNDEFINED
@@ -744,10 +744,10 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
         }
         .FillRect | .StrokeRect => {
             let v = finite_args(mut p, a, count)? ?? return js.UNDEFINED
-            let path = rect_path(v, p.web.api.drawing.boards.cells[id].pen.matrix)
+            let path = rect_path(v, p.web.api[0].drawing.boards.cells[id].pen.matrix)
             draw_path(mut p, id, move path, .NonZero, x is .StrokeRect)
         }
-        .BeginPath => p.web.api.drawing.boards.cells[id].path.clear()
+        .BeginPath => p.web.api[0].drawing.boards.cells[id].path.clear()
         .Fill | .Stroke => {
             let (path, rule) = path_args(mut p, id, a, 0)?
             draw_path(mut p, id, move path, rule, x is .Stroke)
@@ -755,7 +755,7 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
         .Clip => {
             let (path, rule) = path_args(mut p, id, a, 0)?
             draw_later(mut p, id, .Clip { path: path.clone(), rule })
-            p.web.api.drawing.boards.cells[id].pen.clips.push((move path, rule))
+            p.web.api[0].drawing.boards.cells[id].pen.clips.push((move path, rule))
         }
         .IsPointInPath | .IsPointInStroke => {
             let at: u32 = if path_of(mut p, p.vm.arg(a, 0)).is_some() { 1 } else { 0 }
@@ -770,7 +770,7 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
             if x is .IsPointInPath {
                 c.fill_path(path, rule, .Color(css.BLACK))
             } else {
-                let pen: view Pen = p.web.api.drawing.boards.cells[id].pen
+                let pen: view Pen = p.web.api[0].drawing.boards.cells[id].pen
                 let .Some(back) = pen.matrix.inverse() else { return js.FALSE }
                 c.transform(pen.matrix)
                 c.stroke_path(pruned(moved_path(path, back)), pen.stroke_style(), .Color(css.BLACK))
@@ -804,10 +804,10 @@ priv fn board_do(mut p: page.Page, x: BoardDo, this: js.Value, a: js.Args) -> js
                 out.push(n)
             }
             if out.len() % 2 == 1 { out.append_copy(out.clone()) }
-            p.web.api.drawing.boards.cells[id].pen.dashes = move out
+            p.web.api[0].drawing.boards.cells[id].pen.dashes = move out
         }
         .GetLineDash => {
-            let all = [js.Value.num(n.to_f64()) for n in p.web.api.drawing.boards.cells[id].pen.dashes]
+            let all = [js.Value.num(n.to_f64()) for n in p.web.api[0].drawing.boards.cells[id].pen.dashes]
             return p.vm.new_array(move all).value()
         }
     }
@@ -858,7 +858,7 @@ priv fn path_of(mut p: page.Page, v: js.Value) -> Option<u32> {
     let .Host { class: PATH, id } = p.vm.objs[o.id].kind else { return .None }
     if is_here(p, o) { return .Some(id) }
     let i = p.near.page_away(p.vm.objs[o.id].realm)?
-    let copy = p.web.api.drawing.paths.add(p.near.away[i].web.api.drawing.paths.cells[id].clone())
+    let copy = p.web.api[0].drawing.paths.add(p.near.away[i].web.api[0].drawing.paths.cells[id].clone())
     let _ = p.vm.add_obj(js.NO_OBJECT, .Host { class: PATH, id: copy }, 0)
     .Some(copy)
 }
@@ -869,9 +869,9 @@ priv fn path_args(mut p: page.Page, id: u32, a: js.Args, at: u32) -> (paint.Path
     let given = path_of(mut p, p.vm.arg(a, 0))
     let rule = rule_arg(mut p, p.vm.arg(a, if given.is_some() { at + 1 } else { at }))?
     let path = if given is .Some(i) {
-        moved_path(p.web.api.drawing.paths.cells[i], p.web.api.drawing.boards.cells[id].pen.matrix)
+        moved_path(p.web.api[0].drawing.paths.cells[i], p.web.api[0].drawing.boards.cells[id].pen.matrix)
     } else {
-        p.web.api.drawing.boards.cells[id].path.clone()
+        p.web.api[0].drawing.boards.cells[id].path.clone()
     }
     (move path, rule)
 }
@@ -950,14 +950,14 @@ priv fn path_do(mut p: page.Page, x: PathDo, this: js.Value, a: js.Args) -> js.V
     }
     let back = p.vm.to_bool(p.vm.arg(a, count))
     let radii = if x is .RoundRect { radii_arg(mut p, p.vm.arg(a, 4))? ?? return js.UNDEFINED } else { [] }
-    let bow = std.mem.replace(mut p.web.api.drawing.bow, Bow {})
+    let bow = std.mem.replace(mut p.web.api[0].drawing.bow, Bow {})
     if own.is_some() {
-        add_to_path(mut p.web.api.drawing.paths.cells[id], paint.IDENTITY, x, v, back, radii, mut bow)
+        add_to_path(mut p.web.api[0].drawing.paths.cells[id], paint.IDENTITY, x, v, back, radii, mut bow)
     } else {
-        let m = p.web.api.drawing.boards.cells[id].pen.matrix
-        add_to_path(mut p.web.api.drawing.boards.cells[id].path, m, x, v, back, radii, mut bow)
+        let m = p.web.api[0].drawing.boards.cells[id].pen.matrix
+        add_to_path(mut p.web.api[0].drawing.boards.cells[id].path, m, x, v, back, radii, mut bow)
     }
-    p.web.api.drawing.bow = move bow
+    p.web.api[0].drawing.bow = move bow
     js.UNDEFINED
 }
 
@@ -1131,17 +1131,17 @@ priv fn Board.changed(mut b: Board) {
 
 /// Whether a canvas changed since the last picture of it for a stream.
 fn is_unfilmed(p: page.Page, canvas: js.Object) -> bool {
-    if p.vm.objs[item_of(p, canvas, BOARD).id].kind is .Host { class: BOARD, id } { return p.web.api.drawing.boards.cells[id].unfilmed }
-    scene_of(p, canvas) is .Some(id) && !p.web.api.drawing.scenes.cells[id].is_empty() && p.web.api.drawing.scenes.cells[id][0].gl.is_drawn && !p.web.api.drawing.scenes.cells[id][0].is_filmed
+    if p.vm.objs[item_of(p, canvas, BOARD).id].kind is .Host { class: BOARD, id } { return p.web.api[0].drawing.boards.cells[id].unfilmed }
+    scene_of(p, canvas) is .Some(id) && !p.web.api[0].drawing.scenes.cells[id].is_empty() && p.web.api[0].drawing.scenes.cells[id][0].gl.is_drawn && !p.web.api[0].drawing.scenes.cells[id][0].is_filmed
 }
 
 /// The picture of a canvas for a stream, or nothing if scripts may not read it.
 fn film(mut p: page.Page, canvas: js.Object) -> Option<media.Picture> {
     let x = picture_of(mut p, canvas.value())?
-    if x is .Board(id) { p.web.api.drawing.boards.cells[id].unfilmed = false }
+    if x is .Board(id) { p.web.api[0].drawing.boards.cells[id].unfilmed = false }
     if scene_of(p, canvas) is .Some(id) {
         // shortcut: one that comes onto the page later is empty there until the next picture, keep apart who had it once somebody misses that
-        if p.dom.is_connected(p.web.api.drawing.scenes.cells[id][0].node) { p.web.api.drawing.scenes.cells[id][0].is_filmed = true } else { p.web.api.drawing.scenes.cells[id][0].gl.is_drawn = false }
+        if p.dom.is_connected(p.web.api[0].drawing.scenes.cells[id][0].node) { p.web.api[0].drawing.scenes.cells[id][0].is_filmed = true } else { p.web.api[0].drawing.scenes.cells[id][0].gl.is_drawn = false }
     }
     if is_secret(p, x) { return .None }
     if x is .Blank(w, h) {
@@ -1156,11 +1156,11 @@ fn film(mut p: page.Page, canvas: js.Object) -> Option<media.Picture> {
 /// Notes something to draw, or how to draw what comes next.
 priv fn draw_later(mut p: page.Page, id: u32, move x: Later) {
     let size: u64 = match x { .Shape { path, .. } | .Clip { path, .. } => path.points.len(), .Text { glyphs, .. } => 5 * glyphs.len(), _ => 0 }
-    if x is .Shape { .. } | .Text { .. } | .Clear(_) { p.web.api.drawing.boards.cells[id].changed() }
-    p.web.api.drawing.boards.cells[id].later.push(move x)
+    if x is .Shape { .. } | .Text { .. } | .Clear(_) { p.web.api[0].drawing.boards.cells[id].changed() }
+    p.web.api[0].drawing.boards.cells[id].later.push(move x)
     // The thing itself takes some room, too.
-    p.web.api.drawing.boards.cells[id].waiting += size + 30
-    if p.web.api.drawing.boards.cells[id].waiting > MOST_WAITING { draw_now(mut p, id) }
+    p.web.api[0].drawing.boards.cells[id].waiting += size + 30
+    if p.web.api[0].drawing.boards.cells[id].waiting > MOST_WAITING { draw_now(mut p, id) }
 }
 
 /// Notes that a part of it changed.
@@ -1185,8 +1185,8 @@ priv fn Board.note(mut b: Board, a: paint.Area) {
 /// Draws everything that waits.
 fn draw_now(mut p: page.Page, id: u32) {
     take_back(mut p, id)
-    if p.web.api.drawing.boards.cells[id].later.is_empty() { return }
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    if p.web.api[0].drawing.boards.cells[id].later.is_empty() { return }
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     // What a stream wants to know was said when each of these came, and that it begins empty is nothing new.
     let unfilmed = b.unfilmed
     for x in move std.mem.take(mut b.later) {
@@ -1196,7 +1196,7 @@ fn draw_now(mut p: page.Page, id: u32) {
     }
     b.unfilmed = unfilmed
     b.waiting = 0
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
 }
 
 /// Draws one thing that waits. `top`: only the rows from there on are on `c`.
@@ -1240,8 +1240,8 @@ pub fn busy_canvas(mut p: page.Page) -> Option<(u32, paint.Area, bool)> {
     clear_canvases(mut p)
     // Whoever paints beside the page takes what isn't known to be long, and the page goes on meanwhile.
     let others = p.near.studio != 0 && p.can_order()
-    for i in 0..p.web.api.drawing.boards.cells.len() {
-        let b: view Board = p.web.api.drawing.boards.cells[i]
+    for i in 0..p.web.api[0].drawing.boards.cells.len() {
+        let b: view Board = p.web.api[0].drawing.boards.cells[i]
         if b.waiting < MUCH_TO_DRAW || !(b.later.get_view(0) is .Some(.Clear(_))) || b.canvas.bitmap.height < 128 || !p.dom.is_connected(b.node) || others && b.alone < LONG_SKETCH { continue }
         return .Some((i.to_u32(), b.canvas.bitmap.area(), b.alone >= LONG_TO_DRAW && b.shared < 0.9 * b.alone))
     }
@@ -1251,19 +1251,19 @@ pub fn busy_canvas(mut p: page.Page) -> Option<(u32, paint.Area, bool)> {
 /// Notes how long its picture took, by several threads if it says how long they worked together.
 pub fn note_drawing(mut p: page.Page, id: u32, took: f64, work: Option<f64>) {
     let .Some(sum) = work else {
-        p.web.api.drawing.boards.cells[id].alone = took
+        p.web.api[0].drawing.boards.cells[id].alone = took
         // Several may be quicker again by and by.
-        p.web.api.drawing.boards.cells[id].shared *= 0.995
+        p.web.api[0].drawing.boards.cells[id].shared *= 0.995
         return
     }
-    p.web.api.drawing.boards.cells[id].shared = took
+    p.web.api[0].drawing.boards.cells[id].shared = took
     // One needs no longer than all of them.
-    p.web.api.drawing.boards.cells[id].alone = p.web.api.drawing.boards.cells[id].alone.min(sum)
+    p.web.api[0].drawing.boards.cells[id].alone = p.web.api[0].drawing.boards.cells[id].alone.min(sum)
 }
 
 /// Draws these rows of it, each time on another canvas. Several threads can do that at once, and `join_rows` puts them together.
 pub fn draw_rows(p: page.Page, id: u32, rows: paint.Area, mut c: paint.Canvas, mut fonts: font.Fonts) {
-    let (b, size): (view Board, (u32, u32)) = (p.web.api.drawing.boards.cells[id], (rows.width().to_u32(), rows.height().to_u32()))
+    let (b, size): (view Board, (u32, u32)) = (p.web.api[0].drawing.boards.cells[id], (rows.width().to_u32(), rows.height().to_u32()))
     if (c.bitmap.width, c.bitmap.height) != size { c = paint.Canvas.new(size.0, size.1) }
     c.grid = b.canvas.grid
     for i in 0..b.later.len() { draw_one(mut c, mut fonts, b.later[i], b.opaque, .Some(rows.y0)) }
@@ -1271,7 +1271,7 @@ pub fn draw_rows(p: page.Page, id: u32, rows: paint.Area, mut c: paint.Canvas, m
 
 pub fn join_rows(mut p: page.Page, id: u32, all: Vec<page.Band>) {
     take_back(mut p, id)
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     let later = std.mem.take(mut b.later)
     b.go_on_after(mut p.fonts, later)
     for x in all {
@@ -1280,7 +1280,7 @@ pub fn join_rows(mut p: page.Page, id: u32, all: Vec<page.Band>) {
     }
     b.waiting = 0
     b.note(b.canvas.bitmap.area())
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
 }
 
 /// Somebody else has drawn that, from its beginning on, where all is empty. Of it only what holds from now on is for this canvas: what is clipped, and what `save` keeps.
@@ -1320,8 +1320,8 @@ const LONG_SKETCH: f64 = 8.0
 pub fn canvases_to_order(mut p: page.Page) -> Vec<u32> {
     clear_canvases(mut p)
     let out: Vec<u32> = []
-    for i in 0..p.web.api.drawing.boards.cells.len() {
-        let b: view Board = p.web.api.drawing.boards.cells[i]
+    for i in 0..p.web.api[0].drawing.boards.cells.len() {
+        let b: view Board = p.web.api[0].drawing.boards.cells[i]
         if b.fresh && b.waiting >= LEAST_SKETCH && b.later.get_view(0) is .Some(.Clear(_)) && b.alone < LONG_SKETCH && b.canvas.bitmap.width > 0 && p.dom.is_connected(b.node) { out.push(i.to_u32()) }
     }
     out
@@ -1330,14 +1330,14 @@ pub fn canvases_to_order(mut p: page.Page) -> Vec<u32> {
 /// Gives away what waits for a canvas, with the pixels, which go into `c`. Something with this number stands for them until they are back.
 pub fn give_sketch(mut p: page.Page, id: u32, number: u32, mut c: paint.Canvas) -> Sketch {
     take_back(mut p, id)
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     let later = std.mem.take(mut b.later)
     b.go_on_after(mut p.fonts, later)
     let (w, h) = (b.canvas.bitmap.width, b.canvas.bitmap.height)
     if (c.bitmap.width, c.bitmap.height) != (w, h) { c = paint.Canvas.new(w, h) }
     c.grid = b.canvas.grid
     c.take_up(b.canvas.put_down())
-    p.images.nodes.insert(b.node.i, c.bitmap.promise(number))
+    p.images[0].nodes.insert(b.node.i, c.bitmap.promise(number))
     let d = Sketch { id, node: b.node, later: move later, waiting: b.waiting, opaque: b.opaque }
     b.waiting = 0
     b.lent = true
@@ -1345,7 +1345,7 @@ pub fn give_sketch(mut p: page.Page, id: u32, number: u32, mut c: paint.Canvas) 
     b.unseen = false
     b.is_new = false
     b.parts = []
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
     d
 }
 
@@ -1359,15 +1359,15 @@ pub fn draw_sketch(d: Sketch, mut c: paint.Canvas, mut fonts: font.Fonts) {
 /// It is drawn, and the page has the pixels again: `took` so many milliseconds. If letters were missing the page draws all of it once more by itself.
 pub fn sketch_done(mut p: page.Page, move d: Sketch, took: f64, lacks: bool) {
     // Another canvas may have its number by now.
-    if d.id.to_u64() >= p.web.api.drawing.boards.cells.len() || p.web.api.drawing.boards.cells[d.id].node != d.node { return }
-    p.web.api.drawing.boards.cells[d.id].alone = took
+    if d.id.to_u64() >= p.web.api[0].drawing.boards.cells.len() || p.web.api[0].drawing.boards.cells[d.id].node != d.node { return }
+    p.web.api[0].drawing.boards.cells[d.id].alone = took
     if !lacks { return }
     let Sketch { id, later, waiting, .. } = move d
-    for x in move std.mem.take(mut p.web.api.drawing.boards.cells[id].later) { later.push(move x) }
-    p.web.api.drawing.boards.cells[id].later = move later
-    p.web.api.drawing.boards.cells[id].waiting += waiting
-    p.web.api.drawing.boards.cells[id].is_new = true
-    p.web.api.drawing.boards.cells[id].changed()
+    for x in move std.mem.take(mut p.web.api[0].drawing.boards.cells[id].later) { later.push(move x) }
+    p.web.api[0].drawing.boards.cells[id].later = move later
+    p.web.api[0].drawing.boards.cells[id].waiting += waiting
+    p.web.api[0].drawing.boards.cells[id].is_new = true
+    p.web.api[0].drawing.boards.cells[id].changed()
 }
 
 /// Whether drawing does no more than to put colours on top of what is there.
@@ -1450,18 +1450,18 @@ priv fn Board.canvas_back(mut b: Board, x: Round, move aside: Option<paint.Canva
 
 /// `clearRect`: whatever the pen is like, what was there goes.
 priv fn clear_rect(mut p: page.Page, id: u32, r: paint.Rect) {
-    let m = p.web.api.drawing.boards.cells[id].pen.matrix
+    let m = p.web.api[0].drawing.boards.cells[id].pen.matrix
     let (x0, y0) = m.apply(r.x, r.y)
     let (x1, y1) = m.apply(r.x + r.w, r.y + r.h)
-    let (width, height) = (p.web.api.drawing.boards.cells[id].canvas.bitmap.width.to_f32(), p.web.api.drawing.boards.cells[id].canvas.bitmap.height.to_f32())
-    if p.web.api.drawing.boards.cells[id].pen.clips.is_empty() && m.is_upright() && x0 <= 0.0 && y0 <= 0.0 && x1 >= width && y1 >= height {
+    let (width, height) = (p.web.api[0].drawing.boards.cells[id].canvas.bitmap.width.to_f32(), p.web.api[0].drawing.boards.cells[id].canvas.bitmap.height.to_f32())
+    if p.web.api[0].drawing.boards.cells[id].pen.clips.is_empty() && m.is_upright() && x0 <= 0.0 && y0 <= 0.0 && x1 >= width && y1 >= height {
         // Where nothing is clipped now, nothing is in what `save` keeps.
-        p.web.api.drawing.boards.cells[id].later.clear()
-        p.web.api.drawing.boards.cells[id].waiting = 0
-        return draw_later(mut p, id, .Clear(p.web.api.drawing.boards.cells[id].saved.len()))
+        p.web.api[0].drawing.boards.cells[id].later.clear()
+        p.web.api[0].drawing.boards.cells[id].waiting = 0
+        return draw_later(mut p, id, .Clear(p.web.api[0].drawing.boards.cells[id].saved.len()))
     }
     draw_now(mut p, id)
-    p.web.api.drawing.boards.cells[id].clear(r)
+    p.web.api[0].drawing.boards.cells[id].clear(r)
 }
 
 priv fn Board.clear(mut b: Board, r: paint.Rect) {
@@ -1475,15 +1475,15 @@ priv struct Letters { glyphs: Vec<font.Glyph>, size: f32, place: paint.Matrix, c
 
 /// Fills a path, or draws its outline. It is in pixels. `letters`: only as much of the path as these cover.
 priv fn draw_path(mut p: page.Page, id: u32, move path: paint.Path, rule: paint.FillRule, is_stroke: bool, letters: Option<Letters> = .None) {
-    let ink: Ink = if is_stroke { p.web.api.drawing.boards.cells[id].pen.stroke } else { p.web.api.drawing.boards.cells[id].pen.fill }
-    if ink is .Color(c) && p.web.api.drawing.boards.cells[id].pen.is_plain() {
-        let (matrix, color) = (p.web.api.drawing.boards.cells[id].pen.matrix, faded(c, p.web.api.drawing.boards.cells[id].pen.alpha))
-        let stroke: Option<paint.Stroke> = if is_stroke { .Some(p.web.api.drawing.boards.cells[id].pen.stroke_style()) } else { .None }
+    let ink: Ink = if is_stroke { p.web.api[0].drawing.boards.cells[id].pen.stroke } else { p.web.api[0].drawing.boards.cells[id].pen.fill }
+    if ink is .Color(c) && p.web.api[0].drawing.boards.cells[id].pen.is_plain() {
+        let (matrix, color) = (p.web.api[0].drawing.boards.cells[id].pen.matrix, faded(c, p.web.api[0].drawing.boards.cells[id].pen.alpha))
+        let stroke: Option<paint.Stroke> = if is_stroke { .Some(p.web.api[0].drawing.boards.cells[id].pen.stroke_style()) } else { .None }
         if matrix.inverse().is_some() { draw_later(mut p, id, .Shape { path: move path, rule, stroke: move stroke, matrix, color }) }
         return
     }
     draw_now(mut p, id)
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     if b.pen.matrix.inverse() is .Some(m) {
         for x in b.rounds() {
             let aside = b.canvas_aside(x)
@@ -1509,7 +1509,7 @@ priv fn draw_path(mut p: page.Page, id: u32, move path: paint.Path, rule: paint.
             b.canvas_back(x, move aside)
         }
     }
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
 }
 
 priv fn faded(c: css.Color, alpha: f32) -> css.Color {
@@ -1576,7 +1576,7 @@ priv fn create_pattern(mut p: page.Page, a: js.Args) -> js.Value fails { js.Thro
     let repeats = word_place(REPEATS, if text == "" { "repeat" } else { text }) ?? fail dom_error(mut p, "SyntaxError", "The provided type ('$text') is not one of 'repeat', 'no-repeat', 'repeat-x', or 'repeat-y'.")
     let .Some(copy) = picture_copy(mut p, source) else { return js.NULL }
     p.vm.debt += copy.pixels.len() * 4
-    let id = p.web.api.drawing.bitmaps.add(move copy)
+    let id = p.web.api[0].drawing.bitmaps.add(move copy)
     let bitmap = p.vm.add_obj(js.NO_OBJECT, .Host { class: BITMAP, id }, 0)
     let o = p.vm.add_obj(part_proto(mut p, "canvas", "CanvasPattern"), .Host { class: PATTERN, id: 0 }, js.EXTENSIBLE)
     p.vm.objs[o.id].items = [
@@ -1689,7 +1689,7 @@ priv fn paint.Bitmap.area_rect(b: paint.Bitmap) -> paint.Rect { paint.Rect { x: 
 
 /// Whether text runs from right to left: as the pen says, or like the canvas, or like the document of one without an element.
 priv fn runs_back(mut p: page.Page, id: u32) -> bool {
-    let (says, n) = (p.web.api.drawing.boards.cells[id].pen.direction, p.web.api.drawing.boards.cells[id].node)
+    let (says, n) = (p.web.api[0].drawing.boards.cells[id].pen.direction, p.web.api[0].drawing.boards.cells[id].node)
     if says != 2 { return says == 1 }
     if n.is_none() { n = p.dom.html() }
     if n.is_none() { return false }
@@ -1701,7 +1701,7 @@ priv fn runs_back(mut p: page.Page, id: u32) -> bool {
 /// The glyphs of a text in the pen's font, and how wide it is.
 priv fn shape_text(mut p: page.Page, id: u32, text: str, back: bool) -> (Vec<font.Glyph>, f32) {
     let language = text_language(mut p, id)
-    let pen: view Pen = p.web.api.drawing.boards.cells[id].pen
+    let pen: view Pen = p.web.api[0].drawing.boards.cells[id].pen
     let (query, size, (letter, word)) = (pen.query, pen.size, pen.spacing)
     query.language = language
     if pen.plain[0] == 2 { query.features = p.fonts.settings([font.Feature { tag: font.tag("kern"), value: 0.0 }]) }
@@ -1741,7 +1741,7 @@ priv fn draw_text(mut p: page.Page, id: u32, text: str, x: f32, y: f32, most: f3
     let back = runs_back(mut p, id)
     let (glyphs, width) = shape_text(mut p, id, text, back)
     if came_too_early(mut p) { return }
-    let pen = p.web.api.drawing.boards.cells[id].pen.clone()
+    let pen = p.web.api[0].drawing.boards.cells[id].pen.clone()
     let m = p.fonts.metrics_on(1.0, pen.query, pen.size)
     let squeeze = if width > most { most / width } else { 1.0 }
     let shown = width * squeeze
@@ -1772,14 +1772,14 @@ priv fn draw_glyphs(mut p: page.Page, id: u32, move glyphs: Vec<font.Glyph>, pen
     let color = faded(c, pen.alpha)
     if pen.is_plain() { return draw_later(mut p, id, .Text { glyphs: move glyphs, size: pen.size, place, color }) }
     draw_now(mut p, id)
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     for round in b.rounds() {
         let aside = b.canvas_aside(round)
         b.canvas.transform(place)
         b.canvas.draw_glyphs(mut p.fonts, glyphs, pen.size, 0.0, 0.0, color)
         b.canvas_back(round, move aside)
     }
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
 }
 
 priv fn rounded_size(size: (f32, f32)) -> (u32, u32) { (size.0.round().to_u32(), size.1.round().to_u32()) }
@@ -1797,7 +1797,7 @@ priv fn measure_text(mut p: page.Page, id: u32, text: str, at_once: bool) -> Vec
     let (glyphs, width) = shape_text(mut p, id, text, back)
     // The script waits for the letters and asks again. Measured without them, all that the page shows would count as drawn without, and be placed anew.
     if !at_once && p.fonts.awaited > 0 && p.now < p.fonts_due() { return [] }
-    let pen = p.web.api.drawing.boards.cells[id].pen.clone()
+    let pen = p.web.api[0].drawing.boards.cells[id].pen.clone()
     let m = p.fonts.metrics_on(1.0, pen.query, pen.size)
     let drop = baseline_drop(p, pen.baseline, m, pen.size)
     let is_end = pen.align == 1 && !back || pen.align == 0 && back
@@ -1856,11 +1856,11 @@ priv fn picture_of(mut p: page.Page, v: js.Value, wakes: bool = true) -> Option<
     if scene_of(p, o) is .Some(id) {
         clear_canvases(mut p)
         start_picture(mut p, id)
-        let shown = p.web.api.drawing.scenes.cells[id][0].picture()
+        let shown = p.web.api[0].drawing.scenes.cells[id][0].picture()
         let x = passing_picture(mut p, .Some(move shown))
-        if !p.web.api.drawing.scenes.cells[id][0].is_multiplied && x is .Bitmap(k) {
-            let plain = p.web.api.drawing.scenes.cells[id][0].gl.picture()
-            p.web.api.drawing.plain.insert(k, move plain)
+        if !p.web.api[0].drawing.scenes.cells[id][0].is_multiplied && x is .Bitmap(k) {
+            let plain = p.web.api[0].drawing.scenes.cells[id][0].gl.picture()
+            p.web.api[0].drawing.plain.insert(k, move plain)
         }
         return .Some(x)
     }
@@ -1868,7 +1868,7 @@ priv fn picture_of(mut p: page.Page, v: js.Value, wakes: bool = true) -> Option<
     let blank = item_of(p, o, BLANK)
     if blank.is_some() { return .Some(.Blank(p.vm.objs[blank.id].items[0].as_num().to_u32(), p.vm.objs[blank.id].items[1].as_num().to_u32())) }
     match p.vm.objs[o.id].kind {
-        .Host { class: BITMAP, id } => .Some(if p.web.api.drawing.bitmaps.cells[id].width == 0 { .Missing } else { .Bitmap(id) })
+        .Host { class: BITMAP, id } => .Some(if p.web.api[0].drawing.bitmaps.cells[id].width == 0 { .Missing } else { .Bitmap(id) })
         .Host { class: NODE, id } => {
             let n = dom.NodeId { i: id }
             let is_picture = p.dom.is_tag(n, .Img) || p.dom.is_tag(n, .Canvas) || p.dom.is_tag(n, .Video) || p.dom.nodes[id].space == .Svg && p.dom.tag_name(n) == "image"
@@ -1878,7 +1878,7 @@ priv fn picture_of(mut p: page.Page, v: js.Value, wakes: bool = true) -> Option<
                 return .Some(.Blank(w, h))
             }
             if wakes { p.wake_picture(n) }
-            let shown = p.images.of(n)
+            let shown = p.images[0].of(n)
             // The old picture still shows while another one comes, but it is none any more.
             .Some(if p.dom.is_tag(n, .Img) && p.is_loading(n) { .Missing } else if shown.pixels.is_some() { .Node(id) } else if shown.drawing.is_some() { .Drawing(id) } else { .Missing })
         }
@@ -1890,23 +1890,23 @@ priv fn picture_of(mut p: page.Page, v: js.Value, wakes: bool = true) -> Option<
 /// draws a film sixty times a second would leave as many large pictures to the collector.
 priv fn passing_picture(mut p: page.Page, move b: Option<paint.Bitmap>) -> Picture {
     let .Some(x) = move b else { return .Missing }
-    if p.web.api.drawing.passing is .Some((last, waited)) && p.vm.exec.nesting <= waited {
-        p.web.api.drawing.bitmaps.cells[last] = move x
-        let _ = p.web.api.drawing.plain.remove(last)
+    if p.web.api[0].drawing.passing is .Some((last, waited)) && p.vm.exec.nesting <= waited {
+        p.web.api[0].drawing.bitmaps.cells[last] = move x
+        let _ = p.web.api[0].drawing.plain.remove(last)
         return .Bitmap(last)
     }
     p.vm.debt += x.pixels.len() * 4
-    let id = p.web.api.drawing.bitmaps.add(move x)
+    let id = p.web.api[0].drawing.bitmaps.add(move x)
     let _ = p.vm.add_obj(js.NO_OBJECT, .Host { class: BITMAP, id }, 0)
-    p.web.api.drawing.passing = .Some((id, p.vm.exec.nesting))
+    p.web.api[0].drawing.passing = .Some((id, p.vm.exec.nesting))
     .Bitmap(id)
 }
 
 priv fn picture_at(p: page.Page, x: Picture) -> Option<view paint.Bitmap> from { p } {
     match x {
-        .Node(id) => p.images.of(dom.NodeId { i: id }).pixels
-        .Board(id) => .Some(p.web.api.drawing.boards.cells[id].canvas.bitmap)
-        .Bitmap(id) => .Some(p.web.api.drawing.bitmaps.cells[id])
+        .Node(id) => p.images[0].of(dom.NodeId { i: id }).pixels
+        .Board(id) => .Some(p.web.api[0].drawing.boards.cells[id].canvas.bitmap)
+        .Bitmap(id) => .Some(p.web.api[0].drawing.bitmaps.cells[id])
         .Drawing(_) | .Blank(_, _) | .Missing => .None
     }
 }
@@ -1918,7 +1918,7 @@ priv fn picture_copy(mut p: page.Page, x: Picture) -> Option<paint.Bitmap> {
         return .Some(paint.Bitmap { width: w, height: h, pixels: Vec.filled(w.to_u64() * h.to_u64(), 0), opaque: false })
     }
     if x is .Drawing(id) {
-        return if p.images.of(dom.NodeId { i: id }).drawing is .Some(d) { .Some(d.pixels(mut p.fonts, 1.0)) } else { .None }
+        return if p.images[0].of(dom.NodeId { i: id }).drawing is .Some(d) { .Some(d.pixels(mut p.fonts, 1.0)) } else { .None }
     }
     let copy = if picture_at(p, x) is .Some(b) { b.to_owned() } else { return .None }
     copy.secret = is_secret(p, x)
@@ -1928,8 +1928,8 @@ priv fn picture_copy(mut p: page.Page, x: Picture) -> Option<paint.Bitmap> {
 /// Whether scripts may not read the pixels of a picture.
 priv fn is_secret(p: page.Page, x: Picture) -> bool {
     match x {
-        .Board(id) => p.web.api.drawing.boards.cells[id].is_secret
-        .Drawing(id) => p.images.of(dom.NodeId { i: id }).drawing is .Some(d) && d.secret
+        .Board(id) => p.web.api[0].drawing.boards.cells[id].is_secret
+        .Drawing(id) => p.images[0].of(dom.NodeId { i: id }).drawing is .Some(d) && d.secret
         _ => picture_at(p, x) is .Some(b) && b.secret
     }
 }
@@ -1946,7 +1946,7 @@ priv fn need_picture(mut p: page.Page, v: js.Value) -> Picture fails { js.Throw 
     let x = picture_of(mut p, v) ?? fail js.type_error(mut p, "The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'.")
     let (w, h) = match x {
         .Blank(w, h) => (w, h)
-        .Board(id) => p.web.api.drawing.boards.cells[id].size
+        .Board(id) => p.web.api[0].drawing.boards.cells[id].size
         _ => (1u32, 1u32)
     }
     if w == 0 || h == 0 { fail dom_error(mut p, "InvalidStateError", "The image argument is a canvas element with a width or height of 0.") }
@@ -1970,8 +1970,8 @@ priv fn draw_image(mut p: page.Page, id: u32, a: js.Args) fails { js.Throw } {
     draw_now(mut p, id)
     // Where another canvas can't be read while this one is drawn on, there is a copy.
     let own: Option<paint.Bitmap> = if source is .Blank(_, _) || source is .Board(from) && from == id { picture_copy(mut p, source) } else { .None }
-    let drawing: Option<view layout.Drawing> = if source is .Drawing(n) { p.images.of(dom.NodeId { i: n }).drawing } else { .None }
-    let room = p.web.api.drawing.boards.cells[id].size
+    let drawing: Option<view layout.Drawing> = if source is .Drawing(n) { p.images[0].of(dom.NodeId { i: n }).drawing } else { .None }
+    let room = p.web.api[0].drawing.boards.cells[id].size
     let size = if drawing is .Some(d) { d.size(room.0.to_f32(), room.1.to_f32()) } else if own is .Some(x) { (x.width.to_f32(), x.height.to_f32()) } else if picture_at(p, source) is .Some(x) {
         // What a file asks for counts in its element, as in Chrome, and no longer in an ImageBitmap.
         let (w, h) = if source is .Node(_) { x.own_size() } else { (x.width, x.height) }
@@ -1988,7 +1988,7 @@ priv fn draw_image(mut p: page.Page, id: u32, a: js.Args) fails { js.Throw } {
     let target = paint.Rect { x: to.x + (part.x - from.x) * kx, y: to.y + (part.y - from.y) * ky, w: part.w * kx, h: part.h * ky }
     let secret = is_secret(p, source)
     // Out of the way, so that another canvas can be read.
-    let b = std.mem.take(mut p.web.api.drawing.boards.cells[id])
+    let b = std.mem.take(mut p.web.api[0].drawing.boards.cells[id])
     if secret { b.is_secret = true }
     for round in b.rounds() {
         let aside = b.canvas_aside(round)
@@ -2010,7 +2010,7 @@ priv fn draw_image(mut p: page.Page, id: u32, a: js.Args) fails { js.Throw } {
         }
         b.canvas_back(round, move aside)
     }
-    p.web.api.drawing.boards.cells[id] = move b
+    p.web.api[0].drawing.boards.cells[id] = move b
 }
 
 /// A rectangle whose width and height may have been negative.
@@ -2058,7 +2058,7 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
             let n = node_of(p, x)
             if n.is_some() && !p.dom.is_tag(n, .Canvas) { fail illegal(mut p) }
             let ground = if a.len > 6 { paint.Matrix { a: js.to_number(mut p, p.vm.arg(a, 5))?.to_f32(), d: js.to_number(mut p, p.vm.arg(a, 6))?.to_f32(), ..paint.IDENTITY } } else { paint.IDENTITY }
-            let id = p.web.api.drawing.boards.add(Board { node: node_of(p, x), opaque: p.vm.to_bool(p.vm.arg(a, 4)), ground, ..Board.default() })
+            let id = p.web.api[0].drawing.boards.add(Board { node: node_of(p, x), opaque: p.vm.to_bool(p.vm.arg(a, 4)), ground, ..Board.default() })
             let o = p.vm.add_obj(p.vm.arg(a, 1).as_obj(), .Host { class: BOARD, id }, js.EXTENSIBLE)
             p.vm.objs[o.id].items = [x]
             p.vm.objs[x.index()].items.push(o.value())
@@ -2089,7 +2089,7 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
         }
         .BoardMatrix => {
             let id = this_board(mut p, x)?
-            let m = (p.web.api.drawing.boards.cells[id].ground.inverse() ?? paint.IDENTITY).after(p.web.api.drawing.boards.cells[id].pen.matrix)
+            let m = (p.web.api[0].drawing.boards.cells[id].ground.inverse() ?? paint.IDENTITY).after(p.web.api[0].drawing.boards.cells[id].pen.matrix)
             return p.vm.new_array([js.Value.num(n.to_f64()) for n in [m.a, m.b, m.c, m.d, m.e, m.f]]).value()
         }
         .MeasureText => {
@@ -2101,9 +2101,9 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
             let id = this_board(mut p, x)?
             let (left, top) = (js.to_int32(mut p, p.vm.arg(a, 1))?.to_i64(), js.to_int32(mut p, p.vm.arg(a, 2))?.to_i64())
             let (w, h) = (js.to_uint32(mut p, p.vm.arg(a, 3))?, js.to_uint32(mut p, p.vm.arg(a, 4))?)
-            if p.web.api.drawing.boards.cells[id].is_secret { fail dom_error(mut p, "SecurityError", "Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The canvas has been tainted by cross-origin data.") }
+            if p.web.api[0].drawing.boards.cells[id].is_secret { fail dom_error(mut p, "SecurityError", "Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The canvas has been tainted by cross-origin data.") }
             draw_now(mut p, id)
-            return new_bytes(mut p, read_pixels(p.web.api.drawing.boards.cells[id].canvas.bitmap, left, top, w, h))
+            return new_bytes(mut p, read_pixels(p.web.api[0].drawing.boards.cells[id].canvas.bitmap, left, top, w, h))
         }
         .PutPixels => {
             let id = this_board(mut p, x)?
@@ -2111,22 +2111,22 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
             let v: Vec<i64> = []
             for i in 2..10u32 { v.push(js.to_int32(mut p, p.vm.arg(a, i))?.to_i64()) }
             draw_now(mut p, id)
-            put_pixels(mut p.web.api.drawing.boards.cells[id], bytes, v)
+            put_pixels(mut p.web.api[0].drawing.boards.cells[id], bytes, v)
         }
         .MakePath => {
             let y = p.vm.arg(a, 1)
             let path = if path_of(mut p, y) is .Some(i) {
-                p.web.api.drawing.paths.cells[i].clone()
+                p.web.api[0].drawing.paths.cells[i].clone()
             } else if y.is_undefined() { paint.Path.new() } else { paint.path_data(text_arg(mut p, a, 1)?) }
-            let id = p.web.api.drawing.paths.add(move path)
+            let id = p.web.api[0].drawing.paths.add(move path)
             return p.vm.add_obj(x.as_obj(), .Host { class: PATH, id }, js.EXTENSIBLE).value()
         }
         .AddPath => {
             let into = path_of(mut p, x) ?? fail illegal(mut p)
             let from = path_of(mut p, p.vm.arg(a, 1)) ?? fail js.type_error(mut p, "Failed to execute 'addPath' on 'Path2D': parameter 1 is not of type 'Path2D'.")
             let m = if p.vm.arg(a, 2).is_nullish() { paint.IDENTITY } else { matrix_of(mut p, p.vm.arg(a, 2))? ?? return js.UNDEFINED }
-            let more = moved_path(p.web.api.drawing.paths.cells[from], m)
-            append_path(mut p.web.api.drawing.paths.cells[into], more)
+            let more = moved_path(p.web.api[0].drawing.paths.cells[from], m)
+            append_path(mut p.web.api[0].drawing.paths.cells[into], more)
         }
         .ImageSize => {
             let source = picture_of(mut p, x, false) ?? return js.UNDEFINED
@@ -2158,35 +2158,35 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
         }
         .TellDrawn => {
             let owner = x.as_obj()
-            if p.vm.objs[item_of(p, owner, BOARD).id].kind is .Host { class: BOARD, id } { p.web.api.drawing.boards.cells[id].shown = owner }
-            if scene_of(p, owner) is .Some(id) { p.web.api.drawing.scenes.cells[id][0].shown = owner }
+            if p.vm.objs[item_of(p, owner, BOARD).id].kind is .Host { class: BOARD, id } { p.web.api[0].drawing.boards.cells[id].shown = owner }
+            if scene_of(p, owner) is .Some(id) { p.web.api[0].drawing.scenes.cells[id][0].shown = owner }
         }
         .TakePicture => {
-            let b = if scene_of(p, x.as_obj()) is .Some(id) { p.web.api.drawing.scenes.cells[id][0].hand_out() } else { picture_copy(mut p, need_picture(mut p, x)?) ?? paint.Bitmap.default() }
+            let b = if scene_of(p, x.as_obj()) is .Some(id) { p.web.api[0].drawing.scenes.cells[id][0].hand_out() } else { picture_copy(mut p, need_picture(mut p, x)?) ?? paint.Bitmap.default() }
             return new_bitmap(mut p, p.vm.arg(a, 1).as_obj(), move b, [])
         }
         .ShowPicture => {
             let n = node_of(p, x)
             let .Host { class: BOARD, id } = p.vm.objs[item_of(p, x.as_obj(), BOARD).id].kind else { fail illegal(mut p) }
             let .Some(.Bitmap(from)) = picture_of(mut p, p.vm.arg(a, 1)) else { fail illegal(mut p) }
-            let b = std.mem.replace(mut p.web.api.drawing.bitmaps.cells[from], paint.Bitmap.default())
+            let b = std.mem.replace(mut p.web.api[0].drawing.bitmaps.cells[from], paint.Bitmap.default())
             if canvas_size(p, n) != (b.width, b.height) { for (name, size) in [("width", b.width), ("height", b.height)] { p.dom.set_attr(n, name, "$size") } }
             changed(mut p)?
             clear_canvases(mut p)
             draw_now(mut p, id)
-            p.web.api.drawing.boards.cells[id].canvas.bitmap = move b
-            p.web.api.drawing.boards.cells[id].spare = .None
-            p.web.api.drawing.boards.cells[id].is_new = true
-            p.web.api.drawing.boards.cells[id].changed()
+            p.web.api[0].drawing.boards.cells[id].canvas.bitmap = move b
+            p.web.api[0].drawing.boards.cells[id].spare = .None
+            p.web.api[0].drawing.boards.cells[id].is_new = true
+            p.web.api[0].drawing.boards.cells[id].changed()
         }
         .PaintName => { return text_value(mut p, "${css.PAINT}${css.name_text(text_arg(mut p, a, 0)?)})") }
         .AddPainter => {
-            let _ = p.images.painters.insert(text_arg(mut p, a, 0)?)
-            p.screen.changed = true
+            let _ = p.images[0].painters.insert(text_arg(mut p, a, 0)?)
+            p.screen[0].changed = true
         }
         .PaintedText => { return text_value(mut p, painted_text(mut p, text_arg(mut p, a, 0)?)) }
         .StyleImage => { return if style_picture(mut p, text_arg(mut p, a, 0)?) is .Some(b) { new_bitmap(mut p, js.NO_OBJECT, b, []) } else { js.UNDEFINED } }
-        .IsBitmap => { return js.Value.bool(p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && p.web.api.drawing.bitmaps.cells[id].width != 0) }
+        .IsBitmap => { return js.Value.bool(p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && p.web.api[0].drawing.bitmaps.cells[id].width != 0) }
         .EncodeImage => {
             let source = need_picture(mut p, x)?
             let type = text_arg(mut p, a, 1)?
@@ -2194,7 +2194,7 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
             if is_secret(p, source) { fail dom_error(mut p, "SecurityError", "Tainted canvases may not be exported.") }
             let .Some(b) = picture_at(p, source) else { return js.UNDEFINED }
             if b.pixels.is_empty() { return js.UNDEFINED }
-            let plain: Option<view Vec<u32>> = if source is .Bitmap(id) { p.web.api.drawing.plain.get_view(id) } else { .None }
+            let plain: Option<view Vec<u32>> = if source is .Bitmap(id) { p.web.api[0].drawing.plain.get_view(id) } else { .None }
             let (bytes, made) = encode_picture(b, plain, type, quality)
             return p.vm.new_array([new_bytes(mut p, move bytes), text_value(mut p, move made)]).value()
         }
@@ -2203,22 +2203,22 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
 }
 
 /// Where the number of an ImageBitmap leads to its pixels: with the page that made it.
-priv fn drawing_of(p: page.Page, o: js.Object) -> view Drawing from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api.drawing }
+priv fn drawing_of(p: page.Page, o: js.Object) -> view Drawing from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api[0].drawing }
 
 /// Lets go of the pixels of an ImageBitmap, if `o` is one.
 priv fn close_bitmap(mut p: page.Page, o: js.Object) {
     let .Host { class: BITMAP, id } = p.vm.objs[o.id].kind else { return }
     let home = go_to(mut p, o)
-    p.web.api.drawing.bitmaps.cells[id] = paint.Bitmap.default()
-    let _ = p.web.api.drawing.plain.remove(id)
+    p.web.api[0].drawing.bitmaps.cells[id] = paint.Bitmap.default()
+    let _ = p.web.api[0].drawing.plain.remove(id)
     come_home(mut p, home)
 }
 
 /// An ImageBitmap, and its colours without alpha if a script asked for that.
 priv fn new_bitmap(mut p: page.Page, proto: js.Object, move b: paint.Bitmap, move plain: Vec<u32>) -> js.Value {
     p.vm.debt += (b.pixels.len() + plain.len()) * 4
-    let id = p.web.api.drawing.bitmaps.add(move b)
-    if !plain.is_empty() { p.web.api.drawing.plain.insert(id, move plain) }
+    let id = p.web.api[0].drawing.bitmaps.add(move b)
+    if !plain.is_empty() { p.web.api[0].drawing.plain.insert(id, move plain) }
     p.vm.add_obj(proto, .Host { class: BITMAP, id }, js.EXTENSIBLE).value()
 }
 

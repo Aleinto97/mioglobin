@@ -128,20 +128,20 @@ priv fn help(mut p: page.Page, f: Helper, a: js.Args) -> js.Value fails { js.Thr
             let i = js.to_uint32(mut p, x)?
             if i < p.web.hooks.len() { p.web.hooks[i] = p.vm.arg(a, 1) }
         }
-        .Part => { p.web.api.parts[p.web.api.running] = x }
+        .Part => { p.web.api[0].parts[p.web.api[0].running] = x }
         .Use => {
             let i = part_arg(mut p, a, 0)? ?? { fail js.reference_error(mut p, "no part ${text_arg(mut p, a, 0)?}") }
             return use_part(mut p, i)
         }
         .Loaded => {
             let i = part_arg(mut p, a, 0)? ?? return js.UNDEFINED
-            return if p.web.api.parts[i].is_obj() { p.web.api.parts[i] } else { js.UNDEFINED }
+            return if p.web.api[0].parts[i].is_obj() { p.web.api[0].parts[i] } else { js.UNDEFINED }
         }
         .LoadedBy => {
             let o = x.obj_or_none()
             let i = part_arg(mut p, a, 1)? ?? return js.UNDEFINED
             let k = p.near.page_away(p.vm.objs[o.id].realm) ?? return js.UNDEFINED
-            let offers = p.near.away[k].web.api.parts[i]
+            let offers = p.near.away[k].web.api[0].parts[i]
             return if offers.is_obj() { offers } else { js.UNDEFINED }
         }
         .Promise => { return js.new_promise(mut p.vm).value() }
@@ -192,8 +192,8 @@ priv fn help(mut p: page.Page, f: Helper, a: js.Args) -> js.Value fails { js.Thr
         }
         .Idle => {
             // One that asks again while they have their turn waits for the next time.
-            let is_again = p.vm.now < p.web.api.idle_end
-            p.web.api.idle.push(Idle { from: p.web.api.idle_end.max(p.vm.now), asked: if p.screen.step == .Rest { p.vm.now } else { p.screen.ticked }, call: x, depth: if is_again { p.web.api.idle_depth + 1 } else { 0 } })
+            let is_again = p.vm.now < p.web.api[0].idle_end
+            p.web.api[0].idle.push(Idle { from: p.web.api[0].idle_end.max(p.vm.now), asked: if p.screen[0].step == .Rest { p.vm.now } else { p.screen[0].ticked }, call: x, depth: if is_again { p.web.api[0].idle_depth + 1 } else { 0 } })
         }
         .NextDue => { return js.Value.num(p.busy_from()) }
         .Now => { return js.Value.num(since_start(p)) }
@@ -288,8 +288,8 @@ priv fn help(mut p: page.Page, f: Helper, a: js.Args) -> js.Value fails { js.Thr
             let d = js.to_descriptor(mut p, p.vm.arg(a, 2), true)?
             return js.Value.bool(js.define_own(mut p, x.obj_or_none(), k, d)?)
         }
-        .KeepWhole => { let _ = p.web.api.classes.insert(x.obj_or_none().id) }
-        .Turn => { return js.Value.int(p.web.api.turn.to_u64()) }
+        .KeepWhole => { let _ = p.web.api[0].classes.insert(x.obj_or_none().id) }
+        .Turn => { return js.Value.int(p.web.api[0].turn.to_u64()) }
         .SetParent => if x.is_obj() {
             p.vm.objs[x.index()].items = [p.vm.arg(a, 1)]
             p.vm.note_change(x.as_obj())
@@ -297,13 +297,13 @@ priv fn help(mut p: page.Page, f: Helper, a: js.Args) -> js.Value fails { js.Thr
         .Pause => {
             // Whoever can be held is held at once, so a script that comes by here again and again
             // is one that can't.
-            p.web.api.pauses += 1
-            if p.web.api.pauses > 100 {
-                p.web.api.pauses = 0
+            p.web.api[0].pauses += 1
+            if p.web.api[0].pauses > 100 {
+                p.web.api[0].pauses = 0
                 p.fonts.awaited = 0
                 // Or the next pause, for whatever reason, would be taken for a wait that nobody ends.
-                p.web.api.awaits_fonts = false
-                p.web.api.standing = .None
+                p.web.api[0].awaits_fonts = false
+                p.web.api[0].standing = .None
                 return js.FALSE
             }
             // The next jump back uses it up.
@@ -317,7 +317,7 @@ priv fn help(mut p: page.Page, f: Helper, a: js.Args) -> js.Value fails { js.Thr
         }
         .Waited => {
             let woken = p.vm.was_woken() ?? return js.UNDEFINED
-            p.web.api.pauses = 0
+            p.web.api[0].pauses = 0
             return p.vm.new_str(if woken { "ok" } else { "timed-out" }).value()
         }
         .NextInserted => { return p.next_inserted()? }

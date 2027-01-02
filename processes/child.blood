@@ -403,7 +403,7 @@ priv fn tell_haste(mut p: page.Page, mut h: Haste, mut sheet: Sheet, number: u32
 priv fn page.Page.note_haste(mut p: page.Page, mut h: Haste) needs { std.sys.Clock } { if std.os.target() is .Linux && h.turns(std.sys.Clock.now(), p.is_wanted()) { p.out.push(.Hurry(h.on)) } }
 
 /// Whether the first page of all wants to be alone with those of its website. This is apart since a release build with Blood 0.0.28 refuses `live` with more in it.
-priv fn is_isolated(p: page.Page) -> bool { p.of_realm(0).opening.isolated }
+priv fn is_isolated(p: page.Page) -> bool { p.of_realm(0).opening[0].isolated }
 
 priv fn due_in(ms: f64) -> Option<u64> {
     if ms == std.f64.INFINITY { .None } else { .Some((ms.max(0.0).min(3_600_000.0) * 1.0e6).to_u64()) }

@@ -163,10 +163,10 @@ pub fn Page.take_timings(mut p: Page) -> Vec<Timing> { std.mem.take(mut p.timing
 
 /// Notes what a frame that is done now shows for the first time.
 fn Page.note_showing(mut p: Page) {
-    if !std.mem.replace(mut p.screen.fresh, false) && p.screen.picture != .None && p.timings.content { return }
-    p.timings.over = p.timings.over || p.timings.content && (p.timings.touched || p.screen.rolled.is_some())
+    if !std.mem.replace(mut p.screen[0].fresh, false) && p.screen[0].picture != .None && p.timings.content { return }
+    p.timings.over = p.timings.over || p.timings.content && (p.timings.touched || p.screen[0].rolled.is_some())
     if p.timings.over { return }
-    let (now, at, before) = (p.tree.showing(p.dom, p.css, p.fonts, p.images), web.since_start(p), p.timings.paints.len())
+    let (now, at, before) = (p.tree.showing(p.dom, p.css, p.fonts, p.images[0]), web.since_start(p), p.timings.paints.len())
     if now.some && !p.timings.some {
         p.timings.paints.push(Paint { name: "first-paint", at })
         p.fonts.seen_since = .Some(p.now)

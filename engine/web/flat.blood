@@ -357,7 +357,7 @@ priv fn move_in_host(mut p: page.Page, host: dom.NodeId, by: str, back: bool, ex
         return .Some(dom.NONE)
     }
     if !extend && by == "character" && browses(p) && n == p.dom.body() {
-        if (if back { from == 0 } else { to == f.text.len() }) && p.opening.kind is .Frame { return .Some(dom.DOCUMENT) }
+        if (if back { from == 0 } else { to == f.text.len() }) && p.opening[0].kind is .Frame { return .Some(dom.DOCUMENT) }
         for x in f.pieces {
             if x.kind == .Object && (if back { x.from + x.len == from } else { x.from == to }) && p.frame_in(x.node).is_some() && can_focus(p, x.node) { return .Some(x.node) }
         }
@@ -373,9 +373,9 @@ priv fn move_in_host(mut p: page.Page, host: dom.NodeId, by: str, back: bool, ex
     if side == .Some(offset_in(f, p.dom, place)) { return .None }
     if extend { place = held_by_tree(p.dom, anchor, place) }
     if by != "character" || place != focus { stop_typing(mut p, n) }
-    let goal: Option<f32> = if by is "line" | "paragraph" { p.web.input.goal } else { .None }
+    let goal: Option<f32> = if by is "line" | "paragraph" { p.web.input[0].goal } else { .None }
     select_tight(mut p, if extend { anchor } else { place }, place)
-    p.web.input.goal = goal
+    p.web.input[0].goal = goal
     if ends(p) != was { follow_caret(mut p, n, by == "page" && !extend) }
     .Some(dom.NONE)
 }
@@ -383,7 +383,7 @@ priv fn move_in_host(mut p: page.Page, host: dom.NodeId, by: str, back: bool, ex
 /// Where the caret goes from byte `at` of the text in `root`.
 priv fn step_from(mut p: page.Page, root: dom.NodeId, f: Flat, at: u64, by: str, back: bool) -> dom.Point {
     let .Some(next) = step_in_text(f.text, if by == "word" { words_from(p, f, at, back) } else { at }, by, back, p.view.windows) else { return host_line(mut p, root, f, at, by, back) }
-    p.web.input.wrapped = dom.Point { node: dom.NONE, at: 0 }
+    p.web.input[0].wrapped = dom.Point { node: dom.NONE, at: 0 }
     // Behind the last line feed of a block the caret would stand where it is.
     if by == "character" && !back && next < f.text.len() && is_past_feed(p, point_in(f, p.dom, next)) { next = f.text.next_grapheme(next) }
     point_in(f, p.dom, if by is "character" | "word" { past_fences(p, f, next, back, by == "word") } else { next })
@@ -405,7 +405,7 @@ priv fn host_line(mut p: page.Page, n: dom.NodeId, f: Flat, at: u64, by: str, ba
         }
         if more == i { return end }
         let place = point_in(f, p.dom, more)
-        if p.web.input.wrapped == end { p.web.input.wrapped = place }
+        if p.web.input[0].wrapped == end { p.web.input[0].wrapped = place }
         return place
     }
     if by == "paragraph" {
@@ -445,9 +445,9 @@ priv fn affected(mut p: page.Page, n: dom.NodeId, f: Flat, type: str) -> (u64, u
     let (from, to) = host_range(p, n, f)
     if from != to || !type.starts_with("delete") { return (from, to) }
     // Only a look: the caret stays at its end of the line.
-    let was = p.web.input.wrapped
+    let was = p.web.input[0].wrapped
     let end = if line_of(type) is .Some(back) { past(f.text, from, offset_in(f, p.dom, host_line(mut p, n, f, from, "lineboundary", back)), back) } else { reach(f.text, from, type, p.view.windows) }
-    p.web.input.wrapped = was
+    p.web.input[0].wrapped = was
     (std.num.min(from, end), std.num.max(to, end))
 }
 
@@ -648,7 +648,7 @@ priv fn edit_host(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> bool
         // At the caret, nothing changes until text is typed.
         let is_change = from != to || t is .None | .Some(.Link)
         if is_change { remember(mut p, n, .Alone) } else { stop_typing(mut p, n) }
-        let typing = p.web.input.typing.clone()
+        let typing = p.web.input[0].typing.clone()
         let done = if t is .Some(t) { format_text(mut p, n, f, from, to, t, type, data) } else { format_lines(mut p, n, f, from, to, type, data) }
         // A list that begins there takes nothing away from what was chosen for the next letter.
         if t is .None && from == to { set_typing(mut p, move typing) }
@@ -672,13 +672,13 @@ priv fn edit_host(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> bool
         let end = put_over(mut p, dom.Point { node: x.node, at: a }, b, typed)
         if link.is_some() { unwrap(mut p, link) }
         select_span(mut p, end, end)
-        p.web.input.goal = .None
+        p.web.input[0].goal = .None
         keep(mut p, n)
         return true
     }
     // Who deletes something goes on writing in the look of where that began, whatever was chosen before.
     let deletes = from != to
-    let typing: Option<Typing> = if deletes { .None } else { p.web.input.typing.clone() }
+    let typing: Option<Typing> = if deletes { .None } else { p.web.input[0].typing.clone() }
     let looks: Vec<(Trait, str)> = []
     if deletes && first is .Some(x) {
         let start = if type.ends_with("Forward") && ends(p) is .Some(s) && s.0 == s.1 && p.dom.kind(s.0.node) == .Text { s.0.node } else { x.node }
@@ -737,7 +737,7 @@ priv fn edit_host(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> bool
     select_span(mut p, start, at)
     if deletes && is_delete && typing.is_none() { typing = changed_look(mut p, at.node, looks) }
     set_typing(mut p, move typing)
-    p.web.input.goal = .None
+    p.web.input[0].goal = .None
     keep(mut p, n)
     true
 }
@@ -1037,7 +1037,7 @@ priv fn insert_lines(mut p: page.Page, root: dom.NodeId, at: dom.Point, data: st
         let box = block_of(p, at.node, root)
         if (box == root || p.dom.is_tag(box, .Div)) && is_open_line(p, box) && !is_phrase(p.dom, box) {
             while p.dom.nodes[box.i].first.is_some() { p.dom.remove(p.dom.nodes[box.i].first) }
-            let made = p.dom.new_element(p.web.input.separator)
+            let made = p.dom.new_element(p.web.input[0].separator)
             p.dom.append(box, made)
             p.dom.append(made, p.dom.new_element("br"))
             place = dom.Point { node: made, at: 0 }
@@ -1272,7 +1272,7 @@ priv fn split_block(mut p: page.Page, root: dom.NodeId, at: dom.Point, stays: bo
         if br.is_none() || p.dom.nodes[br.i].parent == root {
             let (line, lines) = (br, if br.is_none() { 2u32 } else { 1 })
             for _ in 0..lines {
-                line = p.dom.new_element(p.web.input.separator)
+                line = p.dom.new_element(p.web.input[0].separator)
                 p.dom.append(line, p.dom.new_element("br"))
                 p.dom.append(root, line)
             }
@@ -1312,7 +1312,7 @@ priv fn split_block(mut p: page.Page, root: dom.NodeId, at: dom.Point, stays: bo
     }
     if block == root && !is_open_line(p, root) && next_in_line(p, at, true) == .Edge {
         // In front of text without a block of its own comes an empty line.
-        let (made, inner, x) = (p.dom.new_element(p.web.input.separator), p.dom.new_element("br"), if p.dom.is_element(at.node) { at.node } else { p.dom.parent_element(at.node) })
+        let (made, inner, x) = (p.dom.new_element(p.web.input[0].separator), p.dom.new_element("br"), if p.dom.is_element(at.node) { at.node } else { p.dom.parent_element(at.node) })
         // It goes in front of the formatting there, and has its own.
         while x != root {
             let shell = shell_of(mut p, x)
@@ -1337,7 +1337,7 @@ priv fn split_block(mut p: page.Page, root: dom.NodeId, at: dom.Point, stays: bo
     if has_feed { at.at = p.dom.length(at.node) }
     let (rest, _) = p.dom.cut(dom.Span { from: at, to: end }, .Move)
     let is_heading = p.dom.nodes[block.i].tag is .H1 | .H2 | .H3 | .H4 | .H5 | .H6
-    let made = if block == root || is_heading && p.dom.text_content(rest) == "" { p.dom.new_element(p.web.input.separator) } else { shell_of(mut p, block) }
+    let made = if block == root || is_heading && p.dom.text_content(rest) == "" { p.dom.new_element(p.web.input[0].separator) } else { shell_of(mut p, block) }
     p.dom.append(made, rest)
     p.dom.insert(if block == root { root } else { list }, made, next)
     // Formatting that goes on is a copy, and an id has only one owner.

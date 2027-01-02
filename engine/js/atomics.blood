@@ -74,7 +74,7 @@ priv fn atomics_call(mut p: page.Page, f: AtomicsFn, a: Args) -> Value fails { T
         let _ = stay(mut p)
         if f is .Wait {
             let is_held = p.vm.exec.nesting > 0
-            if p.opening.kind != .Worker || p.opening.worker != 0 || waits && is_held && !(time < std.f64.INFINITY) { fail type_error(mut p, "Atomics.wait cannot be called in this context") }
+            if p.opening[0].kind != .Worker || p.opening[0].worker != 0 || waits && is_held && !(time < std.f64.INFINITY) { fail type_error(mut p, "Atomics.wait cannot be called in this context") }
             // shortcut: the time is over at once when a builtin waits for this script, which can't stop in there
             if !waits || is_held { return p.vm.new_str(if is_same { "timed-out" } else { "not-equal" }).value() }
             if !stand_still(mut p.vm, v.buffer, place, size, bits, time) { return p.vm.new_str("not-equal").value() }

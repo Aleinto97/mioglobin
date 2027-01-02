@@ -58,10 +58,10 @@ fn Parts.new() -> Parts { Parts { areas: [], boxes: [], loose: [], page: (0.0, 0
 
 /// Whether anything looks different, as far as somebody said so.
 fn Page.looks_different(p: Page) -> bool {
-    p.screen.changed || !p.screen.parts.areas.is_empty() || !p.screen.parts.boxes.is_empty() || !p.screen.parts.nodes.is_empty() || !p.screen.parts.films.is_empty() || !p.screen.parts.frames.is_empty() || p.screen.parts.slid.is_some()
-        || !p.screen.parts.pieces.is_empty() || !p.screen.parts.pictures.is_empty() || p.scroll_pixels() != p.screen.at
+    p.screen[0].changed || !p.screen[0].parts.areas.is_empty() || !p.screen[0].parts.boxes.is_empty() || !p.screen[0].parts.nodes.is_empty() || !p.screen[0].parts.films.is_empty() || !p.screen[0].parts.frames.is_empty() || p.screen[0].parts.slid.is_some()
+        || !p.screen[0].parts.pieces.is_empty() || !p.screen[0].parts.pictures.is_empty() || p.scroll_pixels() != p.screen[0].at
         // Its scrollbars do.
-        || p.screen.parts.page != (p.tree.width, p.tree.height) || p.screen.parts.ways != p.ways() || p.belt_differs()
+        || p.screen[0].parts.page != (p.tree.width, p.tree.height) || p.screen[0].parts.ways != p.ways() || p.belt_differs()
 }
 
 /// Whether people can scroll the page to the side, and down. A script can stop them, as below a menu, and then there are no scrollbars.
@@ -69,17 +69,17 @@ fn Page.ways(p: Page) -> (bool, bool) { (web.page_scrolls_across(p), web.user_sc
 
 /// Notes that the boxes of an element show something else.
 fn Page.note_node(mut p: Page, n: dom.NodeId) {
-    p.screen.fresh = true
+    p.screen[0].fresh = true
     p.note_boxes(n)
 }
 
 /// The same for the next picture of something that moves.
 fn Page.note_boxes(mut p: Page, n: dom.NodeId) {
-    if p.screen.parts.boxes.len() > MANY_BOXES { p.screen.changed = true }
-    if p.screen.changed { return }
+    if p.screen[0].parts.boxes.len() > MANY_BOXES { p.screen[0].changed = true }
+    if p.screen[0].changed { return }
     let b = if n.i < p.tree.of_node.len() { p.tree.of_node[n.i] } else { layout.NO_BOX }
     while b.is_some() {
-        p.screen.parts.boxes.push(b)
+        p.screen[0].parts.boxes.push(b)
         b = p.tree.boxes[b.i].more
     }
 }
@@ -88,13 +88,13 @@ fn Page.note_boxes(mut p: Page, n: dom.NodeId) {
 fn Page.note_patch(mut p: Page, id: u32, r: paint.Rect) {
     let i = p.children.place_by(id) ?? return
     let at = paint.Rect { x: r.x + p.children.all[i].left.to_f32(), y: r.y + p.children.all[i].top.to_f32(), ..r }
-    if p.screen.parts.frames.len() > MANY_BOXES { p.screen.changed = true } else if !p.screen.changed { p.screen.parts.frames.push((id, at)) }
+    if p.screen[0].parts.frames.len() > MANY_BOXES { p.screen[0].changed = true } else if !p.screen[0].changed { p.screen[0].parts.frames.push((id, at)) }
 }
 
 /// Notes that a canvas shows something else in these parts, or in all of it if there are none.
 fn Page.note_pieces(mut p: Page, n: dom.NodeId, parts: Vec<paint.Rect>) {
-    if parts.is_empty() || p.screen.parts.pieces.len() > MANY_BOXES { return p.note_boxes(n) }
-    for r in parts { p.screen.parts.pieces.push((n, r)) }
+    if parts.is_empty() || p.screen[0].parts.pieces.len() > MANY_BOXES { return p.note_boxes(n) }
+    for r in parts { p.screen[0].parts.pieces.push((n, r)) }
 }
 
 /// Controls look different while the mouse is on them. For everything else that is up to styles.
@@ -111,35 +111,35 @@ fn Page.is_covered(p: Page) -> bool { p.web.cast.shows && !p.web.cast.is_old }
 
 /// Takes new styles over that move nothing.
 fn Page.restyle(mut p: Page) {
-    let sees = p.screen.picture != .None && !p.screen.changed && !p.is_covered()
+    let sees = p.screen[0].picture != .None && !p.screen[0].changed && !p.is_covered()
     p.tree.beyond = p.spare().to_f32() / p.view.scale
     // Its box has another number after a layout, and then all rows ahead are painted anew.
-    let belt = if p.belt.placed == p.screen.placed { p.shown_belt() } else { Option<layout.Belt>.None }
+    let belt = if p.belt.placed == p.screen[0].placed { p.shown_belt() } else { Option<layout.Belt>.None }
     let (boxes, areas) = p.tree.restyle(mut p.memory, p.dom, p.css, sees, belt)
-    if p.is_covered() { p.screen.parts.areas.push(p.tree.page_area()) }
+    if p.is_covered() { p.screen[0].parts.areas.push(p.tree.page_area()) }
     if !sees { return }
-    for i in boxes.len()..areas.len() { p.screen.parts.areas.push(areas[i]) }
+    for i in boxes.len()..areas.len() { p.screen[0].parts.areas.push(areas[i]) }
     // A script may have asked how something looks by now that nobody sees.
     let news = [i for i in 0..boxes.len() if !p.css.is_overlooked(p.tree.boxes[boxes[i].i].node, p.tree.boxes[boxes[i].i].pseudo)]
     if news.len() > MOST_BOXES {
-        p.screen.changed = true
+        p.screen[0].changed = true
         return
     }
     let ((x, y), in_order) = (web.page_scroll(p), p.tree.keeps_order())
-    if !in_order { p.screen.still = Still {} }
+    if !in_order { p.screen[0].still = Still {} }
     if news.len() > MANY_BOXES {
-        p.screen.parts.all = true
-        for i in news { p.screen.parts.boxes.push(boxes[i]) }
+        p.screen[0].parts.all = true
+        for i in news { p.screen[0].parts.boxes.push(boxes[i]) }
         return
     }
     for i in news {
         // A large box that is where it was is only painted where it shows: `Tree.parts_seen`.
         let stands = in_order && i < areas.len() && areas[i].is_large() && p.tree.parts(p.dom, p.css, [boxes[i]], p.tree.beyond).any({ a => is_same(a.moved(x.to_f32(), y.to_f32()), areas[i]) })
         if i < areas.len() && !stands {
-            p.screen.parts.areas.push(areas[i])
-            p.screen.parts.own += 1
+            p.screen[0].parts.areas.push(areas[i])
+            p.screen[0].parts.own += 1
         }
-        p.screen.parts.boxes.push(boxes[i])
+        p.screen[0].parts.boxes.push(boxes[i])
     }
 }
 
@@ -181,7 +181,7 @@ priv fn is_there(all: [layout.Loose], o: layout.Loose) -> bool { all.any({ w => 
 /// The parts of the last picture that are still right where they are after the page scrolled that far down, and whose they are, such as a header
 /// or a sidebar, by their place in `now`: what there is of those that don't go along. `areas` are where the view looks different for other reasons.
 priv fn Page.kept_parts(p: Page, parts: Parts, now: [layout.Loose], areas: [layout.Area], down: f32) -> Vec<(u64, paint.Area)> {
-    let (k, all, out): (f32, paint.Area, Vec<(u64, paint.Area)>) = (p.view.scale, p.screen.prints.area(), [])
+    let (k, all, out): (f32, paint.Area, Vec<(u64, paint.Area)>) = (p.view.scale, p.screen[0].prints.area(), [])
     for i in 0..now.len() {
         let (o, c) = (now[i], now[i].clear)
         if c.right <= c.left || !parts.loose.any({ w => w.who == o.who && w.below == o.below && is_same(w.area, o.area) && is_same(w.clear, c) }) || !is_moved(parts.loose, o, 0.0, 0.0) { continue }
@@ -199,11 +199,11 @@ priv fn Page.kept_parts(p: Page, parts: Parts, now: [layout.Loose], areas: [layo
 /// more work than to paint all of the frame.
 priv fn Page.slide(mut p: Page, s: FrameSlid) -> Option<Slide> {
     let i = p.children.place_by(s.id)?
-    let (n, (left, top), k, all) = (p.children.all[i].node, p.corner(), p.view.scale, p.screen.prints.area())
+    let (n, (left, top), k, all) = (p.children.all[i].node, p.corner(), p.view.scale, p.screen[0].prints.area())
     let b = p.tree.of_node.get_cloned(n.i.to_u64()) ?? layout.NO_BOX
-    let (width, height, from, is_clear) = if p.images.nodes.get_view(n.i) is .Some(x) { (x.width, x.height, (x.left, x.top), !x.opaque) } else { return .None }
+    let (width, height, from, is_clear) = if p.images[0].nodes.get_view(n.i) is .Some(x) { (x.width, x.height, (x.left, x.top), !x.opaque) } else { return .None }
     if b.is_none() || (width, height) != pixels_of(p.children.all[i].view) || is_clear && s.x != 0 { return .None }
-    let (whole, seen) = p.tree.film_hole(p.dom, p.css, p.images, b, p.lens())?
+    let (whole, seen) = p.tree.film_hole(p.dom, p.css, p.images[0], b, p.lens())?
     let at = whole_pixels(whole.moved(-left, -top), k)?
     let (across, down) = p.children.all[i].view.pixels()
     if (at.width(), at.height()) != (across.to_u64(), down.to_u64()) { return .None }
@@ -215,7 +215,7 @@ priv fn Page.slide(mut p: Page, s: FrameSlid) -> Option<Slide> {
     for a in s.but { kept.push(a.area().moved(at.x0, at.y0).meet(area)) }
     kept.retain({ a => !a.is_empty() })
     if kept.len() > MOST_KEPT { return .None }
-    let over = p.tree.over(p.dom, p.css, p.images, b, p.lens(), seen, is_clear)?
+    let over = p.tree.over(p.dom, p.css, p.images[0], b, p.lens(), seen, is_clear)?
     .Some(Slide { right: s.x, down: s.y, area, kept: move kept, over: move over })
 }
 
@@ -250,12 +250,12 @@ priv fn Page.has_fixed_ground(mut p: Page, beyond: f32) -> bool {
 
 /// Notes the boxes that show pictures which came.
 fn Page.note_pictures(mut p: Page) {
-    for url in std.mem.take(mut p.screen.parts.pictures) {
+    for url in std.mem.take(mut p.screen[0].parts.pictures) {
         let has = p.css.styles_with(url)
         if has.is_empty() { continue }
         for b in p.tree.with_styles(has) { p.note_flipped(b) }
         // Parts of a drawing have no box.
-        for i in 0..p.css.of_node.len() { if has[p.css.of_node[i]] && p.dom.nodes[i].space == .Svg { p.screen.changed = true } }
+        for i in 0..p.css.of_node.len() { if has[p.css.of_node[i]] && p.dom.nodes[i].space == .Svg { p.screen[0].changed = true } }
     }
 }
 
@@ -263,9 +263,9 @@ fn Page.note_pictures(mut p: Page) {
 /// painted then: `None` for all of it. If a frame scrolled, and not the page, the first is how far it moves for that.
 fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)>, Vec<paint.Area>, Option<Vec<paint.Area>>) {
     // As long as things only look different, all others that stay with the view are where they were.
-    let stays = !p.screen.fresh && !p.screen.changed && (right, down) == (0, 0) && p.screen.parts.nodes.is_empty() && !p.screen.parts.boxes.any({ b => p.tree.is_apart(p.css, b) })
+    let stays = !p.screen[0].fresh && !p.screen[0].changed && (right, down) == (0, 0) && p.screen[0].parts.nodes.is_empty() && !p.screen[0].parts.boxes.any({ b => p.tree.is_apart(p.css, b) })
     let (left, top) = p.corner()
-    let (loose, tints, blurred, soft) = if stays { (p.screen.parts.loose.clone(), p.screen.parts.tints.clone(), p.screen.parts.blurred.clone(), p.screen.parts.soft.clone()) } else {
+    let (loose, tints, blurred, soft) = if stays { (p.screen[0].parts.loose.clone(), p.screen[0].parts.tints.clone(), p.screen[0].parts.blurred.clone(), p.screen[0].parts.soft.clone()) } else {
         let (all, blurs, softs) = p.tree.loose_parts(p.dom, p.css)
         // At night a colour goes by what it is over.
         let tints = [o.tint for o in all if o.tint != 0 && !p.view.night]
@@ -278,25 +278,25 @@ fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)
         }
         ([o.moved(-left, -top) for o in all if o.area.left <= o.area.right], move tints, [layout.Blurred { area: x.area.moved(-left, -top), under: x.under.clone() } for x in blurs], [a.moved(-left, -top) for a in softs])
     }
-    let parts = std.mem.replace(mut p.screen.parts, Parts { page: (p.tree.width, p.tree.height), ways: p.ways(), loose: loose.clone(), tints: move tints, blurred: blurred.clone(), soft: soft.clone(), ..Parts.new() })
+    let parts = std.mem.replace(mut p.screen[0].parts, Parts { page: (p.tree.width, p.tree.height), ways: p.ways(), loose: loose.clone(), tints: move tints, blurred: blurred.clone(), soft: soft.clone(), ..Parts.new() })
     if p.tree.height > parts.page.1 {
-        p.screen.grew = p.now
-        p.screen.was_long = parts.page.1
+        p.screen[0].grew = p.now
+        p.screen[0].was_long = parts.page.1
     }
-    let (all, k) = (p.screen.prints.area(), p.view.scale)
+    let (all, k) = (p.screen[0].prints.area(), p.view.scale)
     let (dx, dy, beyond) = (right.to_f32() / k, down.to_f32() / k, p.spare().to_f32() / k)
     if (right, down) != (0, 0) {
         // Backgrounds may stay with the view. And of something that was elsewhere before a jump nobody knows yet whether it stays from here on.
         let has_ground = p.has_fixed_ground(beyond)
         let is_known = !has_ground && right == 0 && parts.loose.len() <= MANY_BOXES && loose.len() <= MANY_BOXES && (down.abs() < all.y1 || loose.all({ o => is_moved(parts.loose, o, 0.0, 0.0) || is_moved(parts.loose, o, dx, dy) }))
-        p.screen.stays = if is_known { .Some([o.who for o in loose if is_moved(parts.loose, o, 0.0, 0.0)]) } else { .None }
+        p.screen[0].stays = if is_known { .Some([o.who for o in loose if is_moved(parts.loose, o, 0.0, 0.0)]) } else { .None }
         if has_ground {
             // What changed beyond the view is lost with this, and nobody sees those rows meanwhile.
             p.spoil_rows(std.i32.MIN / 2, std.i32.MAX / 2)
             return (.None, [], .None)
         }
     }
-    if p.screen.changed || parts.all || parts.boxes.len() + parts.nodes.len() + parts.areas.len() > 2 * MANY_BOXES || parts.loose.len() > MANY_BOXES {
+    if p.screen[0].changed || parts.all || parts.boxes.len() + parts.nodes.len() + parts.areas.len() > 2 * MANY_BOXES || parts.loose.len() > MANY_BOXES {
         if !(parts.boxes.is_empty() && parts.nodes.is_empty() && parts.areas.is_empty()) { p.spoil_rows(std.i32.MIN / 2, std.i32.MAX / 2) }
         return (.None, [], .None)
     }
@@ -313,18 +313,18 @@ fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)
         let here = a.moved(left, top)
         if areas.any({ x => x.touches(here) }) { areas.push(here) }
     }
-    areas.append_copy(p.tree.parts_seen(p.dom, p.css, p.images, parts.boxes, beyond))
+    areas.append_copy(p.tree.parts_seen(p.dom, p.css, p.images[0], parts.boxes, beyond))
     areas.append_copy(p.tree.wholes(p.dom, p.css, parts.nodes, beyond))
     let (films, over): (Vec<paint.Area>, Vec<(paint.Area, paint.Area)>) = ([], [])
     for n in parts.films {
         let b = p.tree.of_node.get_cloned(n.i.to_u64()) ?? layout.NO_BOX
         if b.is_none() { continue }
-        if p.tree.film_part(p.dom, p.css, p.images, b, lens) is .Some(x) {
+        if p.tree.film_part(p.dom, p.css, p.images[0], b, lens) is .Some(x) {
             let a = x.moved(-left, -top)
             if a.right <= a.left { continue }
             let f = paint.Area { x0: (a.left * k).round().to_i32(), y0: (a.top * k).round().to_i32(), x1: (a.right * k).round().to_i32(), y1: (a.bottom * k).round().to_i32() }.meet(all)
             films.push(f)
-            if p.tree.is_solid_film(p.css, p.images, b) { for x in blurred { if x.under.contains(n) { over.push((f, pixels_around(x.area, k).meet(all))) } } }
+            if p.tree.is_solid_film(p.css, p.images[0], b) { for x in blurred { if x.under.contains(n) { over.push((f, pixels_around(x.area, k).meet(all))) } } }
         } else { areas.append_copy(p.tree.parts(p.dom, p.css, [b])) }
     }
     let inside: Vec<layout.Area> = []
@@ -332,7 +332,7 @@ fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)
         let i = p.children.place_by(id) ?? continue
         let b = p.tree.of_node.get_cloned(p.children.all[i].node.i.to_u64()) ?? layout.NO_BOX
         if b.is_none() { continue }
-        if p.tree.film_hole(p.dom, p.css, p.images, b, lens) is .Some((whole, seen)) {
+        if p.tree.film_hole(p.dom, p.css, p.images[0], b, lens) is .Some((whole, seen)) {
             let (width, height) = p.children.all[i].view.pixels()
             let (kx, ky) = ((whole.right - whole.left) / std.num.max(width, 1).to_f32(), (whole.bottom - whole.top) / std.num.max(height, 1).to_f32())
             let a = layout.Area { left: whole.left + r.x * kx, top: whole.top + r.y * ky, right: whole.left + (r.x + r.w) * kx, bottom: whole.top + (r.y + r.h) * ky }
@@ -345,7 +345,7 @@ fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)
     for (n, r) in parts.pieces {
         let b = p.tree.of_node.get_cloned(n.i.to_u64()) ?? layout.NO_BOX
         if b.is_none() { continue }
-        if p.tree.film_part(p.dom, p.css, p.images, b, lens, .Some(r)) is .Some(a) {
+        if p.tree.film_part(p.dom, p.css, p.images[0], b, lens, .Some(r)) is .Some(a) {
             if a.right > a.left { areas.push(a) }
         } else { areas.append_copy(p.tree.parts(p.dom, p.css, [b])) }
     }
@@ -405,9 +405,9 @@ fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)
 
 /// What stays where it is once the page goes on from here, as far as that can be known before it does: what is in its place one pixel further.
 fn Page.would_stay(mut p: Page) -> Option<Vec<(dom.NodeId, css.Pseudo)>> {
-    if p.has_fixed_ground(p.spare().to_f32() / p.view.scale) || p.screen.parts.loose.len() > MANY_BOXES { return .None }
+    if p.has_fixed_ground(p.spare().to_f32() / p.view.scale) || p.screen[0].parts.loose.len() > MANY_BOXES { return .None }
     let step = (if web.page_ends(p).1 > 0.0 { 1.0f32 } else { -1.0 }) / p.view.scale
-    .Some([o.who for o in web.loose_from(mut p, step) if is_moved(p.screen.parts.loose, o, 0.0, 0.0)])
+    .Some([o.who for o in web.loose_from(mut p, step) if is_moved(p.screen[0].parts.loose, o, 0.0, 0.0)])
 }
 
 /// The pixels that something shows in. A box that is only its ground has none around it, and is where the painter has it.

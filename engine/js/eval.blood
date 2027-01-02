@@ -324,7 +324,7 @@ pub fn compile_body(mut p: page.Page, body: str) -> Value fails { Throw } {
 /// Policies of the page may not let its scripts make code out of text. `sink` is empty when somebody vouched for it.
 priv fn check_eval(mut p: page.Page, code: str, sink: str) fails { Throw } {
     let roams = stay(mut p)
-    let is_free = p.web.api.is_driven || p.web.api.boxes.contains(p.vm.realm)
+    let is_free = p.web.api[0].is_driven || p.web.api[0].boxes.contains(p.vm.realm)
     let why: Option<str> = if is_free || sink == "" { .None } else { web.refuses_code(mut p, code, sink) }
     if !is_free && why.is_none() { why = p.refuses_eval(code) }
     // Scripts that look for robots do this first and then call builtins of a frame 15,000 times.

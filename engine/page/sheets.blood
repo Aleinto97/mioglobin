@@ -111,26 +111,26 @@ const SHEET_STYLE: str = """
 
 /// The whole file is there. Puts the document together that shows it, or one that asks for the password.
 fn Page.open_sheets(mut p: Page, password: str = "") {
-    let name = name_in(p.opening.url)
-    let opened = try pdf.Document.open(std.mem.take(mut p.loader.whole), password)
+    let name = name_in(p.opening[0].url)
+    let opened = try pdf.Document.open(std.mem.take(mut p.loader[0].whole), password)
     if opened is .Err(e) {
         let why = "This PDF is broken, so there is nothing to show."
         if e.locked {
             p.locked = .Some(e.data.clone())
             why = "${if password == "" { "This PDF is locked." } else { "That isn't the password." }}<form method=post><label>Password <input type=password name=p autofocus></label> <button>Open</button></form>"
         }
-        p.loader.parser.feed("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>${escaped(name)}</title><style>body { max-width: 600px; margin: 22vh auto 0; padding: 0 20px; font: 16px/1.5 system-ui }</style><p>$why")
+        p.loader[0].parser.feed("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>${escaped(name)}</title><style>body { max-width: 600px; margin: 22vh auto 0; padding: 0 20px; font: 16px/1.5 system-ui }</style><p>$why")
     }
     let .Ok(doc) = opened else { return }
     let title = doc.file.title()
     // The address can name a place that only the file knows.
-    let fragment = if (try url.parse(p.opening.url, .None)) is .Ok(u) { u.fragment ?? "" } else { "" }
+    let fragment = if (try url.parse(p.opening[0].url, .None)) is .Ok(u) { u.fragment ?? "" } else { "" }
     let goal = if fragment == "" || fragment.starts_with("page=") { Option<pdf.Goal>.None } else { doc.named_goal(url.decoded(fragment)) }
     let s = Sheets { doc: move doc, all: [], scale: 0.0, room: 0.0, density: p.density(), zoom: 1.0, work: .None }
     s.measure(p.plain_view())
     // What is about to be printed stays as it is.
     s.doc.has_fields = !fragment.split("&").contains("fields=0")
-    if s.doc.has_fields && web.has_user(p) && s.doc.prints_itself() { p.loader.prints = true }
+    if s.doc.has_fields && web.has_user(p) && s.doc.prints_itself() { p.loader[0].prints = true }
     if s.doc.has_fields { p.dom.noted = .Some([]) }
     let is_shell = s.doc.is_shell()
     let language = s.doc.file.language()
@@ -148,7 +148,7 @@ fn Page.open_sheets(mut p: Page, password: str = "") {
         if goal is .Some(.Sheet { number, down }) && number == i { out.push("<i id=\"${escaped(fragment)}\" style=\"top:${short(down)}em\"></i>") }
         out.push("</section>")
     }
-    p.loader.parser.feed(out)
+    p.loader[0].parser.feed(out)
     p.sheets = .Some(s)
 }
 
@@ -196,7 +196,7 @@ fn Page.steer_sheets(mut p: Page, body: Vec<u8>) {
 fn Page.keep_whole(mut p: Page) {
     let .Some(s) = std.mem.replace(mut p.sheets, .None) else {
         // One that is broken or locked goes there as it is.
-        return p.leave(Navigation { url: p.opening.url.clone(), method: "GET", body: [], content_type: "", replace: false, new_tab: false, reload: false, by_user: true, referrer: "", download: .Some("") })
+        return p.leave(Navigation { url: p.opening[0].url.clone(), method: "GET", body: [], content_type: "", replace: false, new_tab: false, reload: false, by_user: true, referrer: "", download: .Some("") })
     }
     p.keep_sheets(mut s, false)
     p.sheets = .Some(move s)
@@ -208,7 +208,7 @@ priv fn Page.keep_sheets(mut p: Page, mut s: Sheets, is_agreed: bool) {
     if s.is_unsaved && !is_agreed && s.doc.is_signed() { return p.ask(s, true) }
     p.ask(s, false)
     s.is_unsaved = false
-    p.out.push(.Save { name: file_name(name_in(p.opening.url)), data, printed: false, url: "" })
+    p.out.push(.Save { name: file_name(name_in(p.opening[0].url)), data, printed: false, url: "" })
 }
 
 /// The file with what stands in its fields.
@@ -259,10 +259,10 @@ fn Page.unlock_sheets(mut p: Page, body: Vec<u8>) {
     let .Some(data) = std.mem.replace(mut p.locked, .None) else { return }
     let given = url.parse_query(std.text.from_utf8_lossy(body))
     p.reopen()
-    p.loader.whole = move data
+    p.loader[0].whole = move data
     p.open_sheets(if given.is_empty() { "" } else { given[0].1 })
-    p.loader.parser.end()
-    p.loader.parsing = .Ready
+    p.loader[0].parser.end()
+    p.loader[0].parsing = .Ready
 }
 
 /// Works out how large the sheets are and where: as large as on paper, or as wide as the window. They are below each other.
@@ -334,7 +334,7 @@ fn Page.sheet_step(mut p: Page) -> bool { p.work_on(SHEET_AHEAD) }
 fn Page.show_sheets(mut p: Page) { while p.work_on(0.0) {} }
 
 /// Whether the text of all sheets is there, and the pictures of those in view.
-fn Page.sheets_rest(p: Page) -> bool { if p.sheets is .Some(s) { p.loader.preview.is_none() && s.work.is_none() && s.all.all({ x => x.is_hidden || x.is_read && (p.hidden || !x.is_old) }) } else { true } }
+fn Page.sheets_rest(p: Page) -> bool { if p.sheets is .Some(s) { p.loader[0].preview.is_none() && s.work.is_none() && s.all.all({ x => x.is_hidden || x.is_read && (p.hidden || !x.is_old) }) } else { true } }
 
 /// Whether there are fields still to come.
 pub fn Page.awaits_fields(p: Page) -> bool { p.sheets is .Some(s) && !s.all.all({ x => x.is_read }) }
@@ -406,7 +406,7 @@ fn Page.sheet_for_printer(mut p: Page, number: u64, some: str, dots: f32) -> Opt
 
 /// Does something for sheets up to so far from the view, and for those without text if that is more than 0.
 priv fn Page.work_on(mut p: Page, ahead: f32) -> bool {
-    if p.sheets.is_none() || p.loader.parsing != .Over { return false }
+    if p.sheets.is_none() || p.loader[0].parsing != .Over { return false }
     let .Some(s) = std.mem.replace(mut p.sheets, .None) else { return false }
     let is_busy = p.work_with(mut s, ahead)
     p.sheets = .Some(move s)
@@ -422,7 +422,7 @@ priv fn Page.work_with(mut p: Page, mut s: Sheets, ahead: f32) -> bool {
         }
         p.fit(mut s)
     }
-    if std.mem.replace(mut p.loader.preview, .None) is .Some(some) && !s.doc.has_fields && s.doc.may_choose() {
+    if std.mem.replace(mut p.loader[0].preview, .None) is .Some(some) && !s.doc.has_fields && s.doc.may_choose() {
         p.preview(mut s, some)
         return true
     }
@@ -451,7 +451,7 @@ priv fn Page.work_with(mut p: Page, mut s: Sheets, ahead: f32) -> bool {
         s.work = .Some((i, s.doc.draw(i, paint.Canvas.new((w.to_f32() * k).round().max(1.0).to_u32(), (h.to_f32() * k).round().max(1.0).to_u32()), k, is_paper)))
         return true
     }
-    if ahead == 0.0 || !p.loader.fonts.is_empty() { return false }
+    if ahead == 0.0 || !p.loader[0].fonts.is_empty() { return false }
     let unread = s.all.find_index({ x => !x.is_hidden && !x.is_read }) ?? return false
     s.work = .Some((unread, s.doc.draw(unread, paint.Canvas.new(0, 0), 1.0, is_paper)))
     true
@@ -460,7 +460,7 @@ priv fn Page.work_with(mut p: Page, mut s: Sheets, ahead: f32) -> bool {
 /// Keeps the bar above the sheets, which is only there where somebody sees them.
 priv fn Page.tend_bar(mut p: Page, mut s: Sheets) {
     let nav = p.dom.nodes[p.dom.body().i].first
-    if p.screen.picture == .None || !p.dom.is_tag(nav, .Nav) { return }
+    if p.screen[0].picture == .None || !p.dom.is_tag(nav, .Nav) { return }
     if s.bar == 0.0 {
         s.bar = SHEET_BAR
         p.dom.remove_attr(nav, "hidden")
@@ -493,8 +493,8 @@ priv fn Page.next_sheet(mut p: Page, mut s: Sheets, k: f32, ahead: f32) -> Optio
         let (from, to) = (s.all[i].top - top, s.all[i].top + s.all[i].height - top)
         let far = if to < 0.0 { -to } else { (from - high).max(0.0) }
         if s.all[i].drawn is .Some((_, _, size)) {
-            if s.all[i].is_hidden || (far > 3.0 * high + 2500.0 || far > 0.0 && s.all[i].is_old) && !p.loader.shows_all {
-                let _ = p.images.nodes.remove(s.all[i].picture.i)
+            if s.all[i].is_hidden || (far > 3.0 * high + 2500.0 || far > 0.0 && s.all[i].is_old) && !p.loader[0].shows_all {
+                let _ = p.images[0].nodes.remove(s.all[i].picture.i)
                 s.all[i].drawn = .None
                 s.all[i].is_old = false
                 continue
@@ -502,7 +502,7 @@ priv fn Page.next_sheet(mut p: Page, mut s: Sheets, k: f32, ahead: f32) -> Optio
             held += size
         }
         let is_right = !s.all[i].is_old && s.all[i].drawn is .Some((scale, version, _)) && scale == k && (version == p.fonts.version || !s.doc.lacks_fonts)
-        if is_right || s.all[i].is_hidden || p.hidden || far > ahead && !p.loader.shows_all { continue }
+        if is_right || s.all[i].is_hidden || p.hidden || far > ahead && !p.loader[0].shows_all { continue }
         if best is .None || best is .Some((least, _)) && far < least { best = .Some((far, i)) }
     }
     let (far, i) = best?
@@ -516,7 +516,7 @@ priv fn Page.sheet_drawn(mut p: Page, mut s: Sheets, i: u64, move d: pdf.Drawing
     let b = std.mem.replace(mut d.canvas, paint.Canvas.new(0, 0)).bitmap
     if b.width > 0 {
         let size = b.pixels.len()
-        p.images.nodes.insert(s.all[i].picture.i, move b)
+        p.images[0].nodes.insert(s.all[i].picture.i, move b)
         s.all[i].drawn = .Some((s.work_at, s.work_fonts, size))
         p.note_node(s.all[i].picture)
         // From here on it shows what stands in the fields, unless that is another by now.
@@ -580,7 +580,7 @@ priv fn Page.write_text(mut p: Page, layer: dom.NodeId, lines: Vec<pdf.Run>, tag
         if !x.lines[0].is_picture { let _ = pdf.wide_in(mut p.fonts, p.font_like(x.lines[0]), "x") }
     }
     p.ask_fonts()
-    if !p.loader.fonts.is_empty() { return false }
+    if !p.loader[0].fonts.is_empty() { return false }
     let made: Map<u32, dom.NodeId> = Map.new()
     for x in all {
         let first: view pdf.Run = x.lines[0]

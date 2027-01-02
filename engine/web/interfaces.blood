@@ -165,7 +165,7 @@ priv fn show_class(mut p: page.Page, name: str, ctor: js.Object, proto: js.Objec
     p.vm.define(proto, js.Name.Constructor.key(), ctor.value(), js.HIDDEN)
     js.define_tag(mut p, proto, name)
     let k = p.vm.key(name)
-    if name.starts_with("SVG") { p.web.api.lazy.insert(k.bits, ALL_OF_SVG) } else { p.vm.define(p.vm.global, k, ctor.value(), js.HIDDEN) }
+    if name.starts_with("SVG") { p.web.api[0].lazy.insert(k.bits, ALL_OF_SVG) } else { p.vm.define(p.vm.global, k, ctor.value(), js.HIDDEN) }
 }
 
 /// Puts the classes of SVG elements into the window, with everything that such an element has. That is a lot, and many pages never ask.
@@ -173,9 +173,9 @@ priv fn open_svg(mut p: page.Page) {
     let is_first = false
     for i in 0..Interface.count() {
         let k = p.vm.key(Interface.at(i).text())
-        if p.web.api.lazy.get_cloned(k.bits) != .Some(ALL_OF_SVG) { continue }
+        if p.web.api[0].lazy.get_cloned(k.bits) != .Some(ALL_OF_SVG) { continue }
         is_first = true
-        let _ = p.web.api.lazy.remove(k.bits)
+        let _ = p.web.api[0].lazy.remove(k.bits)
         let proto = p.web.protos[i]
         let class = constructor_of(mut p, proto)
         p.vm.define(p.vm.global, k, class.value(), js.HIDDEN)

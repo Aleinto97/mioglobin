@@ -82,19 +82,19 @@ pub fn stores(p: page.Page) -> (Vec<(str, str)>, Vec<(str, str)>) { (store_at(p,
 /// browser did.
 priv fn open_storages(mut p: page.Page) {
     let used: Vec<u32> = []
-    for i in 0..p.near.count() { if i.to_u8() != p.realm && page.is_held(p, i.to_u8()) && p.near.page_away(i.to_u8()).is_some() { for k in p.of_realm(i.to_u8()).web.api.storages.at { used.push(k) } } }
+    for i in 0..p.near.count() { if i.to_u8() != p.realm && page.is_held(p, i.to_u8()) && p.near.page_away(i.to_u8()).is_some() { for k in p.of_realm(i.to_u8()).web.api[0].storages.at { used.push(k) } } }
     for i in 0..2u64 {
-        let name = if i == 0 { p.opening.local_shelf.clone() } else { p.opening.session_shelf.clone() }
+        let name = if i == 0 { p.opening[0].local_shelf.clone() } else { p.opening[0].session_shelf.clone() }
         let known = if name == "" { Option<u64>.None } else { shelf_named(p.near.shelves, name) }
         if known is .Some(k) && used.contains(k.to_u32()) {
-            p.web.api.storages.at[i] = k.to_u32()
+            p.web.api[0].storages.at[i] = k.to_u32()
             continue
         }
-        let s = Shelf.new(name, if i == 0 { p.opening.local } else { p.opening.session })
+        let s = Shelf.new(name, if i == 0 { p.opening[0].local } else { p.opening[0].session })
         let free: u64 = 0
         while used.contains(free.to_u32()) { free += 1 }
         if free < p.near.shelves.len() { p.near.shelves[free] = move s } else { p.near.shelves.push(move s) }
-        p.web.api.storages.at[i] = free.to_u32()
+        p.web.api[0].storages.at[i] = free.to_u32()
         used.push(free.to_u32())
     }
 }
@@ -114,21 +114,21 @@ priv fn init_storage(mut p: page.Page) {
 }
 
 @inline(always)
-priv fn store_at(p: page.Page, i: u32) -> view Shelf from { p } { p.near.shelves[p.web.api.storages.at[i]] }
+priv fn store_at(p: page.Page, i: u32) -> view Shelf from { p } { p.near.shelves[p.web.api[0].storages.at[i]] }
 
 /// Whether a page has nowhere to keep anything: it has no origin, and doesn't belong to a file either, which has a storage by its path.
-pub fn keeps_nothing(p: page.Page) -> bool { page_origin(p) == "null" && p.opening.local_shelf == "" }
+pub fn keeps_nothing(p: page.Page) -> bool { page_origin(p) == "null" && p.opening[0].local_shelf == "" }
 
 /// `localStorage` or `sessionStorage`
 priv fn storage_object(mut p: page.Page, i: u32) -> js.Value fails { js.Throw } {
-    let known = p.web.api.storages.objects[i]
+    let known = p.web.api[0].storages.objects[i]
     if known.is_some() { return known.value() }
     if keeps_nothing(p) {
         let name = if i == 0 { "localStorage" } else { "sessionStorage" }
         fail dom_error(mut p, "SecurityError", "Failed to read the '$name' property from 'Window': Access is denied for this document.")
     }
     let o = p.vm.add_obj(p.web.proto(.Storage), .Host { class: STORAGE, id: i }, js.EXTENSIBLE | js.EXOTIC)
-    p.web.api.storages.objects[i] = o
+    p.web.api[0].storages.objects[i] = o
     o.value()
 }
 
@@ -168,7 +168,7 @@ priv fn storage_do(mut p: page.Page, f: StorageDo, this: js.Value, a: js.Args) -
         }
         .Clear => {
             if !store_at(p, i).items.is_empty() {
-                p.near.shelves[p.web.api.storages.at[i]].clear()
+                p.near.shelves[p.web.api[0].storages.at[i]].clear()
                 tell_store(mut p, i, .None, .None)
             }
             js.UNDEFINED
@@ -185,13 +185,13 @@ priv fn store_set(mut p: page.Page, i: u32, key: str, move value: str) fails { j
     if size > MAX_STORE && size > store_at(p, i).size {
         fail dom_error(mut p, "QuotaExceededError", "Failed to execute 'setItem' on 'Storage': Setting the value of '$key' exceeded the quota.")
     }
-    p.near.shelves[p.web.api.storages.at[i]].put(key, value)
+    p.near.shelves[p.web.api[0].storages.at[i]].put(key, value)
     tell_store(mut p, i, .Some(key.clone()), .Some(move value))
 }
 
 /// Answers whether it was there.
 priv fn store_remove(mut p: page.Page, i: u32, key: str) -> bool {
-    if !p.near.shelves[p.web.api.storages.at[i]].take(key) { return false }
+    if !p.near.shelves[p.web.api[0].storages.at[i]].take(key) { return false }
     tell_store(mut p, i, .Some(key.clone()), .None)
     true
 }
@@ -199,7 +199,7 @@ priv fn store_remove(mut p: page.Page, i: u32, key: str) -> bool {
 /// Tells the browser of a change.
 priv fn tell_store(mut p: page.Page, i: u32, move key: Option<str>, move value: Option<str>) {
     p.near.stored += 1
-    p.near.shelves[p.web.api.storages.at[i]].note(key, p.near.stored)
+    p.near.shelves[p.web.api[0].storages.at[i]].note(key, p.near.stored)
     p.say_now(.Store { session: i == 1, key: move key, value: move value })
 }
 
@@ -224,7 +224,7 @@ priv fn storage_set(mut p: page.Page, o: js.Object, i: u32, k: js.Key, v: js.Val
 /// Another page changed a storage: `In.Stored`. What this process did after the first `heard` changes of its own is newer.
 pub fn stored(mut p: page.Page, session: bool, key: Option<str>, old: Option<str>, new: Option<str>, address: str, heard: u64) {
     let i: u32 = if session { 1 } else { 0 }
-    let at = p.web.api.storages.at[i].to_u64()
+    let at = p.web.api[0].storages.at[i].to_u64()
     if p.near.shelves[at].cleared <= heard {
         p.near.shelves[at].late.retain({ _, count => count > heard })
         if key is .Some(k) {
@@ -255,7 +255,7 @@ priv fn text_or_null(mut p: page.Page, text: Option<str>) -> js.Value {
 /// that looks right away wants to see its cookie, so the page's copy changes too.
 pub fn set_cookie(mut p: page.Page, text: str) {
     p.say_now(.SetCookie(text.clone()))
-    p.opening.cookies.heard += 1
+    p.opening[0].cookies.heard += 1
     let home = p.realm
     for i in 0..p.near.count() {
         if i != home && page.is_held(p, i.to_u8()) && p.near.page_away(i.to_u8()).is_some() {
@@ -315,7 +315,7 @@ priv fn note_cookie(mut p: page.Page, text: str) {
     if domain != "" && host != domain && (!host.ends_with(".$domain") || url.is_suffix(domain) || url.registered(host) == host) { return }
     let marked = std.text.lower(name)
     // Among pages of others only what says that it is for that.
-    if p.opening.is_foreign && !everywhere { return }
+    if p.opening[0].is_foreign && !everywhere { return }
     if name.len() + value.len() > 4096 || !secure && (everywhere || is_apart || marked.starts_with("__secure-")) || marked.starts_with("__host-") && !(secure && path == "/" && domain == "") { return }
     // Whoever sees one of these knows that a server set it.
     if marked.starts_with("__http-") || marked.starts_with("__host-http-") { return }
@@ -324,11 +324,11 @@ priv fn note_cookie(mut p: page.Page, text: str) {
     let home = "${if domain == "" || url.is_suffix(domain) { host } else { ".$domain" }}$folder"
     let (kept, homes, put): (Vec<str>, Vec<str>, bool) = ([], [], gone)
     let new = if name == "" { value.clone() } else { "$name=$value" }
-    let before = p.opening.cookies.text.split("; ")
+    let before = p.opening[0].cookies.text.split("; ")
     for i in 0..before.len() {
         let c = before[i].clone()
         if c == "" { continue }
-        let there = p.opening.cookies.homes.get_cloned(i) ?? ""
+        let there = p.opening[0].cookies.homes.get_cloned(i) ?? ""
         if there == home && c[..(c.find("=") ?? 0)] == name && !(name == "" && c.contains("=")) {
             if gone { continue }
             kept.push(new.clone())
@@ -342,14 +342,14 @@ priv fn note_cookie(mut p: page.Page, text: str) {
         kept.insert(at, new) ?? ()
         homes.insert(at, home) ?? ()
     }
-    change_cookies(mut p, page.SeenCookies { text: std.text.join(kept, "; "), homes, heard: p.opening.cookies.heard })
+    change_cookies(mut p, page.SeenCookies { text: std.text.join(kept, "; "), homes, heard: p.opening[0].cookies.heard })
 }
 
 /// The page has other cookies now: what a script did, or `In.Cookies`. What the browser said before it heard of the last one that a script set is old.
 pub fn change_cookies(mut p: page.Page, move now: page.SeenCookies) {
-    if now.heard < p.opening.cookies.heard { return }
-    let same = p.opening.cookies.text == now.text
-    p.opening.cookies = move now
+    if now.heard < p.opening[0].cookies.heard { return }
+    let same = p.opening[0].cookies.text == now.text
+    p.opening[0].cookies = move now
     let f = p.web.hooks[Hook.index(.Cookies)]
     if !same && !f.is_undefined() { p.later(.Call { f, this: js.UNDEFINED, args: [] }) }
 }

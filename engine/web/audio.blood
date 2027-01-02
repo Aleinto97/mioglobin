@@ -194,10 +194,10 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
     match f {
         .SoundGraph => {
             let (rate, channels, ahead) = (js.to_number(mut p, p.vm.arg(a, 1))?, js.to_uint32(mut p, p.vm.arg(a, 2))?, js.to_number(mut p, p.vm.arg(a, 4))?)
-            if p.web.api.sounds.graphs.cells.len() >= 4000 { fail dom_error(mut p, "NotSupportedError", "This page has too many audio contexts.") }
+            if p.web.api[0].sounds.graphs.cells.len() >= 4000 { fail dom_error(mut p, "NotSupportedError", "This page has too many audio contexts.") }
             let graph = audio.Graph.new(rate, channels)
             if p.vm.to_bool(p.vm.arg(a, 3)) { graph.record = .Some([[] for _ in 0..channels]) }
-            let id = p.web.api.sounds.graphs.add(Playing { graph, ahead })
+            let id = p.web.api[0].sounds.graphs.add(Playing { graph, ahead })
             p.vm.make_host(x.obj_or_none(), GRAPH, id)
         }
         .SoundNode => {
@@ -215,7 +215,7 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
                 _ => {}
             }
             n.numbers = move numbers
-            let i = p.web.api.sounds.graphs.cells[g].graph.add(move n)
+            let i = p.web.api[0].sounds.graphs.cells[g].graph.add(move n)
             if i >= MOST_NODES { fail js.range_error(mut p, "This audio context has too many nodes.") }
             p.vm.make_host(x.obj_or_none(), SOUND_NODE, g * MOST_NODES + i)
             return js.Value.int(i.to_u64())
@@ -229,120 +229,120 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
             let ((g, from), (_, to)) = (sound_node(mut p, x)?, sound_node(mut p, p.vm.arg(a, 2))?)
             let (output, input) = (js.to_uint32(mut p, p.vm.arg(a, 1))?, js.to_uint32(mut p, p.vm.arg(a, 3))?)
             let is_param = p.vm.to_bool(p.vm.arg(a, 4))
-            p.web.api.sounds.graphs.cells[g].graph.connect(audio.Link { node: from, output }, to, input, is_param)
+            p.web.api[0].sounds.graphs.cells[g].graph.connect(audio.Link { node: from, output }, to, input, is_param)
         }
         .SoundPart => {
             let (g, from) = sound_node(mut p, x)?
             let to: Option<u32> = if p.vm.arg(a, 2).is_undefined() { .None } else { .Some(sound_node(mut p, p.vm.arg(a, 2))?.1) }
             let (output, input) = (some_u32(js.to_number(mut p, p.vm.arg(a, 1))?), some_u32(js.to_number(mut p, p.vm.arg(a, 3))?))
             let is_param = p.vm.to_bool(p.vm.arg(a, 4))
-            return js.Value.bool(p.web.api.sounds.graphs.cells[g].graph.disconnect(from, output, to, input, is_param))
+            return js.Value.bool(p.web.api[0].sounds.graphs.cells[g].graph.disconnect(from, output, to, input, is_param))
         }
         .SoundSet => set_sound(mut p, a)?
         .SoundWave => {
             let (g, n) = sound_node(mut p, x)?
             let wave = audio.Wave.new(floats_in(p, p.vm.arg(a, 1)), floats_in(p, p.vm.arg(a, 2)), p.vm.to_bool(p.vm.arg(a, 3)))
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].wave = .Some(move wave)
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].wave = .Some(move wave)
         }
         .SoundValue => {
             let (g, n) = sound_node(mut p, x)?
             let i = js.to_uint32(mut p, p.vm.arg(a, 1))?
-            return js.Value.num(p.web.api.sounds.graphs.cells[g].graph.nodes[n].params[i].value.to_f64())
+            return js.Value.num(p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].params[i].value.to_f64())
         }
         .SoundPlan => { return js.Value.bool(plan_sound(mut p, a)?) }
         .SoundStart => {
             let (g, n) = sound_node(mut p, x)?
             let (when, offset, lasts) = (js.to_number(mut p, p.vm.arg(a, 1))?, js.to_number(mut p, p.vm.arg(a, 2))?, js.to_number(mut p, p.vm.arg(a, 3))?)
-            let now = p.web.api.sounds.graphs.cells[g].graph.now()
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].start = when.max(now)
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].offset = offset
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].lasts = lasts
+            let now = p.web.api[0].sounds.graphs.cells[g].graph.now()
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].start = when.max(now)
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].offset = offset
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].lasts = lasts
         }
         .SoundStop => {
             let (g, n) = sound_node(mut p, x)?
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].stop = js.to_number(mut p, p.vm.arg(a, 1))?
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].stop = js.to_number(mut p, p.vm.arg(a, 1))?
         }
         .SoundRun => {
             let g = host_of(mut p, x, GRAPH)?
             let until = js.to_number(mut p, p.vm.arg(a, 1))?.to_u64()
-            let who = p.web.api.sounds.graphs.cells[g].graph.run(until, p.web.api.sounds.clips.cells)
-            for c in std.mem.replace(mut p.web.api.sounds.graphs.cells[g].graph.dropped, []) { drop_clip(mut p, c) }
+            let who = p.web.api[0].sounds.graphs.cells[g].graph.run(until, p.web.api[0].sounds.clips.cells)
+            for c in std.mem.replace(mut p.web.api[0].sounds.graphs.cells[g].graph.dropped, []) { drop_clip(mut p, c) }
             if who is .Some(i) { return js.Value.int(i.to_u64()) }
         }
         .SoundNews => {
             let g = host_of(mut p, x, GRAPH)?
-            let all = [js.Value.int(i.to_u64()) for i in std.mem.replace(mut p.web.api.sounds.graphs.cells[g].graph.ended, [])]
+            let all = [js.Value.int(i.to_u64()) for i in std.mem.replace(mut p.web.api[0].sounds.graphs.cells[g].graph.ended, [])]
             return p.vm.new_array(move all).value()
         }
         .SoundFrames => {
             let g = host_of(mut p, x, GRAPH)?
-            return js.Value.num(p.web.api.sounds.graphs.cells[g].graph.frame.to_f64())
+            return js.Value.num(p.web.api[0].sounds.graphs.cells[g].graph.frame.to_f64())
         }
         .SoundRecord => {
             let (g, c) = (host_of(mut p, x, GRAPH)?, js.to_uint32(mut p, p.vm.arg(a, 1))?)
-            let all = std.mem.replace(mut p.web.api.sounds.graphs.cells[g].graph.record, .None) ?? return js.UNDEFINED
+            let all = std.mem.replace(mut p.web.api[0].sounds.graphs.cells[g].graph.record, .None) ?? return js.UNDEFINED
             let one = std.mem.replace(mut all[c], [])
-            p.web.api.sounds.graphs.cells[g].graph.record = .Some(move all)
+            p.web.api[0].sounds.graphs.cells[g].graph.record = .Some(move all)
             return new_floats(mut p, one)
         }
         .SoundGo => {
             let g = host_of(mut p, x, GRAPH)?
-            if p.web.api.sounds.graphs.cells[g].go(p.vm.to_bool(p.vm.arg(a, 1)), p.vm.now) { p.out.push(.Silence(VOICE + g)) }
+            if p.web.api[0].sounds.graphs.cells[g].go(p.vm.to_bool(p.vm.arg(a, 1)), p.vm.now) { p.out.push(.Silence(VOICE + g)) }
         }
         .SoundDue => {
             let g = host_of(mut p, x, GRAPH)?
-            return js.Value.num(p.web.api.sounds.graphs.cells[g].due(p.vm.now))
+            return js.Value.num(p.web.api[0].sounds.graphs.cells[g].due(p.vm.now))
         }
         .SoundSay => {
             let g = host_of(mut p, x, GRAPH)?
             // Nobody hears a page without a window.
-            if p.web.api.sounds.graphs.cells[g].news() is .Some((at, rate, samples)) && !(p.screen.picture == .None) {
-                p.web.api.sounds.graphs.cells[g].is_heard = true
-                p.web.api.sounds.graphs.cells[g].heard = p.now
-                p.out.push(.Sound { id: VOICE + g, rate, at, haste: .Soon(p.web.api.sounds.graphs.cells[g].ahead), volume: 1.0, samples: samples.clone() })
+            if p.web.api[0].sounds.graphs.cells[g].news() is .Some((at, rate, samples)) && !(p.screen[0].picture == .None) {
+                p.web.api[0].sounds.graphs.cells[g].is_heard = true
+                p.web.api[0].sounds.graphs.cells[g].heard = p.now
+                p.out.push(.Sound { id: VOICE + g, rate, at, haste: .Soon(p.web.api[0].sounds.graphs.cells[g].ahead), volume: 1.0, samples: samples.clone() })
             }
         }
         .SoundMay => {
-            let may = may_sound(p) && !p.opening.is_behind
-            p.web.api.sounds.waits = !may && p.vm.to_bool(x)
+            let may = may_sound(p) && !p.opening[0].is_behind
+            p.web.api[0].sounds.waits = !may && p.vm.to_bool(x)
             return js.Value.bool(may)
         }
         .SoundLook => {
             let (g, n) = sound_node(mut p, x)?
             let what = text_arg(mut p, a, 1)?
             let (size, keeps) = (js.to_uint32(mut p, p.vm.arg(a, 2))?.to_u64(), js.to_number(mut p, p.vm.arg(a, 3))?)
-            let frame = p.web.api.sounds.graphs.cells[g].graph.frame
-            let look = std.mem.replace(mut p.web.api.sounds.graphs.cells[g].graph.nodes[n].look, .None) ?? return js.UNDEFINED
+            let frame = p.web.api[0].sounds.graphs.cells[g].graph.frame
+            let look = std.mem.replace(mut p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].look, .None) ?? return js.UNDEFINED
             let out = if what == "wave" { look.wave(size) } else { look.spectrum(size, keeps, frame) }
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].look = .Some(move look)
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].look = .Some(move look)
             return new_floats(mut p, out)
         }
         .SoundAnswer => {
             let (g, n) = sound_node(mut p, x)?
             let pitches = floats_in(p, p.vm.arg(a, 1))
-            let s: view Playing = p.web.api.sounds.graphs.cells[g]
+            let s: view Playing = p.web.api[0].sounds.graphs.cells[g]
             let (loud, late) = s.graph.nodes[n].answer(pitches, s.graph.rate)
             let list: Vec<js.Value> = [new_floats(mut p, loud), new_floats(mut p, late)]
             return p.vm.new_array(move list).value()
         }
         .SoundPress => {
             let (g, n) = sound_node(mut p, x)?
-            return js.Value.num(if p.web.api.sounds.graphs.cells[g].graph.nodes[n].press is .Some(m) { m.shown } else { 0.0 })
+            return js.Value.num(if p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].press is .Some(m) { m.shown } else { 0.0 })
         }
         .SoundTake => {
             let (g, n) = sound_node(mut p, x)?
             let c = js.to_uint32(mut p, p.vm.arg(a, 1))?.to_u64()
-            return new_floats(mut p, p.web.api.sounds.graphs.cells[g].graph.nodes[n].taken(c))
+            return new_floats(mut p, p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].taken(c))
         }
         .SoundGive => {
             let (g, n) = sound_node(mut p, x)?
             let all = [floats_in(p, v) for v in p.vm.objs[p.vm.arg(a, 1).obj_or_none().id].items]
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].give(all)
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].give(all)
         }
         .SoundHear => {
             let (g, n) = sound_node(mut p, x)?
             let input = js.to_uint32(mut p, p.vm.arg(a, 1))?.to_u64()
-            let graph: view audio.Graph = p.web.api.sounds.graphs.cells[g].graph
+            let graph: view audio.Graph = p.web.api[0].sounds.graphs.cells[g].graph
             let node: view audio.Node = graph.nodes[n]
             let block = graph.input(n, input)
             if block.channels == 0 {
@@ -357,14 +357,14 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
         .SoundFeel => {
             let (g, n) = sound_node(mut p, x)?
             let i = js.to_uint32(mut p, p.vm.arg(a, 1))?
-            let values = p.web.api.sounds.graphs.cells[g].graph.nodes[n].params[i].values().to_vec()
+            let values = p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].params[i].values().to_vec()
             return new_floats(mut p, values)
         }
         .SoundMade => {
             let (g, n) = sound_node(mut p, x)?
             let outputs: Vec<Vec<Vec<f32>>> = []
             for v in p.vm.objs[p.vm.arg(a, 1).obj_or_none().id].items { outputs.push([floats_in(p, c) for c in p.vm.objs[v.obj_or_none().id].items]) }
-            p.web.api.sounds.graphs.cells[g].graph.nodes[n].take_made(outputs)
+            p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].take_made(outputs)
         }
         .WorkletScope => {
             let home = p.vm.realm
@@ -382,7 +382,7 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
             p.vm.objs[global.id].kind = .Plain
             p.vm.note_change(global)
             p.vm.replace_proto(global, x.obj_or_none())
-            p.loader.forget_modules(p.vm.realm)
+            p.loader[0].forget_modules(p.vm.realm)
             js.turn(mut p, home)
             return global.value()
         }
@@ -390,12 +390,12 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
             let at = sound_node(mut p, x)?
             let n = node_of(p, p.vm.arg(a, 1))
             if p.films.of(n) is .Some(i) { p.hush(i) }
-            p.web.api.sounds.films.insert(n.i, at)
+            p.web.api[0].sounds.films.insert(n.i, at)
         }
         .SoundPour => {
             let (g, n) = sound_node(mut p, x)?
             let b = audio.Bit { time: js.to_number(mut p, p.vm.arg(a, 1))?, rate: js.to_number(mut p, p.vm.arg(a, 2))?, left: floats_in(p, p.vm.arg(a, 3)), right: floats_in(p, p.vm.arg(a, 4)) }
-            if !b.left.is_empty() && b.left.len() == b.right.len() { p.web.api.sounds.graphs.cells[g].graph.nodes[n].hear(move b) }
+            if !b.left.is_empty() && b.left.len() == b.right.len() { p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].hear(move b) }
         }
         .ClipNew => {
             let (rate, channels, frames) = (js.to_number(mut p, p.vm.arg(a, 1))?, js.to_uint32(mut p, p.vm.arg(a, 2))?, js.to_uint32(mut p, p.vm.arg(a, 3))?.to_u64())
@@ -408,18 +408,18 @@ priv fn sound_help(mut p: page.Page, f: SoundHelper, a: js.Args) -> js.Value fai
             unpack_later(mut p, p.vm.arg(a, 3), x, move bytes, .Sound(rate))
         }
         .ClipSize => {
-            let c: view audio.Clip = p.web.api.sounds.clips.cells[host_of(mut p, x, CLIP)?]
+            let c: view audio.Clip = p.web.api[0].sounds.clips.cells[host_of(mut p, x, CLIP)?]
             let list: Vec<js.Value> = [js.Value.num(c.rate), js.Value.int(c.channels.len()), js.Value.int(if c.channels.is_empty() { 0 } else { c.channels[0].len() })]
             return p.vm.new_array(move list).value()
         }
         .ClipRead => {
             let (id, c) = (host_of(mut p, x, CLIP)?, js.to_uint32(mut p, p.vm.arg(a, 1))?)
-            return new_floats(mut p, p.web.api.sounds.clips.cells[id].channels[c].clone())
+            return new_floats(mut p, p.web.api[0].sounds.clips.cells[id].channels[c].clone())
         }
         .ClipWrite => {
             let (id, c) = (host_of(mut p, x, CLIP)?, js.to_uint32(mut p, p.vm.arg(a, 1))?)
             let data = floats_in(p, p.vm.arg(a, 2))
-            if data.len() == p.web.api.sounds.clips.cells[id].channels[c].len() { p.web.api.sounds.clips.cells[id].channels[c] = move data }
+            if data.len() == p.web.api[0].sounds.clips.cells[id].channels[c].len() { p.web.api[0].sounds.clips.cells[id].channels[c] = move data }
         }
     }
     js.UNDEFINED
@@ -434,22 +434,22 @@ priv fn set_sound(mut p: page.Page, a: js.Args) fails { js.Throw } {
             let id: Option<u32> = if v.is_obj() { .Some(host_of(mut p, v, CLIP)?) } else { .None }
             let maker = p.vm.objs[v.obj_or_none().id].realm
             if name != "clip" {
-                let echo: Option<audio.Echo> = if id is .Some(c) { .Some(audio.Echo.new(p.of_realm(maker).web.api.sounds.clips.cells[c], name == "echo")) } else { .None }
-                p.web.api.sounds.graphs.cells[g].graph.nodes[n].echo = move echo
+                let echo: Option<audio.Echo> = if id is .Some(c) { .Some(audio.Echo.new(p.of_realm(maker).web.api[0].sounds.clips.cells[c], name == "echo")) } else { .None }
+                p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].echo = move echo
                 return
             }
             // What another page made comes as a copy.
-            if id is .Some(c) && maker != p.vm.realm { id = .Some(p.web.api.sounds.clips.add(audio.Clip { uses: 0, ..p.of_realm(maker).web.api.sounds.clips.cells[c].clone() })) }
-            if id is .Some(c) { p.web.api.sounds.clips.cells[c].uses += 1 }
-            let old = std.mem.replace(mut p.web.api.sounds.graphs.cells[g].graph.nodes[n].clip, id)
+            if id is .Some(c) && maker != p.vm.realm { id = .Some(p.web.api[0].sounds.clips.add(audio.Clip { uses: 0, ..p.of_realm(maker).web.api[0].sounds.clips.cells[c].clone() })) }
+            if id is .Some(c) { p.web.api[0].sounds.clips.cells[c].uses += 1 }
+            let old = std.mem.replace(mut p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].clip, id)
             if old is .Some(c) { drop_clip(mut p, c) }
         }
-        "numbers" => { p.web.api.sounds.graphs.cells[g].graph.nodes[n].numbers = numbers_in(p, v) }
-        "more" => { p.web.api.sounds.graphs.cells[g].graph.nodes[n].more_numbers = numbers_in(p, v) }
-        "curve" => { p.web.api.sounds.graphs.cells[g].graph.nodes[n].curve = floats_in(p, v) }
+        "numbers" => { p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].numbers = numbers_in(p, v) }
+        "more" => { p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].more_numbers = numbers_in(p, v) }
+        "curve" => { p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].curve = floats_in(p, v) }
         _ => {
             let x = js.to_number(mut p, v)?
-            set_node(mut p.web.api.sounds.graphs.cells[g].graph.nodes[n], name, x)
+            set_node(mut p.web.api[0].sounds.graphs.cells[g].graph.nodes[n], name, x)
         }
     }
 }
@@ -478,9 +478,9 @@ priv fn plan_sound(mut p: page.Page, a: js.Args) -> bool fails { js.Throw } {
     let list = floats_in(p, p.vm.arg(a, 6))
     let word = if how.is_str() { p.vm.text(how.as_str()) } else { "" }
     let change = if how.is_num() { audio.Change.at(how.as_num().to_u64()) } else { audio.Change.Hold }
-    let now = p.web.api.sounds.graphs.cells[g].graph.now()
+    let now = p.web.api[0].sounds.graphs.cells[g].graph.now()
     let e = audio.Event { how: change, time: time.max(now), value, pace, end: time.max(now) + pace, list }
-    plan(mut p.web.api.sounds.graphs.cells[g].graph.nodes[n].params[i], word, move e, now, time)
+    plan(mut p.web.api[0].sounds.graphs.cells[g].graph.nodes[n].params[i], word, move e, now, time)
 }
 
 priv fn plan(mut x: audio.Param, word: str, move e: audio.Event, now: f64, time: f64) -> bool {
@@ -496,13 +496,13 @@ priv fn plan(mut x: audio.Param, word: str, move e: audio.Event, now: f64, time:
 
 priv fn add_clip(mut p: page.Page, v: js.Value, move clip: audio.Clip) {
     for c in clip.channels { p.vm.debt += c.len() * 4 }
-    let id = p.web.api.sounds.clips.add(move clip)
+    let id = p.web.api[0].sounds.clips.add(move clip)
     p.vm.make_host(v.obj_or_none(), CLIP, id)
 }
 
 priv fn drop_clip(mut p: page.Page, id: u32) {
-    p.web.api.sounds.clips.cells[id].uses -= 1
-    if p.web.api.sounds.clips.cells[id].uses == 0 { p.web.api.sounds.clips.remove(id) }
+    p.web.api[0].sounds.clips.cells[id].uses -= 1
+    if p.web.api[0].sounds.clips.cells[id].uses == 0 { p.web.api[0].sounds.clips.remove(id) }
 }
 
 /// An object of a script is gone.
@@ -510,11 +510,11 @@ priv fn release_sound(mut p: page.Page, class: u16, id: u32) {
     match class {
         GRAPH => {
             // Its nodes had to go before it. What they used goes with them.
-            for n in p.web.api.sounds.graphs.cells[id].graph.nodes { if n.clip is .Some(c) { drop_clip(mut p, c) } }
-            p.web.api.sounds.graphs.remove(id)
-            p.web.api.sounds.films.retain({ _, at => at.0 != id })
+            for n in p.web.api[0].sounds.graphs.cells[id].graph.nodes { if n.clip is .Some(c) { drop_clip(mut p, c) } }
+            p.web.api[0].sounds.graphs.remove(id)
+            p.web.api[0].sounds.films.retain({ _, at => at.0 != id })
         }
-        SOUND_NODE => if (id / MOST_NODES).to_u64() < p.web.api.sounds.graphs.cells.len() { p.web.api.sounds.graphs.cells[id / MOST_NODES].graph.let_go(id % MOST_NODES) }
+        SOUND_NODE => if (id / MOST_NODES).to_u64() < p.web.api[0].sounds.graphs.cells.len() { p.web.api[0].sounds.graphs.cells[id / MOST_NODES].graph.let_go(id % MOST_NODES) }
         _ => drop_clip(mut p, id)
     }
 }
@@ -564,44 +564,44 @@ priv fn unpack_sound(bytes: [u8]) -> Option<audio.Clip> {
 }
 
 /// Whether the user hears something of this page, or did a moment ago.
-pub fn is_heard(p: page.Page) -> bool { p.films.is_heard() || p.web.api.sounds.graphs.cells.any({ s => s.start.is_some() && p.now < s.heard + 5000.0 }) }
+pub fn is_heard(p: page.Page) -> bool { p.films.is_heard() || p.web.api[0].sounds.graphs.cells.any({ s => s.start.is_some() && p.now < s.heard + 5000.0 }) }
 
 /// Whether the page may be heard. The user did something in it, or somewhere before: `page.Opening.may_sound`. Or they opened a film by its own address.
-pub fn may_sound(p: page.Page) -> bool { p.opening.may_open || p.opening.may_sound || p.is_player() || user_has_acted(p) || user_is_active(p) }
+pub fn may_sound(p: page.Page) -> bool { p.opening[0].may_open || p.opening[0].may_sound || p.is_player() || user_has_acted(p) || user_is_active(p) }
 
 /// When the next bit of sound has to be made.
 pub fn sound_due(p: page.Page) -> f64 {
     let due = std.f64.INFINITY
-    if p.web.api.sounds.waits && !p.opening.is_behind && may_sound(p) { return p.now }
-    for s in p.web.api.sounds.graphs.cells { if s.start is .Some(start) { due = due.min(start + (s.graph.frame + STEP).to_f64() * 1000.0 / s.graph.rate - s.ahead) } }
+    if p.web.api[0].sounds.waits && !p.opening[0].is_behind && may_sound(p) { return p.now }
+    for s in p.web.api[0].sounds.graphs.cells { if s.start is .Some(start) { due = due.min(start + (s.graph.frame + STEP).to_f64() * 1000.0 / s.graph.rate - s.ahead) } }
     due
 }
 
 // --- Films --------------------------------------------------------------------------------------
 
 /// Whether the sound of a film goes through a graph.
-pub fn is_film_joined(p: page.Page, n: dom.NodeId) -> bool { p.web.api.sounds.films.contains(n.i) }
+pub fn is_film_joined(p: page.Page, n: dom.NodeId) -> bool { p.web.api[0].sounds.films.contains(n.i) }
 
 /// A bit of the sound of a film: `page.Out.Sound`, unless a graph wants it.
 pub fn play_film(mut p: page.Page, n: dom.NodeId, rate: u32, at: f64, haste: page.Haste, volume: f32, move samples: Vec<u8>) {
-    let .Some((g, node)) = p.web.api.sounds.films.get_cloned(n.i) else {
+    let .Some((g, node)) = p.web.api[0].sounds.films.get_cloned(n.i) else {
         p.out.push(.Sound { id: n.i, rate, at, haste, volume, samples })
         return
     }
-    let start = p.web.api.sounds.graphs.cells[g].start ?? return
+    let start = p.web.api[0].sounds.graphs.cells[g].start ?? return
     // Scripts could read what another website keeps from them.
     if p.films.of(n) is .Some(i) && p.films.players[i].is_secret { return }
     // The graph is ahead of what is heard. So much later comes the film.
-    let ahead = p.web.api.sounds.graphs.cells[g].ahead
+    let ahead = p.web.api[0].sounds.graphs.cells[g].ahead
     let b = audio.Bit { time: (at - start + ahead) / 1000.0, rate: rate.to_f64(), left: [], right: [] }
     for i in 0..samples.len() / 4 {
         b.left.push(std.bytes.load_u16_le(samples, 4 * i).to_i16().to_f32() / 32768.0 * volume)
         b.right.push(std.bytes.load_u16_le(samples, 4 * i + 2).to_i16().to_f32() / 32768.0 * volume)
     }
-    p.web.api.sounds.graphs.cells[g].graph.nodes[node].hear(move b)
+    p.web.api[0].sounds.graphs.cells[g].graph.nodes[node].hear(move b)
 }
 
 /// Nobody should hear what is left of it.
 pub fn hush_film(mut p: page.Page, n: dom.NodeId) {
-    if p.web.api.sounds.films.get_cloned(n.i) is .Some((g, node)) { p.web.api.sounds.graphs.cells[g].graph.nodes[node].hush() } else { p.out.push(.Silence(n.i)) }
+    if p.web.api[0].sounds.films.get_cloned(n.i) is .Some((g, node)) { p.web.api[0].sounds.graphs.cells[g].graph.nodes[node].hush() } else { p.out.push(.Silence(n.i)) }
 }

@@ -149,7 +149,7 @@ test "what a script draws on a canvas goes into a stream" {
             }
             // What was drawn leaves nothing to the collector.
             let _ = l.eval("for (let i = 0; i < 50; i++) $color; 1")
-            assert l.p.web.api.drawing.bitmaps.cells.len() < 5
+            assert l.p.web.api[0].drawing.bitmaps.cells.len() < 5
             // Or only when a script asks for it. What the page showed of WebGL is gone, so that the next picture is the first one there.
             let _ = l.eval("for (const x of stream.getTracks()) x.stop(); const few = c.captureStream(0), [slow] = few.getTracks(); v.srcObject = few; 1")
             l.run(60.0)
@@ -185,11 +185,11 @@ test "a script hears of each picture of a stream, whoever sees it, and what stan
     }
     assert l.eval("seen.join(' ')") == "\"50,100,150 50,100,150 50,100,150\""
     let n = l.p.films.players[0].node
-    assert l.p.images.nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (2, 2)
+    assert l.p.images[0].nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (2, 2)
     let full = l.p.film_still(n)
     assert full is .Some(b) && (b.width, b.height) == (4, 4)
     l.p.make_ready()
-    assert full is .Some(b) && l.p.images.nodes.get_view(n.i) is .Some(c) && c.pixels == b.pixels
+    assert full is .Some(b) && l.p.images[0].nodes.get_view(n.i) is .Some(c) && c.pixels == b.pixels
     let _ = l.eval("for (const x of all) x.pause(); paint(200); 1")
     l.run(60.0)
     assert l.eval("all.map(color).join()") == "\"150,150,150\""
@@ -199,7 +199,7 @@ test "a script hears of each picture of a stream, whoever sees it, and what stan
     // If it stands still, stretching the window cannot wait for the next picture.
     let _ = l.eval("v.pause(); v.width = v.height = 4; 1")
     l.run(100.0)
-    assert l.p.images.nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (4, 4)
+    assert l.p.images[0].nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (4, 4)
 }
 
 test "what a canvas shows becomes a film that plays" {

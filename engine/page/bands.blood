@@ -55,7 +55,7 @@ struct Effort { from: i32, to: i32, each: f64 }
 fn Page.cut(p: Page, areas: [paint.Area], glass: Vec<(layout.Area, f32)>, belts: u64 = 0) -> Vec<(paint.Area, bool)> {
     let (out, all, hands): (Vec<(paint.Area, bool)>, u64, u64) = ([], 0, p.near.hands.to_u64())
     for a in areas { all += pixels_in(a) }
-    let blurred = [pixels_around(x.area, p.view.scale) for x in p.screen.parts.blurred if !glass.any({ g => g.0 == x.area && g.1 * p.view.scale < MOST_AROUND })]
+    let blurred = [pixels_around(x.area, p.view.scale) for x in p.screen[0].parts.blurred if !glass.any({ g => g.0 == x.area && g.1 * p.view.scale < MOST_AROUND })]
     for i in 0..areas.len {
         let (a, on_belt) = (areas[i], i + belts >= areas.len)
         // A pixel of what is blurred comes from others around it: all of that is in one band. Behind glass a band only needs some rows more.
@@ -102,11 +102,11 @@ priv fn Page.share_of(p: Page, from: i32, to: i32, share: f64) -> i32 {
     y
 }
 
-priv fn Page.effort(p: Page, y: i32) -> f64 { if p.screen.efforts.find_index({ e => e.from <= y && y < e.to }) is .Some(i) { p.screen.efforts[i].each } else { 1.0 } }
+priv fn Page.effort(p: Page, y: i32) -> f64 { if p.screen[0].efforts.find_index({ e => e.from <= y && y < e.to }) is .Some(i) { p.screen[0].efforts[i].each } else { 1.0 } }
 
 fn Page.stay_alone(mut p: Page) {
-    p.screen.alone_until = p.now + STAYS_ALONE * (1u32 << p.screen.fails).to_f64()
-    p.screen.fails = std.num.min(p.screen.fails + 1, 8)
+    p.screen[0].alone_until = p.now + STAYS_ALONE * (1u32 << p.screen[0].fails).to_f64()
+    p.screen[0].fails = std.num.min(p.screen[0].fails + 1, 8)
 }
 
 /// How long one thread took for a picture, and how many pixels that had.
@@ -118,56 +118,56 @@ fn kind_of_picture(n: u64) -> u64 { if n < LARGE_PICTURE { 0 } else { 1 } }
 
 /// How long one thread needs at least for so many pixels. More than last time needn't take longer: some work doesn't go by the pixels.
 fn Page.time_alone(p: Page, n: u64) -> f64 {
-    let last = p.screen.alone[kind_of_picture(n)]
+    let last = p.screen[0].alone[kind_of_picture(n)]
     if n < last.much { last.took * n.to_f64() / last.much.to_f64() } else { last.took }
 }
 
 /// What takes one thread less than this stays with it. Where scripts left little time before the screen begins with another picture, that is less.
-fn Page.long_to_paint(p: Page) -> f64 { ((p.frame_time() - p.now + (p.screen.began ?? p.now)) * 0.7).clamp(1.0, LONG_TO_PAINT) }
+fn Page.long_to_paint(p: Page) -> f64 { ((p.frame_time() - p.now + (p.screen[0].began ?? p.now)) * 0.7).clamp(1.0, LONG_TO_PAINT) }
 
 /// How many pixels these parts of the picture have.
-fn Page.much_in(p: Page, parts: Option<Vec<paint.Area>>) -> u64 { if parts is .Some(areas) { areas.fold(0u64, { sum, a => sum + pixels_in(a) }) } else { pixels_in(p.screen.prints.area()) } }
+fn Page.much_in(p: Page, parts: Option<Vec<paint.Area>>) -> u64 { if parts is .Some(areas) { areas.fold(0u64, { sum, a => sum + pixels_in(a) }) } else { pixels_in(p.screen[0].prints.area()) } }
 
 /// Gets a picture ready to be painted in bands. Answers whether it will be.
 fn Page.plan_bands(mut p: Page, parts: Option<Vec<paint.Area>>, left: f32, top: f32, caret: bool, news: News) -> bool {
     // shortcut: pages in frames are painted by one thread, worth more once one of them fills a large window
-    if p.near.hands < 2 || p.realm != 0 || p.opening.kind == .Frame || p.now > p.screen.painted + STILL_PAINTS || p.now < p.screen.alone_until || p.fonts.weight() > MANY_LETTERS { return false }
+    if p.near.hands < 2 || p.realm != 0 || p.opening[0].kind == .Frame || p.now > p.screen[0].painted + STILL_PAINTS || p.now < p.screen[0].alone_until || p.fonts.weight() > MANY_LETTERS { return false }
     let n = p.much_in(parts) + p.much_in(.Some(p.belt.new.clone()))
     if n < MUCH_TO_PAINT || p.time_alone(n) < p.long_to_paint() { return false }
     let state = p.begin_paint(caret, p.is_clear(), p.grid(), false)
     state.belt = p.shown_belt()
     p.tree.arrange(p.dom, p.css)
     let glass = p.tree.panes_of_glass(p.css)
-    let every = parts.clone() ?? [p.screen.prints.area()]
+    let every = parts.clone() ?? [p.screen[0].prints.area()]
     for a in p.belt.new { every.push(a.moved(p.belt.at.x0, p.belt.at.y0)) }
     let areas = p.cut(every, glass, p.belt.new.len())
     if areas.is_empty() {
-        p.screen.lit = std.mem.replace(mut state.lit, layout.Lights {})
+        p.screen[0].lit = std.mem.replace(mut state.lit, layout.Lights {})
         return false
     }
-    let old = std.mem.take(mut p.screen.bands)
+    let old = std.mem.take(mut p.screen[0].bands)
     for (a, on_belt) in areas {
         let b = p.new_band(.None, a)
         b.on_belt = on_belt
         if old.try_remove(0) is .Some(last) { std.mem.swap(mut b.canvas, mut last.canvas) }
         // What scrolls in one box can be beyond the edges of the picture, and has nothing around it.
-        let (around, all) = (p.rows_around(a, glass), p.screen.prints.area())
+        let (around, all) = (p.rows_around(a, glass), p.screen[0].prints.area())
         b.above = if on_belt { 0 } else { std.num.min(around, a.y0) }
         let rows = a.y1 - a.y0 + if on_belt { 0 } else { b.above + std.num.min(around, all.y1 - a.y1) }
         b.canvas.fit(a.width().to_u32(), rows.to_u32())
         b.canvas.picture = .Some(paint.Area { x0: -a.x0, y0: b.above - a.y0, x1: all.x1 - a.x0, y1: all.y1 - a.y0 + b.above })
-        p.screen.bands.push(move b)
+        p.screen[0].bands.push(move b)
     }
-    p.screen.showing = .Some(Showing { state: move state, left, top, parts: parts.clone(), news })
+    p.screen[0].showing = .Some(Showing { state: move state, left, top, parts: parts.clone(), news })
     true
 }
 
 /// Has a canvas drawn that a script has much to draw on: now, or in bands if that was quicker the last times. Answers whether there was one.
 fn Page.plan_canvas(mut p: Page) -> bool {
-    if std.mem.replace(mut p.screen.sketched, .None) is .Some((id, at, work)) { web.note_drawing(mut p, id, p.now - at, work) }
-    if p.near.hands < 2 || p.realm != 0 || p.opening.kind == .Frame || p.screen.picture == .None || p.fonts.weight() > MANY_LETTERS { return false }
+    if std.mem.replace(mut p.screen[0].sketched, .None) is .Some((id, at, work)) { web.note_drawing(mut p, id, p.now - at, work) }
+    if p.near.hands < 2 || p.realm != 0 || p.opening[0].kind == .Frame || p.screen[0].picture == .None || p.fonts.weight() > MANY_LETTERS { return false }
     let (id, all, shares) = web.busy_canvas(mut p) ?? return false
-    p.screen.sketched = .Some((id, p.now, .None))
+    p.screen[0].sketched = .Some((id, p.now, .None))
     if !shares {
         web.draw_now(mut p, id)
         return true
@@ -175,8 +175,8 @@ fn Page.plan_canvas(mut p: Page) -> bool {
     let n = p.near.hands.to_i32()
     for k in 0..n {
         let b = p.new_band(.Some(id), paint.Area { y0: all.y1 * k / n, y1: all.y1 * (k + 1) / n, ..all })
-        if p.screen.drafts.try_remove(0) is .Some(c) { b.canvas = c }
-        p.screen.sketches.push(move b)
+        if p.screen[0].drafts.try_remove(0) is .Some(c) { b.canvas = c }
+        p.screen[0].sketches.push(move b)
     }
     true
 }
@@ -191,7 +191,7 @@ priv fn Page.new_band(mut p: Page, board: Option<u32>, area: paint.Area) -> Band
 fn Page.lent_fonts(mut p: Page, waits: bool = false) -> (font.Fonts, [u64; 10]) {
     let stage = p.fonts.stage()
     // The last ones, so that the others go if this is all that is needed.
-    let (fonts, known, _) = p.screen.lent.try_remove(p.screen.lent.len().saturating_sub(1)) ?? (font.Fonts.nothing(), [std.u64.MAX; 10], 0.0)
+    let (fonts, known, _) = p.screen[0].lent.try_remove(p.screen[0].lent.len().saturating_sub(1)) ?? (font.Fonts.nothing(), [std.u64.MAX; 10], 0.0)
     if known != stage { fonts = p.fonts.for_painters(move fonts, waits) }
     fonts.now = p.fonts.now
     (move fonts, stage)
@@ -203,28 +203,28 @@ priv fn Page.lent_back(mut p: Page, mut bands: Vec<Band>) -> bool {
     for b in mut bands {
         let is_same = b.fonts.stage() == b.stage
         lacks = lacks || !is_same
-        p.screen.lent.push((std.mem.replace(mut b.fonts, font.Fonts.nothing()), if is_same { b.stage } else { [std.u64.MAX; 10] }, p.now))
+        p.screen[0].lent.push((std.mem.replace(mut b.fonts, font.Fonts.nothing()), if is_same { b.stage } else { [std.u64.MAX; 10] }, p.now))
     }
     lacks
 }
 
 /// The bands of a canvas or a picture that is due. Whoever takes them has each painted by `paint_band`, and gives them to `join_bands` before anything else
 /// happens to the page. Empty if there is none.
-pub fn Page.take_bands(mut p: Page) -> Vec<Band> { if p.screen.showing.is_some() { std.mem.take(mut p.screen.bands) } else { std.mem.take(mut p.screen.sketches) } }
+pub fn Page.take_bands(mut p: Page) -> Vec<Band> { if p.screen[0].showing.is_some() { std.mem.take(mut p.screen[0].bands) } else { std.mem.take(mut p.screen[0].sketches) } }
 
 /// Paints one of them. Several threads can do that at once.
 pub fn Page.paint_band(p: Page, mut b: Band) {
     if b.board is .Some(id) { return web.draw_rows(p, id, b.area, mut b.canvas, mut b.fonts) }
-    let .Some(x) = p.screen.showing else { return }
+    let .Some(x) = p.screen[0].showing else { return }
     let (k, top, canvas) = (p.view.scale, b.area.y0 - b.above, std.mem.replace(mut b.canvas, paint.Canvas.new(0, 0)))
     canvas.save()
     canvas.transform(paint.Matrix { a: k, b: 0.0, c: 0.0, d: k, e: -x.left * k - b.area.x0.to_f32(), f: -x.top * k - top.to_f32() })
-    if p.screen.still.does == .Fills {
-        layout.paint_part(p.tree, p.dom, p.css, mut b.fonts, p.images, x.state, mut canvas, b.on_belt, .Below)
+    if p.screen[0].still.does == .Fills {
+        layout.paint_part(p.tree, p.dom, p.css, mut b.fonts, p.images[0], x.state, mut canvas, b.on_belt, .Below)
         b.below = canvas.bitmap.clone()
     }
-    if p.screen.still.does == .Serves { canvas.bitmap.take_part(p.screen.still.picture, canvas.bitmap.area(), b.area.x0, top) }
-    layout.paint_part(p.tree, p.dom, p.css, mut b.fonts, p.images, x.state, mut canvas, b.on_belt, if p.screen.still.does == .Nothing { .Both } else { .Above })
+    if p.screen[0].still.does == .Serves { canvas.bitmap.take_part(p.screen[0].still.picture, canvas.bitmap.area(), b.area.x0, top) }
+    layout.paint_part(p.tree, p.dom, p.css, mut b.fonts, p.images[0], x.state, mut canvas, b.on_belt, if p.screen[0].still.does == .Nothing { .Both } else { .Above })
     canvas.restore()
     b.canvas = move canvas
     b.prints = if x.parts.is_none() && !b.on_belt { prints_of(b.canvas.bitmap, b.above.to_u32(), (b.above + b.area.y1 - b.area.y0).to_u32()) } else { [] }
@@ -236,75 +236,75 @@ pub fn Page.join_bands(mut p: Page, move bands: Vec<Band>) {
     if bands.get_view(0) is .Some(b) && b.board is .Some(id) {
         if lacks { web.draw_now(mut p, id) } else {
             web.join_rows(mut p, id, bands)
-            if p.screen.sketched is .Some((_, at, _)) { p.screen.sketched = .Some((id, at, .Some(bands.fold(0.0f64, { sum, b => sum + b.took })))) }
+            if p.screen[0].sketched is .Some((_, at, _)) { p.screen[0].sketched = .Some((id, at, .Some(bands.fold(0.0f64, { sum, b => sum + b.took })))) }
         }
-        for b in mut bands { p.screen.drafts.push(std.mem.replace(mut b.canvas, paint.Canvas.new(0, 0))) }
-        p.screen.drafted_at = p.now
+        for b in mut bands { p.screen[0].drafts.push(std.mem.replace(mut b.canvas, paint.Canvas.new(0, 0))) }
+        p.screen[0].drafted_at = p.now
         return
     }
-    let x = std.mem.replace(mut p.screen.showing, .None) ?? return
+    let x = std.mem.replace(mut p.screen[0].showing, .None) ?? return
     defer p.note_showing()
     let Showing { state, left, top, parts, news } = move x
-    p.screen.lit = std.mem.replace(mut state.lit, layout.Lights {})
+    p.screen[0].lit = std.mem.replace(mut state.lit, layout.Lights {})
     let files: Vec<u32> = []
     for b in mut bands {
         for f in std.mem.take(mut b.canvas.files) { if !files.contains(f) { files.push(f) } }
         lacks = lacks || !b.canvas.wishes.is_empty()
         b.canvas.wishes.clear()
     }
-    p.screen.bands = move bands
-    p.screen.banded_at = p.now
-    if p.screen.bands.all({ b => b.took > 0.0 }) {
+    p.screen[0].bands = move bands
+    p.screen[0].banded_at = p.now
+    if p.screen[0].bands.all({ b => b.took > 0.0 }) {
         let (longest, most, work, n) = (0.0f64, 0.0f64, 0.0f64, 0u64)
-        for b in p.screen.bands {
+        for b in p.screen[0].bands {
             longest = longest.max(b.took)
             most = most.max(b.took / b.area.height().to_f64())
             work += b.took
             n += pixels_in(b.area)
         }
         // Some work belongs to every row.
-        p.screen.efforts = [Effort { from: b.area.y0, to: b.area.y1, each: b.took / b.area.height().to_f64() + 0.05 * most } for b in p.screen.bands]
+        p.screen[0].efforts = [Effort { from: b.area.y0, to: b.area.y1, each: b.took / b.area.height().to_f64() + 0.05 * most } for b in p.screen[0].bands]
         // Several threads are for a picture that they make quicker: in some each band is as much work as all of it.
-        if longest > 0.9 * p.time_alone(n) { p.stay_alone() } else { p.screen.fails = 0 }
+        if longest > 0.9 * p.time_alone(n) { p.stay_alone() } else { p.screen[0].fails = 0 }
         // Little work for all of them together: the last one had more to do, as the first look at a photo is.
-        if work < LONG_TO_PAINT { p.screen.alone[kind_of_picture(n)] = Alone { took: work, much: n } }
+        if work < LONG_TO_PAINT { p.screen[0].alone[kind_of_picture(n)] = Alone { took: work, much: n } }
     }
     if p.wake_drawn(files, true) || lacks {
         // That was in vain, and may be so next time.
         p.stay_alone()
         return p.show_alone(parts, left, top, state.caret, .None, news)
     }
-    if p.screen.still.does == .Fills { for i in 0..p.screen.bands.len() {
-        let b = std.mem.replace(mut p.screen.bands[i].below, paint.Bitmap.default())
-        let (a, above) = (p.screen.bands[i].area, p.screen.bands[i].above)
-        p.screen.still.keep(b, a, -a.x0, above - a.y0)
+    if p.screen[0].still.does == .Fills { for i in 0..p.screen[0].bands.len() {
+        let b = std.mem.replace(mut p.screen[0].bands[i].below, paint.Bitmap.default())
+        let (a, above) = (p.screen[0].bands[i].area, p.screen[0].bands[i].above)
+        p.screen[0].still.keep(b, a, -a.x0, above - a.y0)
     } }
-    for i in 0..p.screen.bands.len() { for (n, size) in std.mem.take(mut p.screen.bands[i].canvas.films) { if p.films.of(n) is .Some(k) { p.films.players[k].size = size } } }
+    for i in 0..p.screen[0].bands.len() { for (n, size) in std.mem.take(mut p.screen[0].bands[i].canvas.films) { if p.films.of(n) is .Some(k) { p.films.players[k].size = size } } }
     p.belt.new = []
-    while p.screen.bands.find_index({ b => b.on_belt }) is .Some(i) {
-        let b = p.screen.bands.try_remove(i) ?? break
+    while p.screen[0].bands.find_index({ b => b.on_belt }) is .Some(i) {
+        let b = p.screen[0].bands.try_remove(i) ?? break
         p.put_on_belt(std.mem.replace(mut b.canvas.bitmap, paint.Bitmap { width: 0, height: 0, pixels: [], opaque: true }), b.area.moved(-p.belt.at.x0, -p.belt.at.y0))
     }
-    p.screen.painted = p.now
+    p.screen[0].painted = p.now
     let changes = if move parts is .Some(areas) {
-        for a in areas { p.screen.prints.forget(a) }
+        for a in areas { p.screen[0].prints.forget(a) }
         move areas
     } else {
         let now: Vec<u64> = []
-        for b in p.screen.bands { now.append_copy(b.prints) }
-        p.screen.prints.take_over(now)
+        for b in p.screen[0].bands { now.append_copy(b.prints) }
+        p.screen[0].prints.take_over(now)
     }
     let pieces: Vec<paint.Area> = []
-    for a in changes { for b in p.screen.bands { if !a.meet(b.area).is_empty() { pieces.push(a.meet(b.area)) } } }
-    p.screen.banded = true
+    for a in changes { for b in p.screen[0].bands { if !a.meet(b.area).is_empty() { pieces.push(a.meet(b.area)) } } }
+    p.screen[0].banded = true
     p.hand_over(pieces, news)
 }
 
 /// Where the pixels of a part of the last picture are, and which place the first one there has. Bands can lie over each other, and only one of them may have all of it.
 pub fn Page.painted_at(p: Page, x: u32, y: u32, width: u32, height: u32) -> (view paint.Bitmap, u32, u32) from { p } {
-    if p.screen.banded { for b in p.screen.bands {
+    if p.screen[0].banded { for b in p.screen[0].bands {
         let a = b.area
         if x >= a.x0.to_u32() && x + width <= a.x1.to_u32() && y >= a.y0.to_u32() && y + height <= a.y1.to_u32() { return (b.canvas.bitmap, a.x0.to_u32(), (a.y0 - b.above).to_u32()) }
     } }
-    (p.screen.canvas.bitmap, 0, 0)
+    (p.screen[0].canvas.bitmap, 0, 0)
 }

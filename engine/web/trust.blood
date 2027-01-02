@@ -117,10 +117,10 @@ priv fn reading_in(mut p: page.Page, how: js.Value, is_safe: bool, sink: str, ne
     let rules = p.vm.element(got, 0)
     if rules.is_str() {
         let lines = p.vm.text(rules.as_str())
-        if p.web.api.rules_text != lines {
-            p.web.api.rules.clear()
-            for line in lines.split("\n") { let _ = p.web.api.rules.insert(line.clone()) }
-            p.web.api.rules_text = move lines
+        if p.web.api[0].rules_text != lines {
+            p.web.api[0].rules.clear()
+            for line in lines.split("\n") { let _ = p.web.api[0].rules.insert(line.clone()) }
+            p.web.api[0].rules_text = move lines
         }
     }
     Reading { cleans: rules.is_str(), runs: p.vm.element(got, 1) == js.TRUE, is_vouched: p.vm.element(got, 2) == js.TRUE }
@@ -214,7 +214,7 @@ pub fn run_address(mut p: page.Page, u: url.Url, by: u8, is_first: bool) {
     js.turn(mut p, by)
     let code_in = part_value(mut p, "forms", "codeIn")
     js.turn(mut p, home)
-    let first = if is_first { text_value(mut p, p.web.api.name.clone()) } else { js.NULL }
+    let first = if is_first { text_value(mut p, p.web.api[0].name.clone()) } else { js.NULL }
     let args: Vec<js.Value> = [code_in, text_value(mut p, u.text()), first, js.Value.bool(p.holds_around())]
     p.later(.Call { f: part_value(mut p, "forms", "runAddress"), this: js.UNDEFINED, args })
 }

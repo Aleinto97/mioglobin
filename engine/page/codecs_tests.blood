@@ -117,5 +117,5 @@ test "a streaming ImageDecoder keeps only what it can show" {
     l.run(100.0)
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
     assert l.packs("const data = Uint8Array.from(atob('$png'), c => c.charCodeAt(0)); let ctl; var decoder = new ImageDecoder({ data: new ReadableStream({ start(c) { ctl = c } }), type: 'image/png' }); var pending = decoder.decode().then(() => 'ok', e => e.name); for (let i = 0; i < data.length; i += 2) ctl.enqueue(data.slice(i, i + 2)); ctl.close(); out.push(await pending);") == "\"ok\""
-    assert l.p.web.api.coders.books.len() == 1
+    assert l.p.web.api[0].coders.books.len() == 1
 }

@@ -94,12 +94,12 @@ priv fn act_help(mut p: page.Page, f: ActHelper, a: js.Args) -> js.Value fails {
             }
             let (x, y) = point_named(mut p, target)? ?? return js.UNDEFINED
             let there = hit_at(mut p, x, y).node
-            p.web.input.note = "At ${x.to_i32()},${y.to_i32()} is ${describe(p, there)}."
+            p.web.input[0].note = "At ${x.to_i32()},${y.to_i32()} is ${describe(p, there)}."
             tell_aim(mut p, dom.NONE, x, y)
             make_record(mut p, [("x", js.Value.num(x.to_f64())), ("y", js.Value.num(y.to_f64()))])
         }
         .Reachable => {
-            p.web.input.aims.push(n)
+            p.web.input[0].aims.push(n)
             let (x, y) = reachable(mut p, n, p.vm.to_bool(p.vm.arg(a, 1)))?
             tell_aim(mut p, n, x, y)
             make_record(mut p, [("x", js.Value.num(x.to_f64())), ("y", js.Value.num(y.to_f64()))])
@@ -118,7 +118,7 @@ priv fn act_help(mut p: page.Page, f: ActHelper, a: js.Args) -> js.Value fails {
                 fail refuse(mut p, n, "belongs to no field: ${if id == "" { "none is in it, and it has no \"for\"" } else { "its for=\"$id\" is the id of none" }}")
             }
             let field = field_for(p, n)
-            p.web.input.aims.push(field)
+            p.web.input[0].aims.push(field)
             wrap(mut p, field)
         }
         .MayUse => {
@@ -185,7 +185,7 @@ priv fn act_help(mut p: page.Page, f: ActHelper, a: js.Args) -> js.Value fails {
             make_record(mut p, [("x", js.Value.num((seen.x + seen.w / 2.0).to_f64())), ("y", js.Value.num((seen.y + seen.h / 2.0).to_f64()))])
         }
         .MarkScroll => {
-            p.web.input.places = (view_place(p), [(c.scroll_x, c.scroll_y) for c in p.dom.controls])
+            p.web.input[0].places = (view_place(p), [(c.scroll_x, c.scroll_y) for c in p.dom.controls])
             js.UNDEFINED
         }
         .Scrolled => {
@@ -213,7 +213,7 @@ priv fn act_help(mut p: page.Page, f: ActHelper, a: js.Args) -> js.Value fails {
 
 /// Where in the view an agent does something: the element, or if that is high, or none, the place. Nobody but the user of a window sees it.
 priv fn tell_aim(mut p: page.Page, n: dom.NodeId, x: f32, y: f32) {
-    if p.screen.picture == .None { return }
+    if p.screen[0].picture == .None { return }
     let ((left, top), seen) = (scroll_of(p.dom, p.dom.html()), p.shows())
     let r = if n.is_none() { paint.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } } else { bounds(mut p, n) }
     r = paint.Rect { x: r.x - left, y: r.y - top, ..r }.intersect(seen)
@@ -240,9 +240,9 @@ const BEHIND: u64 = PARTLY * 3
 pub const GONE: str = "is not on the page any more. \"snapshot\" shows what there is."
 
 /// What there is to say about the last thing that was looked for or done, once.
-pub fn take_note(mut p: page.Page) -> str { std.mem.replace(mut p.web.input.note, "") }
+pub fn take_note(mut p: page.Page) -> str { std.mem.replace(mut p.web.input[0].note, "") }
 
-priv fn add_note(mut p: page.Page, text: str) { p.web.input.note = if p.web.input.note == "" { text.clone() } else { "${p.web.input.note} $text" } }
+priv fn add_note(mut p: page.Page, text: str) { p.web.input[0].note = if p.web.input[0].note == "" { text.clone() } else { "${p.web.input[0].note} $text" } }
 
 /// What to say when several things are called so: which one it was, and where the others are.
 priv fn one_of_many(p: page.Page, how: str, found: Vec<dom.NodeId>, n: dom.NodeId, which: str) -> str {
@@ -259,7 +259,7 @@ pub fn which_one(name: str, lines: Vec<str>, many: u64) -> str {
 
 /// Fails if what was looked up last is the name of several things.
 priv fn only_one(mut p: page.Page, target: str) fails { js.Throw } {
-    let all = if p.web.input.fits is .Some((_, x)) { x.clone() } else { return }
+    let all = if p.web.input[0].fits is .Some((_, x)) { x.clone() } else { return }
     if all.len() > 1 {
         let lines = p.told_apart(all)
         fail refusal(mut p, which_one(target.trim(), lines, all.len()))
@@ -342,7 +342,7 @@ pub fn find_target(mut p: page.Page, target: str, field: bool) -> dom.NodeId fai
 /// The same, or nothing when nothing on the page is called so.
 pub fn look_up(mut p: page.Page, target: str, field: bool) -> Option<dom.NodeId> fails { js.Throw } {
     p.update_layout()
-    p.web.input.fits = .None
+    p.web.input[0].fits = .None
     let wanted = target.trim().clone()
     if wanted == "" { fail refusal(mut p, "Say what: a reference such as e12, text=Sign in, or a CSS selector.") }
     if wanted == "picked" && p.picked_element().is_some() { return .Some(p.picked_element()) }
@@ -380,7 +380,7 @@ pub fn look_up(mut p: page.Page, target: str, field: bool) -> Option<dom.NodeId>
         let (all, is_part) = p.said_so(wanted)
         if all.is_empty() { return .None }
         let n = first_shown(mut p, all, wanted, .Some(if is_part { PARTLY } else { 0 }))
-        if is_part && p.web.input.note == "" { p.web.input.note = "$wanted is a part of ${describe(p, n)}." }
+        if is_part && p.web.input[0].note == "" { p.web.input[0].note = "$wanted is a part of ${describe(p, n)}." }
         return .Some(n)
     }
     // Tags are written small, so this is a name or a text, if there is such a thing, or some words of one.
@@ -390,8 +390,8 @@ pub fn look_up(mut p: page.Page, target: str, field: bool) -> Option<dom.NodeId>
         all.push(one_line(text_seen(p, n)))
         if all.any({ x => has_words(x.lower(), text.lower()) }) { return .Some(n) }
     }
-    p.web.input.note = ""
-    p.web.input.fits = .None
+    p.web.input[0].note = ""
+    p.web.input[0].fits = .None
     let found = p.css.select(mut p.dom, dom.DOCUMENT, wanted, false) catch {
         css.BadSelector { message } => {
             // `heading 1`
@@ -417,8 +417,8 @@ pub fn look_up(mut p: page.Page, target: str, field: bool) -> Option<dom.NodeId>
         if !found.is_empty() { return .Some(first_shown(mut p, found, wanted, .None)) }
         // A name can look like a selector, too.
         if std.text.is_ascii_alnum(first) && find_text(mut p, text, field) is .Some(n) && says_just(p, n, text) && (is_useful(p, n) || text.contains(" ")) { return .Some(n) }
-        p.web.input.note = ""
-        p.web.input.fits = .None
+        p.web.input[0].note = ""
+        p.web.input[0].fits = .None
         return .None
     }
     .Some(first_shown(mut p, found, wanted, .None))
@@ -438,7 +438,7 @@ priv fn first_shown(mut p: page.Page, found: Vec<dom.NodeId>, wanted: str, rank:
         let last = if visible.all({ v => css.is_inert(p.css, p.dom, v) }) { BEHIND } else { 0 }
         n = the_one(mut p, x + last, visible) ?? n
     }
-    if visible.len() > 1 { p.web.input.note = one_of_many(p, "match $wanted", visible, n, if n == visible[0] { "" } else { " that nothing covers" }) }
+    if visible.len() > 1 { p.web.input[0].note = one_of_many(p, "match $wanted", visible, n, if n == visible[0] { "" } else { " that nothing covers" }) }
     n
 }
 
@@ -465,7 +465,7 @@ priv fn the_one(mut p: page.Page, rank: u64, found: Vec<dom.NodeId>) -> Option<d
         for n in all[..std.num.min(all.len(), 50)] { if open.len() < 2 && covered_by(mut p, n).is_none() { open.push(n) } }
         if is_same || open.len() == 1 { all = [open.get_cloned(0) ?? all[0]] }
     }
-    p.web.input.fits = .Some((rank, all.clone()))
+    p.web.input[0].fits = .Some((rank, all.clone()))
     if all.len() == 1 { .Some(all[0]) } else { .None }
 }
 
@@ -659,8 +659,8 @@ priv fn find_text(mut p: page.Page, text: str, field: bool) -> Option<dom.NodeId
         // Behind a dialog there may be more that is called like something in it.
         for x in found[..std.num.min(found.len(), 50)] { if covered_by(mut p, x).is_none() { n = x; break } }
     }
-    if found.len() > 1 { p.web.input.note = one_of_many(p, "have the text \"$text\"", found, n, if n == found[0] { "" } else { " that nothing covers" }) }
-    else if best.0 >= PARTLY && best.0 < BEHIND { p.web.input.note = "\"$text\" is a part of ${describe(p, n)}." }
+    if found.len() > 1 { p.web.input[0].note = one_of_many(p, "have the text \"$text\"", found, n, if n == found[0] { "" } else { " that nothing covers" }) }
+    else if best.0 >= PARTLY && best.0 < BEHIND { p.web.input[0].note = "\"$text\" is a part of ${describe(p, n)}." }
     .Some(n)
 }
 
@@ -720,7 +720,7 @@ pub fn view_place(p: page.Page) -> (f32, f32) {
 /// What scrolled since `places`, in words: what of it shows now.
 priv fn scrolled_note(mut p: page.Page) -> str {
     p.update_layout()
-    let (view, was) = std.mem.take(mut p.web.input.places)
+    let (view, was) = std.mem.take(mut p.web.input[0].places)
     let out: Vec<str> = []
     let (seen, (left, top)) = (p.shows(), view_place(p))
     let port = paint.Rect { x: left, y: top, w: seen.w, h: seen.h }

@@ -177,26 +177,26 @@ pub fn turn_to(mut p: Page, realm: u8) {
     // A realm without a page, as tests make them, works with the one that is there.
     if from == realm || p.near.page_away(realm).is_none() { return }
     let speaks = !p.out.is_empty() && p.is_known(from)
-    let near = std.mem.replace(mut p.near, Near.new())
-    let place = near.seats[realm].place.to_u64()
-    p.fonts.put_down(mut near.files)
-    trade(mut p, mut near.away[place])
-    p.fonts.take_up(mut near.files)
-    p.web.api.wasm.store.trade_code(mut near.away[place].web.api.wasm.store)
+    let away = std.mem.take(mut p.near.away)
+    let place = p.near.seats[realm].place.to_u64()
+    p.fonts.put_down(mut p.near.files)
+    trade(mut p, mut away[place])
+    p.fonts.take_up(mut p.near.files)
+    p.web.api[0].wasm.store.trade_code(mut away[place].web.api[0].wasm.store)
+    p.near.away = move away
     if speaks {
-        near.sent.push(.From(near.seats[from].number))
-        near.sent.append_move(std.mem.take(mut near.away[place].out))
+        p.near.sent.push(.From(p.near.seats[from].number))
+        p.near.sent.append_move(std.mem.take(mut p.near.away[place].out))
     }
-    near.seats[from].place = place.to_u32()
-    near.seats[from].rests = 0.0
-    near.seats[realm].place = AT_WORK
-    p.near = move near
+    p.near.seats[from].place = place.to_u32()
+    p.near.seats[from].rests = 0.0
+    p.near.seats[realm].place = AT_WORK
     p.now = p.now.max(now)
     p.fonts.now = p.now
     p.next_id = std.num.max(p.next_id, next_id)
 }
 
-/// Everything but `vm` and `near`, of which one that is put away has none. A page has 70 KB without what its lists have, and in pieces that takes a quarter less time than at once.
+/// Everything but `vm` and `near`, of which one that is put away has none. A page has 20 KB without what its lists have, and in pieces that takes a quarter less time than at once.
 priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.dom, mut q.dom)
     std.mem.swap(mut p.css, mut q.css)
@@ -297,10 +297,10 @@ pub fn drop_realm(mut p: Page, realm: u8) {
     let place = (p.near.page_away(realm) ?? return).to_u32()
     let last = p.near.away.len().to_u32() - 1
     let gone = p.near.away.swap_remove(place.to_u64()) ?? return
-    for id in gone.web.api.calls { p.near.deeds.push((id, .Close)) }
-    for id in gone.web.api.feeds.tapes { p.tape(id, .Drop) }
-    for id in gone.web.api.coders.writers { p.near.drop_tape(id) }
-    web.leave_drawing(mut gone.web.api.drawing)
+    for id in gone.web.api[0].calls { p.near.deeds.push((id, .Close)) }
+    for id in gone.web.api[0].feeds.tapes { p.tape(id, .Drop) }
+    for id in gone.web.api[0].coders.writers { p.near.drop_tape(id) }
+    web.leave_drawing(mut gone.web.api[0].drawing)
     p.near.sort_files()
     for s in mut p.near.seats { if s.place == last && last != place { s.place = place } }
     p.near.seats[realm] = Seat { place: AT_WORK, number: 0, held: false }
@@ -365,7 +365,7 @@ pub fn Near.drop_tape(mut n: Near, id: u32) { n.tape.push((id, .Drop)) }
 
 /// Goes over to the page that has the connection or the recording with this number, if there still is one.
 priv fn Page.visit(mut p: Page, id: u32, now: f64) -> bool {
-    let i = [i for i in 0..p.near.seats.len() if p.near.seats[i].held && p.of_realm(i.to_u8()).web.api.has(id)]
+    let i = [i for i in 0..p.near.seats.len() if p.near.seats[i].held && p.of_realm(i.to_u8()).web.api[0].has(id)]
     if i.is_empty() { return false }
     js.turn(mut p, i[0].to_u8())
     p.tick(now)
@@ -436,7 +436,7 @@ fn Page.take_fonts(mut p: Page) {
         p.fonts.now = p.now
     } else if most > 0 { p.fonts = p.near.away[from].fonts.for_others(p.now) } else { return }
     p.fonts.take_up(mut p.near.files)
-    if p.screen.lent.is_empty() { for f in move std.mem.take(mut p.near.handed) { p.screen.lent.push((move f, [std.u64.MAX; 10], p.now)) } }
+    if p.screen[0].lent.is_empty() { for f in move std.mem.take(mut p.near.handed) { p.screen[0].lent.push((move f, [std.u64.MAX; 10], p.now)) } }
 }
 
 // --- Frames -------------------------------------------------------------------------------------
@@ -463,7 +463,7 @@ pub fn Page.shown_in(p: Page, home: u8, n: dom.NodeId) -> Option<u8> {
 /// goes from one to the other: nothing has to be copied.
 fn Page.picture_around(p: Page) -> Option<(u8, u32)> {
     let (home, id) = p.around?
-    if p.near.seats[home].held && p.opening.kind == .Frame && p.is_known(p.realm) && p.of_realm(home).node_of_child(id).is_some() { .Some((home, id)) } else { .None }
+    if p.near.seats[home].held && p.opening[0].kind == .Frame && p.is_known(p.realm) && p.of_realm(home).node_of_child(id).is_some() { .Some((home, id)) } else { .None }
 }
 
 /// Takes it from there to paint on, if it is still as large.
@@ -505,7 +505,7 @@ fn Page.shine_around(mut p: Page, shine: Shine) {
 
 /// The realm of the page that the rest of the tab knows as `window`, if that lives here.
 pub fn Page.near_window(p: Page, window: u32) -> Option<u8> {
-    for i in 0..p.near.seats.len() { if p.near.seats[i].held && p.of_realm(i.to_u8()).opening.window == window { return .Some(i.to_u8()) } }
+    for i in 0..p.near.seats.len() { if p.near.seats[i].held && p.of_realm(i.to_u8()).opening[0].window == window { return .Some(i.to_u8()) } }
     .None
 }
 
@@ -526,7 +526,7 @@ pub fn Page.near_frame(mut p: Page, n: dom.NodeId, looks: bool = false) -> Optio
         let known = p.near_child(id)
         if known.is_some() || !p.children.may_come_near(id) && !(looks && p.children.begins(id)) { return known }
     }
-    let sandbox = both_allow(p.sandbox_of(n), p.opening.sandbox)
+    let sandbox = both_allow(p.sandbox_of(n), p.opening[0].sandbox)
     let id = child ?? p.take_id()
     let (realm, _) = p.make_empty(id, false, p.view_in(n), p.dom.attr_or_empty(n, "name"), sandbox)?
     if child.is_none() { p.show_empty(n, id, realm) }
@@ -535,7 +535,7 @@ pub fn Page.near_frame(mut p: Page, n: dom.NodeId, looks: bool = false) -> Optio
 
 /// Tells the browser of the empty page that the frame `n` has now, as child `id`.
 priv fn Page.show_empty(mut p: Page, n: dom.NodeId, id: u32, realm: u8) {
-    let (view, sandbox, name) = (p.of_realm(realm).view, p.of_realm(realm).opening.sandbox.clone(), p.of_realm(realm).opening.name.clone())
+    let (view, sandbox, name) = (p.of_realm(realm).view, p.of_realm(realm).opening[0].sandbox.clone(), p.of_realm(realm).opening[0].name.clone())
     p.children.all.push(Running { id, node: n, key: "", view, loaded: true })
     p.dom.frames_changed = true
     p.out.push(.Child(Child { id, kind: .Frame, url: "about:blank", source: .None, module: false, sandbox, name, view, allow: p.dom.attr_or_empty(n, "allow"), near: p.near.seats[realm].number }))
@@ -599,14 +599,14 @@ priv fn Page.make_empty(mut p: Page, id: u32, is_tab: bool, view: View, name: st
     let (home, now) = (p.realm, p.now)
     let (local, session) = web.stores(p)
     let opening = Opening {
-        url: "about:blank", origin: web.page_origin(p), referrer: web.known_address(p), base: web.base_address(p), local, session, history_length: if is_tab { 1 } else { p.web.api.history_length }, state: .None, scroll_y: 0.0,
+        url: "about:blank", origin: web.page_origin(p), referrer: web.known_address(p), base: web.base_address(p), local, session, history_length: if is_tab { 1 } else { p.web.api[0].history_length }, state: .None, scroll_y: 0.0,
         scripts: [], ancestors: if is_tab { [] } else { web.ancestors_with(p) }, kind: if is_tab { .Page } else { .Frame }, sandbox: sandbox.clone(),
-        entries: [], entry: 0, before: .None, cookies: SeenCookies { heard: 0, ..p.opening.cookies.clone() },
-        session_shelf: if is_tab { "own $number" } else { p.opening.session_shelf.clone() }, name: name.clone(), top: if is_tab { number } else { p.opening.top }, waited: 0.0, has_opener: is_tab, policies: p.policy_texts(),
-        acted: p.opening.acted && !is_tab, may_sound: web.may_sound(p),
-        ..p.opening.clone()
+        entries: [], entry: 0, before: .None, cookies: SeenCookies { heard: 0, ..p.opening[0].cookies.clone() },
+        session_shelf: if is_tab { "own $number" } else { p.opening[0].session_shelf.clone() }, name: name.clone(), top: if is_tab { number } else { p.opening[0].top }, waited: 0.0, has_opener: is_tab, policies: p.policy_texts(),
+        acted: p.opening[0].acted && !is_tab, may_sound: web.may_sound(p),
+        ..p.opening[0].clone()
     }
-    let (seed, picture) = (web.random_bytes(mut p, 32), p.screen.picture)
+    let (seed, picture) = (web.random_bytes(mut p, 32), p.screen[0].picture)
     let window = if is_tab { js.NO_OBJECT } else { web.window_for(mut p, id) }
     let realm = js.new_realm(mut p, window)?
     p.near.made += 1
@@ -653,7 +653,7 @@ priv fn Page.tell_leaves(mut p: Page, realm: u8, old: u8) {
 /// document, it becomes that one if that is of the same origin, and the browser doesn't hear of it. Otherwise this
 /// answers the number that the browser needs, or 0 if there is no room.
 pub fn Page.make_tab(mut p: Page, id: u32, name: str, view: View, waits: bool) -> u32 {
-    let sandbox = p.opening.sandbox.clone()
+    let sandbox = p.opening[0].sandbox.clone()
     if sandbox is .Some(words) && web.has_word(words.ascii_lower_str(), "allow-popups-to-escape-sandbox") { sandbox = .None }
     let (realm, number) = p.make_empty(id, true, view, name, sandbox) ?? return 0
     p.near.seats[realm].waits = waits
@@ -790,7 +790,7 @@ pub fn Page.hear(mut p: Page, move m: In, now: f64) {
             js.turn(mut p, 0)
             if before is .Some(old) {
                 // What a script did to the window of an empty tab is still there with its first document.
-                if p.near.seats[old].waits || is_tab && p.of_realm(old).opening.url == "about:blank" { realm = old } else { p.make_room(old) }
+                if p.near.seats[old].waits || is_tab && p.of_realm(old).opening[0].url == "about:blank" { realm = old } else { p.make_room(old) }
             }
             place = .Some((home, child))
             if realm == 0 && !is_tab {
@@ -843,7 +843,7 @@ priv fn Page.sleep(mut p: Page, on: bool, now: f64) {
             if p.finder.text != "" { p.find("", .Look) }
         } else {
             for t in mut p.timers { t.due += now - since }
-            if p.loader.stage == .Loaded && p.loader.refresh is .Some((at, to)) { p.loader.refresh = .Some((at + now - since, to.clone())) }
+            if p.loader[0].stage == .Loaded && p.loader[0].refresh is .Some((at, to)) { p.loader[0].refresh = .Some((at + now - since, to.clone())) }
             p.wake_films(now - since)
             p.wake_streams()
         }
@@ -864,11 +864,11 @@ pub fn Page.say_now(mut p: Page, move m: Out) {
 /// Sends off the next pass of every WebGL picture that a frame waits for. The page of a frame is at work meanwhile: handed on out of `Near.away`,
 /// a page in a page down to what a context holds, `blood check` takes everything here for borrowed.
 priv fn Page.push_pictures(mut p: Page) {
-    if p.screen.left { web.push_scenes(mut p) }
+    if p.screen[0].left { web.push_scenes(mut p) }
     if p.near.away.is_empty() || p.near.paused.is_some() { return }
     let was = p.realm
     for i in 0..p.near.seats.len() {
-        if i == was.to_u64() || !p.near.seats[i].held || !p.of_realm(i.to_u8()).screen.left { continue }
+        if i == was.to_u64() || !p.near.seats[i].held || !p.of_realm(i.to_u8()).screen[0].left { continue }
         js.turn(mut p, i.to_u8())
         web.push_scenes(mut p)
     }
@@ -912,7 +912,7 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
         p.near.worth = WORTH.max(20.0 * p.near.worked)
         p.near.worked = 0.0
     }
-    let is_here = p.of_realm(0).ready == .Complete || p.of_realm(0).opening.kind == .Worker || now > p.of_realm(0).started + TIDY_EVERY
+    let is_here = p.of_realm(0).ready == .Complete || p.of_realm(0).opening[0].kind == .Worker || now > p.of_realm(0).started + TIDY_EVERY
     let much = pixels_sent(p.out)
     if !is_here || p.near.tidies == 0.0 || much > SMALL_FRAME {
         p.near.tidies = p.near.tidies.max(now + SETTLES)
@@ -924,8 +924,8 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     let .Idle(due) = status else { return status }
     if is_here { p.air(now) }
     let trimmed = false
-    let at = (due ?? std.f64.INFINITY).min(p.screen.put_away(now, mut trimmed))
-    for i in 0..p.near.away.len() { at = at.min(p.near.away[i].screen.put_away(now, mut trimmed)) }
+    let at = (due ?? std.f64.INFINITY).min(p.screen[0].put_away(now, mut trimmed))
+    for i in 0..p.near.away.len() { at = at.min(p.near.away[i].screen[0].put_away(now, mut trimmed)) }
     if trimmed { p.near.tidied = true }
     // A Worker may stand still in `Atomics.wait` for good. Then its script needs what it has, but not what is left of the time before.
     let is_held = (p.paused || p.near.paused.is_some()) && p.vm.stands_until() <= now
@@ -944,10 +944,10 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     p.near.busy = now
     p.near.tidies = now + TIDY_EVERY
     p.near.tidies_by = p.near.tidies + TIDY_EVERY
-    p.loader.parser.let_go()
-    for q in mut p.near.away { q.loader.parser.let_go() }
-    if p.loader.parsing == .Over { p.loader.scout.let_go() }
-    for q in mut p.near.away { if q.loader.parsing == .Over { q.loader.scout.let_go() } }
+    p.loader[0].parser.let_go()
+    for q in mut p.near.away { q.loader[0].parser.let_go() }
+    if p.loader[0].parsing == .Over { p.loader[0].scout.let_go() }
+    for q in mut p.near.away { if q.loader[0].parsing == .Over { q.loader[0].scout.let_go() } }
     // A tab nobody looks at collects its heap, and builds its boxes, shaped words and picture pixels again when it shows.
     if p.rests() && !p.paused {
         js.collect(mut p)
@@ -981,14 +981,14 @@ priv fn Page.drop_views(mut p: Page) {
     for realm in std.mem.take(mut p.near.leaving) {
         if p.near.seats[realm].held { continue }
         if p.realm == realm {
-            p.near.take_files(std.mem.take(mut p.screen.lent))
+            p.near.take_files(std.mem.take(mut p.screen[0].lent))
             p.drop_view()
             continue
         }
         let i = p.near.page_away(realm) ?? continue
         let most = if p.near.left is .Some(f) { f.use_for_others() } else { 0 }
         if p.near.away[i].fonts.use_for_others() > most { p.near.left = .Some(std.mem.replace(mut p.near.away[i].fonts, font.Fonts.new())) }
-        let lent = std.mem.take(mut p.near.away[i].screen.lent)
+        let lent = std.mem.take(mut p.near.away[i].screen[0].lent)
         p.near.take_files(move lent)
         p.near.away[i].drop_view()
     }
@@ -1010,10 +1010,10 @@ priv fn Page.drop_view(mut p: Page) {
     p.memory = layout.Memory.new()
     p.laid_out = (std.u64.MAX, 0)
     p.effect = .Layout
-    p.screen.changed = true
-    p.screen.parts = Parts.new()
+    p.screen[0].changed = true
+    p.screen[0].parts = Parts.new()
     p.fonts.let_go()
-    p.images.rest(std.f64.INFINITY, Set.new())
+    p.images[0].rest(std.f64.INFINITY, Set.new())
     // What the styles were worked out to stays in the sheets; a page that shows works it out again.
     if !p.css.cascade[0].sheets.is_empty() { p.css.start_over() }
 }
@@ -1179,7 +1179,7 @@ priv fn Page.work_round(mut p: Page, mut idle: Option<(u8, f64)>, now: f64) -> O
 priv fn Page.next_in_frame(mut p: Page, now: f64) -> Option<u8> {
     let step = Step.Rest
     for i in 0..p.near.seats.len() {
-        let s = p.of_realm(i.to_u8()).screen.step
+        let s = p.of_realm(i.to_u8()).screen[0].step
         if p.near.seats[i].held && s != .Rest && (step == .Rest || s < step) { step = s }
     }
     if step == .Rest { return .None }
@@ -1194,7 +1194,7 @@ priv fn Page.next_in_frame(mut p: Page, now: f64) -> Option<u8> {
     let first: Option<(u64, u8)> = .None
     for i in 0..p.near.seats.len() {
         let realm = i.to_u8()
-        if !p.near.seats[i].held || p.of_realm(realm).screen.step != step { continue }
+        if !p.near.seats[i].held || p.of_realm(realm).screen[0].step != step { continue }
         let (depth, _) = p.way_out(realm)
         if first is .None || first is .Some(f) && (if step == .Paint { depth > f.0 } else { depth < f.0 }) { first = .Some((depth, realm)) }
     }
@@ -1202,7 +1202,7 @@ priv fn Page.next_in_frame(mut p: Page, now: f64) -> Option<u8> {
 }
 
 /// Whether it wants a frame and had no part in the one that is being made.
-priv fn Page.joins_frame(p: Page) -> bool { p.screen.step == .Rest && p.screen.began.is_none() && p.wants_frame() }
+priv fn Page.joins_frame(p: Page) -> bool { p.screen[0].step == .Rest && p.screen[0].began.is_none() && p.wants_frame() }
 
 /// How many pages of this process are around the one in a realm, and which is the outermost.
 pub fn Page.way_out(p: Page, realm: u8) -> (u64, u8) {
@@ -1216,9 +1216,9 @@ pub fn Page.way_out(p: Page, realm: u8) -> (u64, u8) {
 
 /// So long is the history of the tab now. All windows in it know that at once.
 pub fn Page.note_length(mut p: Page, n: u32) {
-    p.web.api.history_length = n
+    p.web.api[0].history_length = n
     let (_, top) = p.way_out(p.realm)
-    for i in 0..p.near.away.len() { if p.way_out(p.near.away[i].realm).1 == top { p.near.away[i].web.api.history_length = n } }
+    for i in 0..p.near.away.len() { if p.way_out(p.near.away[i].realm).1 == top { p.near.away[i].web.api[0].history_length = n } }
 }
 
 /// Goes over to another page, right after `idle` said until when it has nothing to do.

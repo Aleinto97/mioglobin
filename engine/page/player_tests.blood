@@ -582,7 +582,7 @@ test "a song in Ogg plays to its end" {
 test "a radio in Ogg plays one song after the other, whatever each of them is packed with" {
     let l = cinema("<audio id=a></audio>")
     l.holds = true
-    l.p.web.input.pressed = l.now
+    l.p.web.input[0].pressed = l.now
     let _ = l.eval("a.src = 'https://a.example/live.ogg'; a.play(); 1", 100.0)
     let id = l.waiting.pop()?.id
     l.gives_all(id, "")
@@ -680,12 +680,12 @@ test "the pictures of a film come into the page when they are due" {
     let l = cinema("<body style='margin: 0'><video id=v style='width: 64px; height: 48px; display: block'></video><canvas id=c width=64 height=48></canvas>")
     let _ = l.eval("v.src = film; v.muted = true")
     l.run(200.0)
-    assert l.p.images.nodes.len() == 1
-    let first = l.p.images.nodes.values()[0].pixels.clone()
+    assert l.p.images[0].nodes.len() == 1
+    let first = l.p.images[0].nodes.values()[0].pixels.clone()
     assert l.eval("const x = c.getContext('2d'); x.drawImage(v, 0, 0); const d = x.getImageData(10, 10, 1, 1).data; d[3] + ''") == "\"255\""
     let _ = l.eval("v.play()")
     l.run(450.0)
-    assert l.p.images.nodes.get_view(l.p.films.players[0].node.i) is .Some(b) && b.pixels != first
+    assert l.p.images[0].nodes.get_view(l.p.films.players[0].node.i) is .Some(b) && b.pixels != first
     assert l.eval("v.getVideoPlaybackQuality().totalVideoFrames > 2 ? 'yes' : 'no'") == "\"yes\""
     // Nobody hears it, so its sound stays packed.
     assert !l.said.any({ x => x.starts_with("sound") })
@@ -755,7 +755,7 @@ test "keys for songs are for the one that was heard last, or for what its page d
     let _ = l.eval("$HUM a.src = wav(64000); a.loop = true; short.src = wav(19000); 1")
     l.run(100.0)
     assert l.eval("a.webkitVideoDecodedByteCount + ' ' + (a.webkitAudioDecodedByteCount > 0) + ' ' + new Audio().webkitAudioDecodedByteCount") == "\"0 true 0\""
-    l.p.web.input.pressed = l.now
+    l.p.web.input[0].pressed = l.now
     let _ = l.eval("short.play()")
     l.run(500.0)
     assert l.told_of("media") == "" && l.told_of("sound") != ""
@@ -786,7 +786,7 @@ test "keys for songs are for the one that was heard last, or for what its page d
 test "keys for songs are for radio, too, which has no end" {
     let l = cinema("<audio id=a></audio>")
     l.holds = true
-    l.p.web.input.pressed = l.now
+    l.p.web.input[0].pressed = l.now
     let _ = l.eval("a.src = 'https://a.example/live'; a.play(); 1")
     l.run(100.0)
     // Silence as MP3, 26 ms in each frame.
@@ -806,7 +806,7 @@ test "keys for songs are for radio, too, which has no end" {
 
 test "the desktop hears how far a song is and which picture belongs to it, and can send it elsewhere" {
     let l = cinema("<audio id=a></audio>")
-    l.p.web.input.pressed = l.now
+    l.p.web.input[0].pressed = l.now
     let _ = l.eval("$HUM a.src = wav(64000); a.play()", 0.0)
     // As long as it goes on there is nothing new.
     l.run(5000.0)
@@ -841,7 +841,7 @@ test "the pictures of a film come when the screen begins with one" {
         let frames = l.p.films.players[0].frames
         // The first one shows as soon as it is there.
         if std.mem.replace(mut count, frames) == frames || k == 0 || l.p.films.players[0].shown == 0.0 { continue }
-        let began = l.p.screen.next - l.p.frame_time()
+        let began = l.p.screen[0].next - l.p.frame_time()
         // Up to a quarter of a picture early is in time: `last_beat`.
         assert began >= beat - 2.5 && began < beat + 0.5
     }
@@ -878,7 +878,7 @@ test "another thread unpacks the pictures of a film, as large as they show" {
     assert l.eval("[v.readyState, said()].join()") == "\"4,loadeddata canplay canplaythrough\"" && l.p.films.players[0].size == (32, 24)
     let _ = l.eval("v.play()")
     l.run(300.0)
-    assert l.p.images.nodes.get_view(node) is .Some(b) && (b.width, b.height) == (32, 24) && l.p.films.players[0].shots.any({ s => s.picture.y.is_empty() })
+    assert l.p.images[0].nodes.get_view(node) is .Some(b) && (b.width, b.height) == (32, 24) && l.p.films.players[0].shots.any({ s => s.picture.y.is_empty() })
     // A script that reads it gets all of it, from the second time on.
     let _ = l.eval("const x = c.getContext('2d'); x.drawImage(v, 0, 0); const d = x.getImageData(60, 40, 1, 1).data")
     assert l.eval("d[3] + ''") == "\"255\"" && l.p.is_read(0)
@@ -905,9 +905,9 @@ test "a film's pictures are as large as they show, not as large as its file says
     let _ = l.eval("v.play()")
     l.run(300.0)
     let node = l.p.films.players[0].node.i
-    assert l.p.images.nodes.get_view(node) is .Some(b) && (b.width, b.height) == (32, 24) && l.p.films.players[0].shots.any({ s => s.picture.y.is_empty() })
+    assert l.p.images[0].nodes.get_view(node) is .Some(b) && (b.width, b.height) == (32, 24) && l.p.films.players[0].shots.any({ s => s.picture.y.is_empty() })
     assert l.eval("[v.videoWidth, v.videoHeight, Math.round(v.getBoundingClientRect().width), Math.round(v.getBoundingClientRect().height)].join()") == "\"64,48,32,24\""
-    assert l.p.images.films.get_cloned(node) == .Some((64, 48))
+    assert l.p.images[0].films.get_cloned(node) == .Some((64, 48))
     let still = l.p.film_still(l.p.films.players[0].node)
     assert still is .Some(b) && (b.width, b.height) == (64, 48)
 }
@@ -947,7 +947,7 @@ test "a film stops while its page sleeps, and is still there after that" {
 
 test "whoever comes back to a film during a call sees it move at once, while it catches up" {
     let l = cinema("<body style='margin: 0'><video id=v style='width: 32px; height: 24px; display: block'></video>")
-    l.p.web.api.has_live_call = true
+    l.p.web.api[0].has_live_call = true
     l.p.near.has_hands = true
     l.hands = .Some(Unpacker {})
     let _ = l.eval("v.src = film; v.muted = true")
@@ -991,18 +991,18 @@ test "a film goes on when somebody comes back to its page, and shows nothing twi
     let _ = l.eval("v.pause()")
     l.run(100.0)
     let (node, shown) = (l.p.films.players[0].node.i, l.p.films.players[0].shown)
-    let picture = l.p.images.nodes.get_cloned(node).map({ move b => b.pixels.clone() })
+    let picture = l.p.images[0].nodes.get_cloned(node).map({ move b => b.pixels.clone() })
     l.p.hear(.Shown(false), l.now)
     l.run(100.0)
     l.p.hear(.Shown(true), l.now)
     l.run(300.0)
-    assert picture.is_some() && l.p.images.nodes.get_cloned(node).map({ move b => b.pixels.clone() }) == picture && l.p.films.players[0].shown == shown
+    assert picture.is_some() && l.p.images[0].nodes.get_cloned(node).map({ move b => b.pixels.clone() }) == picture && l.p.films.players[0].shown == shown
 }
 
 test "a film is as large as its poster until somebody plays it or seeks in it, whether its own pictures show or not" {
     // One of 64 by 48 with a poster of 90 by 160. The heights are Chrome's, also after load().
     let l = cinema("<video id=v muted style='display: block; width: 90px' poster=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='160'/>\"></video>")
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     assert l.plays([
         ("v.src = film; var high = () => [v.readyState > 0, v.offsetHeight].join(); ''", ""), ("high()", "true,160"), ("v.currentTime = .5; ''", ""), ("high()", "true,68"), ("v.load(); ''", ""), ("high()", "true,160"),
         ("v.play(); [v.offsetHeight].join()", "68"), ("v.pause(); ''", ""), ("high()", "true,68"),
@@ -1011,12 +1011,12 @@ test "a film is as large as its poster until somebody plays it or seeks in it, w
 
 test "a frame without a window shows its film when somebody takes a picture" {
     let l = cinema("<video id=v muted></video>")
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     let _ = l.eval("v.src = film")
     l.run(300.0)
-    assert l.p.images.nodes.is_empty()
+    assert l.p.images[0].nodes.is_empty()
     l.p.hear(.Paint, l.now)
-    assert l.p.images.nodes.len() == 1
+    assert l.p.images[0].nodes.len() == 1
 }
 
 test "an agent sees what a film does, and has its buttons" {
@@ -1316,7 +1316,7 @@ test "requestVideoFrameCallback waits for a Worker that is behind, and then has 
 
 test "a film that runs without a window wakes its page only when there is something to do" {
     let l = cinema("<video id=v muted loop></video>")
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     let _ = l.eval("v.src = film; v.play()")
     l.run(100.0)
     l.p.hear(.Shown(false), l.now)
@@ -1467,7 +1467,7 @@ test "a film in HEVC is the chip's from its first picture on, wherever it shows,
     let (frames, returned) = (l.p.films.players[0].frames, l.returned)
     l.run(1000.0)
     assert l.p.films.players[0].by_chip && l.p.shows_below() != n && l.p.films.players[0].frames >= frames + 8 && l.returned > returned + 5 && l.p.films.players[0].owed.is_empty()
-    assert l.p.images.nodes.get_view(n.i) is .Some(b) && b.pixels[0] == 0xFF82_8282
+    assert l.p.images[0].nodes.get_view(n.i) is .Some(b) && b.pixels[0] == 0xFF82_8282
     // A script has the first picture of one that nobody sees as soon as it hears of it.
     let _ = l.eval("const w = document.createElement('video'), c = document.createElement('canvas').getContext('2d'); let drawn; w.onloadeddata = () => { c.drawImage(w, 0, 0); drawn = c.getImageData(9, 9, 1, 1).data.join() }; w.src = hevc; 1", 500.0)
     assert l.eval("drawn", 20.0) == "\"130,130,130,255\""
@@ -1520,11 +1520,11 @@ test "the film that plays is seen through the page, and painted as soon as somet
     assert l.p.films.players[0].frames >= frames + 5 && l.p.films.players[0].dropped == 0 && l.p.films.players[0].shots.any({ s => s.tray.is_some() && s.pixels.is_none() })
     // A picture of the page has the film in it, as a script has that draws it.
     let _ = l.ask(.Screenshot { target: "", full: false })
-    assert l.p.images.nodes.get_view(n.i) is .Some(b) && b.pixels.len() == 640 * 480 && b.pixels[240 * 640 + 300] >> 24 == 255 && l.p.shows_below() == n
+    assert l.p.images[0].nodes.get_view(n.i) is .Some(b) && b.pixels.len() == 640 * 480 && b.pixels[240 * 640 + 300] >> 24 == 255 && l.p.shows_below() == n
     // The pixels of the film are needed to mix with them.
     let _ = l.eval("over.style.mixBlendMode = 'difference'")
     l.run(100.0)
-    assert l.p.shows_below() == dom.NONE && l.p.films.below.hole.is_none() && l.picture.pixels[240 * w + 300] >> 24 == 255 && l.p.images.nodes.get_view(n.i) is .Some(b) && b.pixels.len() == 640 * 480
+    assert l.p.shows_below() == dom.NONE && l.p.films.below.hole.is_none() && l.picture.pixels[240 * w + 300] >> 24 == 255 && l.p.images[0].nodes.get_view(n.i) is .Some(b) && b.pixels.len() == 640 * 480
     let _ = l.eval("over.style.mixBlendMode = ''")
     l.run(400.0)
     assert l.p.shows_below() == n && l.picture.pixels[240 * w + 300] == 0
@@ -1578,7 +1578,7 @@ test "rows that are painted ahead have a hole for the film below the page, and n
         let n = l.strips.len() - if step > 0 { 1u64 } else { 0 }
         l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy, mods: NOTCH, at: l.now }, l.now)
         l.run(400.0)
-        assert l.p.films.below.shows == (step != 1) && l.p.screen.beyond.below > 300 && l.strips.len() > n
+        assert l.p.films.below.shows == (step != 1) && l.p.screen[0].beyond.below > 300 && l.strips.len() > n
         // One more pixel at the edge between the two is for how that is drawn.
         for (from, b) in l.strips[n..].to_vec() { for row in 0..b.height.to_i32() {
             let (y, c) = (from + row, b.pixels[(row * 800 + 300).to_u64()])
@@ -1696,7 +1696,7 @@ test "the hole for a film goes by the size that the window has now" {
 
 test "a film in a frame is seen through that once the page around it lets it" {
     let l = cinema("<body style='margin: 0'><video id=v muted loop style='width: 640px; height: 480px; display: block'></video>")
-    l.p.opening.kind = .Frame
+    l.p.opening[0].kind = .Frame
     l.p.near.has_hands = true
     l.hands = .Some(Unpacker {})
     l.p.hear(.Trays { room: 1 << 24, planes: false, sized: false }, l.now)

@@ -265,7 +265,7 @@ priv fn Lab.pinch(mut l: Lab, x: f32, y: f32, by: f32) { l.p.hear(.Pinch { x, y,
 
 test "two fingers make a page larger behind the glass, and nothing is laid out anew" {
     let l = enlarged()
-    let placed = l.p.screen.placed
+    let placed = l.p.screen[0].placed
     l.pinch(600.0, 150.0, 2.0)
     // Chrome says the same, but for the scrollbar that takes room there.
     assert l.eval(NEAR) == "\"2,400,300,300,75,0,0,800,600,1,750,580\"" && l.log() == "glass resize\nglass scroll"
@@ -275,12 +275,12 @@ test "two fingers make a page larger behind the glass, and nothing is laid out a
     l.pinch(0.0, 0.0, 0.5)
     assert l.eval(NEAR) == "\"2.5,320,240,300,75,0,0,800,600,1,750,580\""
     l.pinch(400.0, 300.0, 0.1)
-    assert l.eval(NEAR) == "\"1,800,600,0,0,0,0,800,600,1,750,580\"" && l.p.screen.placed == placed
+    assert l.eval(NEAR) == "\"1,800,600,0,0,0,0,800,600,1,750,580\"" && l.p.screen[0].placed == placed
     // Again from the start: a window that gets smaller lays the page out, and leaves it as near.
     l.pinch(800.0, 600.0, 2.0)
     l.p.hear(.Resize(View { width: 600.0, fingers: true, ..LAB_VIEW }), l.now)
     l.run(100.0)
-    assert l.eval(NEAR) == "\"2,300,300,300,300,0,0,600,600,1,550,580\"" && l.p.screen.placed > placed
+    assert l.eval(NEAR) == "\"2,300,300,300,300,0,0,600,600,1,550,580\"" && l.p.screen[0].placed > placed
     l.pinch(0.0, 0.0, 0.0)
     assert l.eval(NEAR) == "\"1,600,600,0,0,0,0,600,600,1,550,580\""
     // On a screen of another scale the ratio stays as exact as it is.

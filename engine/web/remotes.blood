@@ -162,10 +162,10 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             p.out.push(.Service { id, ask: move ask })
             return js.Value.int(id.to_u64())
         }
-        .Controller => { return maybe_registration(mut p, p.opening.controller.clone()) }
+        .Controller => { return maybe_registration(mut p, p.opening[0].controller.clone()) }
         .Service => {
-            let state = maybe_registration(mut p, p.opening.service.clone())
-            return p.vm.new_array([js.Value.int(p.opening.worker.to_u64()), state]).value()
+            let state = maybe_registration(mut p, p.opening[0].service.clone())
+            return p.vm.new_array([js.Value.int(p.opening[0].worker.to_u64()), state]).value()
         }
         .KeepScript => {
             let file = page.ServiceFile { url: text_arg(mut p, a, 0)?, media_type: text_arg(mut p, a, 1)?, data: need_bytes(mut p, p.vm.arg(a, 2))? }
@@ -199,12 +199,12 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             let id = js.to_uint32(mut p, x)?
             p.out.push(.Credential { id, ask: .Nothing })
         }
-        .HasKeys => { return js.Value.bool(p.opening.has_keys) }
+        .HasKeys => { return js.Value.bool(p.opening[0].has_keys) }
         .HasWindow => {
             let id = js.to_uint32(mut p, x)?
             // A script may still hold the proxy after the frame is gone.
-            if p.web.api.posted.get_cloned(id) is .Some((_, true)) { return js.Value.bool(false) }
-            return js.Value.bool(id == 0 || id >= page.FAR && id != page.OPENER && p.web.api.windows_known.contains(id) || p.has_child(id) || stays_open(p, id))
+            if p.web.api[0].posted.get_cloned(id) is .Some((_, true)) { return js.Value.bool(false) }
+            return js.Value.bool(id == 0 || id >= page.FAR && id != page.OPENER && p.web.api[0].windows_known.contains(id) || p.has_child(id) || stays_open(p, id))
         }
         .ChildOf => { return js.Value.int((p.frame_in(node_of(p, x)) ?? 0).to_u64()) }
         .SteerWindow => {
@@ -223,13 +223,13 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             let (id, close) = (js.to_uint32(mut p, x)?, p.vm.to_bool(p.vm.arg(a, 1)))
             // A frame of another website that a page wants the keys to go to, as portals do for their games.
             if !close && p.node_of_child(id) is .Some(n) { child_focus(mut p, n, .Here) } else {
-                for w in mut p.web.api.windows { if w.id == id && id != page.OPENER { w.closing = w.closing || close } }
+                for w in mut p.web.api[0].windows { if w.id == id && id != page.OPENER { w.closing = w.closing || close } }
                 // What it is about to print comes first, and then it closes itself: `WindowDo.Close`.
-                if close && p.near_tab(p.realm, id) is .Some(realm) && p.near.page_away(realm) is .Some(i) && p.near.away[i].loader.prints { p.near.away[i].loader.closes = true }
+                if close && p.near_tab(p.realm, id) is .Some(realm) && p.near.page_away(realm) is .Some(i) && p.near.away[i].loader[0].prints { p.near.away[i].loader[0].closes = true }
                 else { p.out.push(.Window { id, close }) }
             }
         }
-        .HasLittle => { return js.Value.bool(p.opening.has_little) }
+        .HasLittle => { return js.Value.bool(p.opening[0].has_little) }
         .OpenLittle => {
             let size = (js.to_number(mut p, p.vm.arg(a, 1))?.to_f32(), js.to_number(mut p, p.vm.arg(a, 2))?.to_f32())
             return js.Value.int(open_little(mut p, if p.vm.to_bool(x) { .Film } else { .Page }, size).to_u64())
@@ -238,7 +238,7 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
         .WindowAddress => {
             let id = js.to_uint32(mut p, x)?
             let at = place_of_window(p, id) ?? return text_value(mut p, "")
-            return text_value(mut p, p.web.api.windows[at].url.clone())
+            return text_value(mut p, p.web.api[0].windows[at].url.clone())
         }
         .StartWorker => {
             let address = text_arg(mut p, a, 0)?
@@ -259,15 +259,15 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             return js.Value.int(id.to_u64())
         }
         .EndChild => p.end_child(js.to_uint32(mut p, x)?)
-        .IsWorker => { return js.Value.bool(p.opening.kind == .Worker) }
-        .IsShared => { return js.Value.bool(p.opening.shared) }
-        .IsModule => { return js.Value.bool(p.opening.module) }
+        .IsWorker => { return js.Value.bool(p.opening[0].kind == .Worker) }
+        .IsShared => { return js.Value.bool(p.opening[0].shared) }
+        .IsModule => { return js.Value.bool(p.opening[0].module) }
         .PassError => {
             let (line, column) = (js.to_uint32(mut p, p.vm.arg(a, 2))?, js.to_uint32(mut p, p.vm.arg(a, 3))?)
             pass_error(mut p, page.Message { level: .Error, text: text_arg(mut p, a, 0)?, url: text_arg(mut p, a, 1)?, line, column })
         }
         .IsForbidden => { return js.Value.bool(is_forbidden(p, text_arg(mut p, a, 0)?)) }
-        .CloseSelf => { p.web.api.closing = true }
+        .CloseSelf => { p.web.api[0].closing = true }
         .IsGone => { return js.Value.bool(!page.is_held(p, p.realm)) }
         .Compile => {
             let (text, address) = (if x.is_obj() { text_of(mut p, x)? } else { text_arg(mut p, a, 0)? }, text_arg(mut p, a, 1)?)
@@ -306,7 +306,7 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
         .WindowAround => { return js.Value.int(window_around(p, js.to_uint32(mut p, x)?).to_u64()) }
         .FrameIn => {
             let id = js.to_uint32(mut p, x)?
-            if a.len < 2 { return js.Value.int(if place_of_frames(p, id) is .Some(i) { p.web.api.far_frames[i].1.len() } else { 0 }) }
+            if a.len < 2 { return js.Value.int(if place_of_frames(p, id) is .Some(i) { p.web.api[0].far_frames[i].1.len() } else { 0 }) }
             let key = text_arg(mut p, a, 1)?
             return if frame_in(p, id, key) is .Some(found) { js.Value.int(found.to_u64()) } else { js.UNDEFINED }
         }
@@ -318,12 +318,12 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             let id = js.to_uint32(mut p, x)?
             return p.vm.add_obj(js.NO_OBJECT, .Host { class: TAB, id }, js.EXTENSIBLE).value()
         }
-        .KnownWindow => { return if p.web.api.windows_known.get_cloned(js.to_uint32(mut p, x)?) is .Some((o, false)) { o.value() } else { js.UNDEFINED } }
+        .KnownWindow => { return if p.web.api[0].windows_known.get_cloned(js.to_uint32(mut p, x)?) is .Some((o, false)) { o.value() } else { js.UNDEFINED } }
         .StandFor => {
             let (id, proxy) = (js.to_uint32(mut p, x)?, p.vm.arg(a, 1).obj_or_none())
-            let o = if p.web.api.windows_known.get_cloned(id) is .Some((old, _)) { old } else { proxy }
+            let o = if p.web.api[0].windows_known.get_cloned(id) is .Some((old, _)) { old } else { proxy }
             if o != proxy { p.vm.trade(o, proxy) }
-            p.web.api.windows_known.insert(id, (o, false))
+            p.web.api[0].windows_known.insert(id, (o, false))
             return o.value()
         }
         .Caller => {
@@ -372,7 +372,7 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
             let input: page.In = if kind == 3.0 && finger == 0 { .MouseLeft } else {
                 .Mouse(page.Mouse {
                     kind: page.MouseKind.at(kind.to_u64()), x: px, y: py, button: number_arg(p, a, 4).to_u8(),
-                    buttons: number_arg(p, a, 5).to_u8(), clicks: number_arg(p, a, 6).to_u8(), mods: number_arg(p, a, 7).to_u8(), far_x: number_arg(p, a, 8) - px, far_y: number_arg(p, a, 9) - py, finger, time: js.to_uint32(mut p, p.vm.arg(a, 11))?, pen: p.web.input.pen,
+                    buttons: number_arg(p, a, 5).to_u8(), clicks: number_arg(p, a, 6).to_u8(), mods: number_arg(p, a, 7).to_u8(), far_x: number_arg(p, a, 8) - px, far_y: number_arg(p, a, 9) - py, finger, time: js.to_uint32(mut p, p.vm.arg(a, 11))?, pen: p.web.input[0].pen,
                 })
             }
             p.out.push(.ChildInput { id, input: input.packed() })
@@ -396,7 +396,7 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
         }
         .KeyToFrame => {
             let id = p.frame_in(node_of(p, x)) ?? return js.UNDEFINED
-            p.web.input.owes = 0
+            p.web.input[0].owes = 0
             p.out.push(.ChildInput { id, input: page.In.packed(.Key(page.KeyPress {
                 down: p.vm.to_bool(p.vm.arg(a, 1)), key: text_arg(mut p, a, 2)?, code: text_arg(mut p, a, 3)?, text: text_arg(mut p, a, 4)?,
                 mods: number_arg(p, a, 5).to_u8(), repeat: p.vm.to_bool(p.vm.arg(a, 6)), ask: number_arg(p, a, 7).to_u32(), caps: p.vm.to_bool(p.vm.arg(a, 8)),
@@ -410,7 +410,7 @@ priv fn remote_help(mut p: page.Page, f: RemoteHelper, a: js.Args) -> js.Value f
         .PasteToFrame => {
             let id = p.frame_in(node_of(p, x)) ?? return js.UNDEFINED
             let image = bytes_in(p, p.vm.arg(a, 4)) ?? []
-            p.out.push(.ChildInput { id, input: page.In.packed(.Paste(page.Clip { text: text_arg(mut p, a, 1)?, html: text_arg(mut p, a, 2)?, is_plain: p.vm.to_bool(p.vm.arg(a, 3)), image, files: std.mem.take(mut p.web.input.uploads), rtf: text_arg(mut p, a, 5)? })) })
+            p.out.push(.ChildInput { id, input: page.In.packed(.Paste(page.Clip { text: text_arg(mut p, a, 1)?, html: text_arg(mut p, a, 2)?, is_plain: p.vm.to_bool(p.vm.arg(a, 3)), image, files: std.mem.take(mut p.web.input[0].uploads), rtf: text_arg(mut p, a, 5)? })) })
         }
     }
     js.UNDEFINED
@@ -434,10 +434,10 @@ priv fn ports_in(mut p: page.Page, list: js.Value) -> Vec<u32> fails { js.Throw 
 priv fn top_window(mut p: page.Page) -> js.Value {
     let (_, realm) = p.way_out(p.realm)
     let last = p.of_realm(realm)
-    if last.opening.kind != .Frame { return p.vm.global_of(realm).value() }
-    if last.opening.near_top is .Some(n) && p.has_number(n) {
+    if last.opening[0].kind != .Frame { return p.vm.global_of(realm).value() }
+    if last.opening[0].near_top is .Some(n) && p.has_number(n) {
         let up = p.of_number(n)
-        if up.realm != realm && up.opening.kind == .Page && page_origin(up) == page_origin(last) { return p.vm.global_of(up.realm).value() }
+        if up.realm != realm && up.opening[0].kind == .Page && page_origin(up) == page_origin(last) { return p.vm.global_of(up.realm).value() }
     }
     window_elsewhere(mut p, realm, true)
 }
@@ -447,10 +447,10 @@ priv fn top_window(mut p: page.Page) -> js.Value {
 // shortcut: `parent[0]` is still the object of the page around, if that lives here and the frame doesn't, translate that as well once a website compares it
 priv fn window_elsewhere(mut p: page.Page, realm: u8, is_top: bool) -> js.Value {
     let (home, asks) = (p.realm, p.way_out(p.vm.caller_realm()).1)
-    let (window, top) = (p.of_realm(realm).opening.window, p.of_realm(realm).opening.top)
-    let is_other = asks != realm && top != 0 && p.of_realm(asks).opening.top == top
+    let (window, top) = (p.of_realm(realm).opening[0].window, p.of_realm(realm).opening[0].top)
+    let is_other = asks != realm && top != 0 && p.of_realm(asks).opening[0].top == top
     js.turn(mut p, if is_other { asks } else { realm })
-    let found = if is_other && !is_top { window_object(mut p, window_around(p, window)) } else { part_value(mut p, "remotes", if is_top && p.opening.is_deep { "top" } else { "parent" }) }
+    let found = if is_other && !is_top { window_object(mut p, window_around(p, window)) } else { part_value(mut p, "remotes", if is_top && p.opening[0].is_deep { "top" } else { "parent" }) }
     js.turn(mut p, home)
     found
 }
@@ -478,7 +478,7 @@ priv fn page_under(mut p: page.Page, x: f32, y: f32) -> js.Value {
         x = at.x
         y = at.y
     }
-    let is_above = p.opening.kind == .Page && (x < 0.0 || y < 0.0)
+    let is_above = p.opening[0].kind == .Page && (x < 0.0 || y < 0.0)
     let is_there = p.vm.realm == home || x >= 0.0 && y >= 0.0 && x < p.view.width && y < p.view.height
     while is_there {
         let n = hit_at(mut p, x, y).node
@@ -556,13 +556,13 @@ priv fn become_worker(mut p: page.Page) {
     for name in NOT_IN_WORKERS.split(" ") { hide_global(mut p, name) }
     for x in EVENT_CLASSES { if !has_word(WORKER_EVENTS, x.name) { hide_global(mut p, x.name) } }
     // Service workers have no other way to their cookies.
-    for x in PARTS { if x.document && !(x.name == "cookies" && p.opening.worker != 0) { for name in x.globals.split_whitespace() { hide_global(mut p, name) } } }
+    for x in PARTS { if x.document && !(x.name == "cookies" && p.opening[0].worker != 0) { for name in x.globals.split_whitespace() { hide_global(mut p, name) } } }
     // Scripts ask whether there is `onmessage` to know which kind they are in. `script/remotes.blood` has the handlers of Workers.
     for types in [HANDLERS, WINDOW_HANDLERS] { for type in types.split(" ") { hide_global(mut p, "on${type.ascii_lower_str()}") } }
-    if p.opening.shared || p.opening.worker != 0 { for name in ["postMessage", "FileSystemSyncAccessHandle", "RTCEncodedVideoFrame", "RTCEncodedAudioFrame", "RTCRtpScriptTransformer", "RTCTransformEvent", "KeyFrameRequestEvent"] { hide_global(mut p, name) } }
-    if p.opening.shared || p.opening.worker != 0 { for part in ["frames", "coders", "stills"] { for name in PARTS[find_part(part) ?? 0].globals.split_whitespace() { hide_global(mut p, name) } } }
-    if p.opening.worker != 0 { for name in ["close", "Worker", "XMLHttpRequest", "XMLHttpRequestUpload", "XMLHttpRequestEventTarget", "FileReaderSync", "CookieChangeEvent"] { hide_global(mut p, name) } }
-    let own = part_proto(mut p, if p.opening.worker != 0 { "serviceworker" } else { "worker" }, "Scope")
+    if p.opening[0].shared || p.opening[0].worker != 0 { for name in ["postMessage", "FileSystemSyncAccessHandle", "RTCEncodedVideoFrame", "RTCEncodedAudioFrame", "RTCRtpScriptTransformer", "RTCTransformEvent", "KeyFrameRequestEvent"] { hide_global(mut p, name) } }
+    if p.opening[0].shared || p.opening[0].worker != 0 { for part in ["frames", "coders", "stills"] { for name in PARTS[find_part(part) ?? 0].globals.split_whitespace() { hide_global(mut p, name) } } }
+    if p.opening[0].worker != 0 { for name in ["close", "Worker", "XMLHttpRequest", "XMLHttpRequestUpload", "XMLHttpRequestEventTarget", "FileReaderSync", "CookieChangeEvent"] { hide_global(mut p, name) } }
+    let own = part_proto(mut p, if p.opening[0].worker != 0 { "serviceworker" } else { "worker" }, "Scope")
     p.vm.replace_proto(p.vm.global, own)
     let shared = part_proto(mut p, "worker", "WorkerGlobalScope")
     for name in OF_WORKERS.split(" ") {
@@ -580,18 +580,18 @@ priv fn become_worker(mut p: page.Page) {
 }
 
 /// Whoever started this Worker hears of what nobody caught here. The pages that share one don't.
-fn pass_error(mut p: page.Page, m: page.Message) { if p.opening.kind == .Worker && !p.opening.shared { p.out.push(.Threw { message: m.clone(), over: false }) } }
+fn pass_error(mut p: page.Page, m: page.Message) { if p.opening[0].kind == .Worker && !p.opening[0].shared { p.out.push(.Threw { message: m.clone(), over: false }) } }
 
 priv fn hide_global(mut p: page.Page, name: str) {
     let k = p.vm.key(name)
-    let _ = p.web.api.lazy.remove(k.bits)
+    let _ = p.web.api[0].lazy.remove(k.bits)
     let slot = p.vm.find_slot(p.vm.objs[p.vm.global.id].shape, k)
     if slot != js.NO_SLOT { p.vm.remove_prop(p.vm.global, slot) }
 }
 
 /// Whether the frame around this page forbids something: `allow-scripts`, `allow-forms` and so on.
 pub fn is_forbidden(p: page.Page, word: str) -> bool {
-    if p.opening.costume.is_mute && word == "allow-scripts" { return true }
-    let .Some(words) = p.opening.sandbox else { return false }
+    if p.opening[0].costume.is_mute && word == "allow-scripts" { return true }
+    let .Some(words) = p.opening[0].sandbox else { return false }
     !has_word(words.ascii_lower_str(), word)
 }

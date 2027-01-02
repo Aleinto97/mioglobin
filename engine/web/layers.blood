@@ -22,7 +22,7 @@ pub struct Menu {
 
 /// The control, the choice that keys went to, and the box. A suggestion shows in its row, not in the hidden `<datalist>`.
 pub fn open_list(p: page.Page) -> (dom.NodeId, dom.NodeId, dom.NodeId) {
-    let m: view Menu = p.web.input.menu
+    let m: view Menu = p.web.input[0].menu
     let marked: Option<dom.NodeId> = if m.marked is .Some(i) { if p.dom.is_tag(m.select, .Input) { m.rows.get_cloned(i) } else { m.options.get_cloned(i) } } else { .None }
     (m.select, marked ?? dom.NONE, m.box)
 }
@@ -152,7 +152,7 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
             if p.vm.to_bool(p.vm.arg(a, 1)) {
                 add_top(mut p, dom.Top { node: n, kind: .Modal, back, source: dom.NONE })
             } else {
-                p.web.input.backs.insert(n.i, back)
+                p.web.input[0].backs.insert(n.i, back)
             }
             js.UNDEFINED
         }
@@ -160,7 +160,7 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
             let is_inside = p.dom.focus.is_some() && holds_shown(p.dom, n, p.dom.focus)
             let had_focus = is_inside
             p.dom.remove_attr(n, "open")
-            let back = p.web.input.backs.remove(n.i) ?? dom.NONE
+            let back = p.web.input[0].backs.remove(n.i) ?? dom.NONE
             if drop_top(mut p, n) is .Some(t) {
                 back = t.back
                 had_focus = true
@@ -238,7 +238,7 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
         }
         .Topmost => {
             tidy_closers(mut p)
-            let all = p.web.input.closers
+            let all = p.web.input[0].closers
             wrap(mut p, if all.is_empty() { dom.NONE } else { all[all.len() - 1] })
         }
         .ClickedDialog => {
@@ -246,14 +246,14 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
             if p.dom.is_modal(n) && p.dom.has_attr(n, "open") {
                 let r = bounds(mut p, n)
                 let (left, top) = scroll_of(p.dom, p.dom.html())
-                let (x, y) = (p.web.input.x + left, p.web.input.y + top)
+                let (x, y) = (p.web.input[0].x + left, p.web.input[0].y + top)
                 if x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h { return js.NULL }
             }
             wrap(mut p, chain(p.dom, n).find({ x => p.dom.is_tag(x, .Dialog) && p.dom.has_attr(x, "open") }) ?? dom.NONE)
         }
         .LastDialog => {
             let last = dom.NONE
-            for x in p.web.input.closers { if p.dom.is_tag(x, .Dialog) && p.dom.is_connected(x) && p.dom.has_attr(x, "open") { last = x } }
+            for x in p.web.input[0].closers { if p.dom.is_tag(x, .Dialog) && p.dom.is_connected(x) && p.dom.has_attr(x, "open") { last = x } }
             wrap(mut p, last)
         }
         .ClosedBy => text_value(mut p, closed_by(p.dom, n))
@@ -278,7 +278,7 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
         .OpenMenu => js.Value.bool(open_menu(mut p, n))
         .MenuValue => {
             let row = js.to_uint32(mut p, p.vm.arg(a, 0))?.to_u64()
-            text_value(mut p, p.dom.value(p.web.input.menu.options.get_cloned(row) ?? dom.NONE))
+            text_value(mut p, p.dom.value(p.web.input[0].menu.options.get_cloned(row) ?? dom.NONE))
         }
         .PutTyped => {
             let text = text_arg(mut p, a, 1)?
@@ -291,33 +291,33 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
         }
         .MenuOwner => {
             // It may have left the page.
-            if !p.dom.top.any({ t => t.kind == .Menu }) { p.web.input.menu = Menu {} }
-            wrap(mut p, p.web.input.menu.select)
+            if !p.dom.top.any({ t => t.kind == .Menu }) { p.web.input[0].menu = Menu {} }
+            wrap(mut p, p.web.input[0].menu.select)
         }
         .MenuRow => {
             for x in chain(p.dom, n) {
-                if p.web.input.menu.rows.find_index({ r => r == x }) is .Some(i) { return if p.dom.is_disabled(p.web.input.menu.options[i]) { js.Value.num(-2.0) } else { js.Value.int(i) } }
-                if x == p.web.input.menu.box { return js.Value.num(-2.0) }
+                if p.web.input[0].menu.rows.find_index({ r => r == x }) is .Some(i) { return if p.dom.is_disabled(p.web.input[0].menu.options[i]) { js.Value.num(-2.0) } else { js.Value.int(i) } }
+                if x == p.web.input[0].menu.box { return js.Value.num(-2.0) }
             }
             js.Value.num(-1.0)
         }
         .MarkRow => {
             let i = js.to_uint32(mut p, p.vm.arg(a, 0))?.to_u64()
             mark_row(mut p, .Some(i))
-            if p.vm.to_bool(p.vm.arg(a, 1)) && p.web.input.menu.options.get_cloned(i) is .Some(o) {
-                p.dom.led = [p.web.input.menu.select, o]
-                p.dom.touch_control(p.web.input.menu.select)
+            if p.vm.to_bool(p.vm.arg(a, 1)) && p.web.input[0].menu.options.get_cloned(i) is .Some(o) {
+                p.dom.led = [p.web.input[0].menu.select, o]
+                p.dom.touch_control(p.web.input[0].menu.select)
             }
             js.UNDEFINED
         }
         .MarkNext => {
-            let (by, all) = (js.to_int32(mut p, p.vm.arg(a, 0))?.to_i64(), p.web.input.menu.rows.len().to_i64())
+            let (by, all) = (js.to_int32(mut p, p.vm.arg(a, 0))?.to_i64(), p.web.input[0].menu.rows.len().to_i64())
             if all == 0 { return js.UNDEFINED }
-            let now = if p.web.input.menu.marked is .Some(i) { i.to_i64() } else if by > 0 { -1 } else { 0 }
+            let now = if p.web.input[0].menu.marked is .Some(i) { i.to_i64() } else if by > 0 { -1 } else { 0 }
             mark_row(mut p, .Some(((now + by % all + all) % all).to_u64()))
             js.UNDEFINED
         }
-        .MarkedRow => if p.web.input.menu.marked is .Some(i) { js.Value.int(i) } else { js.Value.num(-1.0) }
+        .MarkedRow => if p.web.input[0].menu.marked is .Some(i) { js.Value.int(i) } else { js.Value.num(-1.0) }
         .OptionAt => index_value(option_at(mut p, n, number_arg(p, a, 2)))
         .OptionByKey => {
             let (key, text) = (text_arg(mut p, a, 1)?, text_arg(mut p, a, 2)?)
@@ -327,17 +327,17 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
         .ChooseOption => {
             let i = if other.is_some() { p.dom.options(n).index_of(other) ?? return js.FALSE } else { js.to_uint32(mut p, p.vm.arg(a, 1))?.to_u64() }
             let how = text_arg(mut p, a, 2)?
-            let (select, first, _) = p.web.input.picked
+            let (select, first, _) = p.web.input[0].picked
             if how == "go" {
-                p.web.input.picked = (n, if select == n { first } else { p.dom.options(n).index_of(p.dom.selected_option(n)) ?? i }, i)
+                p.web.input[0].picked = (n, if select == n { first } else { p.dom.options(n).index_of(p.dom.selected_option(n)) ?? i }, i)
                 if p.dom.options(n).get_cloned(i) is .Some(o) { scroll_into_view(mut p, o, "nearest", "nearest", .Now) }
                 return js.FALSE
             }
             // Shift chooses from where it was last chosen without.
             let from = if how is "only" | "also" { i } else if select == n { first } else { p.dom.options(n).index_of(p.dom.selected_option(n)) ?? i }
-            p.web.input.picked = (n, from, i)
-            if how == "also" { p.web.input.chosen_then = [p.dom.is_selected(o) for o in p.dom.options(n)] }
-            let changed = choose_option(mut p.dom, n, from, i, how, p.web.input.chosen_then)
+            p.web.input[0].picked = (n, from, i)
+            if how == "also" { p.web.input[0].chosen_then = [p.dom.is_selected(o) for o in p.dom.options(n)] }
+            let changed = choose_option(mut p.dom, n, from, i, how, p.web.input[0].chosen_then)
             if p.dom.list_size(n) > 1 && p.dom.options(n).get_cloned(i) is .Some(o) { scroll_into_view(mut p, o, "nearest", "nearest", .Now) }
             tell_changes(mut p)
             js.Value.bool(changed)
@@ -368,7 +368,7 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
             let fits = p.dom.nodes[n.i].space == .Html && !p.dom.is_tag(n, .Dialog) || p.dom.is_tag(n, .Svg)
             js.Value.bool(fits && p.dom.is_connected(n) && p.dom.nodes[n.i].doc == dom.DOCUMENT && !p.dom.is_popover_open(n))
         }
-        .MayFill => js.Value.bool(p.opening.may_fill)
+        .MayFill => js.Value.bool(p.opening[0].may_fill)
         .FillScreen => {
             p.out.push(.FullScreen(p.vm.to_bool(p.vm.arg(a, 0))))
             js.UNDEFINED
@@ -379,14 +379,14 @@ priv fn layer_help(mut p: page.Page, f: LayerHelper, a: js.Args) -> js.Value fai
         }
         .RaiseFull => {
             add_top(mut p, dom.Top { node: n, kind: .Full, back: dom.NONE, source: dom.NONE })
-            p.web.input.fills = true
+            p.web.input[0].fills = true
             js.UNDEFINED
         }
         .DropFull => {
             let all = [t.node for t in p.dom.top if t.kind == .Full]
             if n.is_some() && all.len() < 2 { return js.FALSE }
             for x in all { if n.is_none() || x == n { let _ = drop_top(mut p, x) } }
-            p.web.input.fills = n.is_some()
+            p.web.input[0].fills = n.is_some()
             js.TRUE
         }
     }
@@ -504,14 +504,14 @@ fn closed_by(d: dom.Dom, n: dom.NodeId) -> str {
 /// opened before it from closing.
 priv fn tidy_closers(mut p: page.Page) {
     let d: view dom.Dom = p.dom
-    p.web.input.closers = [x for x in p.web.input.closers if d.top.any({ t => t.node == x && t.kind is .Auto | .Hint })
+    p.web.input[0].closers = [x for x in p.web.input[0].closers if d.top.any({ t => t.node == x && t.kind is .Auto | .Hint })
         || d.is_tag(x, .Dialog) && d.is_connected(x) && d.has_attr(x, "open")]
 }
 
 /// `n` opened, so it is what Escape closes first.
 priv fn on_top_for_escape(mut p: page.Page, n: dom.NodeId) {
-    p.web.input.closers.retain { x => x != n }
-    p.web.input.closers.push(n)
+    p.web.input[0].closers.retain { x => x != n }
+    p.web.input[0].closers.push(n)
 }
 
 // --- Elements that attributes name --------------------------------------------------------------
@@ -544,7 +544,7 @@ pub fn name_element(mut p: page.Page, n: dom.NodeId, attr: str, v: js.Value) fai
 /// The elements that a script chose for attributes of `n`, by the attribute's name.
 priv fn chosen_elements(mut p: page.Page, n: dom.NodeId, make: bool) -> js.Object {
     let o = wrap(mut p, n).as_obj()
-    let k = p.web.input.chosen
+    let k = p.web.input[0].chosen
     if p.vm.own_slot(o, k) is .Some(d) { return d.value.as_obj() }
     if !make { return js.NO_OBJECT }
     let all = p.vm.add_obj(js.NO_OBJECT, .Plain, js.EXTENSIBLE)
@@ -683,13 +683,13 @@ priv fn open_menu(mut p: page.Page, select: dom.NodeId) -> bool {
     add_lines(mut p, box, select, last, dom.NONE)
     p.dom.append(root, box)
     let chosen = options.index_of(p.dom.selected_option(select)) ?? 0
-    p.web.input.menu = Menu { select, options: options.clone(), hidden: move hidden, box, rows: move rows, looks: move looks, look: move look }
+    p.web.input[0].menu = Menu { select, options: options.clone(), hidden: move hidden, box, rows: move rows, looks: move looks, look: move look }
     add_top(mut p, dom.Top { node: box, kind: .Menu, back: dom.NONE, source: select })
     // The wheel may still be with the page.
-    p.web.input.rolling = (dom.NONE, 0.0)
+    p.web.input[0].rolling = (dom.NONE, 0.0)
     p.dom.touch(select, .Own)
     for i in 0..options.len() { style_row(mut p, i, false) }
-    if !place_menu(mut p, r.y - top, p.view.height - (r.y - top + r.h)) && p.opening.kind == .Frame {
+    if !place_menu(mut p, r.y - top, p.view.height - (r.y - top + r.h)) && p.opening[0].kind == .Frame {
         let ((x, width), (y, height)) = (seen_part(r.x - left, r.w, 0.0, p.view.width), seen_part(r.y - top, r.h, 0.0, p.view.height))
         p.out.push(.WantsRoom(page.ItemArea { x, y, width, height }))
     }
@@ -714,11 +714,11 @@ priv fn add_lines(mut p: page.Page, box: dom.NodeId, select: dom.NodeId, from: d
 
 /// Puts the open list below its field or, where it doesn't fit there and there is more room, above it. Answers whether it fits.
 priv fn place_menu(mut p: page.Page, above: f32, below: f32) -> bool {
-    let (r, top) = (bounds(mut p, p.web.input.menu.select), scroll_of(p.dom, p.dom.html()).1)
-    let (box, look) = (p.web.input.menu.box, p.web.input.menu.look.clone())
+    let (r, top) = (bounds(mut p, p.web.input[0].menu.select), scroll_of(p.dom, p.dom.html()).1)
+    let (box, look) = (p.web.input[0].menu.box, p.web.input[0].menu.look.clone())
     p.dom.set_attr(box, "style", "$look;top:${r.y - top + r.h}px;max-height:${below.max(60.0)}px")
     // Only a frame can ask for more room than its view has.
-    if above <= below && p.opening.kind != .Frame { return true }
+    if above <= below && p.opening[0].kind != .Frame { return true }
     p.update_layout()
     let high = bounds(mut p, box).h + overflow_of(p, box).1
     if high > below && above > below { p.dom.set_attr(box, "style", "$look;bottom:${p.view.height - (r.y - top)}px;max-height:${above.max(60.0)}px") }
@@ -727,33 +727,33 @@ priv fn place_menu(mut p: page.Page, above: f32, below: f32) -> bool {
 
 /// `In.HangRoom`: the open list has too little room in this frame, so from now on the browser shows it, over everything in the window: `show_hung`.
 pub fn hang_menu(mut p: page.Page, above: f32, below: f32) {
-    if p.web.input.menu.box.is_none() { return }
+    if p.web.input[0].menu.box.is_none() { return }
     if above <= 0.0 && below <= 0.0 { return close_menu(mut p) }
-    p.web.input.menu.hangs = .Some((0.0, 0.0, page.Small {}))
+    p.web.input[0].menu.hangs = .Some((0.0, 0.0, page.Small {}))
     let _ = place_menu(mut p, above, below)
     // In the frame it was scrolled to what is chosen, which may show at the beginning now.
-    let (box, marked) = (p.web.input.menu.box, p.web.input.menu.marked)
+    let (box, marked) = (p.web.input[0].menu.box, p.web.input[0].menu.marked)
     scroll_to(mut p, box, 0.0, 0.0, .Now)
     mark_row(mut p, marked)
 }
 
 /// The box of the list that the browser shows, so that this frame doesn't.
 pub fn hung_list(p: page.Page) -> Option<layout.BoxId> {
-    let b = if p.web.input.menu.hangs.is_some() { box_of(p, p.web.input.menu.box) } else { layout.NO_BOX }
+    let b = if p.web.input[0].menu.hangs.is_some() { box_of(p, p.web.input[0].menu.box) } else { layout.NO_BOX }
     if b.is_some() { .Some(b) } else { .None }
 }
 
 /// Gives the browser the picture of the list that hangs out of this frame, if it is another one by now.
 pub fn show_hung(mut p: page.Page) {
-    if p.web.input.menu.hangs.is_none() { return }
-    let (box, select) = (p.web.input.menu.box, p.web.input.menu.select)
+    if p.web.input[0].menu.hangs.is_none() { return }
+    let (box, select) = (p.web.input[0].menu.box, p.web.input[0].menu.select)
     let (r, field, (left, top)) = (bounds(mut p, box), bounds(mut p, select), scroll_of(p.dom, p.dom.html()))
     let (shot, b) = p.capture(box, std.f32.INFINITY, page.MOST_HELD.to_f32() - 2.0)
     let (x, y) = (r.x - left + shot.area.left, r.y - top + shot.area.top)
-    if p.web.input.menu.hangs is .Some((at, down, was)) && at == x && down == y && was.across == b.width && was.pixels == b.pixels { return }
+    if p.web.input[0].menu.hangs is .Some((at, down, was)) && at == x && down == y && was.across == b.width && was.pixels == b.pixels { return }
     let look = page.Small { across: b.width, pixels: move b.pixels }
     p.out.push(.Hangs { above: r.y < field.y, x, y, width: shot.area.right - shot.area.left, look: look.clone() })
-    p.web.input.menu.hangs = .Some((x, y, move look))
+    p.web.input[0].menu.hangs = .Some((x, y, move look))
 }
 
 /// Whether the page hides an option, or the group around it.
@@ -763,7 +763,7 @@ priv fn is_hidden_option(p: page.Page, o: dom.NodeId) -> bool {
 }
 
 pub fn close_menu(mut p: page.Page) {
-    let menu = std.mem.replace(mut p.web.input.menu, Menu {})
+    let menu = std.mem.replace(mut p.web.input[0].menu, Menu {})
     if menu.select.is_none() { return }
     p.dom.led = [dom.NONE; 2]
     let _ = drop_top(mut p, menu.box)
@@ -775,22 +775,22 @@ pub fn close_menu(mut p: page.Page) {
 }
 
 priv fn mark_row(mut p: page.Page, to: Option<u64>) {
-    let old = std.mem.replace(mut p.web.input.menu.marked, to)
+    let old = std.mem.replace(mut p.web.input[0].menu.marked, to)
     if old is .Some(i) { style_row(mut p, i, false) }
-    if to is .Some(i) && i < p.web.input.menu.rows.len() {
+    if to is .Some(i) && i < p.web.input[0].menu.rows.len() {
         style_row(mut p, i, true)
         // Nothing around the frame has to scroll for what hangs out of it.
-        scroll_into_view(mut p, p.web.input.menu.rows[i], "nearest", "nearest", .Now, p.web.input.menu.hangs.is_some())
+        scroll_into_view(mut p, p.web.input[0].menu.rows[i], "nearest", "nearest", .Now, p.web.input[0].menu.hangs.is_some())
     }
 }
 
 priv fn style_row(mut p: page.Page, i: u64, marked: bool) {
-    if i >= p.web.input.menu.rows.len() { return }
-    let row = p.web.input.menu.rows[i]
-    if p.web.input.menu.hidden[i] { return p.dom.set_attr(row, "style", "display:none") }
-    if p.dom.is_tag(p.web.input.menu.select, .Input) { p.dom.set_attr(row, "aria-selected", if marked { "true" } else { "false" }) }
-    let look = p.web.input.menu.looks.get_cloned(i) ?? "padding:2px 8px"
-    p.dom.set_attr(row, "style", if marked && !p.dom.is_disabled(p.web.input.menu.options[i]) { "$look;background:SelectedItem;color:SelectedItemText" } else { look })
+    if i >= p.web.input[0].menu.rows.len() { return }
+    let row = p.web.input[0].menu.rows[i]
+    if p.web.input[0].menu.hidden[i] { return p.dom.set_attr(row, "style", "display:none") }
+    if p.dom.is_tag(p.web.input[0].menu.select, .Input) { p.dom.set_attr(row, "aria-selected", if marked { "true" } else { "false" }) }
+    let look = p.web.input[0].menu.looks.get_cloned(i) ?? "padding:2px 8px"
+    p.dom.set_attr(row, "style", if marked && !p.dom.is_disabled(p.web.input[0].menu.options[i]) { "$look;background:SelectedItem;color:SelectedItemText" } else { look })
 }
 
 /// How the open list shows an option or the title of a group: in the colours and letters that the page gives it, as in Chrome, and with so much room above, below and before it.
@@ -829,13 +829,13 @@ priv fn option_at(mut p: page.Page, select: dom.NodeId, y: f32) -> Option<u64> {
 
 /// The option that a key leads to from the one that is chosen, or marked in the open menu.
 priv fn option_by_key(mut p: page.Page, select: dom.NodeId, key: str, text: str) -> Option<u64> {
-    let is_open = p.web.input.menu.select == select
-    let all = if is_open { p.web.input.menu.options.clone() } else { p.dom.options(select) }
+    let is_open = p.web.input[0].menu.select == select
+    let all = if is_open { p.web.input[0].menu.options.clone() } else { p.dom.options(select) }
     let usable: Vec<u64> = []
-    for i in 0..all.len() { if !p.dom.is_disabled(all[i]) && !(if is_open { p.web.input.menu.hidden[i] } else { is_hidden_option(p, all[i]) }) { usable.push(i) } }
+    for i in 0..all.len() { if !p.dom.is_disabled(all[i]) && !(if is_open { p.web.input[0].menu.hidden[i] } else { is_hidden_option(p, all[i]) }) { usable.push(i) } }
     if usable.is_empty() { return .None }
-    let (picked, _, end) = p.web.input.picked
-    let now: Option<u64> = if is_open { p.web.input.menu.marked } else if picked == select && end < all.len() && (p.dom.has_attr(select, "multiple") || p.dom.is_selected(all[end])) { .Some(end) } else { (try all.index_of(p.dom.selected_of(select, all))).ok() }
+    let (picked, _, end) = p.web.input[0].picked
+    let now: Option<u64> = if is_open { p.web.input[0].menu.marked } else if picked == select && end < all.len() && (p.dom.has_attr(select, "multiple") || p.dom.is_selected(all[end])) { .Some(end) } else { (try all.index_of(p.dom.selected_of(select, all))).ok() }
     let at: Option<u64> = if now is .Some(i) { usable.find_index({ u => u == i }) } else { .None }
     let last = usable.len() - 1
     let size = p.dom.list_size(select)
@@ -856,7 +856,7 @@ priv fn option_by_key(mut p: page.Page, select: dom.NodeId, key: str, text: str)
     if text == "" { return .None }
     let wanted = typed_lately(mut p, text)
     // No text begins with a space.
-    if wanted == " " { p.web.input.typed = "" }
+    if wanted == " " { p.web.input[0].typed = "" }
     let is_same = wanted == text.lower()
     let from = if at is .Some(i) { if is_same { i + 1 } else { i } } else { 0 }
     for k in 0..usable.len() {
@@ -923,10 +923,10 @@ priv fn option_from(mut p: page.Page, option: dom.NodeId, key: str, text: str) -
 
 /// The letters typed in one go, which look for a name that starts with them. The same letter again goes on to the next such name.
 priv fn typed_lately(mut p: page.Page, text: str) -> str {
-    if p.vm.now - p.web.input.typed_at > 1000.0 { p.web.input.typed = "" }
-    p.web.input.typed_at = p.vm.now
-    p.web.input.typed.push(text.lower())
-    let typed = p.web.input.typed.clone()
+    if p.vm.now - p.web.input[0].typed_at > 1000.0 { p.web.input[0].typed = "" }
+    p.web.input[0].typed_at = p.vm.now
+    p.web.input[0].typed.push(text.lower())
+    let typed = p.web.input[0].typed.clone()
     if typed.replace(text.lower(), "") == "" { text.lower() } else { typed }
 }
 

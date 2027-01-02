@@ -115,7 +115,7 @@ pub fn Sheets.new() -> Sheets { Sheets { known: Map.new(), of_node: Map.new(), l
 /// Gives a `<style>` or `<link>` its stylesheet. The page calls it with what it loaded. `secret`: scripts must not look into it.
 pub fn set_sheet(mut p: page.Page, n: dom.NodeId, source: str, base: str, secret: bool = false) {
     forget_sheet(mut p, n)
-    if secret { p.web.sheets.foreign.insert(n.i) } else { let _ = p.web.sheets.foreign.remove(n.i) }
+    if secret { p.web.sheets[0].foreign.insert(n.i) } else { let _ = p.web.sheets[0].foreign.remove(n.i) }
     p.css.base = base_address(p)
     p.css.add_sheet(mut p.dom, n, source, base)
 }
@@ -124,22 +124,22 @@ pub fn set_sheet(mut p: page.Page, n: dom.NodeId, source: str, base: str, secret
 pub fn give_kept_sheet(mut p: page.Page, n: dom.NodeId, ask: str) -> bool {
     let .Some(secret) = p.css.cascade[0].give_kept(p.dom, n, ask, p.now) else { return false }
     forget_sheet(mut p, n)
-    if secret { p.web.sheets.foreign.insert(n.i) } else { let _ = p.web.sheets.foreign.remove(n.i) }
+    if secret { p.web.sheets[0].foreign.insert(n.i) } else { let _ = p.web.sheets[0].foreign.remove(n.i) }
     true
 }
 
 /// Takes the stylesheet of a `<style>` or `<link>` away, if it has one.
 pub fn drop_sheet(mut p: page.Page, n: dom.NodeId) {
-    if p.web.sheets.of_node.remove(n.i) is .Some(number) && p.web.sheets.known.get_cloned(number) is .Some(i) {
+    if p.web.sheets[0].of_node.remove(n.i) is .Some(number) && p.web.sheets[0].known.get_cloned(number) is .Some(i) {
         // A script has it, and may go on with it.
         p.css.cascade[0].sheets[i].users += 1
     }
-    let _ = p.web.sheets.addresses.remove(n.i)
+    let _ = p.web.sheets[0].addresses.remove(n.i)
     p.css.remove_sheet(n)
 }
 
 priv fn forget_sheet(mut p: page.Page, n: dom.NodeId) {
-    if p.web.sheets.of_node.remove(n.i) is .Some(number) { let _ = p.web.sheets.known.remove(number) }
+    if p.web.sheets[0].of_node.remove(n.i) is .Some(number) { let _ = p.web.sheets[0].known.remove(number) }
 }
 
 /// Reads the `<style>` elements that came, went or changed. Answers which have a new sheet.
@@ -155,7 +155,7 @@ priv fn read_styles(mut p: page.Page) -> Vec<dom.NodeId> {
             let is_let = in_own_tree(p, n) || p.allows(page.PolicyAsk { directive: "style-src-attr", text: p.dom.attr_or_empty(n, "style"), node: n })
             p.dom.nodes[n.i].flags |= if is_let { dom.STYLE_FINE } else { dom.STYLE_OFF }
         }
-        if p.dom.tag_name(n) != "style" || p.loader.parser.fills(n) || p.web.api.writings.any({ w => w.parser.fills(n) }) { continue }
+        if p.dom.tag_name(n) != "style" || p.loader[0].parser.fills(n) || p.web.api[0].writings.any({ w => w.parser.fills(n) }) { continue }
         let known = p.css.cascade[0].owned.find_index { o => o.node == n }
         let type = p.dom.attr_or_empty(n, "type")
         if !p.dom.is_connected(n) || type != "" && !type.eq_ignore_ascii_case("text/css") {
@@ -164,9 +164,9 @@ priv fn read_styles(mut p: page.Page) -> Vec<dom.NodeId> {
         }
         let text = own_text(p.dom, n)
         if text != "" && !p.policies.is_empty() && !in_own_tree(p, n) {
-            if p.web.sheets.refused.get_cloned(n.i) == .Some(text.clone()) { continue }
+            if p.web.sheets[0].refused.get_cloned(n.i) == .Some(text.clone()) { continue }
             if !p.allows(page.PolicyAsk { directive: "style-src-elem", text: text.clone(), nonce: p.nonce_of(n), node: n }) {
-                p.web.sheets.refused.insert(n.i, text.clone())
+                p.web.sheets[0].refused.insert(n.i, text.clone())
                 if known.is_some() { drop_sheet(mut p, n) }
                 let el = wrap(mut p, n)
                 fire_later(mut p, el, "error", js.UNDEFINED)
@@ -219,18 +219,18 @@ pub fn sheet_object(mut p: page.Page, text: str, address: str) -> js.Value fails
 
 /// The number for a sheet that has none yet.
 priv fn number_sheet(mut p: page.Page, i: u32) -> u32 {
-    p.web.sheets.last += 1
-    p.web.sheets.known.insert(p.web.sheets.last, i)
-    p.web.sheets.last
+    p.web.sheets[0].last += 1
+    p.web.sheets[0].known.insert(p.web.sheets[0].last, i)
+    p.web.sheets[0].last
 }
 
 priv fn sheet_of(mut p: page.Page, n: dom.NodeId) -> u32 {
     if is_unseen(p.dom, p.dom.root(n)) { return loose_sheet(mut p, n) }
-    if p.web.sheets.of_node.get_cloned(n.i) is .Some(number) { return number }
+    if p.web.sheets[0].of_node.get_cloned(n.i) is .Some(number) { return number }
     let i = own_sheet(mut p, n) ?? return 0
     let number = number_sheet(mut p, i)
-    p.web.sheets.of_node.insert(n.i, number)
-    if p.web.sheets.foreign.contains(n.i) { p.web.sheets.secret.insert(number) }
+    p.web.sheets[0].of_node.insert(n.i, number)
+    if p.web.sheets[0].foreign.contains(n.i) { p.web.sheets[0].secret.insert(number) }
     number
 }
 
@@ -241,7 +241,7 @@ priv fn is_unseen(d: dom.Dom, root: dom.NodeId) -> bool { root != dom.DOCUMENT &
 priv fn loose_sheet(mut p: page.Page, n: dom.NodeId) -> u32 {
     if p.dom.tag_name(n) != "style" { return 0 }
     let text = own_text(p.dom, n)
-    if p.web.sheets.loose.get_cloned(n.i) is .Some((number, known)) && known == text { return number }
+    if p.web.sheets[0].loose.get_cloned(n.i) is .Some((number, known)) && known == text { return number }
     // The first sheets are the browser's own.
     if p.css.cascade[0].sheets.is_empty() { p.update_styles() }
     let changed = p.css.cascade[0].changed
@@ -250,7 +250,7 @@ priv fn loose_sheet(mut p: page.Page, n: dom.NodeId) -> u32 {
     p.css.cascade[0].sheets[i].users = 1
     p.css.cascade[0].changed = changed
     let number = number_sheet(mut p, i)
-    p.web.sheets.loose.insert(n.i, (number, text))
+    p.web.sheets[0].loose.insert(n.i, (number, text))
     number
 }
 
@@ -296,7 +296,7 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
     let x = p.vm.arg(a, 0)
     match f {
         .SheetOf => js.Value.int(sheet_of(mut p, node_of(p, x)).to_u64())
-        .SheetAddress => text_value(mut p, p.web.sheets.addresses.get_cloned(node_of(p, x).i) ?? "")
+        .SheetAddress => text_value(mut p, p.web.sheets[0].addresses.get_cloned(node_of(p, x).i) ?? "")
         .SheetOwners => {
             let stamp = sheets_stamp(p)
             if p.vm.arg(a, 1) == stamp { return js.UNDEFINED }
@@ -331,7 +331,7 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
         .FillSheet => {
             let number = js.to_uint32(mut p, x)?
             let text = text_arg(mut p, a, 1)?
-            let i = p.web.sheets.known.remove(number) ?? return x
+            let i = p.web.sheets[0].known.remove(number) ?? return x
             fill_sheet(mut p, i, text)
             js.Value.int(number_sheet(mut p, i).to_u64())
         }
@@ -341,14 +341,14 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
             let numbers = p.vm.objs[p.vm.arg(a, 1).obj_or_none().id].items.clone()
             p.css.cascade[0].owned.retain { o => o.node != root }
             for v in numbers {
-                let i = p.web.sheets.known.get_cloned(js.to_uint32(mut p, v)?) ?? continue
+                let i = p.web.sheets[0].known.get_cloned(js.to_uint32(mut p, v)?) ?? continue
                 p.css.cascade[0].owned.push(css.Owned { node: root, sheet: i, media: "", on: true })
             }
             p.css.cascade[0].changed = true
             js.UNDEFINED
         }
         .SheetOff => {
-            let i = p.web.sheets.known.get_cloned(js.to_uint32(mut p, x)?) ?? return js.FALSE
+            let i = p.web.sheets[0].known.get_cloned(js.to_uint32(mut p, x)?) ?? return js.FALSE
             if a.len > 1 { turn_sheet(mut p, i, p.vm.to_bool(p.vm.arg(a, 1))) }
             js.Value.bool(p.css.cascade[0].sheets[i].off)
         }
@@ -448,9 +448,9 @@ priv fn sheet_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fai
         .FontsHere => {
             if p.fonts.awaited > 0 { p.ask_fonts() }
             if p.now >= p.fonts_due() { p.fonts.awaited = 0 }
-            p.web.api.awaits_fonts = p.fonts.awaited > 0
-            if p.web.api.awaits_fonts { return js.UNDEFINED }
-            p.web.api.pauses = 0
+            p.web.api[0].awaits_fonts = p.fonts.awaited > 0
+            if p.web.api[0].awaits_fonts { return js.UNDEFINED }
+            p.web.api[0].pauses = 0
             js.TRUE
         }
         _ => rule_help(mut p, f, a)?
@@ -466,8 +466,8 @@ pub fn font_came(mut p: page.Page, id: Option<u32>) {
 /// The helpers that take a sheet and a rule. Where there is no such thing they answer `undefined`.
 priv fn rule_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fails { js.Throw } {
     let number = js.to_uint32(mut p, p.vm.arg(a, 0))?
-    if p.web.sheets.secret.contains(number) { fail dom_error(mut p, "SecurityError", "Failed to read the 'cssRules' property from 'CSSStyleSheet': Cannot access rules") }
-    let i = p.web.sheets.known.get_cloned(number) ?? return js.UNDEFINED
+    if p.web.sheets[0].secret.contains(number) { fail dom_error(mut p, "SecurityError", "Failed to read the 'cssRules' property from 'CSSStyleSheet': Cannot access rules") }
+    let i = p.web.sheets[0].known.get_cloned(number) ?? return js.UNDEFINED
     let r = js.to_uint32(mut p, p.vm.arg(a, 1))?
     if r == css.NO_RULE && !(f is .Rules | .InsertRule | .DeleteRule) || r != css.NO_RULE && r >= p.css.cascade[0].sheets[i].rules.len() { return js.UNDEFINED }
     match f {
@@ -510,7 +510,7 @@ priv fn rule_help(mut p: page.Page, f: SheetHelper, a: js.Args) -> js.Value fail
             let (sheet, address) = (p.css.cascade[0].imports[import].sheet, css.address_of(p.css.cascade[0].imports[import].url).to_owned())
             if sheet == css.NOTHING { return js.UNDEFINED }
             let number = number_sheet(mut p, sheet)
-            if p.web.sheets.foreign_imports.contains(import) { p.web.sheets.secret.insert(number) }
+            if p.web.sheets[0].foreign_imports.contains(import) { p.web.sheets[0].secret.insert(number) }
             let parts: Vec<js.Value> = [js.Value.int(number.to_u64()), text_value(mut p, address)]
             p.vm.new_array(move parts).value()
         }
@@ -728,13 +728,13 @@ priv fn set_rule_head(mut p: page.Page, i: u32, r: u32, text: str) -> bool {
 
 /// Another one whenever the declarations of a style rule may be others. Nothing for the other kinds of rules.
 priv fn rule_mark(p: page.Page, sheet: u32, r: u32) -> Option<(u32, u32)> {
-    let s: view css.Sheet = p.css.cascade[0].sheets[p.web.sheets.known.get_cloned(sheet)?]
+    let s: view css.Sheet = p.css.cascade[0].sheets[p.web.sheets[0].known.get_cloned(sheet)?]
     if s.rules[r].kind is .Style | .Nested { .Some((s.serial, s.rules[r].serial)) } else { .None }
 }
 
 /// The declarations of a rule, for its CSSStyleDeclaration.
 priv fn rule_declared(mut p: page.Page, sheet: u32, r: u32) -> Vec<Declared> {
-    let i = p.web.sheets.known.get_cloned(sheet) ?? return []
+    let i = p.web.sheets[0].known.get_cloned(sheet) ?? return []
     let s = std.mem.replace(mut p.css.cascade[0].sheets[i], css.Sheet.new(""))
     let all = own_declared(mut p.css, s, r)
     p.css.cascade[0].sheets[i] = move s
@@ -779,7 +779,7 @@ priv fn paper_declared(mut c: css.Css, s: css.Sheet, text: u32, block: css.Span)
     gathered(mut c, all)
 }
 
-priv fn set_rule_declared(mut p: page.Page, sheet: u32, r: u32, text: str) { if p.web.sheets.known.get_cloned(sheet) is .Some(i) { declare_rule(mut p, i, r, text) } }
+priv fn set_rule_declared(mut p: page.Page, sheet: u32, r: u32, text: str) { if p.web.sheets[0].known.get_cloned(sheet) is .Some(i) { declare_rule(mut p, i, r, text) } }
 
 /// `i`: which of `css.Cascade.sheets`.
 priv fn declare_rule(mut p: page.Page, i: u32, r: u32, text: str) {

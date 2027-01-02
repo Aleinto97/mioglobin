@@ -77,10 +77,10 @@ test "each sheet has its pictures, and those that nobody saw on the screen don't
         <div style="background: url(data:image/gif;base64,R0lGODlhAQABAPAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==)">x</div>
         <div><img width=100 height=100 src="data:image/gif;base64,R0lGODlhAQABAPAAAAD/AP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw=="></div>
         """)
-    l.p.images.rest(std.f64.INFINITY, Set.new())
+    l.p.images[0].rest(std.f64.INFINITY, Set.new())
     assert l.print("").split("/Subtype /Image").len() == 4
     // The screen reads those in the view and near it again: not all three.
-    assert l.p.images.awake() < 12
+    assert l.p.images[0].awake() < 12
 }
 
 test "printing fetches a distant picture but doesn't ask another thread to read it too" {
@@ -93,11 +93,11 @@ test "printing fetches a distant picture but doesn't ask another thread to read 
     l.p.near.has_hands = true
     l.reads_later = true
     // Let the page work while the printer waits for the files.
-    l.p.loader.shows_all = true
+    l.p.loader[0].shows_all = true
     l.p.load_images()
     l.run(500.0)
     assert l.print("").contains("/Subtype /Image")
-    assert l.p.near.sleepers.is_empty() && l.p.images.awake() == 0
+    assert l.p.near.sleepers.is_empty() && l.p.images[0].awake() == 0
 }
 
 test "whose printer has Letter gets that, unless the page asks for something else" {
@@ -188,7 +188,7 @@ test "a frame on paper has the styles for that and all of its page in its elemen
         l.p.children.all[0].view.scale = scale
         l.p.hear(.ChildPicture { id, x: 0, y: 0, width: 1, height: 1, pixels: [0xFF00_0000] }, l.now)
         l.run(20.0)
-        assert l.p.images.nodes.get_view(n.i) is .Some(b) && b.density == density && b.width.to_f32() == 100.0 * scale
+        assert l.p.images[0].nodes.get_view(n.i) is .Some(b) && b.density == density && b.width.to_f32() == 100.0 * scale
     }
 }
 
@@ -239,7 +239,7 @@ test "a tall picture that somebody opened by itself, as of the screen of a phone
 }
 
 /// The picture that the page has of its frame.
-priv fn Lab.of_frame(l: Lab) -> paint.Bitmap { l.p.images.nodes.get_cloned(l.p.dom.by_id("f", dom.DOCUMENT).i) ?? paint.Bitmap.default() }
+priv fn Lab.of_frame(l: Lab) -> paint.Bitmap { l.p.images[0].nodes.get_cloned(l.p.dom.by_id("f", dom.DOCUMENT).i) ?? paint.Bitmap.default() }
 
 test "a window that prints and closes right away prints first" {
     for (written, script) in [("7 euro", "print(); close()"), ("<img src=/none.png>7 euro", "focus(); print(); close()"), ("7 euro", "onafterprint = () => close(); print()")] {

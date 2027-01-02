@@ -15,16 +15,16 @@ const MAX_MAP: u64 = 32 * 1024 * 1024
 
 /// Looks for the last of the calls to an error that is in a file of the page's author, and not in one of a library.
 pub fn Page.trace_back(mut p: Page, calls: Vec<(str, str, u32, u32)>) {
-    if p.screen.picture != .None || p.opening.driven.is_some() || calls.is_empty() || p.loader.traced >= MAX_TRACES { return }
-    p.loader.traced += 1
-    p.loader.traces.push(Trace { from: "${calls[0].1}:${calls[0].2}:${calls[0].3}", calls: [(c.1.clone(), c.2, c.3) for c in calls] })
+    if p.screen[0].picture != .None || p.opening[0].driven.is_some() || calls.is_empty() || p.loader[0].traced >= MAX_TRACES { return }
+    p.loader[0].traced += 1
+    p.loader[0].traces.push(Trace { from: "${calls[0].1}:${calls[0].2}:${calls[0].3}", calls: [(c.1.clone(), c.2, c.3) for c in calls] })
     p.follow_traces()
 }
 
 /// Goes on with all traces, as far as the maps are there.
 priv fn Page.follow_traces(mut p: Page) {
     let left: Vec<Trace> = []
-    for t in std.mem.take(mut p.loader.traces) {
+    for t in std.mem.take(mut p.loader[0].traces) {
         let calls = t.calls.clone()
         let waits = false
         while !calls.is_empty() {
@@ -39,7 +39,7 @@ priv fn Page.follow_traces(mut p: Page) {
         }
         if waits { left.push(Trace { from: t.from.clone(), calls }) }
     }
-    p.loader.traces.append_move(move left)
+    p.loader[0].traces.append_move(move left)
 }
 
 /// Whether a script, or a call in one, is not of the page's author.
@@ -47,9 +47,9 @@ pub fn is_library(address: str) -> bool { address.contains("node_modules") || ad
 
 /// Whether it is known if a script has a map. Asks for it otherwise.
 priv fn Page.has_map(mut p: Page, address: str) -> bool {
-    if p.loader.maps.contains(address) { return true }
+    if p.loader[0].maps.contains(address) { return true }
     let i = p.vm.exec.sources.find_index({ s => s.url == address }) ?? {
-        p.loader.maps.insert(address.clone(), "")
+        p.loader[0].maps.insert(address.clone(), "")
         return true
     }
     let sign = "//# sourceMappingURL="
@@ -61,28 +61,28 @@ priv fn Page.has_map(mut p: Page, address: str) -> bool {
     let own: Option<url.Url> = try url.parse(address, .None)
     let u: Option<url.Url> = if name == "" { .None } else if own is .Some(base) { try url.parse(name, .Some(base)) } else { try url.parse(name, .None) }
     let .Some(to) = u else {
-        p.loader.maps.insert(address.clone(), "")
+        p.loader[0].maps.insert(address.clone(), "")
         return true
     }
     if to.scheme == "data" {
         let found = try { url.data(to)? }
-        p.loader.maps.insert(address.clone(), if found is .Ok((_, data)) && data.len() < MAX_MAP { std.text.from_utf8_lossy(data) } else { "" })
+        p.loader[0].maps.insert(address.clone(), if found is .Ok((_, data)) && data.len() < MAX_MAP { std.text.from_utf8_lossy(data) } else { "" })
         return true
     }
-    if !p.loader.loads.any({ l => l.what is .Map(x) && x == address }) { p.load(to.text(), .Other, .Map(address.clone()), Manner { holds: false }, "") }
+    if !p.loader[0].loads.any({ l => l.what is .Map(x) && x == address }) { p.load(to.text(), .Other, .Map(address.clone()), Manner { holds: false }, "") }
     false
 }
 
 /// A map came, or there is none.
 fn Page.map_came(mut p: Page, address: str, l: Load) {
     let good = l.problem.is_none() && l.head is .Some(h) && h.status < 400 && l.data.len() < MAX_MAP
-    p.loader.maps.insert(address.clone(), if good { std.text.from_utf8_lossy(l.data) } else { "" })
+    p.loader[0].maps.insert(address.clone(), if good { std.text.from_utf8_lossy(l.data) } else { "" })
     p.follow_traces()
 }
 
 /// `/home/ada/shop/cart.jsx:7:51`, or the place in the script itself if it has no map.
 priv fn Page.written_at(p: Page, address: str, line: u32, column: u32) -> str {
-    let map = p.loader.maps.get_cloned_str(address) ?? ""
+    let map = p.loader[0].maps.get_cloned_str(address) ?? ""
     let found: Option<(str, u32, u32)> = if map == "" { .None } else { place_in(map, line, column) }
     let .Some((name, row, at)) = found else { return "$address:$line:$column" }
     // Names are often relative to the script.

@@ -66,7 +66,7 @@ priv fn document_get(mut p: page.Page, x: DocumentProp, n: dom.NodeId) -> js.Val
         .Url | .DocumentUri => text_value(mut p, address_of(p, n))
         .CompatMode => text_value(mut p, if p.dom.is_quirky(n) { "BackCompat" } else { "CSS1Compat" })
         .CharacterSet | .Charset | .InputEncoding => text_value(mut p, if own { p.encoding() } else if p.dom.attr(n, "encoding") is .Some(name) { name.to_owned() } else { "UTF-8" })
-        .ContentType => text_value(mut p, if p.dom.nodes[n.i].text != "" { p.dom.nodes[n.i].text.clone() } else if own && p.loader.kind != "" { p.loader.kind.clone() } else { "text/html" })
+        .ContentType => text_value(mut p, if p.dom.nodes[n.i].text != "" { p.dom.nodes[n.i].text.clone() } else if own && p.loader[0].kind != "" { p.loader[0].kind.clone() } else { "text/html" })
         .Doctype => {
             let c = p.dom.nodes[n.i].first
             while c.is_some() && p.dom.kind(c) != .Doctype { c = p.dom.nodes[c.i].next }
@@ -78,13 +78,13 @@ priv fn document_get(mut p: page.Page, x: DocumentProp, n: dom.NodeId) -> js.Val
             wrap(mut p, if is_svg(p.dom, root, "svg") { root } else { dom.NONE })
         }
         .Domain => text_value(mut p, domain_of(p))
-        .Referrer => text_value(mut p, if own { p.opening.referrer.clone() } else { "" })
+        .Referrer => text_value(mut p, if own { p.opening[0].referrer.clone() } else { "" })
         .LastModified => {
-            let said = p.vm.new_str(if own { p.loader.modified.clone() } else { p.dom.attr_or_empty(n, "modified") })
+            let said = p.vm.new_str(if own { p.loader[0].modified.clone() } else { p.dom.attr_or_empty(n, "modified") })
             let at = p.vm.parse_date(said)
             // As many nanoseconds as an i64 holds.
             let ms = std.num.clamp(if at.is_nan() { p.vm.today() } else { at }, -9.2e12, 9.2e12)
-            let when = std.time.at_offset(std.time.Timestamp { ns: (ms * 1.0e6).to_i64() }, p.opening.zone_offset.to_i64() * 60)
+            let when = std.time.at_offset(std.time.Timestamp { ns: (ms * 1.0e6).to_i64() }, p.opening[0].zone_offset.to_i64() * 60)
             text_value(mut p, std.time.format_civil(when, "%m/%d/%Y %T"))
         }
         .ReadyState => text_value(mut p, if own { page.Ready.name(page.Ready.index(p.ready)) } else { "complete" })
@@ -122,7 +122,7 @@ priv fn document_get(mut p: page.Page, x: DocumentProp, n: dom.NodeId) -> js.Val
         }
         .DefaultView => if own && page.is_held(p, p.realm) { p.vm.global.value() } else { js.NULL }
         .Location => if own { part_value(mut p, "location", "location") } else { js.NULL }
-        .Cookie => text_value(mut p, if own && page.is_held(p, p.realm) { p.opening.cookies.text.clone() } else { "" })
+        .Cookie => text_value(mut p, if own && page.is_held(p, p.realm) { p.opening[0].cookies.text.clone() } else { "" })
         .FgColor | .LinkColor | .VlinkColor | .AlinkColor | .BgColor => text_value(mut p, p.dom.attr_or_empty(body_of(p.dom, n), body_color(x)))
     }
 }
@@ -169,7 +169,7 @@ priv fn document_set(mut p: page.Page, x: DocumentProp, n: dom.NodeId, v: js.Val
         .Domain => {
             let (to, own) = (js.to_text(mut p, v)?.ascii_lower_str(), domain_of(p))
             let is_possible = to != "" && (own == to || own.ends_with(".$to") && url.is_same_site("https://$to", "https://$own"))
-            if n != dom.DOCUMENT || p.opening.sandbox.is_some() || page_origin(p) == "null" || !is_possible {
+            if n != dom.DOCUMENT || p.opening[0].sandbox.is_some() || page_origin(p) == "null" || !is_possible {
                 fail dom_error(mut p, "SecurityError", "Failed to set the 'domain' property on 'Document': '$to' is not a suffix of '$own'.")
             }
         }
@@ -304,7 +304,7 @@ priv fn document_do(mut p: page.Page, x: DocumentDo, n: dom.NodeId, a: js.Args) 
             need_html(mut p, n, name)?
             if x is .Writeln { text.push("\n") }
             if n == dom.DOCUMENT { p.write(text, can_wait(p) && !p.vm.exec.is_idle()) } else { write_apart(mut p, n, text) }
-            if !p.web.api.hands_on { changed(mut p)? }
+            if !p.web.api[0].hands_on { changed(mut p)? }
             js.UNDEFINED
         }
         .Open => {
@@ -316,7 +316,7 @@ priv fn document_do(mut p: page.Page, x: DocumentDo, n: dom.NodeId, a: js.Args) 
         }
         .Close => {
             need_html(mut p, n, "close")?
-            if n == dom.DOCUMENT { p.close_written() } else if p.web.api.writings.any({ w => w.id == 0 && w.doc == n }) { close_apart(mut p) }
+            if n == dom.DOCUMENT { p.close_written() } else if p.web.api[0].writings.any({ w => w.id == 0 && w.doc == n }) { close_apart(mut p) }
             js.UNDEFINED
         }
         .HasFocus => js.Value.bool(p.focused && n == dom.DOCUMENT)
@@ -551,7 +551,7 @@ priv fn blank_url() -> url.Url {
 /// What relative addresses in the page, or in a document that a script made, start from: its own, unless there is a `<base>`.
 pub fn base_address(p: page.Page, doc: dom.NodeId = dom.DOCUMENT) -> str {
     let is_page = doc == dom.DOCUMENT
-    if is_page && p.loader.lazy_base != "" { return p.loader.lazy_base.clone() }
+    if is_page && p.loader[0].lazy_base != "" { return p.loader[0].lazy_base.clone() }
     let own = own_base(p, doc)
     if is_page && p.dom.bases == 0 { return own }
     // Nothing else is worth looking for behind the last one, and most have only a target.
@@ -569,7 +569,7 @@ pub fn base_address(p: page.Page, doc: dom.NodeId = dom.DOCUMENT) -> str {
 priv fn own_base(p: page.Page, doc: dom.NodeId) -> str {
     if doc != dom.DOCUMENT && (p.dom.nodes[doc.i].flags & dom.BLANK != 0 || p.dom.has_attr(doc, "address")) { address_of(p, doc) }
     // `data:` and `blob:` are addresses of their own, and what is in them may be of another origin.
-    else if p.opening.base != "" && p.opening.url.starts_with("about:") { p.opening.base.clone() } else { known_address(p) }
+    else if p.opening[0].base != "" && p.opening[0].url.starts_with("about:") { p.opening[0].base.clone() } else { known_address(p) }
 }
 
 /// The address of a document. Some that scripts make have none, and some they loaded: `MakeDocument`.

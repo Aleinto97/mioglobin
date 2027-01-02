@@ -542,16 +542,16 @@ fn Lab.hear(mut l: Lab) {
             // It wants room for rows beyond the view, or none any more.
             .Shift { x: 0, y: 0, .. } => {
                 l.p.near.spare = std.num.min(l.p.near.wants_spare, l.room)
-                l.p.near.under = l.p.near.wants_under.to_u64() * l.p.screen.prints.width.to_u64()
+                l.p.near.under = l.p.near.wants_under.to_u64() * l.p.screen[0].prints.width.to_u64()
             }
             .Shift { x, y, but, .. } => l.shift(x, y, but)
-            .Beyond { y, .. } => if move l.p.near.strips.try_remove(0) is .Some(b) { l.strips.push((l.p.screen.at.1 + y, move b)) }
+            .Beyond { y, .. } => if move l.p.near.strips.try_remove(0) is .Some(b) { l.strips.push((l.p.screen[0].at.1 + y, move b)) }
             .Under(places) => if move l.p.near.strips.try_remove(0) is .Some(b) {
                 let u = places[places.len() - 1]
                 // It reads nothing only while the next picture comes.
                 l.is_torn = l.is_torn || !stands && l.known.any({ x => x.at < u.at + u.size() && u.at < x.at + x.size() })
                 l.known.append_copy(places)
-                l.unders.push((u, l.p.screen.at.1, move b))
+                l.unders.push((u, l.p.screen[0].at.1, move b))
             }
             .Belt(what) => {
                 let b = paint.Bitmap { width: 0, height: 0, pixels: [], opaque: true }
@@ -569,7 +569,7 @@ fn Lab.hear(mut l: Lab) {
             // What is on the canvas already doesn't matter for the next picture.
             .Painted if by == 0 && l.p.realm == 0 => {
                 if !goes { l.known = [] }
-                l.p.screen.canvas.bitmap.pixels = Vec.filled<u32>(l.picture.pixels.len(), 0xFF12_3456)
+                l.p.screen[0].canvas.bitmap.pixels = Vec.filled<u32>(l.picture.pixels.len(), 0xFF12_3456)
             }
             .Frames(all) => l.said.push("frames ${std.text.join(["${f.0} ${f.1}" for f in all], ", ")}")
             .Sandbox { id, sandbox } => l.said.push("sandbox of $id: ${sandbox ?? "none"}")
@@ -653,7 +653,7 @@ fn Lab.hear(mut l: Lab) {
             }
             .Focus(to) => l.said.push("focus ${FocusMove.name(FocusMove.index(to))}")
             .KeyIdle { .. } => l.said.push("idle")
-            .Drawn { height, .. } if l.p.opening.in_panel => l.said.push("high $height")
+            .Drawn { height, .. } if l.p.opening[0].in_panel => l.said.push("high $height")
             .HeldOver { id, x, y } => l.said.push("held over $id ${x.to_i32()} ${y.to_i32()}")
             .Reveal(part) => l.said.push("reveal ${part.area.x} ${part.area.y} ${part.area.width}x${part.area.height}, ${part.down} ${part.across} ${part.pace}")
             .Post { to, data, target, ports } => {
@@ -1211,7 +1211,7 @@ test "a page that nobody wants to wait for keeps what is there, and hears no loa
         l.run(500.0)
         if by_user { l.p.hear(.Halt, l.now) } else { let _ = l.eval("stop()") }
         l.run(500.0)
-        assert l.eval("[document.readyState, document.querySelectorAll('p').length, ...heard].join()") == "\"complete,1,complete,TypeError\"" && l.p.loader.loads.is_empty()
+        assert l.eval("[document.readyState, document.querySelectorAll('p').length, ...heard].join()") == "\"complete,1,complete,TypeError\"" && l.p.loader[0].loads.is_empty()
         // Nobody writes into it any more, which would take away what is there.
         assert l.eval("document.open(); document.write('<p>new'); document.querySelectorAll('p').length") == "1"
         // What a script wants afterwards comes.
@@ -1861,13 +1861,13 @@ test "lazy pictures that wait together share the places of the boxes around them
         ("https://a.example/x.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10'/>"),
     ])
     l.run(500.0)
-    assert l.p.loader.lazy.len() == 80
+    assert l.p.loader[0].lazy.len() == 80
     let before = std.perf.heap_bytes()
     l.p.load_lazy()
     assert std.perf.heap_bytes() - before < 100_000
     let _ = l.eval("list.style.transform = 'translateY(-9000px)'")
     l.run(500.0)
-    assert l.p.loader.lazy.is_empty() && l.eval("[...document.images].every(x => x.naturalWidth === 20)") == "true"
+    assert l.p.loader[0].lazy.is_empty() && l.eval("[...document.images].every(x => x.naturalWidth === 20)") == "true"
 }
 
 test "a lazy film waits until somebody is near" {
@@ -1944,17 +1944,17 @@ test "pictures have their pixels only while somebody looks at them or reads them
     let blue = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
     let far = "$blue#2"
     let l = played("<!doctype html><style>img { display: block; width: 100px; height: 100px } #b { margin-top: 5000px }</style><img id=a src='$blue'><img id=b srcset='$far 2x'>")
-    assert !l.p.images.sleeps(blue) && l.p.images.sleeps(far) && l.eval("[a.naturalWidth, b.naturalWidth, b.complete, b.decode instanceof Function].join()") == "\"1,0,true,true\""
+    assert !l.p.images[0].sleeps(blue) && l.p.images[0].sleeps(far) && l.eval("[a.naturalWidth, b.naturalWidth, b.complete, b.decode instanceof Function].join()") == "\"1,0,true,true\""
     // Frameworks call this for every picture of a page.
-    assert l.eval("b.decode().then(() => 'there', () => 'broken')") == "\"there\"" && l.p.images.sleeps(far)
+    assert l.eval("b.decode().then(() => 'there', () => 'broken')") == "\"there\"" && l.p.images[0].sleeps(far)
     let read = "(() => { const x = document.createElement('canvas').getContext('2d'); x.drawImage(b, 0, 0); return x.getImageData(0, 0, 1, 1).data.join() })()"
-    assert l.eval(read) == "\"0,0,255,255\"" && !l.p.images.sleeps(far)
-    l.p.images.rest(l.now, Set.new())
-    assert l.p.images.sleeps(blue) && l.p.images.sleeps(far) && l.p.images.awake() == 0
+    assert l.eval(read) == "\"0,0,255,255\"" && !l.p.images[0].sleeps(far)
+    l.p.images[0].rest(l.now, Set.new())
+    assert l.p.images[0].sleeps(blue) && l.p.images[0].sleeps(far) && l.p.images[0].awake() == 0
     let _ = l.eval("scrollTo(0, 5000)")
     l.run(100.0)
     // Ten pixels above the lower edge, where the margin of the body ends.
-    assert !l.p.images.sleeps(far) && l.p.images.sleeps(blue) && l.picture.pixels[580 * 800 + 50] == 0xFF00_00FF
+    assert !l.p.images[0].sleeps(far) && l.p.images[0].sleeps(blue) && l.picture.pixels[580 * 800 + 50] == 0xFF00_00FF
 }
 
 test "the own size of a picture is cut off for scripts, as in Chrome, and one that comes to nothing isn't broken" {
@@ -1972,13 +1972,13 @@ test "a hidden tab lets go of its layout, shaped words and picture pixels until 
     let blue = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
     let l = played("<!doctype html><style>body { margin: 0 } p { margin: 20px } img { display: block; width: 100px; height: 100px }</style><p id=hello>some text here</p><img id=pic src='$blue'>")
     let before = l.eval("[hello.getBoundingClientRect().top, pic.getBoundingClientRect().width].join()")
-    assert l.p.tree.boxes.len() > 2 && !l.p.images.sleeps(blue)
+    assert l.p.tree.boxes.len() > 2 && !l.p.images[0].sleeps(blue)
     l.p.hear(.Shown(false), l.now)
     l.run(20_000.0)
-    assert l.p.hidden && l.p.tree.boxes.is_empty() && l.p.images.sleeps(blue) && !l.p.vm.exec.naps.is_empty()
+    assert l.p.hidden && l.p.tree.boxes.is_empty() && l.p.images[0].sleeps(blue) && !l.p.vm.exec.naps.is_empty()
     l.p.hear(.Shown(true), l.now)
     l.run(500.0)
-    assert !l.p.hidden && l.p.tree.boxes.len() > 2 && !l.p.images.sleeps(blue)
+    assert !l.p.hidden && l.p.tree.boxes.len() > 2 && !l.p.images[0].sleeps(blue)
     assert l.eval("[hello.getBoundingClientRect().top, pic.getBoundingClientRect().width].join()") == before
 }
 
@@ -1996,14 +1996,14 @@ test "pictures go once many came and nobody shows them any more" {
     let svg = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%227%22 height=%225%22/%3E"
     let l = played("<style>p { background: url('$svg#ground') }</style><p>x</p><img id=a src='$svg#a'><img id=b src='$svg#b'>")
     let _ = l.eval("b.src = a.src")
-    assert l.p.images.drawings.len() == 3
-    l.p.images.grown = 1 << 30
+    assert l.p.images[0].drawings.len() == 3
+    l.p.images[0].grown = 1 << 30
     l.p.vm.live_limit = 1
     l.run(100.0)
     // One is in a style, and one is shown twice.
-    assert l.p.images.drawings.len() == 2 && l.p.loader.pictures.len() == 2 && l.p.images.grown == 0
+    assert l.p.images[0].drawings.len() == 2 && l.p.loader[0].pictures.len() == 2 && l.p.images[0].grown == 0
     // The other one can come back.
-    assert l.eval("b.src = a.src.replace('#a', '#b'); b.decode().then(() => b.naturalWidth)") == "7" && l.p.images.drawings.len() == 3
+    assert l.eval("b.src = a.src.replace('#a', '#b'); b.decode().then(() => b.naturalWidth)") == "7" && l.p.images[0].drawings.len() == 3
 }
 
 test "a picture that comes along in its address is there for the next script" {
@@ -2674,13 +2674,13 @@ test "what timers and sockets still bring is waited for, and nothing is called a
     assert l.ask(.Wait { condition: .Text("never"), timeout: 1000 }, 1200.0).contains("1000 ms. A timer is due in ")
     assert l.ask(.Wait { condition: .Answered, timeout: 10_000 }) == "Its WebSocket is open, so something may still come." && l.eval("hits.textContent") == "\"much later\""
     // The answer over a WebSocket, too, if it comes soon.
-    l.p.hear(.SocketOpened { id: l.p.web.api.sockets.keys()[0], protocol: "" }, l.now)
+    l.p.hear(.SocketOpened { id: l.p.web.api[0].sockets.keys()[0], protocol: "" }, l.now)
     l.run(10.0)
     l.p.hear(.Do { id: 5, command: .Click { target: "text=Send", button: 0, clicks: 1, mods: 0 } }, l.now)
     l.reply = ""
     l.run(500.0)
     assert l.reply == ""
-    l.p.hear(.SocketText { id: l.p.web.api.sockets.keys()[0], text: "hello back" }, l.now)
+    l.p.hear(.SocketText { id: l.p.web.api[0].sockets.keys()[0], text: "hello back" }, l.now)
     l.run(200.0)
     assert l.reply.contains("hello back")
     // So many milliseconds are so many.
@@ -2793,7 +2793,7 @@ test "a film at its own address gets a player, and nothing of it piles up in the
         assert l.p.out.any({ m => m is .Abort(0) })
         l.p.hear(.Body { id: 0, data: [1, 2, 3], done: false }, l.now)
         l.run(1000.0)
-        assert l.p.loader.whole.is_empty()
+        assert l.p.loader[0].whole.is_empty()
         // Three bytes are no film, and the player says so.
         assert shown_text(l.p, l.p.dom.body(), 0).contains("This can't be played here")
         assert l.eval("const e = document.querySelector('$tag'); [document.contentType, e.src, e.controls, e.autoplay, document.title].join()") == "\"$kind,$address,true,true,$name\""
@@ -2817,7 +2817,7 @@ test "the first frame with an empty body doesn't use up the turn for its words" 
         let l = lab_with([("https://a.example/", "<body><script src=held.js></script><p>text$script"), ("https://a.example/held.js", ""), ("https://a.example/a.js", say.clone())])
         l.holds = true
         l.run(100.0)
-        assert l.p.screen.seen.dom != std.u64.MAX && !l.p.timings.content
+        assert l.p.screen[0].seen.dom != std.u64.MAX && !l.p.timings.content
         l.holds = false
         for r in move std.mem.take(mut l.waiting) { l.answer(r) }
         l.run(1000.0)
@@ -2849,9 +2849,9 @@ test "what stands above a stylesheet in the body shows while that is on its way,
         let l = lab("$look$above<link rel=stylesheet href=a.css><b></b><link rel=stylesheet href=b.css><b></b>")
         l.holds = true
         l.run(1000.0)
-        assert (l.p.screen.seen.dom != std.u64.MAX) == is_seen && l.eval("document.querySelectorAll('b').length", 10.0) == if is_seen { "0" } else { "1" }
+        assert (l.p.screen[0].seen.dom != std.u64.MAX) == is_seen && l.eval("document.querySelectorAll('b').length", 10.0) == if is_seen { "0" } else { "1" }
         l.run(3000.0)
-        assert l.p.screen.seen.dom != std.u64.MAX && l.eval("document.readyState + document.querySelectorAll('b').length", 10.0) == "\"interactive2\""
+        assert l.p.screen[0].seen.dom != std.u64.MAX && l.eval("document.readyState + document.querySelectorAll('b').length", 10.0) == "\"interactive2\""
     }
 }
 
@@ -2869,7 +2869,7 @@ test "styles come before the modules that were there first, and so does what the
         ("https://a.example/a.js", "import './b.js'"), ("https://a.example/b.js", ""), ("https://a.example/c.css", "p { color: red }"),
     ])
     // One thing after the other.
-    while l.p.screen.seen.dom == std.u64.MAX {
+    while l.p.screen[0].seen.dom == std.u64.MAX {
         l.run(0.0)
         l.now += 0.05
     }
@@ -3015,13 +3015,13 @@ test "a layout waits a moment for the fonts that it wants itself, also while one
     let l = lab_with([("https://a.example/", "<p style='font: 20px One'>one<script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<p style=\"font: 20px Two\">two'), 500)</script>")])
     l.keeps_fonts = true
     l.run(480.0)
-    let (placed, asked) = (l.p.screen.placed, l.kept_fonts.len())
+    let (placed, asked) = (l.p.screen[0].placed, l.kept_fonts.len())
     while l.kept_fonts.len() == asked { l.run(0.04) }
     l.now += 50.0
     l.run(20.0)
-    assert asked > 0 && l.p.screen.placed == placed
+    assert asked > 0 && l.p.screen[0].placed == placed
     l.run(30.0)
-    assert l.p.screen.placed > placed
+    assert l.p.screen[0].placed > placed
 }
 
 test "between two callbacks for frames there is a whole one, also when it has to wait for fonts" {
@@ -3802,7 +3802,7 @@ test "while a script holds up the document, the page asks for the rest" {
     }
     // What the parser meets later comes later. Nothing is asked for twice, but the same script in another manner is another.
     assert asked == ["a.js b.css c.js d.js none.js", "print.css c.js", "", ""]
-    assert l.eval("order.join()") == "\"a,c,c,d,rgb(1, 2, 3)\"" && l.p.loader.ahead.is_empty()
+    assert l.eval("order.join()") == "\"a,c,c,d,rgb(1, 2, 3)\"" && l.p.loader[0].ahead.is_empty()
     assert l.log().contains("Failed to load https://a.example/none.js")
 }
 
@@ -4073,7 +4073,7 @@ test "scripts that another one writes can wait for the user, too, one in the oth
     assert l.log() == "a true a"
     l.p.hear(.Answer(.Some("Ada")), l.now)
     l.run(100.0)
-    assert l.log() == "Ada b\nend of a true false\nown own true\nnext 1" && l.p.loader.inserted.is_empty()
+    assert l.log() == "Ada b\nend of a true false\nown own true\nnext 1" && l.p.loader[0].inserted.is_empty()
 }
 
 test "what a script takes out of the document right after another one put them all in stays known until that one goes on" {
@@ -4087,14 +4087,14 @@ test "what a script takes out of the document right after another one put them a
     let _ = l.eval("fill('clear(); say(confirm())'); setTimeout(() => { box.append(all); say('end') }); 0")
     l.run(100.0)
     js.collect(mut l.p)
-    assert l.p.loader.inserted[0].news.len() == 2 && l.p.loader.inserted[0].news.all({ n => l.p.dom.kind(n) != .Free })
+    assert l.p.loader[0].inserted[0].news.len() == 2 && l.p.loader[0].inserted[0].news.all({ n => l.p.dom.kind(n) != .Free })
     l.p.hear(.Answer(.Some("")), l.now)
     l.run(100.0)
     assert l.log() == "true\nend"
     // One that writes the document anew leaves nothing of the old one to come.
     let _ = l.eval("fill('document.open(); document.write(\"<p>new\"); document.close()'); box.append(all); 0")
     l.run(100.0)
-    assert l.eval("document.body.innerHTML") == "\"<p>new</p>\"" && l.p.loader.inserted.is_empty() && l.log() == ""
+    assert l.eval("document.body.innerHTML") == "\"<p>new</p>\"" && l.p.loader[0].inserted.is_empty() && l.log() == ""
 }
 
 test "while a script waits, a frame that it made leaves its promises alone" {
@@ -4427,7 +4427,7 @@ test "pictures move where somebody sees them" {
     l.run(50.0)
     assert l.flips(1000.0) == "10 times 0 99 5 4"
     // Without anybody who looks, time stands still.
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     assert l.flips(1000.0) == ""
 }
 
@@ -4489,7 +4489,7 @@ fn Lab.wrong_pixels(mut l: Lab, by: i32 = 0, beside: u32 = 0) -> u64 {
         l.hear()
     }
     let (canvas, (x, y)) = (paint.Canvas.new(l.picture.width, l.picture.height), l.p.corner())
-    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen.caret && l.p.has_caret(), false)
+    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen[0].caret && l.p.has_caret(), false)
     let out: u64 = 0
     for i in 0..canvas.bitmap.pixels.len() {
         let (a, b) = (canvas.bitmap.pixels[i], l.picture.pixels[i])
@@ -4516,19 +4516,19 @@ test "a choice in a list box lays nothing out, however many it has, and paints t
         let l = played("<style>option:checked { color: red } option:checked + option { background: yellow }</style><p><select id=s size=8 $many>$options</select>")
         let _ = l.eval("s.focus(); s.options[5].selected = true; s.getBoundingClientRect().top")
         l.run(200.0)
-        let placed = l.p.screen.placed
+        let placed = l.p.screen[0].placed
         for key in ["PageDown", "ArrowDown", "ArrowUp", "End", "Home"] {
             let _ = l.painted()
             l.p.hear(.Key(KeyPress { down: true, key: key.clone(), code: key.clone(), text: "", mods: 0, repeat: false }), l.now)
             l.run(100.0)
             // From the first one on it is a field that somebody used: `:user-valid`.
-            if key == "PageDown" { placed = l.p.screen.placed }
-            assert l.p.screen.placed == placed && l.wrong_pixels() == 0 && l.painted() > 0
+            if key == "PageDown" { placed = l.p.screen[0].placed }
+            assert l.p.screen[0].placed == placed && l.wrong_pixels() == 0 && l.painted() > 0
         }
-        assert l.p.screen.placed == placed && l.eval("s.selectedIndex + ' ' + s.selectedOptions.length + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"0 1 rgb(255, 255, 0)\""
+        assert l.p.screen[0].placed == placed && l.eval("s.selectedIndex + ' ' + s.selectedOptions.length + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"0 1 rgb(255, 255, 0)\""
         let _ = l.eval("s.options[0].selected = false; 1")
         l.run(100.0)
-        assert l.wrong_pixels() == 0 && l.p.screen.placed == placed && l.eval("s.selectedIndex + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"-1 rgba(0, 0, 0, 0)\""
+        assert l.wrong_pixels() == 0 && l.p.screen[0].placed == placed && l.eval("s.selectedIndex + ' ' + getComputedStyle(s.options[1]).backgroundColor") == "\"-1 rgba(0, 0, 0, 0)\""
         // Where the chosen one is larger all have to move.
         let _ = l.eval("document.styleSheets[0].insertRule('option:checked { font-size: 40px }'); s.options[2].selected = true; 1")
         l.run(100.0)
@@ -4610,7 +4610,7 @@ test "a picture painted in parts is the same as a new one" {
     for on in [false, true] {
         l.p.hear(.Focused(on), l.now)
         l.run(100.0)
-        assert l.wrong_pixels() == 0 && l.p.has_caret() == on && l.p.screen.caret && l.painted() > 0
+        assert l.wrong_pixels() == 0 && l.p.has_caret() == on && l.p.screen[0].caret && l.painted() > 0
     }
 }
 
@@ -4670,15 +4670,15 @@ test "what moves stands still in the middle of a frame, however long that takes"
     let l = played("<style>#a { width: 100px; transition: width 1s linear }</style><div id=a>text</div>")
     let _ = l.eval("a.offsetWidth; a.style.width = '900px'")
     l.run(300.0)
-    let (now, step) = (l.p.css.now, l.p.screen.step)
-    l.p.since = l.p.screen.ticked + 200.0
-    l.p.screen.step = .Turn
+    let (now, step) = (l.p.css.now, l.p.screen[0].step)
+    l.p.since = l.p.screen[0].ticked + 200.0
+    l.p.screen[0].step = .Turn
     l.p.update_layout()
     assert l.p.css.now == now
-    l.p.screen.step = .Rest
+    l.p.screen[0].step = .Rest
     l.p.update_layout()
     assert l.p.css.now > now + 100.0
-    l.p.screen.step = step
+    l.p.screen[0].step = step
 }
 
 test "a canvas over the page changes only where a script drew on it" {
@@ -4718,7 +4718,7 @@ test "scrollbars go along when an animation makes the page wider or higher where
         let _ = l.eval("$id.style.animation = 'a 300ms linear infinite'")
         for k in 0..60u64 {
             l.run(7.0)
-            if l.p.screen.step == .Rest { assert "$id $k ${l.wrong_pixels()}" == "$id $k 0" }
+            if l.p.screen[0].step == .Rest { assert "$id $k ${l.wrong_pixels()}" == "$id $k 0" }
         }
         let _ = l.eval("$id.style.animation = ''")
         l.run(100.0)
@@ -4742,13 +4742,13 @@ test "several threads paint a large picture in bands, and it is the one that one
         l.p.near.hands = 2 + (seed % 3).to_u32()
         // Shown dark, each colour goes by what is below it and by how large that is.
         l.p.view.night = seed % 3 == 0
-        l.p.screen.changed = true
+        l.p.screen[0].changed = true
         for k in 0..6u64 {
             // As if the last picture had taken a while, a moment ago.
-            l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-            l.p.screen.painted = l.now
-            l.p.screen.alone_until = 0.0
-            if k % 2 == 0 { l.p.screen.bands = [] }
+            l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+            l.p.screen[0].painted = l.now
+            l.p.screen[0].alone_until = 0.0
+            if k % 2 == 0 { l.p.screen[0].bands = [] }
             match k % 3 {
                 0 => l.p.hear(.Wheel { x: 5.0, y: 5.0, dx: 0.0, dy: [130.0f32, 700.0, -90.0][(seed + k) % 3], mods: 0 }, l.now)
                 1 => { let _ = l.eval("document.body.style.backgroundColor = 'rgb(${k * 40} 200 ${seed})'; document.body.style.color = 'rgb(0 ${k * 9} 90)'") }
@@ -4768,17 +4768,17 @@ test "bands that are higher or lower than the last ones need no new memory, and 
     l.p.near.hands = 4
     let (sizes, room): (Vec<Vec<u64>>, Vec<u64>) = ([], [])
     for k in 0..6u64 {
-        l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-        l.p.screen.painted = l.now
-        l.p.screen.alone_until = 0.0
+        l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].alone_until = 0.0
         // The rows at the top are more work each other time.
-        l.p.screen.efforts = [Effort { from: 0, to: 400, each: if k % 2 == 0 { 1.0 } else { 4.0 } }]
+        l.p.screen[0].efforts = [Effort { from: 0, to: 400, each: if k % 2 == 0 { 1.0 } else { 4.0 } }]
         let was = l.banded
         l.p.hear(.Wheel { x: 5.0, y: 5.0, dx: 0.0, dy: 9.0, mods: 0 }, l.now)
         l.run(100.0)
         assert "$k ${l.banded - was} ${l.wrong_pixels(1)}" == "$k 1 0"
-        sizes.push([b.canvas.bitmap.pixels.len() for b in l.p.screen.bands])
-        let now = [b.canvas.bitmap.pixels.cap() for b in l.p.screen.bands]
+        sizes.push([b.canvas.bitmap.pixels.len() for b in l.p.screen[0].bands])
+        let now = [b.canvas.bitmap.pixels.cap() for b in l.p.screen[0].bands]
         assert "$k ${k < 2 || now == room}" == "$k true"
         room = now
     }
@@ -4794,10 +4794,10 @@ test "several threads share something small that is much work, and one keeps wha
     // How long one thread took for so many pixels, a moment ago. The card has some 75,000.
     for (took, much, shares) in [(50.0f64, 80_000u64, true), (50.0, 60_000, true), (4.0, 80_000, false), (4.0, 50_000, false), (12.0, 390_000, false)] {
         for k in 1..4u64 {
-            l.p.screen.alone = [Alone { took, much }, Alone { took: 50.0, much: 480_000 }]
-            l.p.screen.painted = l.now
-            l.p.screen.alone_until = 0.0
-            l.p.screen.efforts = []
+            l.p.screen[0].alone = [Alone { took, much }, Alone { took: 50.0, much: 480_000 }]
+            l.p.screen[0].painted = l.now
+            l.p.screen[0].alone_until = 0.0
+            l.p.screen[0].efforts = []
             let was = l.banded
             let _ = l.eval("d.style.transform = 'translateY(${k * 3}px)'")
             l.run(100.0)
@@ -4805,25 +4805,25 @@ test "several threads share something small that is much work, and one keeps wha
         }
     }
     // It turned out to be little work for all of them together, so one has the next.
-    l.p.screen.alone = [Alone { took: 50.0, much: 80_000 }, Alone { took: 6.0, much: 480_000 }]
+    l.p.screen[0].alone = [Alone { took: 50.0, much: 80_000 }, Alone { took: 6.0, much: 480_000 }]
     let was = l.banded
     for k in 1..3u64 {
-        l.p.screen.painted = l.now
-        l.p.screen.efforts = []
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].efforts = []
         let _ = l.eval("d.style.transform = 'translateY(${k * 5}px)'")
         l.run(100.0)
         assert l.banded == was + 1
     }
     // That says nothing about large pictures, which are remembered by themselves. On a quick screen there is less time for one thread.
     for (rate, took, shares) in [(60.0f32, 6.0f64, true), (60.0, 0.0, false), (60.0, 3.0, false), (240.0, 3.0, true), (240.0, 2.0, false)] {
-        if took != 0.0 { l.p.screen.alone[1] = Alone { took, much: 480_000 } }
+        if took != 0.0 { l.p.screen[0].alone[1] = Alone { took, much: 480_000 } }
         l.p.view.rate = rate
-        l.p.screen.painted = l.now
-        l.p.screen.efforts = []
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].efforts = []
         let was = l.banded
         let _ = l.eval("document.body.style.background = 'rgb(9 ${took * 40.0} ${rate})'")
         l.run(100.0)
-        assert "$rate $took ${l.banded > was} ${l.p.screen.fails}" == "$rate $took $shares 0"
+        assert "$rate $took ${l.banded > was} ${l.p.screen[0].fails}" == "$rate $took $shares 0"
     }
 }
 
@@ -4834,9 +4834,9 @@ test "parts of a picture that lie over each other come whole, whichever band has
     l.p.near.hands = 3
     for k in 0..8u32 {
         // As if the last picture had taken a while, a moment ago.
-        l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-        l.p.screen.painted = l.now
-        l.p.screen.alone_until = 0.0
+        l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].alone_until = 0.0
         l.p.hear(.Wheel { x: 5.0, y: 5.0, dx: 0.0, dy: if k == 5 { -70.0 } else { 45.0 }, mods: 0 }, l.now)
         l.run(100.0)
         assert "$k ${l.wrong_pixels(1)}" == "$k 0"
@@ -4855,13 +4855,13 @@ test "a drawing that comes after a picture was painted in bands has its fonts in
     l.p.near.hands = 2
     for _ in 0..2 {
         // As if the last picture had taken a while, a moment ago.
-        l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-        l.p.screen.efforts = []
-        l.p.screen.painted = l.now
-        l.p.screen.alone_until = 0.0
+        l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+        l.p.screen[0].efforts = []
+        l.p.screen[0].painted = l.now
+        l.p.screen[0].alone_until = 0.0
         l.run(500.0)
     }
-    assert "${l.banded} ${l.p.images.drawings.len()} ${l.wrong_pixels(1)}" == "2 1 0"
+    assert "${l.banded} ${l.p.images[0].drawings.len()} ${l.wrong_pixels(1)}" == "2 1 0"
 }
 
 test "several threads draw on a canvas that much is drawn on, and it is the one that one of them would have made" {
@@ -4891,10 +4891,10 @@ test "several threads draw on a canvas that much is drawn on, and it is the one 
             // What is drawn without starting over goes on top, under what holds by then.
             for k in [4u64, 5, 0, 6] {
                 // As if it had taken one thread a while.
-                l.p.web.api.drawing.boards.cells[0].alone = 50.0
+                l.p.web.api[0].drawing.boards.cells[0].alone = 50.0
                 let _ = l.eval("draw($k)${if k == 5 { "; x.restore(); x.save(); x.beginPath(); x.rect(20.5, 30, 200, 300); x.clip(); x.fillRect(0, 0, 90, 900)" } else if k == 0 { "; x.fillRect(100, 0, 90, 900); x.restore()" } else { "" }}")
                 l.run(100.0)
-                let shown = l.p.images.nodes.get_cloned(l.p.web.api.drawing.boards.cells[0].node.i) ?? paint.Bitmap { width: 0, height: 0, pixels: [], opaque: false }
+                let shown = l.p.images[0].nodes.get_cloned(l.p.web.api[0].drawing.boards.cells[0].node.i) ?? paint.Bitmap { width: 0, height: 0, pixels: [], opaque: false }
                 assert shown.pixels.len() > 60_000
                 all.push(shown.pixels)
             }
@@ -5016,7 +5016,7 @@ test "variables that change paint only where one sees them" {
         ("a", "--x", "30", 1000, 40_000), ("a", "--c", "blue", 1000, 40_000), ("a", "--u", "orange", 900, 1000), ("a", "--w", "9px", 1000, 40_000), ("a", "--n", "blue", 1000, 480_000), ("a", "--c", "lime", 1000, 40_000),
     ] {
         // Else a view that is painted anew as it was counts for nothing.
-        l.p.screen.prints.forget(l.p.screen.prints.area())
+        l.p.screen[0].prints.forget(l.p.screen[0].prints.area())
         let _ = l.eval("$at.style.setProperty('$name', '$value')")
         l.run(100.0)
         let n = l.painted()
@@ -5138,7 +5138,7 @@ test "after a click the next frame comes before timers and messages, and what it
     for (waits, taken, want) in [(false, false, "frame,timer input,message"), (true, true, "frame,timer input,message"), (true, false, "timer body,message")] {
         l.p.hear(.Mouse(mouse), l.now)
         l.run(200.0)
-        l.p.screen.waits = waits
+        l.p.screen[0].waits = waits
         l.p.hear(.Mouse(Mouse { kind: .Up, buttons: 0, ..mouse }), l.now)
         l.run(20.0)
         if taken { l.p.hear(.Taken(0.0), l.now) }
@@ -5315,7 +5315,7 @@ test "what moves goes from one picture of the screen to the next, however late t
     }
     assert l.eval("all.slice(-12).map((t, i, l) => t - l[i - 1]).slice(1).join()") == "\"${std.text.join([("80") for _ in 0..11], ",")}\""
     // Another screen changes nothing about the layout.
-    assert l.p.view.rate == 125.0 && !l.p.screen.resized
+    assert l.p.view.rate == 125.0 && !l.p.screen[0].resized
 }
 
 test "what moves without a new layout is painted, and little else" {
@@ -5667,11 +5667,11 @@ test "bars that come with more in a box have room where the page says how large 
 
 test "what a style sets in motion is over for scripts when it is for the eye" {
     let l = played("<style>#a { transition: opacity 100ms linear } #a::before { content: 'x'; animation: go 1s infinite } @keyframes go { to { opacity: 0 } }</style><div id=a></div>")
-    l.p.screen.waits = true
+    l.p.screen[0].waits = true
     let _ = l.eval("var seen = '', [first] = document.getAnimations(); a.style.opacity = 0; a.getAnimations()[0].finished.then(() => { seen = getComputedStyle(a).opacity + ' ' + a.getAnimations().length }); 0")
     l.run(300.0)
     assert l.eval("seen") == "\"\""
-    l.p.screen.waits = false
+    l.p.screen[0].waits = false
     l.run(300.0)
     // Whoever asks for one element leaves those of its `::before` alone.
     assert l.eval("seen + ' ' + (first === document.getAnimations()[0])") == "\"0 0 true\""
@@ -5781,7 +5781,7 @@ test "an entry of the history that the page itself has cut off is nowhere to go"
     let l = lab_of([("https://a.example/", source)], Opening { entries: [Entry { key: "k0", id: "i0", url: "https://a.example/" }], ..Opening.blank() })
     l.run(100.0)
     let _ = l.eval("history.pushState(1, '', '?one'); history.pushState(2, '', '?two'); 0")
-    let keys = [e.key.clone() for e in l.p.opening.entries]
+    let keys = [e.key.clone() for e in l.p.opening[0].entries]
     for (address, key, then) in [("?one", keys[1].clone(), "history.pushState(3, '', '?three')"), ("?two", keys[2].clone(), "0"), ("?one", keys[1].clone(), "0")] {
         l.p.hear(.Traverse { url: "https://a.example/$address", state: .None, scroll_y: 0.0, key: key.clone() }, l.now)
         l.run(50.0)
@@ -5798,7 +5798,7 @@ test "hashchange is for another fragment alone, on the way back, too" {
         l.run(100.0)
         let _ = l.eval("for (const a of ['#a', '?one#b', '?one#c']) history.pushState(1, '', a); 0")
         for (address, i) in [("?one#b", 2u64), ("#a", 1), ("", 0)] {
-            l.p.hear(.Traverse { url: "https://a.example/$address", state: .None, scroll_y: 0.0, key: l.p.opening.entries[i].key.clone() }, l.now)
+            l.p.hear(.Traverse { url: "https://a.example/$address", state: .None, scroll_y: 0.0, key: l.p.opening[0].entries[i].key.clone() }, l.now)
             l.run(50.0)
         }
         assert l.eval("said.join()") == "\"?one#c to ?one#b,#a to \""
@@ -5839,7 +5839,7 @@ test "the caret of a field is where the next letter goes, on the last pixel at t
             let got = l.blue()
             assert "$field $k $want" == "$field $k ${got[..got.find(" ") ?? 0]}"
             // An input method shows its words there, too.
-            assert "$field $k $want" == "$field $k ${if l.p.web.input.caret is .Some(c) { c.x.floor().to_i32() } else { -1 }}"
+            assert "$field $k $want" == "$field $k ${if l.p.web.input[0].caret is .Some(c) { c.x.floor().to_i32() } else { -1 }}"
         }
     }
 }
@@ -5902,11 +5902,11 @@ test "an app that draws its old view a moment after the user went back is at the
 test "a movement begins with the first frame that shows it, however long that takes to come" {
     let l = played("<style>#a { height: 30px } .move { transition: transform 100ms linear }</style><body style='margin: 0'><div id=a></div>")
     let place = "a.getBoundingClientRect().y"
-    l.p.screen.waits = true
+    l.p.screen[0].waits = true
     assert l.eval("a.style.transform = 'translateY(60px)'; a.offsetHeight; a.className = 'move'; a.style.transform = ''; $place") == "60"
     l.run(300.0)
     assert l.eval(place) == "60"
-    l.p.screen.waits = false
+    l.p.screen[0].waits = false
     l.run(50.0)
     let halfway = std.num.parse_f64(l.eval(place)) ?? 0.0
     l.run(200.0)
@@ -6174,10 +6174,10 @@ test "who has the focus already keeps it, and nothing scrolls" {
 
 test "cancelling callbacks removes them from the current frame as well as the next" {
     let l = played("<body>")
-    l.p.screen.calls.push(web.Frame { id: 100, call: js.UNDEFINED })
-    l.p.web.api.frames.push(web.Frame { id: 101, call: js.UNDEFINED })
+    l.p.screen[0].calls.push(web.Frame { id: 100, call: js.UNDEFINED })
+    l.p.web.api[0].frames.push(web.Frame { id: 101, call: js.UNDEFINED })
     let _ = l.eval("for (let i = 0; i < 200; i++) cancelAnimationFrame(i)")
-    assert l.p.screen.calls.is_empty() && l.p.web.api.frames.is_empty()
+    assert l.p.screen[0].calls.is_empty() && l.p.web.api[0].frames.is_empty()
 }
 
 test "a sheet that a script fills one by one stays small, and goes when nobody has it" {
@@ -6816,7 +6816,7 @@ test "errors are traced to what the author of the page wrote" {
         ("https://a.example/node_modules/react.js", "function show(f) { try { f() } catch (e) { console.error(e) } }"),
         ("https://a.example/view.js", "// made\nsetTimeout(() => show(() => lib()), 40)\n//# sourceMappingURL=app.js.map"),
     ])
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     l.run(2000.0)
     let traced = [x.clone() for x in l.said if x.starts_with("traced ")]
     assert std.text.join(traced, "\n") == "traced https://a.example/node_modules/lib.js:1:23 to /home/ada/shop/cart.jsx:2:5\ntraced https://a.example/in.js:2:30 to https://a.example/in.tsx:7:5\ntraced https://a.example/view.js:2:29 to /home/ada/shop/cart.jsx:2:5"
@@ -7464,7 +7464,7 @@ test "a new observer hears something soon, also when nobody looks at the page" {
             console.log(performance.now() - start < 100)
         }
     </script>"##)
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     l.run(2000.0)
     assert l.log() == "true"
 }
@@ -7550,12 +7550,12 @@ test "observers stay with their elements but don't keep them" {
 test "a test suite without a window hears of new sizes in the same frame, also on a large page" {
     for driven in [Option<str>.None, .Some("")] {
         let l = played("<div id=box style='height: 10px'></div><script>let said = 0, got, h = 10; new ResizeObserver(() => said++).observe(box); const next = () => new Promise(requestAnimationFrame); setInterval(async () => { said = 0; box.style.height = ++h + 'px'; await next(); await next(); got = said }, 1000)</script>")
-        l.p.screen.picture = .None
-        l.p.opening.driven = driven.clone()
+        l.p.screen[0].picture = .None
+        l.p.opening[0].driven = driven.clone()
         l.run(1500.0)
         assert l.eval("got") == "1"
         // As if a layout had taken long just now.
-        l.p.screen.laid = l.p.now + 5000.0
+        l.p.screen[0].laid = l.p.now + 5000.0
         l.run(1000.0)
         assert l.eval("got") == (if driven.is_some() { "1" } else { "0" })
     }
@@ -7563,7 +7563,7 @@ test "a test suite without a window hears of new sizes in the same frame, also o
 
 test "a list that loads more at its end does so without a window, too, however fast somebody scrolls" {
     let l = played("<ul id=u></ul><p id=end>more</p><style>li { height: 60px }</style><script>const more = () => { for (let i = 0; i < 20; i++) u.append(document.createElement('li')) }; new IntersectionObserver(all => { if (all.some(x => x.isIntersecting)) setTimeout(more, 10) }).observe(end)</script>")
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     assert l.eval("await new Promise(done => { let n = 0; const go = () => { scrollTo(0, 1e6); ++n < 12 ? setTimeout(go, 50) : done(u.children.length > 180) }; go() })") == "true"
 }
 
@@ -8110,7 +8110,7 @@ test "a picture that nobody wants any more is asked for no longer, and the windo
     for (does, left) in [("0", "x y z"), ("a.src = 'data:,'", "x y z"), ("b.removeAttribute('src')", "y z"), ("c.remove()", "z"), ("d.src = ''", "z")] {
         let _ = l.eval(does)
         l.run(1000.0)
-        let asked = [x.url[18..].clone() for x in l.p.loader.loads if x.what is .Picture(_)]
+        let asked = [x.url[18..].clone() for x in l.p.loader[0].loads if x.what is .Picture(_)]
         asked.sort()
         assert std.text.join(asked, " ") == left && l.eval("heard.join()") == "\"\""
     }
@@ -8215,7 +8215,7 @@ test "pages of an origin find what others have behind their blob: addresses" {
 test "a Worker reads files while it waits, and what its module throws is an error" {
     let w = lab_of([("https://a.example/w.js", "const r = new FileReaderSync, b = new Blob(['hé'], { type: 'text/plain' }); console.log(r.readAsText(b), r.readAsDataURL(b), r.readAsArrayBuffer(b).byteLength); try { r.readAsText(1) } catch (e) { console.log(e.name) } onunhandledrejection = () => console.log('no'); onerror = m => console.log(m); throw new Error('oh')")], Opening { kind: .Worker, module: true, ..Opening.blank() })
     w.run(100.0)
-    assert w.log() == "hé data:text/plain;base64,aMOp 3\nTypeError\nUncaught Error: oh\nUncaught Error: oh" && w.p.web.api.lazy.len() > 0
+    assert w.log() == "hé data:text/plain;base64,aMOp 3\nTypeError\nUncaught Error: oh\nUncaught Error: oh" && w.p.web.api[0].lazy.len() > 0
     let l = played("<script>console.log(typeof FileReaderSync, typeof FileReader)</script>")
     assert l.log() == "undefined function"
 }
@@ -8352,17 +8352,17 @@ test "scripts find the frames of other pages by their places and names" {
     l.p.hear(.Frames { window: 0, frames: [(SELF, "inner")] }, l.now)
     l.p.hear(.Frames { window: own, frames: [] }, l.now)
     assert l.eval("[next.closed, inside.closed, parent.closed, parent.length, own.contentWindow.length].join()") == "\"true,true,false,1,0\""
-    let before = l.p.web.api.windows_known.len()
+    let before = l.p.web.api[0].windows_known.len()
     for i in 1..16u32 {
         l.p.hear(.Frames { window: own, frames: [(FAR + 50 + i, "deep")] }, l.now)
         assert l.eval("own.contentWindow.deep.closed") == "false"
     }
     l.p.hear(.Frames { window: own, frames: [] }, l.now)
     js.collect(mut l.p)
-    assert l.p.web.api.windows_known.len() <= before && l.eval("inside.closed") == "true"
+    assert l.p.web.api[0].windows_known.len() <= before && l.eval("inside.closed") == "true"
     let _ = l.eval("outerFrame = own.contentWindow; own.remove(); 0")
     l.run(100.0)
-    assert !l.p.web.api.windows_known.contains(own) && l.eval("outerFrame.closed") == "true"
+    assert !l.p.web.api[0].windows_known.contains(own) && l.eval("outerFrame.closed") == "true"
 }
 
 test "whoever climbs from a frame to the top arrives there, also past a page of its own website" {
@@ -8920,7 +8920,7 @@ test "forms and links go to the frame or the tab that their target names" {
     let l = played("<iframe name=box></iframe><form target=box method=post action=/x><input name=a value=1><button id=go>go</button></form><a id=a href=/y target=box>a</a><a id=b href=/z target=help>b</a>")
     for x in ["#go", "#a", "#b", "#b"] { let _ = l.click(x) }
     let id = l.p.children.all[0].id
-    let help = l.p.web.api.windows[0].id
+    let help = l.p.web.api[0].windows[0].id
     let gone = [x.clone() for x in l.said if x.starts_with("GET ") || x.starts_with("POST ")]
     assert gone == ["POST https://a.example/x in $id", "GET https://a.example/y in $id", "GET https://a.example/z for help in $help", "GET https://a.example/z in $help"]
 }
@@ -8928,19 +8928,19 @@ test "forms and links go to the frame or the tab that their target names" {
 test "the last messages know the window that sent them even if it closed in the meantime" {
     let l = played("<button id=k>k</button><script>let w; k.onclick = () => { w = open('https://b.example/'); w.postMessage('hi', '*') }; onmessage = e => console.log(e.source === w, e.source.closed)</script>")
     let _ = l.click("#k")
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     for _ in 0..2 { l.p.hear(.Posted { from: id, data: l.posts[0].1.clone(), origin: "https://b.example", ports: [] }, l.now) }
     l.p.hear(.WindowGone(id), l.now)
     l.run(100.0)
     assert l.log() == "true true\ntrue true"
-    assert !l.p.web.api.windows_known.contains(id)
+    assert !l.p.web.api[0].windows_known.contains(id)
 }
 
 test "a page and the tab that it opened know each other" {
     let l = played("<button id=k>k</button><script>let w; onmessage = e => console.log(e.data, e.source === w, e.origin); k.onclick = () => { w = open('https://b.example/', 'login', 'width=300'); console.log(w.closed, w.opener === window, w.parent === w); w.postMessage('hi', 'https://b.example') }</script>")
     assert l.eval("open('/x')") == "null"
     let _ = l.click("#k")
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     assert l.said.contains("GET https://b.example/ for login in $id, 300 x 600") && l.said.contains("post $id https://b.example") && l.log() == "false true true"
     // Tools that watch what a website opens ask first where the new tab is, and if they hear it they reach for all that a window has.
     assert l.eval("['w.location.href', 'w.document', 'w.innerWidth'].map(x => { try { return eval(x) + '' } catch (e) { return e.name } }).join()") == "\"SecurityError,undefined,undefined\""
@@ -8959,7 +8959,7 @@ test "a page and the tab that it opened know each other" {
     assert l.eval("['_self', '_top', '_parent'].map(x => open('', x, 'noopener') === window).join()") == "\"true,true,true\""
     assert l.eval("[open('https://b.example/2', 'login', 'noopener'), open('', 'login') === w, w.closed, w.close(), w.closed, open('', 'login')].join()") == "\",true,false,,true,\"" && l.said.contains("GET https://b.example/2 in $id")
     l.p.hear(.WindowGone(id), l.now)
-    assert l.eval("w.closed") == "true" && !l.p.web.api.windows_known.contains(id)
+    assert l.eval("w.closed") == "true" && !l.p.web.api[0].windows_known.contains(id)
 }
 
 test "a tab that a script opened reaches the page of that" {
@@ -9056,10 +9056,10 @@ test "what the mouse does just before a frame doesn't make the one after it late
     let every = l.p.frame_time()
     // Due at 100, and so late.
     for (late, next) in [(0.0f64, 100.0f64), (5.0, 100.0), (90.0, 190.0)] {
-        l.p.screen.next = 100.0
+        l.p.screen[0].next = 100.0
         l.p.now = 100.0 + late
         l.p.begin_frame()
-        assert l.p.screen.next == next + every
+        assert l.p.screen[0].next == next + every
     }
 }
 
@@ -9089,7 +9089,7 @@ test "while a page comes, scripts that are there already go before the next fram
         if said == "m" { l.now += 20.0 }
         out.push(said)
     }
-    assert l.p.loader.stage != .Loaded && out.split("m").len() == 13
+    assert l.p.loader[0].stage != .Loaded && out.split("m").len() == 13
     assert out.starts_with("FmmmFmmmmFmmmmFmF")
 }
 
@@ -9214,7 +9214,7 @@ test "a view transition goes from a picture of the page before to the page as it
     assert l.eval("[at(150), document.elementFromPoint(150, 50) === document.documentElement, document.getAnimations().length > 4].join()", 0.0) == "\",true,true\""
     l.run(700.0)
     assert l.log() == "finished a" && l.dot(50) == 0xFFFF_FFFF && l.dot(250) == 0xFF00_00FF && l.wrong_pixels() == 0
-    assert l.p.images.shots.is_empty() && l.p.dom.curtain.is_none() && l.eval("document.activeViewTransition") == "null"
+    assert l.p.images[0].shots.is_empty() && l.p.dom.curtain.is_none() && l.eval("document.activeViewTransition") == "null"
 }
 
 test "the pictures of a view transition lie where the elements do, and are as sharp" {
@@ -9227,7 +9227,7 @@ test "the pictures of a view transition lie where the elements do, and are as sh
         """)
     let page = l.picture.pixels.clone()
     let _ = l.eval("document.startViewTransition().waitUntil(new Promise(() => {}))", 200.0)
-    assert l.p.images.shots.len() == 10 && l.picture.pixels == page
+    assert l.p.images[0].shots.len() == 10 && l.picture.pixels == page
     assert l.eval("getComputedStyle(document.documentElement, '::view-transition-new(low)').height") == "\"0px\""
 }
 
@@ -9309,9 +9309,9 @@ test "a view transition leads from one page to the next of the same origin" {
     slow.p.hear(.Head(Head { id: 0, url: "https://a.example/", redirected: false, status: 200, status_text: "", headers: [("content-type", "text/html; charset=utf-8")], visibility: .Basic }), slow.now)
     slow.p.hear(.Body { id: 0, data: std.bytes.of_str("<p>x</p>"), done: false }, slow.now)
     slow.run(200.0)
-    assert !slow.p.screen.revealed
+    assert !slow.p.screen[0].revealed
     slow.run(200.0)
-    assert slow.p.screen.revealed
+    assert slow.p.screen[0].revealed
     // A rule counts that a script adds right before it goes elsewhere.
     let late = lab("<p>x</p>")
     late.run(500.0)

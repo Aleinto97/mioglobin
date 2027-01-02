@@ -71,7 +71,7 @@ test "an element shows what a camera sends, one picture after the other" {
     assert id != 0 && l.eval("heard.join()") == "\"\""
     l.shoot(id, plate(255, 0, 8))
     // Nothing waits for the end, which never comes.
-    assert l.eval("[heard, a.complete].join()") == "\"8,window,true\"" && l.picture.pixels[0] == 0xFFFF_0000 && l.p.loader.is_quiet()
+    assert l.eval("[heard, a.complete].join()") == "\"8,window,true\"" && l.picture.pixels[0] == 0xFFFF_0000 && l.p.loader[0].is_quiet()
     l.shoot(id, plate(0, 255, 8))
     assert l.eval("heard.join()") == "\"8,window\"" && l.picture.pixels[0] == 0xFF00_00FF
     // What is no picture changes nothing, and another size is laid out anew.
@@ -92,7 +92,7 @@ test "an element shows what a camera sends, one picture after the other" {
     let _ = l.eval("a.src = 'data:,'")
     l.run(2000.0)
     l.p.hear(.Body { id: next, data: [1], done: false }, l.now)
-    assert l.stops(next) && l.p.loader.streams.is_empty()
+    assert l.stops(next) && l.p.loader[0].streams.is_empty()
 }
 
 test "a camera has a page of its own, and one that sends nothing is an error" {
@@ -102,7 +102,7 @@ test "a camera has a page of its own, and one that sends nothing is an error" {
     let id = l.film()
     l.p.hear(.Body { id, data: std.bytes.of_str("--cut\r\n"), done: true }, l.now)
     l.run(100.0)
-    assert l.eval("heard.join()") == "\"0\"" && l.p.loader.is_quiet()
+    assert l.eval("heard.join()") == "\"0\"" && l.p.loader[0].is_quiet()
     let p = Page.new()
     p.hear(.Start { view: LAB_VIEW, seed: [1, 2, 3], picture: .Frames, around: .None }, 0.0)
     p.hear(.Open(Opening { url: "https://a.example/camera", local_shelf: "local", session_shelf: "session", ..Opening.blank() }), 0.0)

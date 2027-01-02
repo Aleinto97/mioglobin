@@ -298,7 +298,7 @@ priv fn pack_object(
         .Buffer(id) => {
             if p.vm.buffers.cells[id].detached { fail not_cloneable(mut p, whole) }
             if p.vm.buffers.cells[id].shared {
-                if !p.opening.isolated { fail dom_error(mut p, "DataCloneError", "SharedArrayBuffer transfer requires self.crossOriginIsolated.") }
+                if !p.opening[0].isolated { fail dom_error(mut p, "DataCloneError", "SharedArrayBuffer transfer requires self.crossOriginIsolated.") }
                 let number = p.vm.share(id) ?? fail dom_error(mut p, "DataCloneError", "There is no room to share so much memory.")
                 out.bytes.push(C_SHARED)
                 out.bytes.push_u64_le(share_mark(mut p))
@@ -415,7 +415,7 @@ priv fn our_class(mut p: page.Page, o: js.Object) -> Option<u64> {
     let realm = our_home(p, o) ?? return .None
     let (home, found) = (go_to_realm(mut p, realm), Option<u64>.None)
     for i in 0..OURS.len() {
-        if found.is_some() || !p.web.api.parts[find_part(OURS[i].0) ?? 0].is_obj() { continue }
+        if found.is_some() || !p.web.api[0].parts[find_part(OURS[i].0) ?? 0].is_obj() { continue }
         let proto = part_proto(mut p, OURS[i].0, OURS[i].1)
         let at = p.vm.proto_of(o)
         while at.is_some() && at != proto { at = p.vm.proto_of(at) }

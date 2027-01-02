@@ -100,7 +100,7 @@ test "who wants no WebGL that is slow gets it all the same, but for Google, whic
 
 test "a shader without an end takes the context, not the page" {
     let l = played(SCENE)
-    l.p.web.api.drawing.scenes.cells[0][0].gl.fuel = 100_000
+    l.p.web.api[0].drawing.scenes.cells[0][0].gl.fuel = 100_000
     assert l.eval(r##"(() => {
         const p = gl.createProgram()
         for (const [kind, source] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); int i = 0; while (i < 1) { gl_PointSize += 1.0; } }'], [gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; out vec4 c; void main() { c = vec4(1.0); }']]) {
@@ -115,9 +115,9 @@ test "a shader without an end takes the context, not the page" {
 
 /// As if the last frame had been 30 seconds of WebGL, and drawing had taken `work` since then.
 priv fn Lab.was_slow(mut l: Lab, work: u64) {
-    l.p.web.api.drawing.debt = 3_000_000_000
-    l.p.web.api.drawing.slow_at = l.now
-    l.p.web.api.drawing.work = work
+    l.p.web.api[0].drawing.debt = 3_000_000_000
+    l.p.web.api[0].drawing.slow_at = l.now
+    l.p.web.api[0].drawing.work = work
 }
 
 test "a page that WebGL holds up for too long goes on without it" {
@@ -127,7 +127,7 @@ test "a page that WebGL holds up for too long goes on without it" {
     l.said.clear()
     // The frame after a slow one is light, and so nothing is held against the page any more.
     l.was_slow(0)
-    assert l.eval(draw) == "false" && l.p.web.api.drawing.debt == 0
+    assert l.eval(draw) == "false" && l.p.web.api[0].drawing.debt == 0
     // This one takes too long as well.
     l.was_slow(399_999_999)
     assert l.eval(draw) == "true"
@@ -161,7 +161,7 @@ test "a frame waits for a picture that others paint, and the page goes on meanwh
     l.p.near.painters = 4
     let _ = l.eval("watch()", 300.0)
     // Nobody has come to paint yet.
-    assert l.p.screen.left && l.eval("[n, ticks > 20].join()", 1.0) == "\"2,true\"" && l.picture.pixels[9] == 0xFFFFFFFF
+    assert l.p.screen[0].left && l.eval("[n, ticks > 20].join()", 1.0) == "\"2,true\"" && l.picture.pixels[9] == 0xFFFFFFFF
     let told: Vec<std.sync.Atomic<u64>> = Vec.zeroed_atomic_u64(1)
     // The script was over after its first draw, which is a pass of its own, and so somebody has to come twice.
     for _ in 0..2 {
@@ -172,17 +172,17 @@ test "a frame waits for a picture that others paint, and the page goes on meanwh
     l.run(5.0)
     assert l.picture.pixels[9] == 0xFF020000
     l.run(30.0)
-    assert l.p.screen.left && l.eval("n", 1.0) == "3" && l.picture.pixels[9] == 0xFF020000
+    assert l.p.screen[0].left && l.eval("n", 1.0) == "3" && l.picture.pixels[9] == 0xFF020000
     // Who draws in between waits for it, and that is for the next frame.
     let _ = l.eval("draw(99); requestAnimationFrame = () => {}", 9.0)
     assert l.picture.pixels[9] == 0xFF030000
     l.run(20.0)
-    assert l.p.screen.left && l.eval("n", 1.0) == "4"
+    assert l.p.screen[0].left && l.eval("n", 1.0) == "4"
     gl.help(waiting, painted, 1000, { => })
     // So is the empty one after another size.
     let _ = l.eval("draw(8); c.width = 300", 300.0)
-    assert !l.p.screen.left && l.picture.pixels[9] == 0xFFFFFFFF
-    web.leave_drawing(mut l.p.web.api.drawing)
+    assert !l.p.screen[0].left && l.picture.pixels[9] == 0xFFFFFFFF
+    web.leave_drawing(mut l.p.web.api[0].drawing)
     gl.drop_easel(l.p.near.easel)
     waiting.close_drain({ move s => s.release() })
     painted.close_drain({ move s => s.release() })
@@ -236,7 +236,7 @@ test "a picture of several passes goes from one to the next while the page does 
     let before: u32 = 0xFFFFFFFF
     for (passes, n) in [(4u32, 2u32), (2, 3)] {
         for _ in 0..passes {
-            assert l.p.screen.left && l.eval("n", 1.0) == "$n" && l.picture.pixels[9] == before
+            assert l.p.screen[0].left && l.eval("n", 1.0) == "$n" && l.picture.pixels[9] == before
             gl.help(waiting, painted, 1000, { => })
             l.run(3.0)
         }
@@ -244,7 +244,7 @@ test "a picture of several passes goes from one to the next while the page does 
         assert l.picture.pixels[9] == before
         l.run(30.0)
     }
-    web.leave_drawing(mut l.p.web.api.drawing)
+    web.leave_drawing(mut l.p.web.api[0].drawing)
     gl.drop_easel(l.p.near.easel)
     waiting.close_drain({ move s => s.release() })
     painted.close_drain({ move s => s.release() })

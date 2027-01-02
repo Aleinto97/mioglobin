@@ -91,7 +91,7 @@ test "another thread draws what scripts want on a canvas, and one that reads it 
         let _ = l.eval("draw(${how + 1}); setTimeout(() => { more(); console.log(read()) }, 40); 0", 0.0)
         l.said.clear()
         // However slow this computer is: what takes long is left to several threads.
-        for i in 0..l.p.web.api.drawing.boards.cells.len() { l.p.web.api.drawing.boards.cells[i].alone = 0.0 }
+        for i in 0..l.p.web.api[0].drawing.boards.cells.len() { l.p.web.api[0].drawing.boards.cells[i].alone = 0.0 }
         // Nobody but this here has what is ordered.
         while l.p.near.orders.is_empty() { l.step() }
         assert l.p.near.orders.any({ o => o.sketch.is_some() })
@@ -117,10 +117,10 @@ test "what somebody else needed for a large picture goes, although something sma
     let l = ordering("<!DOCTYPE html><style>@keyframes turn { to { transform: rotate(360deg) } } i { display: block; width: 20px; height: 20px; background: red; animation: turn 1s linear infinite } div { height: 300px }</style><i></i><div id=a>Words</div>")
     let _ = l.eval("a.style.background = 'blue'; a.textContent = 'Others'; 0", 0.0)
     l.run(300.0)
-    assert l.ordered > 0 && l.p.screen.lent.len() == 1
+    assert l.ordered > 0 && l.p.screen[0].lent.len() == 1
     l.run(4000.0)
     // The page still paints, but by itself.
-    assert l.p.screen.lent.is_empty() && l.p.screen.painted > l.now - 100.0 && l.wrong_pixels() == 0
+    assert l.p.screen[0].lent.is_empty() && l.p.screen[0].painted > l.now - 100.0 && l.wrong_pixels() == 0
     // And it tidies up some time after that.
     l.p.near.worked = 1000.0
     l.p.near.worth = 1.0

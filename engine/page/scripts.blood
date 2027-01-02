@@ -82,22 +82,22 @@ pub fn Page.prepare_streamed(mut p: Page, n: dom.NodeId) -> Turn {
     let is_async = p.dom.has_attr(n, "async")
     if !is_async && (kind == .Module || kind == .Classic && has_source && p.dom.has_attr(n, "defer")) { return .Late }
     p.prepare(n, false)
-    if kind == .Classic && p.loader.in_order.any({ x => x.node == n }) { .First } else { .Over }
+    if kind == .Classic && p.loader[0].in_order.any({ x => x.node == n }) { .First } else { .Over }
 }
 
 /// One that waits for its file never runs.
 pub fn Page.forget_script(mut p: Page, n: dom.NodeId) {
-    p.loader.in_order.retain { x => x.node != n }
-    let _ = p.loader.sources.remove(n.i)
+    p.loader[0].in_order.retain { x => x.node != n }
+    let _ = p.loader[0].sources.remove(n.i)
 }
 
 /// One that another script has put into the document. `leaves`: whoever called has to run it: `next_inserted`.
 fn Page.prepare_inserted(mut p: Page, n: dom.NodeId, leaves: bool) {
     if web.is_streamed(p, n) { return }
     // A policy of trusted types may put in one of its own while it looks at this one.
-    let before = std.mem.replace(mut p.loader.leaves, leaves)
+    let before = std.mem.replace(mut p.loader[0].leaves, leaves)
     p.prepare(n, false)
-    p.loader.leaves = before
+    p.loader[0].leaves = before
 }
 
 /// Finds out what a script element wants, and runs it now or lets it wait for its turn.
@@ -131,7 +131,7 @@ pub fn Page.prepare(mut p: Page, n: dom.NodeId, by_parser: bool) {
     }
     let base = web.base_address(p)
     // The parser is right behind it.
-    let line = if by_parser { std.num.max(p.loader.parser.line().saturating_sub((text.split("\n").len() - 1).to_u32()), 1) } else { 1 }
+    let line = if by_parser { std.num.max(p.loader[0].parser.line().saturating_sub((text.split("\n").len() - 1).to_u32()), 1) } else { 1 }
     let terms = p.terms_of(n)
     let is_long = text.len() >= js.WORTH_A_THREAD
     let is_own = by_parser
@@ -152,17 +152,17 @@ pub fn Page.prepare(mut p: Page, n: dom.NodeId, by_parser: bool) {
     } else if kind == .Module {
         match try p.new_module(js.Script { text }, base, line, terms) {
             .Ok(id) => p.wait_for(.Script(n), "", id)
-            .Err(e) => p.loader.sources.insert(n.i, .Broken(e.value))
+            .Err(e) => p.loader[0].sources.insert(n.i, .Broken(e.value))
         }
     } else {
-        p.loader.sources.insert(n.i, .Classic { script: js.Script { text: move text }, url: base, line, terms })
+        p.loader[0].sources.insert(n.i, .Classic { script: js.Script { text: move text }, url: base, line, terms })
     }
     // Whose turn it is. A document in XML is there as a whole before its first script runs.
-    if by_parser && p.loader.shape == .Xml && !is_async {
-        p.loader.late.push(n)
+    if by_parser && p.loader[0].shape == .Xml && !is_async {
+        p.loader[0].late.push(n)
     } else if kind == .Classic && !has_source {
         // A long script in the document can take a while just to read.
-        if by_parser && (!p.loader.blocking.is_empty() || is_long && p.show_first() is .Some(true)) {
+        if by_parser && (!p.loader[0].blocking.is_empty() || is_long && p.show_first() is .Some(true)) {
             p.block_on(n)
         } else if by_parser && p.vm.exec.is_idle() {
             p.run_script(n)
@@ -170,11 +170,11 @@ pub fn Page.prepare(mut p: Page, n: dom.NodeId, by_parser: bool) {
             p.run_nested(n)
         }
     } else if is_async {
-        p.loader.any_order.push(AsyncScript { node: n, asked: p.now, is_own })
+        p.loader[0].any_order.push(AsyncScript { node: n, asked: p.now, is_own })
     } else if !by_parser {
-        p.loader.in_order.push(AsyncScript { node: n, asked: p.now, is_own })
+        p.loader[0].in_order.push(AsyncScript { node: n, asked: p.now, is_own })
     } else if kind == .Module || p.dom.has_attr(n, "defer") {
-        p.loader.late.push(n)
+        p.loader[0].late.push(n)
     } else {
         p.block_on(n)
     }
@@ -188,31 +188,31 @@ priv fn is_for_event(d: dom.Dom, n: dom.NodeId) -> bool {
 
 /// The parser stops until this script ran, or this stylesheet is there.
 fn Page.block_on(mut p: Page, n: dom.NodeId) {
-    p.loader.parser.pause()
-    p.loader.parsing = .Blocked
-    p.loader.waiting = n
-    p.loader.blocked = p.now
-    p.loader.ready = std.f64.INFINITY
+    p.loader[0].parser.pause()
+    p.loader[0].parsing = .Blocked
+    p.loader[0].waiting = n
+    p.loader[0].blocked = p.now
+    p.loader[0].ready = std.f64.INFINITY
     p.look_ahead()
 }
 
 fn Page.script_came(mut p: Page, n: dom.NodeId, terms: u32, l: Load, move read: Option<(js.Script, str)>) {
     let type = essence(l.type())
     let bad = l.problem.is_some() || type.starts_with("image/") || type.starts_with("audio/") || type.starts_with("video/") || type == "text/csv"
-    if l.head is .Some(h) && h.visibility == .Opaque { p.web.api.muted.insert(l.url.clone()) }
+    if l.head is .Some(h) && h.visibility == .Opaque { p.web.api[0].muted.insert(l.url.clone()) }
     let otherwise = p.encoding_for(n)
     // The loader looks only once the document has nothing more to read, and that can be after its end.
     if l.came > 0.0 {
-        if p.loader.in_order.find_index({ x => x.node == n }) is .Some(i) { p.loader.in_order[i].came = l.came }
-        if p.loader.any_order.find_index({ x => x.node == n }) is .Some(i) {
+        if p.loader[0].in_order.find_index({ x => x.node == n }) is .Some(i) { p.loader[0].in_order[i].came = l.came }
+        if p.loader[0].any_order.find_index({ x => x.node == n }) is .Some(i) {
             // From here on they stand in the order in which they come.
-            let x = AsyncScript { came: l.came, ..p.loader.any_order[i] }
-            let _ = p.loader.any_order.try_remove(i)
-            let at = p.loader.any_order.find_index({ x => x.came == std.f64.INFINITY }) ?? p.loader.any_order.len()
-            let _ = try p.loader.any_order.insert(at, x)
+            let x = AsyncScript { came: l.came, ..p.loader[0].any_order[i] }
+            let _ = p.loader[0].any_order.try_remove(i)
+            let at = p.loader[0].any_order.find_index({ x => x.came == std.f64.INFINITY }) ?? p.loader[0].any_order.len()
+            let _ = try p.loader[0].any_order.insert(at, x)
         }
     }
-    p.loader.sources.insert(n.i, if bad {
+    p.loader[0].sources.insert(n.i, if bad {
         .Missing
     } else {
         let script = if move read is .Some((s, e)) && e == otherwise { move s } else { js.Script { text: htm.decode_file(l.data, charset_in(l.type()), otherwise) } }
@@ -244,7 +244,7 @@ priv fn Page.has_turn(p: Page, x: AsyncScript) -> bool { x.seen <= p.now && (p.r
 
 /// Whether one of them comes before all tasks that wait now.
 fn Page.script_is_next(p: Page) -> bool {
-    p.loader.any_order.any({ x => p.now >= p.loader.due(x) && p.has_turn(x) }) || !p.loader.in_order.is_empty() && p.has_turn(p.loader.in_order[0])
+    p.loader[0].any_order.any({ x => p.now >= p.loader[0].due(x) && p.has_turn(x) }) || !p.loader[0].in_order.is_empty() && p.has_turn(p.loader[0].in_order[0])
 }
 
 /// When such a script may run. Others can take long, and so they wait a little for what holds up the document. Chrome asks for them only once
@@ -257,30 +257,30 @@ fn Loader.due(l: Loader, x: AsyncScript) -> f64 {
 
 /// Runs a script whose turn it is, if there is one.
 fn Page.run_next_script(mut p: Page) -> bool {
-    if p.loader.opened == std.f64.INFINITY && p.dom.body().is_some() { p.loader.opened = p.now }
+    if p.loader[0].opened == std.f64.INFINITY && p.dom.body().is_some() { p.loader[0].opened = p.now }
     // All other files that are there were dealt with, so their events wait already.
     let after = p.ran + p.tasks.len()
-    see(mut p.loader.any_order, p.loader.sources, p.now, after)
-    see(mut p.loader.in_order, p.loader.sources, p.now, after)
+    see(mut p.loader[0].any_order, p.loader[0].sources, p.now, after)
+    see(mut p.loader[0].in_order, p.loader[0].sources, p.now, after)
     // First the one that holds up the document, if no stylesheet before it is missing, but not before the page's own whose time came earlier.
-    let is_styled = p.loader.blocking.is_empty()
-    let held = p.loader.waiting
+    let is_styled = p.loader[0].blocking.is_empty()
+    let held = p.loader[0].waiting
     if p.now >= p.passes_at(held) {
-        p.loader.parser.resume()
-        p.loader.waiting = dom.NONE
-        p.loader.parsing = .Ready
+        p.loader[0].parser.resume()
+        p.loader[0].waiting = dom.NONE
+        p.loader[0].parsing = .Ready
         p.parse()
         return true
     }
-    let is_ready = is_styled && p.loader.parsing == .Blocked && held.is_some() && p.loader.sources.contains(held.i)
-    if is_ready { p.loader.ready = p.loader.ready.min(p.now) }
-    let turn = p.loader.any_order.find_index({ x => p.now >= p.loader.due(x) && if is_ready { x.is_own && p.loader.due(x) < p.loader.ready } else { p.has_turn(x) } })
+    let is_ready = is_styled && p.loader[0].parsing == .Blocked && held.is_some() && p.loader[0].sources.contains(held.i)
+    if is_ready { p.loader[0].ready = p.loader[0].ready.min(p.now) }
+    let turn = p.loader[0].any_order.find_index({ x => p.now >= p.loader[0].due(x) && if is_ready { x.is_own && p.loader[0].due(x) < p.loader[0].ready } else { p.has_turn(x) } })
     if is_ready && turn.is_none() {
         // A frame that stopped to ask for its fonts still has to show what it laid out.
-        if p.screen.halted && p.show_first() is .Some(is_busy) { return is_busy }
-        p.loader.parser.resume()
-        p.loader.waiting = dom.NONE
-        p.loader.parsing = .Ready
+        if p.screen[0].halted && p.show_first() is .Some(is_busy) { return is_busy }
+        p.loader[0].parser.resume()
+        p.loader[0].waiting = dom.NONE
+        p.loader[0].parsing = .Ready
         p.run_script(held)
         return true
     }
@@ -288,40 +288,40 @@ fn Page.run_next_script(mut p: Page) -> bool {
     if p.show_first() is .Some(is_busy) { return is_busy }
     // Then those that were there before the end of the document, wherever they come from (site/js/races/early.mjs), and those that waited for that end, one right
     // after the other. Others keep coming on some pages.
-    let early = if p.loader.stage == .Late { p.loader.any_order.find_index({ x => x.came < p.loader.over }) } else { Option<u64>.None }
-    if early.is_some() { turn = early } else if is_styled && p.loader.stage == .Late && !p.loader.late.is_empty() && p.loader.sources.contains(p.loader.late[0].i) {
-        let n = p.loader.late.try_remove(0) ?? dom.NONE
+    let early = if p.loader[0].stage == .Late { p.loader[0].any_order.find_index({ x => x.came < p.loader[0].over }) } else { Option<u64>.None }
+    if early.is_some() { turn = early } else if is_styled && p.loader[0].stage == .Late && !p.loader[0].late.is_empty() && p.loader[0].sources.contains(p.loader[0].late[0].i) {
+        let n = p.loader[0].late.try_remove(0) ?? dom.NONE
         p.run_script(n)
         return true
     }
-    let next = if !p.loader.in_order.is_empty() && p.has_turn(p.loader.in_order[0]) { p.loader.in_order[0].came } else { std.f64.INFINITY }
-    if turn is .Some(at) && (early.is_some() || p.loader.any_order[at].came <= next) {
-        let n = p.loader.any_order[at].node
-        let _ = p.loader.any_order.try_remove(at)
+    let next = if !p.loader[0].in_order.is_empty() && p.has_turn(p.loader[0].in_order[0]) { p.loader[0].in_order[0].came } else { std.f64.INFINITY }
+    if turn is .Some(at) && (early.is_some() || p.loader[0].any_order[at].came <= next) {
+        let n = p.loader[0].any_order[at].node
+        let _ = p.loader[0].any_order.try_remove(at)
         p.run_script(n)
         return true
     }
     if next == std.f64.INFINITY { return false }
-    let n = p.loader.in_order[0].node
-    let _ = p.loader.in_order.try_remove(0)
+    let n = p.loader[0].in_order[0].node
+    let _ = p.loader[0].in_order.try_remove(0)
     p.run_script(n)
     true
 }
 
 /// Whether the next thing that waited for the end of the document can happen now: a script that is there, or `DOMContentLoaded`.
 fn Page.runs_late(p: Page) -> bool {
-    p.loader.stage == .Late && p.loader.parsing == .Over && (p.loader.late.is_empty() || p.loader.blocking.is_empty() && p.loader.sources.contains(p.loader.late[0].i))
+    p.loader[0].stage == .Late && p.loader[0].parsing == .Over && (p.loader[0].late.is_empty() || p.loader[0].blocking.is_empty() && p.loader[0].sources.contains(p.loader[0].late[0].i))
 }
 
 /// Begins the first frame with something to see. Answers whether there was something to do, or `None` if nothing has to wait for that.
 fn Page.show_first(mut p: Page) -> Option<bool> {
     // An early frame may have shown an empty body. Try again when the document has grown.
-    if p.timings.content || p.screen.seen.dom == p.dom.version || p.loader.tried_first && !p.screen.halted { return .None }
-    if !p.vm.exec.is_idle() || p.hidden || p.opening.kind == .Worker || p.holds_picture().is_some() || !p.has_words() { return .None }
+    if p.timings.content || p.screen[0].seen.dom == p.dom.version || p.loader[0].tried_first && !p.screen[0].halted { return .None }
+    if !p.vm.exec.is_idle() || p.hidden || p.opening[0].kind == .Worker || p.holds_picture().is_some() || !p.has_words() { return .None }
     // While it waits for its fonts, and the document for another script, there is time for all of it.
-    if p.awaits_fonts() { return if p.loader.parsing == .Blocked && !p.screen.halted { .None } else { .Some(false) } }
+    if p.awaits_fonts() { return if p.loader[0].parsing == .Blocked && !p.screen[0].halted { .None } else { .Some(false) } }
     if !p.may_show() { return .None }
-    p.loader.tried_first = true
+    p.loader[0].tried_first = true
     .Some(p.begin_frame(p.around.is_some()))
 }
 
@@ -352,7 +352,7 @@ fn Page.has_above(p: Page, n: dom.NodeId) -> bool {
 
 /// Runs the script of an element as the next thing the page does.
 priv fn Page.run_script(mut p: Page, n: dom.NodeId) {
-    let source = p.loader.sources.remove(n.i) ?? .Missing
+    let source = p.loader[0].sources.remove(n.i) ?? .Missing
     // Meanwhile it went to another document.
     if p.dom.nodes[n.i].doc != dom.DOCUMENT { return }
     match move source {
@@ -403,37 +403,37 @@ struct Inserted {
 
 /// The next of them, now that the one before it ran, or `undefined`.
 pub fn Page.next_inserted(mut p: Page) -> js.Value fails { js.Throw } {
-    while !p.loader.inserted.is_empty() {
-        let last = p.loader.inserted.len() - 1
-        let n = std.mem.replace(mut p.loader.inserted[last].node, dom.NONE)
+    while !p.loader[0].inserted.is_empty() {
+        let last = p.loader[0].inserted.len() - 1
+        let n = std.mem.replace(mut p.loader[0].inserted[last].node, dom.NONE)
         if n.is_some() {
-            let .Some(.Classic { script, url, line, terms }) = p.loader.sources.remove(n.i) else { continue }
+            let .Some(.Classic { script, url, line, terms }) = p.loader[0].sources.remove(n.i) else { continue }
             p.script = n
             return js.take_script(mut p, move script, url, line, terms)?
         }
-        let Inserted { outer, news, again, writes, .. } = p.loader.inserted.pop() ?? break
+        let Inserted { outer, news, again, writes, .. } = p.loader[0].inserted.pop() ?? break
         p.script = outer
         if writes {
             p.read_written(true)
-            if std.mem.replace(mut p.web.api.hands_on, false) { continue }
+            if std.mem.replace(mut p.web.api[0].hands_on, false) { continue }
         } else {
             news.append_move(std.mem.take(mut p.dom.news))
             p.dom.news = move news
             p.dom.again = move again
         }
         web.react(mut p, true)?
-        if !std.mem.replace(mut p.web.api.hands_on, false) { break }
+        if !std.mem.replace(mut p.web.api[0].hands_on, false) { break }
     }
     js.UNDEFINED
 }
 
 /// Runs a script that another one put or wrote into the document, before that one goes on.
 priv fn Page.run_nested(mut p: Page, n: dom.NodeId) {
-    if p.loader.leaves {
-        p.loader.inserted.push(Inserted { node: n, outer: p.script })
+    if p.loader[0].leaves {
+        p.loader[0].inserted.push(Inserted { node: n, outer: p.script })
         return
     }
-    let .Some(.Classic { script, url, line, terms }) = p.loader.sources.remove(n.i) else { return }
+    let .Some(.Classic { script, url, line, terms }) = p.loader[0].sources.remove(n.i) else { return }
     let outer = p.script
     p.script = n
     let r = try { js.call(mut p, js.take_script(mut p, move script, url, line, terms)?, js.UNDEFINED, [])? }
@@ -455,13 +455,13 @@ fn Page.new_module(mut p: Page, move script: js.Script, url: str, line: u32, ter
         wants.push((p.resolve_module(specifier, url)?, kind))
     }
     let keys = [p.want_module(address, kind, .None, url, terms) for (address, kind) in wants]
-    p.loader.needs.insert(id, move keys)
+    p.loader[0].needs.insert(id, move keys)
     id
 }
 
 /// Throws if there are no modules of this kind here.
 priv fn Page.check_kind(mut p: Page, kind: str) fails { js.Throw } {
-    if kind is "" | "json" | "text" || kind == "css" && p.opening.kind != .Worker { return }
+    if kind is "" | "json" | "text" || kind == "css" && p.opening[0].kind != .Worker { return }
     fail js.type_error(mut p, "Failed to load module script: \"$kind\" is not a valid module type.")
 }
 
@@ -485,23 +485,23 @@ fn Loader.keep(mut l: Loader, move t: Terms) -> u32 {
 /// The same for what an element says. Modules are always asked for with CORS, and with cookies only if it wants that.
 fn Page.terms_of(mut p: Page, n: dom.NodeId) -> u32 {
     let how = p.manner_of(n)
-    p.loader.keep(Terms { credentials: if how.mode == .Cors { how.credentials } else { .SameOrigin }, policy: how.policy, nonce: p.nonce_of(n) })
+    p.loader[0].keep(Terms { credentials: if how.mode == .Cors { how.credentials } else { .SameOrigin }, policy: how.policy, nonce: p.nonce_of(n) })
 }
 
 /// Makes sure that a module is there or on its way, and answers its place in `Loader.modules`. `by` is
 /// the element that asks, if one does; otherwise it is the script at `from`. Either has `terms`.
 fn Page.want_module(mut p: Page, address: str, kind: str, by: Option<dom.NodeId>, from: str, terms: u32) -> str {
     let key = "${p.vm.realm} $kind $address"
-    if p.loader.modules.contains(key) { return key }
+    if p.loader[0].modules.contains(key) { return key }
     let purpose: Purpose = match kind { "" => .Script, "css" => .Style, "json" => .Json, _ => .Text }
-    let own = p.loader.terms[terms].clone()
+    let own = p.loader[0].terms[terms].clone()
     if by.is_none() && !p.allows(PolicyAsk { directive: directive_for(purpose), address: address.clone(), nonce: own.nonce.clone(), by_script: true }) {
-        p.loader.gone.insert(key.clone(), "Failed to fetch dynamically imported module: ${shortest(address)}")
+        p.loader[0].gone.insert(key.clone(), "Failed to fetch dynamically imported module: ${shortest(address)}")
         return key
     }
-    let integrity = p.loader.map.hashes.get_cloned(address) ?? ""
+    let integrity = p.loader[0].map.hashes.get_cloned(address) ?? ""
     if by is .Some(n) && attr_of(p.dom, n, "integrity") is .Some(x) { integrity = x }
-    p.loader.modules.insert(key.clone(), .Loading)
+    p.loader[0].modules.insert(key.clone(), .Loading)
     p.load(address, purpose, .Module(key.clone(), from.clone(), terms), Manner { mode: .Cors, credentials: own.credentials, holds: false, policy: own.policy }, integrity)
     key
 }
@@ -533,14 +533,14 @@ fn Page.module_came(mut p: Page, key: str, move terms: u32, l: Load, move read: 
             why = "Failed to load module script: Expected a $wanted module script but the server responded with a MIME type of \"$type\" for ${shortest(l.url)}."
             p.say(.Error, why.clone())
         }
-        let _ = p.loader.modules.remove(key)
-        p.loader.gone.insert(key.clone(), move why)
+        let _ = p.loader[0].modules.remove(key)
+        p.loader[0].gone.insert(key.clone(), move why)
         p.check_roots(0)
         return
     }
-    if p.opening.worker != 0 { p.keep_file(ServiceFile { url: l.asked.clone(), media_type: l.type(), data: l.data.clone() }) }
+    if p.opening[0].worker != 0 { p.keep_file(ServiceFile { url: l.asked.clone(), media_type: l.type(), data: l.data.clone() }) }
     if l.head is .Some(h) && h.headers.find_index({ x => x.0 == "referrer-policy" }) is .Some(i) && referrer_policy_in(h.headers[i].1) != 0 {
-        terms = p.loader.keep(Terms { policy: referrer_policy_in(h.headers[i].1), ..p.loader.terms[terms].clone() })
+        terms = p.loader[0].keep(Terms { policy: referrer_policy_in(h.headers[i].1), ..p.loader[0].terms[terms].clone() })
     }
     let home = p.vm.realm
     js.turn(mut p, realm)
@@ -556,7 +556,7 @@ fn Page.module_came(mut p: Page, key: str, move terms: u32, l: Load, move read: 
         }
     }
     js.turn(mut p, home)
-    p.loader.modules.insert(key.clone(), match made { .Ok(id) => .Ready(id), .Err(e) => .Failed(e.value) })
+    p.loader[0].modules.insert(key.clone(), match made { .Ok(id) => .Ready(id), .Err(e) => .Failed(e.value) })
     p.check_roots(0)
 }
 
@@ -597,16 +597,16 @@ priv fn Loader.graph(l: Loader, root: Root) -> Graph {
 
 /// `who` waits for the module at `key`, or for `module` when that is empty, and for everything it imports.
 fn Page.wait_for(mut p: Page, who: Waiter, key: str, module: u32) {
-    p.loader.roots.push(Root { who, key: key.clone(), module })
-    p.check_roots(p.loader.roots.len() - 1)
+    p.loader[0].roots.push(Root { who, key: key.clone(), module })
+    p.check_roots(p.loader[0].roots.len() - 1)
 }
 
 /// Hands whole graphs to those who wait for them, beginning with the one at `first`.
 fn Page.check_roots(mut p: Page, first: u64) {
     let home = p.vm.realm
     let i = first
-    while i < p.loader.roots.len() {
-        let g = p.loader.graph(p.loader.roots[i])
+    while i < p.loader[0].roots.len() {
+        let g = p.loader[0].graph(p.loader[0].roots[i])
         if g is .Lost(key, by) {
             let (realm, kind, address) = key_parts(key)
             js.turn(mut p, realm)
@@ -618,16 +618,16 @@ fn Page.check_roots(mut p: Page, first: u64) {
             i += 1
             continue
         }
-        let .Some(root) = p.loader.roots.try_remove(i) else { break }
+        let .Some(root) = p.loader[0].roots.try_remove(i) else { break }
         if g is .Whole(all) {
             for id in all {
-                let keys = p.loader.needs.get_cloned(id) ?? []
+                let keys = p.loader[0].needs.get_cloned(id) ?? []
                 for k in 0..keys.len() {
-                    if p.loader.modules.get_cloned(keys[k]) is .Some(.Ready(to)) { js.link_module(mut p.vm, id, k, to) }
+                    if p.loader[0].modules.get_cloned(keys[k]) is .Some(.Ready(to)) { js.link_module(mut p.vm, id, k, to) }
                 }
             }
             match root.who {
-                .Script(n) => p.loader.sources.insert(n.i, .Module(all[0]))
+                .Script(n) => p.loader[0].sources.insert(n.i, .Module(all[0]))
                 .Hint(n) => p.tell(n, "load")
                 .Import(promise) => js.import_done(mut p, promise, all[0])
                 .Worklet(promise) => {
@@ -638,16 +638,16 @@ fn Page.check_roots(mut p: Page, first: u64) {
                 }
                 .Worker => {
                     // Nobody waits for a service worker that waits itself.
-                    if p.opening.worker != 0 && all.any({ id => p.vm.modules[id].awaits }) {
+                    if p.opening[0].worker != 0 && all.any({ id => p.vm.modules[id].awaits }) {
                         let e = js.type_error(mut p, "Top-level await is not allowed in service workers")
                         p.refuse_worker(e.value)
-                    } else { p.loader.runs = js.evaluate_module(mut p, all[0]) }
+                    } else { p.loader[0].runs = js.evaluate_module(mut p, all[0]) }
                 }
             }
             continue
         }
         match root.who {
-            .Script(n) => p.loader.sources.insert(n.i, if g is .Broken(e) { .Broken(e) } else { .Missing })
+            .Script(n) => p.loader[0].sources.insert(n.i, if g is .Broken(e) { .Broken(e) } else { .Missing })
             .Hint(n) => p.tell(n, if g is .Broken(_) { "load" } else { "error" })
             .Import(_) | .Worker => {
                 let e = match g { .Broken(e) => e, .Gone(why) => js.type_error(mut p, why).value, _ => js.UNDEFINED }
@@ -659,7 +659,7 @@ fn Page.check_roots(mut p: Page, first: u64) {
             }
         }
     }
-    p.loader.gone = Map.new()
+    p.loader[0].gone = Map.new()
 }
 
 /// `import(specifier)` in a script at `referrer`, which has these `terms`: loads the module and runs it, then settles the promise.
@@ -667,7 +667,7 @@ pub fn Page.import_module(mut p: Page, specifier: str, kind: str, referrer: str,
     // What an agent has the page run has no address of its own.
     let base = if referrer is "" | "eval" | "wait" { web.base_address(p) } else { referrer.clone() }
     let key = try {
-        if p.opening.worker != 0 { fail js.type_error(mut p, "import() is not allowed in service workers") }
+        if p.opening[0].worker != 0 { fail js.type_error(mut p, "import() is not allowed in service workers") }
         p.check_kind(kind)?
         p.want_module(p.resolve_module(specifier, base)?, kind, .None, base, terms)
     }
@@ -676,9 +676,9 @@ pub fn Page.import_module(mut p: Page, specifier: str, kind: str, referrer: str,
             let root = Root { who: .Import(promise), key: key.clone(), module: 0 }
             // As much of the document as there is comes before a module that needs others, as in Chrome, also if all of them are there already. It may count on
             // the rest.
-            if p.loader.parsing == .Ready && p.loader.graph(root) is .Whole(all) && all.len() > 1 {
-                p.loader.roots.push(move root)
-                p.loader.put_off = true
+            if p.loader[0].parsing == .Ready && p.loader[0].graph(root) is .Whole(all) && all.len() > 1 {
+                p.loader[0].roots.push(move root)
+                p.loader[0].put_off = true
             } else { p.wait_for(.Import(promise), key, 0) }
         }
         .Err(e) => js.reject_promise(mut p, promise, e.value)
@@ -687,7 +687,7 @@ pub fn Page.import_module(mut p: Page, specifier: str, kind: str, referrer: str,
 
 /// `addModule` for a worklet, whose scope is at work. Once the module runs, the promise gets a list with the one that says how that went.
 pub fn Page.add_module(mut p: Page, address: str, credentials: Credentials, promise: js.Object) {
-    p.wait_for(.Worklet(promise), p.want_module(address, "", .None, "", p.loader.keep(Terms { credentials })), 0)
+    p.wait_for(.Worklet(promise), p.want_module(address, "", .None, "", p.loader[0].keep(Terms { credentials })), 0)
 }
 
 /// Another scope may have had the number of this one before, with modules of its own.

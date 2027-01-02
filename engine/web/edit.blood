@@ -191,7 +191,7 @@ priv fn edit_help(mut p: page.Page, f: EditHelper, a: js.Args) -> js.Value fails
             draft_text(mut p, n, text_arg(mut p, a, 1)?, number_arg(p, a, 2).to_u32(), p.vm.to_bool(p.vm.arg(a, 3)))
             js.UNDEFINED
         }
-        .IsDrafting => js.Value.bool(p.web.input.draft.is_some())
+        .IsDrafting => js.Value.bool(p.web.input[0].draft.is_some())
         .SettleDraft => {
             settle_draft(mut p, n)
             js.UNDEFINED
@@ -204,7 +204,7 @@ priv fn edit_help(mut p: page.Page, f: EditHelper, a: js.Args) -> js.Value fails
                 let (f, from, to, _) = scene(mut p, n, type)
                 let s = dom.Span { from: point_in(f, p.dom, from), to: point_in(f, p.dom, to) }
                 // An input method changes its last draft.
-                if type == "insertCompositionText" && p.web.input.draft is .Some(d) && !is_gone(p.dom, d.node) && d.to <= p.dom.length(d.node) { s = dom.Span { from: dom.Point { node: d.node, at: d.from }, to: dom.Point { node: d.node, at: d.to } } }
+                if type == "insertCompositionText" && p.web.input[0].draft is .Some(d) && !is_gone(p.dom, d.node) && d.to <= p.dom.length(d.node) { s = dom.Span { from: dom.Point { node: d.node, at: d.from }, to: dom.Point { node: d.node, at: d.to } } }
                 out.push(static_range(mut p, s))
             }
             frozen_list(mut p, move out)
@@ -297,16 +297,16 @@ priv fn edit_help(mut p: page.Page, f: EditHelper, a: js.Args) -> js.Value fails
         }
         .MarkedIn => {
             let n = node_of(p, p.vm.arg(a, 0))
-            let marked = std.mem.replace(mut p.web.input.marked, dom.NONE)
+            let marked = std.mem.replace(mut p.web.input[0].marked, dom.NONE)
             js.Value.bool(n.is_some() && n == marked && has_range(p, n))
         }
         .IsSelectedAt => {
             let (x, y) = (number_arg(p, a, 0), number_arg(p, a, 1))
             let on = is_selected_at(mut p, x, y)
-            p.web.input.picking.made = if on { chosen_now(p) } else { .None }
+            p.web.input[0].picking.made = if on { chosen_now(p) } else { .None }
             js.Value.bool(on)
         }
-        .IsStillSelected => js.Value.bool(p.web.input.picking.made.is_some() && p.web.input.picking.made == chosen_now(p))
+        .IsStillSelected => js.Value.bool(p.web.input[0].picking.made.is_some() && p.web.input[0].picking.made == chosen_now(p))
         .DropPlace => {
             let at = place_at(mut p, n, number_arg(p, a, 1), number_arg(p, a, 2)) ?? return js.NULL
             let (place, from, to) = (at.at, 0u32, 0u32)
@@ -381,12 +381,12 @@ priv fn edit_help(mut p: page.Page, f: EditHelper, a: js.Args) -> js.Value fails
         }
         .EditWith => {
             let (name, value) = (text_arg(mut p, a, 0)?, maybe_text(mut p, a, 1)?.map({ move x => x.ascii_lower_str() }))
-            if name == "stylewithcss" && value is .Some(x) { p.web.input.with_css = x != "false" }
+            if name == "stylewithcss" && value is .Some(x) { p.web.input[0].with_css = x != "false" }
             if name != "stylewithcss" && value is .Some(x) {
                 if !(x is "div" | "p") { return js.NULL }
-                p.web.input.separator = x.clone()
+                p.web.input[0].separator = x.clone()
             }
-            text_value(mut p, if name == "stylewithcss" { if p.web.input.with_css { "true" } else { "false" } } else { p.web.input.separator.clone() })
+            text_value(mut p, if name == "stylewithcss" { if p.web.input[0].with_css { "true" } else { "false" } } else { p.web.input[0].separator.clone() })
         }
         .SelectionTarget => {
             let focus = p.dom.focus
@@ -479,16 +479,16 @@ priv fn html_text(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;
 /// The file of what an `<img>` shows, or what that looks like as one.
 priv fn picture_file(mut p: page.Page, n: dom.NodeId) -> Vec<u8> {
     if p.is_loading(n) { return [] }
-    let address = p.images.drawn.get_cloned(n.i) ?? ""
-    if p.images.files.get_view(address) is .Some(f) { return f.to_owned() }
-    let shown = p.images.of(n)
+    let address = p.images[0].drawn.get_cloned(n.i) ?? ""
+    if p.images[0].files.get_view(address) is .Some(f) { return f.to_owned() }
+    let shown = p.images[0].of(n)
     let b = if shown.pixels is .Some(b) { b.to_owned() } else if shown.drawing is .Some(d) { d.pixels(mut p.fonts, 1.0) } else { return [] }
     encode_picture(b, .None, "image/png", 1.0).0
 }
 
 /// Whether scripts can read what an `<img>` shows.
 priv fn is_open_picture(p: page.Page, n: dom.NodeId) -> bool {
-    let shown = p.images.of(n)
+    let shown = p.images[0].of(n)
     if shown.pixels is .Some(b) { !b.secret } else { shown.drawing is .Some(d) && !d.secret }
 }
 
@@ -594,8 +594,8 @@ priv fn is_from(lines: Vec<str>, own: Option<str>) -> bool {
 
 /// Whether a person typed what is in this field or editor, and nobody else is to hear of it: `In.Hides`.
 pub fn is_withheld(p: page.Page, n: dom.NodeId) -> bool {
-    if !p.agent.hides || n.is_none() { return false }
-    if p.web.input.stages.any({ x => x.0 == n || x.1 == n }) { return true }
+    if !p.agent[0].hides || n.is_none() { return false }
+    if p.web.input[0].stages.any({ x => x.0 == n || x.1 == n }) { return true }
     if p.dom.nodes[n.i].control == 0 { return false }
     let c: view dom.Control = p.dom.controls[p.dom.nodes[n.i].control]
     if !c.claimed { return false }
@@ -608,8 +608,8 @@ pub fn is_withheld(p: page.Page, n: dom.NodeId) -> bool {
 
 /// Finds what draws the text of such fields that a person typed into, for `is_withheld`.
 pub fn find_stages(mut p: page.Page) {
-    p.web.input.stages = []
-    if !p.agent.hides { return }
+    p.web.input[0].stages = []
+    if !p.agent[0].hides { return }
     for i in 1..p.dom.nodes.len() {
         let n = dom.NodeId { i: i.to_u32() }
         if p.dom.nodes[i].control == 0 || !p.dom.controls[p.dom.nodes[i].control].claimed || !p.dom.is_text_field(n) || !p.dom.is_connected(n) { continue }
@@ -618,7 +618,7 @@ pub fn find_stages(mut p: page.Page) {
         let own = p.dom.controls[p.dom.nodes[i].control].wrote.clone()
         // The numbers of the lines stand beside them.
         let lines = lines_shown(p, stage).filter({ x => (std.num.parse_u64(x) ?? std.u64.MAX) == std.u64.MAX })
-        if !is_from(lines, own) { p.web.input.stages.push((stage, n)) }
+        if !is_from(lines, own) { p.web.input[0].stages.push((stage, n)) }
     }
 }
 
@@ -655,19 +655,19 @@ priv fn is_seen_in(mut p: page.Page, n: dom.NodeId) -> bool {
 }
 
 /// The field whose text `n` draws, if somebody typed into that: `find_stages`.
-pub fn field_on(p: page.Page, n: dom.NodeId) -> dom.NodeId { if p.web.input.stages.find({ x => x.0 == n }) is .Some(x) { x.1 } else { dom.NONE } }
+pub fn field_on(p: page.Page, n: dom.NodeId) -> dom.NodeId { if p.web.input[0].stages.find({ x => x.0 == n }) is .Some(x) { x.1 } else { dom.NONE } }
 
 /// The outermost thing around `n` that is withheld, which may be `n` itself, or `NONE`.
 pub fn withheld_around(p: page.Page, n: dom.NodeId) -> dom.NodeId {
     let out = dom.NONE
-    if p.agent.hides { for x in chain(p.dom, n) { if is_withheld(p, x) { out = x } } }
+    if p.agent[0].hides { for x in chain(p.dom, n) { if is_withheld(p, x) { out = x } } }
     // It goes by its field, as before anybody typed.
     let field = field_on(p, out)
     if field.is_some() { field } else { out }
 }
 
 /// Those in `n`, and `n` itself.
-pub fn withheld_in(p: page.Page, n: dom.NodeId) -> Vec<dom.NodeId> { if p.agent.hides { shown_elements(p.dom, n).filter({ x => is_withheld(p, x) }) } else { [] } }
+pub fn withheld_in(p: page.Page, n: dom.NodeId) -> Vec<dom.NodeId> { if p.agent[0].hides { shown_elements(p.dom, n).filter({ x => is_withheld(p, x) }) } else { [] } }
 
 /// The fields in `n` in whose attribute `value` there is something of that.
 pub fn values_withheld(p: page.Page, n: dom.NodeId) -> Vec<dom.NodeId> {
@@ -700,7 +700,7 @@ priv fn turn_moment(mut p: page.Page, n: dom.NodeId, key: str, text: str, back: 
     let is_fixed = p.dom.is_read_only(n)
     // The sign behind the parts gets the focus, too.
     let last = if is_fixed { m.parts.len() - 1 } else { m.parts.len() }
-    if text == "" { p.web.input.typed = "" }
+    if text == "" { p.web.input[0].typed = "" }
     if !is_fixed && (key is " " | "F4" || key == "Enter" && m.at == m.parts.len()) { return 3 }
     match key {
         "last" => m.pick(last)
@@ -712,7 +712,7 @@ priv fn turn_moment(mut p: page.Page, n: dom.NodeId, key: str, text: str, back: 
         "Enter" => { return 0 }
         _ if is_fixed => { return 0 }
         "ArrowUp" | "ArrowDown" => {
-            let now = std.time.at_offset(std.time.Timestamp { ns: (p.vm.today() * 1.0e6).to_i64() }, p.opening.zone_offset.to_i64() * 60)
+            let now = std.time.at_offset(std.time.Timestamp { ns: (p.vm.today() * 1.0e6).to_i64() }, p.opening[0].zone_offset.to_i64() * 60)
             m.turn(key == "ArrowUp", now.date.year.to_i64())
         }
         "Backspace" | "Delete" => m.clear()
@@ -769,8 +769,8 @@ priv fn select_field(mut p: page.Page, n: dom.NodeId, from: u32, to: u32, backwa
     p.dom.touch(n, .Own)
     let now = (p.dom.controls[c].from, p.dom.controls[c].to)
     if was == now { return }
-    p.web.input.goal = .None
-    if by_mouse { p.web.input.picks = n } else if now.0 != now.1 { send_soon(mut p, n, "select") }
+    p.web.input[0].goal = .None
+    if by_mouse { p.web.input[0].picks = n } else if now.0 != now.1 { send_soon(mut p, n, "select") }
     send_soon(mut p, n, "selectionchange")
 }
 
@@ -813,7 +813,7 @@ priv fn edit_field(mut p: page.Page, n: dom.NodeId, type: str, data: str) -> boo
     made.push(text[to..])
     // What was dropped stays selected.
     put_typed(mut p, n, made, if type == "insertFromDrop" { caret - dom.units(with) } else { caret }, caret)
-    p.web.input.goal = .None
+    p.web.input[0].goal = .None
     keep(mut p, n)
     true
 }
@@ -829,10 +829,10 @@ pub struct Draft {
 }
 
 priv fn draft_text(mut p: page.Page, n: dom.NodeId, text: str, at: u32, done: bool) {
-    let old = std.mem.take(mut p.web.input.draft)
+    let old = std.mem.take(mut p.web.input[0].draft)
     if old is .None { remember(mut p, n, .Alone) }
     let is_field = p.dom.is_text_field(n)
-    p.web.input.is_drafting = true
+    p.web.input[0].is_drafting = true
     let is_put = false
     // Scripts may have changed the text meanwhile.
     if old is .Some(d) && !is_gone(p.dom, d.node) && (d.node == n || p.dom.is_inside(d.node, n)) {
@@ -850,21 +850,21 @@ priv fn draft_text(mut p: page.Page, n: dom.NodeId, text: str, at: u32, done: bo
     let start = if is_field { p.dom.controls[p.dom.control(n)].from } else { 0 }
     let type = if text == "" { "deleteContentBackward" } else { "insertText" }
     if !is_put && (text != "" || old.is_some()) { let _ = if is_field { edit_field(mut p, n, type, text) } else { edit_host(mut p, n, type, text) } }
-    p.web.input.is_drafting = false
+    p.web.input[0].is_drafting = false
     if done { return keep(mut p, n) }
     let end = if is_field { dom.Point { node: n, at: p.dom.controls[p.dom.control(n)].to } } else if ends(p) is .Some(s) { s.1 } else { return keep(mut p, n) }
     // A field may have taken less than all of it.
     let from = if is_field { start } else { end.at.saturating_sub(dom.units(text)) }
-    p.web.input.draft = .Some(Draft { node: end.node, from, to: end.at })
+    p.web.input[0].draft = .Some(Draft { node: end.node, from, to: end.at })
     let caret = std.num.min(from + dom.unit_of(text, byte_after(text, at)), end.at)
     if is_field { select_field(mut p, n, caret, caret, false) } else { select_span(mut p, dom.Point { node: end.node, at: caret }, dom.Point { node: end.node, at: caret }) }
 }
 
 priv fn settle_draft(mut p: page.Page, n: dom.NodeId) {
-    if std.mem.take(mut p.web.input.draft).is_none() { return }
+    if std.mem.take(mut p.web.input[0].draft).is_none() { return }
     keep(mut p, n)
     // Without a caret the input method ends it, too, or it would go on with it where the focus is now. `tell_caret` follows.
-    p.web.input.caret = .None
+    p.web.input[0].caret = .None
     p.out.push(.Caret(.None))
 }
 
@@ -882,13 +882,13 @@ priv fn byte_after(text: str, count: u32) -> u64 {
 /// Tells the browser where the user can type, when that is another place than before, and once for each tap.
 pub fn tell_caret(mut p: page.Page) {
     let now = caret_now(mut p)
-    if now == p.web.input.caret { return }
+    if now == p.web.input[0].caret { return }
     p.out.push(.Caret(now))
-    p.web.input.caret = now
+    p.web.input[0].caret = now
     if now is .Some(c) && c.tapped {
-        p.web.input.caret = .Some(page.Caret { tapped: false, ..c })
-        p.web.input.tapped = std.f64.NEG_INFINITY
-        if p.web.input.child_caret is .Some((id, at)) { p.web.input.child_caret = .Some((id, page.Caret { tapped: false, ..at })) }
+        p.web.input[0].caret = .Some(page.Caret { tapped: false, ..c })
+        p.web.input[0].tapped = std.f64.NEG_INFINITY
+        if p.web.input[0].child_caret is .Some((id, at)) { p.web.input[0].child_caret = .Some((id, page.Caret { tapped: false, ..at })) }
     }
 }
 
@@ -896,7 +896,7 @@ priv fn caret_now(mut p: page.Page) -> Option<page.Caret> {
     let n = p.dom.focus
     if n.is_none() { return .None }
     if p.frame_in(n) is .Some(id) {
-        let (child, at) = p.web.input.child_caret?
+        let (child, at) = p.web.input[0].child_caret?
         if child != id { return .None }
         let r = out_of_frame(mut p, n, paint.Rect { x: at.x, y: at.y, w: 0.0, h: at.height })
         return .Some(page.Caret { x: r.x, y: r.y, height: r.h, ..at })
@@ -908,7 +908,7 @@ priv fn caret_now(mut p: page.Page) -> Option<page.Caret> {
     r = p.on_glass(paint.Rect { x: r.x - left, y: r.y - top, ..r })
     let mode = p.dom.attr_or_empty(n, "inputmode").ascii_lower_str()
     // With `none` the page has a keyboard of its own. What a script gives the focus after a click may take a moment.
-    .Some(page.Caret { x: r.x, y: r.y, height: r.h, keys: keys_for(p.dom, n, mode), tapped: mode != "none" && p.vm.now < p.web.input.tapped + 1000.0, expands: is_spelled(p.dom, n, n) && !(p.dom.is_tag(n, .Input) && p.dom.input_type(n) == .Password) })
+    .Some(page.Caret { x: r.x, y: r.y, height: r.h, keys: keys_for(p.dom, n, mode), tapped: mode != "none" && p.vm.now < p.web.input[0].tapped + 1000.0, expands: is_spelled(p.dom, n, n) && !(p.dom.is_tag(n, .Input) && p.dom.input_type(n) == .Password) })
 }
 
 /// What the user types there. `mode`: what its `inputmode` says, if anything.
@@ -1175,7 +1175,7 @@ priv fn move_in_field(mut p: page.Page, n: dom.NodeId, by: str, back: bool, exte
     let next = step_in_text(text, at, by, back, p.view.windows) ?? field_line(mut p, n, text, at, by, back)
     if by == "page" && next == at { return false }
     if by != "character" || next != at { stop_typing(mut p, n) }
-    let goal: Option<f32> = if by is "line" | "paragraph" { p.web.input.goal } else { .None }
+    let goal: Option<f32> = if by is "line" | "paragraph" { p.web.input[0].goal } else { .None }
     let units = dom.unit_of(text, next)
     if !extend {
         select_field(mut p, n, units, units, false)
@@ -1183,7 +1183,7 @@ priv fn move_in_field(mut p: page.Page, n: dom.NodeId, by: str, back: bool, exte
         let anchor = dom.unit_of(text, if backward { to } else { from })
         select_field(mut p, n, std.num.min(anchor, units), std.num.max(anchor, units), units < anchor)
     }
-    p.web.input.goal = goal
+    p.web.input[0].goal = goal
     // A key that changes nothing leaves the page where it is, as in Chrome.
     if next != at || !extend && from != to { follow_caret(mut p, n, by == "page" && !extend) }
     true
@@ -1191,8 +1191,8 @@ priv fn move_in_field(mut p: page.Page, n: dom.NodeId, by: str, back: bool, exte
 
 /// Where the caret begins on its way to the paragraph above or below: at the edge of its own, in the same column.
 priv fn leave_paragraph(mut p: page.Page, at: dom.Point, edge: dom.Point) {
-    if p.web.input.goal.is_none() && caret_rect(p, at) is .Some(r) { p.web.input.goal = .Some(reading(lines_in(p, at.node)).bounds(r).x) }
-    if at != edge { p.web.input.wrapped = dom.Point { node: dom.NONE, at: 0 } }
+    if p.web.input[0].goal.is_none() && caret_rect(p, at) is .Some(r) { p.web.input[0].goal = .Some(reading(lines_in(p, at.node)).bounds(r).x) }
+    if at != edge { p.web.input[0].wrapped = dom.Point { node: dom.NONE, at: 0 } }
 }
 
 /// Where the caret goes in a field when that depends on its lines.
@@ -1227,9 +1227,9 @@ priv fn field_line(mut p: page.Page, n: dom.NodeId, text: str, at: u64, by: str,
 
 /// A move starts a new run even if the caret comes back to the same place.
 priv fn stop_typing(mut p: page.Page, n: dom.NodeId) {
-    let h = p.web.input.undo.remove(n.i) ?? return
+    let h = p.web.input[0].undo.remove(n.i) ?? return
     if !(h.typing is .Taken | .Dropped) { h.typing = .Alone }
-    p.web.input.undo.insert(n.i, move h)
+    p.web.input[0].undo.insert(n.i, move h)
 }
 
 /// Where the caret and the other end of the selection are.
@@ -1290,8 +1290,8 @@ priv fn state_now(mut p: page.Page, n: dom.NodeId, old: Vec<dom.NodeId>) -> Step
 /// Called before a change: the state now is one to come back to, unless this goes on with the same typing. `feeds`: a line comes or goes. That begins a step,
 /// unless one just did.
 priv fn remember(mut p: page.Page, n: dom.NodeId, run: Run, feeds: bool = false) {
-    if p.web.input.is_drafting { return }
-    let h = p.web.input.undo.remove(n.i) ?? History { steps: [], at: 0, typing: .Alone, ends: (dom.NONE, dom.NONE) }
+    if p.web.input[0].is_drafting { return }
+    let h = p.web.input[0].undo.remove(n.i) ?? History { steps: [], at: 0, typing: .Alone, ends: (dom.NONE, dom.NONE) }
     if h.at < h.steps.len() && is_at(p, n, h.steps[h.at]) {
         let (from, to) = places_now(mut p, n)
         h.steps.truncate(h.at + 1)
@@ -1319,21 +1319,21 @@ priv fn remember(mut p: page.Page, n: dom.NodeId, run: Run, feeds: bool = false)
     }
     h.typing = run
     h.fed = feeds
-    p.web.input.undo.insert(n.i, move h)
+    p.web.input[0].undo.insert(n.i, move h)
 }
 
 /// Called after a change: adds the new state.
 priv fn keep(mut p: page.Page, n: dom.NodeId) {
-    if p.web.input.is_drafting { return }
-    p.web.input.edits = p.web.input.edits.wrapping_add(1)
-    let h = p.web.input.undo.remove(n.i) ?? return
+    if p.web.input[0].is_drafting { return }
+    p.web.input[0].edits = p.web.input[0].edits.wrapping_add(1)
+    let h = p.web.input[0].undo.remove(n.i) ?? return
     let now = state_now(mut p, n, if h.at < h.steps.len() { h.steps[h.at].parts.clone() } else { [] })
-    now.turn = p.web.input.edits
+    now.turn = p.web.input[0].edits
     // What was taken back elsewhere doesn't come again after this.
-    for k in p.web.input.undo.keys() {
-        let other = p.web.input.undo.remove(k) ?? continue
+    for k in p.web.input[0].undo.keys() {
+        let other = p.web.input[0].undo.remove(k) ?? continue
         other.steps.truncate(other.at + 1)
-        p.web.input.undo.insert(k, move other)
+        p.web.input[0].undo.insert(k, move other)
     }
     h.steps.push(now)
     let size: u64 = 0
@@ -1344,7 +1344,7 @@ priv fn keep(mut p: page.Page, n: dom.NodeId) {
     }
     h.at = h.steps.len() - 1
     h.ends = (p.dom.nodes[n.i].first, p.dom.nodes[n.i].last)
-    p.web.input.undo.insert(n.i, move h)
+    p.web.input[0].undo.insert(n.i, move h)
 }
 
 /// Whether a script has put something else in the place of what was edited. That isn't ours to take away.
@@ -1366,8 +1366,8 @@ priv fn lose_steps(mut h: History) {
 /// The field or the editor with the last change that wasn't undone yet or, with `again`, with the last one that was. As in Chrome all of the page has one history.
 priv fn undo_target(p: page.Page, again: bool) -> dom.NodeId {
     let all: Vec<(u32, u32)> = []
-    for k in p.web.input.undo.keys() {
-        let .Some(h) = p.web.input.undo.get_view(k) else { continue }
+    for k in p.web.input[0].undo.keys() {
+        let .Some(h) = p.web.input[0].undo.get_view(k) else { continue }
         let at = if again { h.at + 1 } else { h.at }
         if at > 0 && at < h.steps.len() { all.push((h.steps[at].turn, k)) } else if !again && !h.lost.is_empty() { all.push((h.lost[h.lost.len() - 1], k)) }
     }
@@ -1375,14 +1375,14 @@ priv fn undo_target(p: page.Page, again: bool) -> dom.NodeId {
     for i in 0..all.len() {
         let n = dom.NodeId { i: all[if again { i } else { all.len() - 1 - i }].1 }
         let is_there = p.dom.is_connected(n) && can_type(p, n)
-        if is_there && (!again || p.web.input.undo.get_view(n.i) is .Some(h) && !is_replaced(p, n, h)) { return n }
+        if is_there && (!again || p.web.input[0].undo.get_view(n.i) is .Some(h) && !is_replaced(p, n, h)) { return n }
     }
     dom.NONE
 }
 
 /// Undoes a step, or does it again.
 priv fn go_back(mut p: page.Page, n: dom.NodeId, again: bool) -> bool {
-    let h = p.web.input.undo.remove(n.i) ?? return false
+    let h = p.web.input[0].undo.remove(n.i) ?? return false
     if is_replaced(p, n, h) { lose_steps(mut h) }
     let can = if again { h.at + 1 < h.steps.len() } else { h.at > 0 && h.at < h.steps.len() }
     let done = !again && !can && h.lost.try_pop() is .Some(_)
@@ -1411,7 +1411,7 @@ priv fn go_back(mut p: page.Page, n: dom.NodeId, again: bool) -> bool {
         h.ends = (p.dom.nodes[n.i].first, p.dom.nodes[n.i].last)
         done = true
     }
-    p.web.input.undo.insert(n.i, move h)
+    p.web.input[0].undo.insert(n.i, move h)
     done
 }
 
@@ -1628,7 +1628,7 @@ fn take_word(mut p: page.Page, n: dom.NodeId, x: f32, y: f32) {
 
 priv fn pick(mut p: page.Page, x: f32, y: f32, by: Unit, extend: bool) {
     let field = field_with_focus(p)
-    p.web.input.goal = .None
+    p.web.input[0].goal = .None
     let empty = field.is_some() && p.dom.typed_value(field) == ""
     let at = if empty { dom.Point { node: field, at: 0 } } else { place_at(mut p, field, x, y) ?? return }
     let by = by
@@ -1662,18 +1662,18 @@ priv fn pick(mut p: page.Page, x: f32, y: f32, by: Unit, extend: bool) {
         }
         if now is .Some(s) {
             // After a double click it goes on by words, and those of the double click stay.
-            let first = p.web.input.picking
+            let first = p.web.input[0].picking
             if by == .Character && first.by != .Character && s.0 != s.1 && (s.0 == first.from || s.0 == first.to) { return pick_to(mut p, x, y) }
             from = s.0
         }
         to = from
-        p.web.input.picking = Picking { from, to, by, made: ends(p) }
+        p.web.input[0].picking = Picking { from, to, by, made: ends(p) }
         pick_to(mut p, x, y)
         return
     }
-    p.web.input.picking = Picking { from, to, by, press: .Some((x, y, (p.dom.tree_version, p.dom.content_version))) }
+    p.web.input[0].picking = Picking { from, to, by, press: .Some((x, y, (p.dom.tree_version, p.dom.content_version))) }
     select_places(mut p, from, to)
-    p.web.input.picking.made = ends(p)
+    p.web.input[0].picking.made = ends(p)
 }
 
 /// Whether a point of the view is behind the last letter of a line in a field that a line feed ends there. Chrome selects that one.
@@ -1688,17 +1688,17 @@ priv fn is_behind_line(p: page.Page, at: dom.Point, x: f32, y: f32) -> bool {
 
 priv fn pick_to(mut p: page.Page, x: f32, y: f32, captor: dom.NodeId = dom.NONE) {
     // Where the page put another text into the field since the press, the place counts, and not the text that was there: a mask comes with the focus.
-    if std.mem.replace(mut p.web.input.picking.press, .None) is .Some((from_x, from_y, state)) && state != (p.dom.tree_version, p.dom.content_version) && p.dom.is_text_field(p.web.input.picking.from.node) {
-        let by = p.web.input.picking.by
+    if std.mem.replace(mut p.web.input[0].picking.press, .None) is .Some((from_x, from_y, state)) && state != (p.dom.tree_version, p.dom.content_version) && p.dom.is_text_field(p.web.input[0].picking.from.node) {
+        let by = p.web.input[0].picking.by
         pick(mut p, from_x, from_y, by, false)
-        p.web.input.picking.press = .None
+        p.web.input[0].picking.press = .None
     }
     // Where a script changed what is selected, that goes on, as in Chrome: nothing, only a caret, or from another place.
-    if p.web.input.picking.from.node.is_some() && !p.dom.is_text_field(p.web.input.picking.from.node) && p.web.input.picking.made != ends(p) {
+    if p.web.input[0].picking.from.node.is_some() && !p.dom.is_text_field(p.web.input[0].picking.from.node) && p.web.input[0].picking.made != ends(p) {
         let (a, b) = ends(p) ?? return
-        p.web.input.picking = Picking { from: a, to: a, by: .Character, is_caret: a == b }
+        p.web.input[0].picking = Picking { from: a, to: a, by: .Character, is_caret: a == b }
     }
-    let first = p.web.input.picking
+    let first = p.web.input[0].picking
     if first.from.node.is_none() || !p.dom.is_connected(first.from.node) { return }
     // What begins in an editing host stays there, and what begins in something that holds the mouse, as in Chrome.
     let own = editing_host(p, first.from.node)
@@ -1713,14 +1713,14 @@ priv fn pick_to(mut p: page.Page, x: f32, y: f32, captor: dom.NodeId = dom.NONE)
     if !p.dom.is_text_field(first.from.node) { at = held_by_fence(p, first.from, held_by_tree(p.dom, first.from, if first.by == .Character { beside_island(p, at) } else { at })) }
     if first.is_caret {
         select_places(mut p, at, at)
-        p.web.input.picking.made = ends(p)
+        p.web.input[0].picking.made = ends(p)
         return
     }
     let (from, to) = unit_around(p, at, first.by)
     let ways = if p.dom.cmp_points(from, first.from) == .Less { (first.to, from) } else { (first.from, to) }
     let (anchor, focus) = if first.by == .Character { along_run(p, ways.0, ways.1) } else { ways }
     select_places(mut p, anchor, focus)
-    p.web.input.picking.made = ends(p)
+    p.web.input[0].picking.made = ends(p)
 }
 
 /// What is pulled in letters that run against their line goes by these letters. A caret at their edge stands where the line goes on, which is behind
@@ -1976,14 +1976,14 @@ priv fn choice_now(p: page.Page) -> Offered {
 /// What somebody chose last, with the mouse or with keys, is for the middle button of the mouse. The same words again aren't: they may have chosen others in another
 /// program since. Nor is what a script chose before.
 priv fn offer_selected(mut p: page.Page) {
-    let field = std.mem.replace(mut p.web.input.picks, dom.NONE)
+    let field = std.mem.replace(mut p.web.input[0].picks, dom.NONE)
     if field.is_some() && p.dom.is_connected(field) && has_range(p, field) { send_soon(mut p, field, "select") }
     let now = choice_now(p)
-    if std.mem.replace(mut p.web.input.before, now) == now { return }
+    if std.mem.replace(mut p.web.input[0].before, now) == now { return }
     let is_caret = chosen_now(p) is .Some((from, to)) && from == to
     let text = if is_caret { "" } else { selected_text(mut p) }
     let mark = if text == "" { 0u64 } else { std.hash.wyhash(text, 0) | 1 }
-    if std.mem.replace(mut p.web.input.offered, mark) != mark && text != "" { p.out.push(.Selected(text)) }
+    if std.mem.replace(mut p.web.input[0].offered, mark) != mark && text != "" { p.out.push(.Selected(text)) }
 }
 
 /// What people have selected, and the element that this is in.
@@ -2505,12 +2505,12 @@ priv fn spot_point(mut p: page.Page, s: Spot, at: u32) -> dom.Point {
         // In front of what can't be edited is at its start.
         let behind = at == s.to
         let place = if s.kind == .Fence && !behind && !is_editable(p, s.node) { dom.Point { node: s.node, at: 0 } } else { dom.Point { node: p.dom.nodes[s.node.i].parent, at: p.dom.index_of(s.node) + if behind { 1 } else { 0 } } }
-        p.web.input.wrapped = if behind { place } else { dom.Point { node: dom.NONE, at: 0 } }
+        p.web.input[0].wrapped = if behind { place } else { dom.Point { node: dom.NONE, at: 0 } }
         return place
     }
     let text = if p.dom.kind(s.node) == .Text { p.dom.nodes[s.node.i].text.clone() } else { layout.shown_value(p.dom, p.css, s.node) }
     let place = dom.Point { node: s.node, at: dom.unit_of(text, at.to_u64()) }
-    p.web.input.wrapped = if at == s.to && at != s.from { place } else { dom.Point { node: dom.NONE, at: 0 } }
+    p.web.input[0].wrapped = if at == s.to && at != s.from { place } else { dom.Point { node: dom.NONE, at: 0 } }
     place
 }
 
@@ -2562,7 +2562,7 @@ pub fn place_in_view(p: page.Page) -> Option<dom.Point> {
 }
 
 /// Whether the caret of the field with the focus is at the end of a line that is broken there.
-pub fn caret_ends_line(p: page.Page) -> bool { p.dom.focus.is_some() && p.dom.is_text_field(p.dom.focus) && caret_point(p, p.dom.focus) == .Some(p.web.input.wrapped) }
+pub fn caret_ends_line(p: page.Page) -> bool { p.dom.focus.is_some() && p.dom.is_text_field(p.dom.focus) && caret_point(p, p.dom.focus) == .Some(p.web.input[0].wrapped) }
 
 /// Tells the painter about it. That of an empty field it finds by itself.
 pub fn show_caret(p: page.Page, mut state: layout.PaintState) {
@@ -2674,7 +2674,7 @@ priv fn caret_rect(p: page.Page, at: dom.Point) -> Option<paint.Rect> {
             if q.y + q.h / 2.0 > r.y + r.h {
                 // The line is broken there. The caret is at the start of the next one, unless it went to the end of this or is in front
                 // of the space there, which nobody sees.
-                if p.web.input.wrapped == at || is_at_space(p, at) { b = .None } else { a = .None }
+                if p.web.input[0].wrapped == at || is_at_space(p, at) { b = .None } else { a = .None }
             }
         }
         if a.is_some() || b.is_some() {
@@ -2871,7 +2871,7 @@ priv fn caret_in_field(p: page.Page, at: dom.Point) -> Option<paint.Rect> {
         // The line is broken there. The caret is at the start of the next one, unless it went to the end of this.
         let way = reading(lines_in(p, n))
         let (l, r) = (way.bounds(l.0), way.bounds(r.0))
-        if r.y + r.h / 2.0 > l.y + l.h { if p.web.input.wrapped == at { y = .None } else { x = .None } }
+        if r.y + r.h / 2.0 > l.y + l.h { if p.web.input[0].wrapped == at { y = .None } else { x = .None } }
     }
     if x.is_none() && y.is_none() {
         for s in spots(p, n) { if s.from == s.to && s.from.to_u64() == b { return .Some(on_empty_line(p, n, s)) } }
@@ -2960,7 +2960,7 @@ pub fn holder_of_span(p: page.Page, s: dom.Span) -> dom.NodeId {
 /// A keyboard on the screen makes the window lower. The line that somebody types in stays in view then.
 pub fn keep_caret(mut p: page.Page) {
     let (n, was) = (p.dom.focus, p.picture_size().1.to_f32() / p.view.scale)
-    if p.web.input.caret is .Some(c) && p.view.height < was && c.y >= 0.0 && c.y + c.height <= was {
+    if p.web.input[0].caret is .Some(c) && p.view.height < was && c.y >= 0.0 && c.y + c.height <= was {
         if p.dom.is_tag(n, .Input) { scroll_into_view(mut p, n, "nearest", "nearest", .Now) }
         reveal_caret(mut p, n, "nearest", "nearest")
     }
@@ -2999,8 +2999,8 @@ priv fn next_line(mut p: page.Page, root: dom.NodeId, at: dom.Point, far: bool, 
     let way = reading(lines_in(p, at.node))
     let r = way.bounds(caret_rect(p, at)?)
     // A whole page goes by where the caret is, and the next line by where that took it, as in Chrome.
-    let x = if far { r.x } else { p.web.input.goal ?? r.x }
-    p.web.input.goal = .Some(x)
+    let x = if far { r.x } else { p.web.input[0].goal ?? r.x }
+    p.web.input[0].goal = .Some(x)
     let edge = if back { r.y } else { r.y + r.h }
     let view = way.bounds(paint.Rect { x: 0.0, y: 0.0, w: p.view.width, h: p.view.height })
     // From the far edge of the caret, as in Chrome.

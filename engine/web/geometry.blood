@@ -493,7 +493,7 @@ priv fn move_scroll(mut p: page.Page, n: dom.NodeId, x: f32, y: f32) -> bool {
     p.dom.controls[c].scroll_x = left
     p.dom.controls[c].scroll_y = top
     p.adrift = true
-    if p.is_on_belt(target) { p.screen.fresh = true } else if target != p.dom.html() { p.note_node(target) }
+    if p.is_on_belt(target) { p.screen[0].fresh = true } else if target != p.dom.html() { p.note_node(target) }
     if !p.scrolled.contains(target) { p.scrolled.push(target) }
     if !p.rolled.contains(target) { p.rolled.push(target) }
     if p.dom.parted.is_none() { p.dom.parted = .Some(Set.new()) }
@@ -898,7 +898,7 @@ priv fn side_number(how: str) -> u8 { (SIDES.find_index({ s => s == how }) ?? 0)
 
 /// What shows in the view of a frame still has to do so in the page around it, once this one is scrolled to `at`.
 priv fn show_around(mut p: page.Page, r: paint.Rect, at: (f32, f32), down: str, across: str, pace: Pace) {
-    if p.opening.kind != .Frame { return }
+    if p.opening[0].kind != .Frame { return }
     let ((x, width), (y, height)) = (seen_part(r.x - at.0, r.w, 0.0, p.view.width), seen_part(r.y - at.1, r.h, 0.0, p.view.height))
     let pace: u8 = match pace { .Now => 0, .Styled => 1, .Smooth => 2 }
     let part = page.Reveal { area: page.ItemArea { x, y, width, height }, down: side_number(down), across: side_number(across), pace }

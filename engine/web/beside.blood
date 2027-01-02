@@ -9,7 +9,7 @@ priv fn table_beside(p: page.Page, at: dom.Point) -> Option<(dom.NodeId, bool)> 
     let next = p.dom.child_at(at.node, at.at)
     if stands_alone(p, next) { return .Some((next, false)) }
     let before = if at.at == 0 { dom.NONE } else { p.dom.child_at(at.node, at.at - 1) }
-    if !stands_alone(p, before) || p.web.input.beside != at && has_more(p, before) { return .None }
+    if !stands_alone(p, before) || p.web.input[0].beside != at && has_more(p, before) { return .None }
     .Some((before, true))
 }
 
@@ -34,7 +34,7 @@ priv fn table_without(p: page.Page, n: dom.NodeId, root: dom.NodeId, other: dom.
 /// The place in front of a table or behind it, which counts from now on.
 priv fn go_beside(mut p: page.Page, table: dom.NodeId, behind: bool) -> dom.Point {
     let at = dom.Point { node: p.dom.nodes[table.i].parent, at: p.dom.index_of(table) + (if behind { 1 } else { 0 }) }
-    p.web.input.beside = at
+    p.web.input[0].beside = at
     at
 }
 
@@ -94,13 +94,13 @@ priv fn insert_beside(mut p: page.Page, root: dom.NodeId, at: dom.Point, type: s
     remember(mut p, root, run_of(type, data.len()))
     p.dom.insert(at.node, p.dom.new_element("br"), p.dom.child_at(at.node, at.at))
     // It stands on that line now.
-    p.web.input.beside = dom.Point { node: dom.NONE, at: 0 }
+    p.web.input[0].beside = dom.Point { node: dom.NONE, at: 0 }
     select_span(mut p, at, at)
     if !(type is "insertParagraph" | "insertLineBreak") {
         // All of that is one step to go back.
-        let was = std.mem.replace(mut p.web.input.is_drafting, true)
+        let was = std.mem.replace(mut p.web.input[0].is_drafting, true)
         let _ = edit_host(mut p, root, type, data)
-        p.web.input.is_drafting = was
+        p.web.input[0].is_drafting = was
     }
     keep(mut p, root)
     true

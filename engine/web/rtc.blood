@@ -76,21 +76,21 @@ priv fn rtc_help(mut p: page.Page, f: RtcHelper, a: js.Args) -> js.Value fails {
         return p.vm.new_array(both).value()
     }
     if f is .RtcOpen {
-        if p.web.api.calls.len() >= MOST_CALLS { fail dom_error(mut p, "UnknownError", "Failed to construct 'RTCPeerConnection': Cannot create so many PeerConnections") }
+        if p.web.api[0].calls.len() >= MOST_CALLS { fail dom_error(mut p, "UnknownError", "Failed to construct 'RTCPeerConnection': Cannot create so many PeerConnections") }
         let cert = rtc.Cert { key: need_bytes(mut p, p.vm.arg(a, 1))?, der: need_bytes(mut p, p.vm.arg(a, 2))? }
         let (id, number) = (p.take_id(), p.near.number_of(p.realm))
-        p.web.api.sockets.insert(id, p.vm.arg(a, 0))
-        p.web.api.calls.push(id)
+        p.web.api[0].sockets.insert(id, p.vm.arg(a, 0))
+        p.web.api[0].calls.push(id)
         let seed = random_bytes(mut p, 32)
         want(mut p, id, .Open { cert, seed, page: number })
         return js.Value.int(id.to_u64())
     }
     if f is .RtcLive {
-        p.web.api.has_live_call = p.vm.to_bool(p.vm.arg(a, 0))
+        p.web.api[0].has_live_call = p.vm.to_bool(p.vm.arg(a, 0))
         return js.UNDEFINED
     }
     let (id, x) = (js.to_uint32(mut p, p.vm.arg(a, 0))?, p.vm.arg(a, 1))
-    if !p.web.api.calls.contains(id) { return js.UNDEFINED }
+    if !p.web.api[0].calls.contains(id) { return js.UNDEFINED }
     let deed: page.Deed = match f {
         .RtcCert | .RtcOpen | .RtcLive => return js.UNDEFINED
         .RtcNames => .Names(text_arg(mut p, a, 1)?, text_arg(mut p, a, 2)?)
@@ -134,8 +134,8 @@ priv fn rtc_help(mut p: page.Page, f: RtcHelper, a: js.Args) -> js.Value fails {
         }
         .RtcEndChannel => .EndChannel(js.to_uint32(mut p, x)?.to_u16())
         .RtcClose => {
-            let _ = p.web.api.sockets.remove(id)
-            p.web.api.calls.retain({ c => c != id })
+            let _ = p.web.api[0].sockets.remove(id)
+            p.web.api[0].calls.retain({ c => c != id })
             .Close
         }
         .RtcNumbers => .Numbers(js.to_uint32(mut p, x)?)
@@ -287,7 +287,7 @@ pub fn hear_call(mut p: page.Page, id: u32, move news: rtc.News) {
         .Joined => [text_value(mut p, "joined")]
         .Opened(stream) => [text_value(mut p, "opened"), js.Value.int(stream.to_u64())]
         .Message { stream, is_text, data } => {
-            p.agent.spoke = 0.0
+            p.agent[0].spoke = 0.0
             let it = if is_text { text_value(mut p, std.text.from_utf8_lossy(data)) } else { new_bytes(mut p, move data) }
             [text_value(mut p, "message"), js.Value.int(stream.to_u64()), it]
         }
@@ -322,7 +322,7 @@ pub fn hear_call(mut p: page.Page, id: u32, move news: rtc.News) {
 }
 
 /// Whether the page has a connection to another browser, or wants one.
-pub fn is_calling(p: page.Page) -> bool { !p.web.api.calls.is_empty() }
+pub fn is_calling(p: page.Page) -> bool { !p.web.api[0].calls.is_empty() }
 
 /// When a connection that is kept here has something to do without anybody saying so.
 pub fn calls_due(p: page.Page) -> f64 { p.near.calls.next() }

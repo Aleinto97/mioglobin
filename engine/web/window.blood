@@ -154,36 +154,36 @@ pub enum Moment {
 
 /// Fills in what the browser said about the page. The page calls it when `In.Open` came.
 pub fn opened(mut p: page.Page) {
-    p.web.api.history_length = p.opening.history_length
-    p.web.api.first_entry = p.opening.entries.get_cloned(p.opening.entry.to_u64())
-    p.web.api.state = .None
-    p.web.api.forgets_scroll = p.opening.scroll_y < 0.0
+    p.web.api[0].history_length = p.opening[0].history_length
+    p.web.api[0].first_entry = p.opening[0].entries.get_cloned(p.opening[0].entry.to_u64())
+    p.web.api[0].state = .None
+    p.web.api[0].forgets_scroll = p.opening[0].scroll_y < 0.0
     open_storages(mut p)
-    p.web.api.name = p.opening.name.clone()
-    if p.opening.has_opener && !has_window(p, page.OPENER) { p.web.api.windows.push(Opened { id: page.OPENER }) }
-    if p.opening.isolated { p.vm.define(p.vm.global, p.vm.key("SharedArrayBuffer"), p.vm.ctor(.SharedArrayBuffer).value(), js.HIDDEN) }
-    p.web.api.wasm.store.shares = p.opening.isolated
-    if p.opening.kind == .Worker { become_worker(mut p) } else { for name in ["WorkerNavigator", "WorkerLocation", "FileReaderSync", "FileSystemSyncAccessHandle", "RTCRtpScriptTransformer", "RTCTransformEvent", "KeyFrameRequestEvent"] { hide_global(mut p, name) } }
+    p.web.api[0].name = p.opening[0].name.clone()
+    if p.opening[0].has_opener && !has_window(p, page.OPENER) { p.web.api[0].windows.push(Opened { id: page.OPENER }) }
+    if p.opening[0].isolated { p.vm.define(p.vm.global, p.vm.key("SharedArrayBuffer"), p.vm.ctor(.SharedArrayBuffer).value(), js.HIDDEN) }
+    p.web.api[0].wasm.store.shares = p.opening[0].isolated
+    if p.opening[0].kind == .Worker { become_worker(mut p) } else { for name in ["WorkerNavigator", "WorkerLocation", "FileReaderSync", "FileSystemSyncAccessHandle", "RTCRtpScriptTransformer", "RTCTransformEvent", "KeyFrameRequestEvent"] { hide_global(mut p, name) } }
     init_touch(mut p)
-    if p.opening.kind == .Frame { forget_under(mut p) }
-    if p.opening.trusted { for i in 0..PARTS.len() { if PARTS[i].trusted { add_globals(mut p, i) } } }
+    if p.opening[0].kind == .Frame { forget_under(mut p) }
+    if p.opening[0].trusted { for i in 0..PARTS.len() { if PARTS[i].trusted { add_globals(mut p, i) } } }
     // Scripts may have looked at the window before this document came into it.
     tell_entries(mut p, "read", [js.TRUE])
 }
 
 /// Notes that something happened to the page just now.
-pub fn note_moment(mut p: page.Page, m: Moment) { p.web.api.moments[Moment.index(m)] = since_start(p).max(0.1) }
+pub fn note_moment(mut p: page.Page, m: Moment) { p.web.api[0].moments[Moment.index(m)] = since_start(p).max(0.1) }
 
 /// Another document comes into the window, and `load` with it.
-pub fn load_anew(mut p: page.Page) { for m in [Moment.LoadStart, Moment.LoadEnd, Moment.Shown] { p.web.api.moments[Moment.index(m)] = 0.0 } }
+pub fn load_anew(mut p: page.Page) { for m in [Moment.LoadStart, Moment.LoadEnd, Moment.Shown] { p.web.api[0].moments[Moment.index(m)] = 0.0 } }
 
 /// Whether where a script goes now takes the place of this page in the history: nobody wants to come back to one that leads on while it loads. The click that led
 /// here is none in it: `site/js/moves`.
-pub fn leads_on(p: page.Page) -> bool { p.web.api.moments[Moment.index(.Shown)] == 0.0 && !user_is_active(p, p.started) }
+pub fn leads_on(p: page.Page) -> bool { p.web.api[0].moments[Moment.index(.Shown)] == 0.0 && !user_is_active(p, p.started) }
 
 /// The same for what happens once. Answers whether it was now.
 pub fn note_first(mut p: page.Page, m: Moment) -> bool {
-    let first = p.web.api.moments[Moment.index(m)] == 0.0
+    let first = p.web.api[0].moments[Moment.index(m)] == 0.0
     if first { note_moment(mut p, m) }
     first
 }
@@ -212,7 +212,7 @@ priv fn init_window(mut p: page.Page) {
 /// Whether the page wants nothing to do with others of its website: `Origin-Agent-Cluster`. It never has, here. Pages without an address of their
 /// own go by the one around them.
 priv fn stays_apart(p: page.Page) -> bool {
-    if p.opening.url.starts_with("about:") && p.around is .Some((home, _)) { p.of_realm(home).loader.is_alone } else { p.loader.is_alone }
+    if p.opening[0].url.starts_with("about:") && p.around is .Some((home, _)) { p.of_realm(home).loader[0].is_alone } else { p.loader[0].is_alone }
 }
 
 priv fn window_get(mut p: page.Page, f: WindowGet) -> js.Value fails { js.Throw } {
@@ -225,16 +225,16 @@ priv fn window_get(mut p: page.Page, f: WindowGet) -> js.Value fails { js.Throw 
     let v = p.view
     match f {
         .Window | .Itself | .Frames => p.vm.global.value()
-        .Parent => if p.around is .Some((realm, _)) { p.vm.global_of(realm).value() } else if p.opening.kind == .Frame { window_elsewhere(mut p, p.realm, false) } else { p.vm.global.value() }
+        .Parent => if p.around is .Some((realm, _)) { p.vm.global_of(realm).value() } else if p.opening[0].kind == .Frame { window_elsewhere(mut p, p.realm, false) } else { p.vm.global.value() }
         .Top => top_window(mut p)
         .Location => part_value(mut p, "location", "location")
         .Length => js.Value.int(frames_of(p.dom).len())
         .ScreenX | .ScreenLeft => js.Value.num(v.left.to_f64())
         .ScreenY | .ScreenTop => js.Value.num(v.top.to_f64())
         .Closed => js.Value.bool(!page.is_held(p, p.realm))
-        .CrossOriginIsolated => js.Value.bool(p.opening.isolated)
+        .CrossOriginIsolated => js.Value.bool(p.opening[0].isolated)
         .OriginAgentCluster => js.Value.bool(stays_apart(p))
-        .Name => text_value(mut p, p.web.api.name.clone())
+        .Name => text_value(mut p, p.web.api[0].name.clone())
         .Origin => text_value(mut p, page_origin(p))
         .IsSecureContext => js.Value.bool(is_secure(p))
         .InnerWidth => js.Value.num(size_of_page(p, v.width))
@@ -276,13 +276,13 @@ priv fn window_set(mut p: page.Page, f: WindowGet, a: js.Args) fails { js.Throw 
             let location = part_value(mut p, "location", "location")
             js.set_value(mut p, location, js.Name.Href.key(), v)?
         }
-        .Name if p.opening.kind != .Worker => {
-            p.web.api.name = js.to_text(mut p, v)?
-            p.out.push(.Name(p.web.api.name.clone()))
+        .Name if p.opening[0].kind != .Worker => {
+            p.web.api[0].name = js.to_text(mut p, v)?
+            p.out.push(.Name(p.web.api[0].name.clone()))
         }
         .Opener if v == js.NULL => {
-            p.web.api.windows.retain { w => w.id != page.OPENER }
-            p.opening.has_opener = false
+            p.web.api[0].windows.retain { w => w.id != page.OPENER }
+            p.opening[0].has_opener = false
             p.cut_opener()
         }
         _ => {
@@ -299,7 +299,7 @@ pub fn print_later(mut p: page.Page) {
 
 priv fn window_do(mut p: page.Page, f: WindowDo, a: js.Args) -> js.Value fails { js.Throw } {
     match f {
-        .Focus => if p.opening.kind == .Frame || p.frame_in(p.dom.focus).is_some() {
+        .Focus => if p.opening[0].kind == .Frame || p.frame_in(p.dom.focus).is_some() {
             let f = part_value(mut p, "focus", "takeWindow")
             let _ = js.call(mut p, f, js.UNDEFINED, [])?
         }
@@ -314,13 +314,13 @@ priv fn window_do(mut p: page.Page, f: WindowDo, a: js.Args) -> js.Value fails {
         }
         .Blur | .MoveTo | .MoveBy | .ResizeTo | .ResizeBy | .CaptureEvents | .ReleaseEvents => {}
         .RequestResize => {
-            if !p.loader.shares_size { fail dom_error(mut p, "NotAllowedError", "Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.") }
-            p.loader.tells_size = true
+            if !p.loader[0].shares_size { fail dom_error(mut p, "NotAllowedError", "Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.") }
+            p.loader[0].tells_size = true
         }
         .Close => {
             tell_fields(mut p, true)
             // What it is about to print comes first.
-            if p.loader.prints { p.loader.closes = true } else { p.out.push(.Close) }
+            if p.loader[0].prints { p.loader[0].closes = true } else { p.out.push(.Close) }
         }
         .Open => { return open_window(mut p, a)? }
         .Find => {
@@ -369,12 +369,12 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
     let x = p.vm.arg(a, 0)
     match f {
         .Address => {
-            if x.is_obj() && p.vm.text(p.vm.element(x.as_obj(), 0).as_str()) == p.opening.url { return x }
+            if x.is_obj() && p.vm.text(p.vm.element(x.as_obj(), 0).as_str()) == p.opening[0].url { return x }
             url_parts(mut p, parse_url(page_address(p)))
         }
-        .HasCookies => js.Value.bool(p.opening.origin != "null")
+        .HasCookies => js.Value.bool(p.opening[0].origin != "null")
         .Ancestors => {
-            let all = [text_value(mut p, x.clone()) for x in p.opening.ancestors.clone()]
+            let all = [text_value(mut p, x.clone()) for x in p.opening[0].ancestors.clone()]
             p.vm.new_array(move all).value()
         }
         .Navigate => {
@@ -383,7 +383,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
         }
         .ShowText => {
             // The script went elsewhere, and only gave the address.
-            if p.loader.leaving.is_some() { return js.UNDEFINED }
+            if p.loader[0].leaving.is_some() { return js.UNDEFINED }
             let text = text_arg(mut p, a, 0)?
             p.reopen()
             p.write(text)
@@ -391,9 +391,9 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
             js.UNDEFINED
         }
         .HasLoaded => {
-            if p.loader.leaving.is_some() { return js.UNDEFINED }
+            if p.loader[0].leaving.is_some() { return js.UNDEFINED }
             let (home, id) = p.around ?? return js.UNDEFINED
-            let (own, is_missing) = (p.vm.realm, p.loader.is_missing)
+            let (own, is_missing) = (p.vm.realm, p.loader[0].is_missing)
             js.turn(mut p, home)
             p.child_loaded(id, p.vm.to_bool(x), is_missing)
             js.turn(mut p, own)
@@ -424,7 +424,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
             js.UNDEFINED
         }
         .Place => {
-            let at = p.opening.place ?? return js.UNDEFINED
+            let at = p.opening[0].place ?? return js.UNDEFINED
             if permission(p, "geolocation") is .Some(state) && state != "granted" { return js.NULL }
             if at.is_lost { js.TRUE } else { place_parts(mut p, at) }
         }
@@ -434,14 +434,14 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
         }
         .SeekPads => js.Value.bool(seek_pads(mut p))
         .Pad => pad_parts(mut p, js.to_uint32(mut p, x)?.to_u64(), js.to_uint32(mut p, p.vm.arg(a, 1))?)
-        .HistoryLength => js.Value.int(p.web.api.history_length.to_u64())
+        .HistoryLength => js.Value.int(p.web.api[0].history_length.to_u64())
         .HistoryState => history_state(mut p)
         .KeepsScroll => {
-            if a.len > 0 && p.web.api.forgets_scroll == p.vm.to_bool(x) {
-                p.web.api.forgets_scroll = !p.web.api.forgets_scroll
+            if a.len > 0 && p.web.api[0].forgets_scroll == p.vm.to_bool(x) {
+                p.web.api[0].forgets_scroll = !p.web.api[0].forgets_scroll
                 p.tell_scroll()
             }
-            js.Value.bool(!p.web.api.forgets_scroll)
+            js.Value.bool(!p.web.api[0].forgets_scroll)
         }
         .GoHistory => {
             let n = js.to_int32(mut p, x)?
@@ -455,33 +455,33 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
         }
         .OpenDialog => {
             if is_forbidden(p, "allow-modals") {
-                p.web.api.standing = .Some(Standing { id: 0, done: true })
+                p.web.api[0].standing = .Some(Standing { id: 0, done: true })
                 return js.UNDEFINED
             }
             let (name, message, initial) = (text_arg(mut p, a, 0)?, text_arg(mut p, a, 1)?, text_arg(mut p, a, 2)?)
-            p.web.api.standing = .Some(Standing { id: 0 })
+            p.web.api[0].standing = .Some(Standing { id: 0 })
             // There is no frame that says it before somebody answers.
             p.tell_title()
             p.out.push(.Dialog { kind: match name { "alert" => .Alert, "confirm" => .Confirm, _ => .Prompt }, message, initial })
             js.UNDEFINED
         }
         .DialogAnswer => {
-            let .Some(s) = p.web.api.standing else { return js.NULL }
+            let .Some(s) = p.web.api[0].standing else { return js.NULL }
             if !s.done { return js.UNDEFINED }
-            let got = std.mem.replace(mut p.web.api.standing, .None) ?? return js.NULL
-            p.web.api.pauses = 0
+            let got = std.mem.replace(mut p.web.api[0].standing, .None) ?? return js.NULL
+            p.web.api[0].pauses = 0
             if got.text is .Some(t) { text_value(mut p, t.clone()) } else { js.NULL }
         }
-        .UserAgent => text_value(mut p, p.opening.user_agent.clone())
+        .UserAgent => text_value(mut p, p.opening[0].user_agent.clone())
         .Platform => {
             let all: Vec<js.Value> = []
             for x in if std.os.windows() { ["Win32", "Windows", "x86"] } else if std.os.macos() { ["MacIntel", "macOS", "arm"] } else { ["Linux x86_64", "Linux", "x86"] } { all.push(text_value(mut p, x.clone())) }
             p.vm.new_array(move all).value()
         }
-        .IsDriven => js.Value.bool(p.opening.driven.is_some())
+        .IsDriven => js.Value.bool(p.opening[0].driven.is_some())
         .Languages => {
             let all: Vec<js.Value> = []
-            for i in 0..p.opening.languages.len() { all.push(text_value(mut p, p.opening.languages[i].clone())) }
+            for i in 0..p.opening[0].languages.len() { all.push(text_value(mut p, p.opening[0].languages[i].clone())) }
             if all.is_empty() { all.push(text_value(mut p, "en-US")) }
             p.vm.new_array(move all).value()
         }
@@ -493,18 +493,18 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
                 js.Value.num(v.width.to_f64()), js.Value.num(v.height.to_f64()), js.Value.num(p.density().to_f64()),
                 js.Value.bool(v.dark), js.Value.bool(v.reduced_motion), js.Value.bool(v.touch), js.Value.num(left), js.Value.num(top),
                 js.Value.num(screen.0.to_f64()), js.Value.num(screen.1.to_f64()), js.Value.num(seen.x.to_f64()), js.Value.num(seen.y.to_f64()),
-                js.Value.num(seen.w.to_f64()), js.Value.num(seen.h.to_f64()), js.Value.num(if p.opening.kind == .Page { v.zoomed.to_f64() } else { 1.0 }), js.Value.bool(v.is_popup),
+                js.Value.num(seen.w.to_f64()), js.Value.num(seen.h.to_f64()), js.Value.num(if p.opening[0].kind == .Page { v.zoomed.to_f64() } else { 1.0 }), js.Value.bool(v.is_popup),
             ]).value()
         }
-        .TouchPoints => js.Value.num(p.opening.costume.touches ?? if p.view.touch { 5.0 } else if p.view.fingers { 10.0 } else { 0.0 })
+        .TouchPoints => js.Value.num(p.opening[0].costume.touches ?? if p.view.touch { 5.0 } else if p.view.fingers { 10.0 } else { 0.0 })
         .ScreenTurn => {
             let (type, angle) = screen_turn(p)
             let name = text_value(mut p, type)
             p.vm.new_array([name, js.Value.int(angle.to_u64())]).value()
         }
-        .IsOffline => js.Value.bool(p.opening.costume.is_offline)
+        .IsOffline => js.Value.bool(p.opening[0].costume.is_offline)
         // Each computer has another number, by which websites know people again. Who shares memory with Workers can find it out anyway, and programs start as many as it says.
-        .Processors => js.Value.int(if p.opening.isolated { p.near.processors } else { 4 })
+        .Processors => js.Value.int(if p.opening[0].isolated { p.near.processors } else { 4 })
         .ClipboardHtml => text_value(mut p, harmless(mut p, text_arg(mut p, a, 0)?))
         .CopyText => {
             let (text, html) = (text_arg(mut p, a, 0)?, if a.len > 1 { text_arg(mut p, a, 1)? } else { "" })
@@ -527,7 +527,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
         .IsHidden => js.Value.bool(p.hidden)
         .Cookies => {
             let out: Vec<js.Value> = []
-            for c in p.opening.cookies.text.split("; ") { if c != "" { out.push(text_value(mut p, c.clone())) } }
+            for c in p.opening[0].cookies.text.split("; ") { if c != "" { out.push(text_value(mut p, c.clone())) } }
             p.vm.new_array(move out).value()
         }
         .SetCookie => {
@@ -561,7 +561,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
             text_value(mut p, p.css.register_property(name, syntax, inherits, initial))
         }
         .Timing => {
-            let all = [js.Value.num(t) for t in p.web.api.moments]
+            let all = [js.Value.num(t) for t in p.web.api[0].moments]
             p.vm.new_array(move all).value()
         }
         .Timings => {
@@ -576,7 +576,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
             let .Some(t) = p.document_timing() else { return js.UNDEFINED }
             timing_value(mut p, t)
         }
-        .Came => js.Value.int(page.Came.index(p.opening.came))
+        .Came => js.Value.int(page.Came.index(p.opening[0].came))
         .Clone => clone_value(mut p, x, p.vm.to_bool(p.vm.arg(a, 1)))?
         .FeedStream => {
             let id = js.to_uint32(mut p, x)?
@@ -609,14 +609,14 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
             let list = p.vm.arg(a, 2).obj_or_none()
             for i in 0..p.vm.objs[list.id].items.len() { protocols.push(js.to_text(mut p, p.vm.element(list, i))?) }
             let address = p.upgraded(text_arg(mut p, a, 1)?)
-            p.web.api.sockets.insert(id, x)
+            p.web.api[0].sockets.insert(id, x)
             if p.allows(page.PolicyAsk { directive: "connect-src", address: address.clone() }) { p.out.push(.SocketOpen { id, url: address, protocols: move protocols }) } else { socket_closed(mut p, id, 1006, "", false) }
             js.Value.int(id.to_u64())
         }
         .SendSocket => {
             let id = js.to_uint32(mut p, x)?
             let data = p.vm.arg(a, 1)
-            p.agent.spoke = p.now
+            p.agent[0].spoke = p.now
             if data.is_str() {
                 p.out.push(.SocketText { id, text: p.vm.text(data.as_str()) })
             } else {
@@ -646,7 +646,7 @@ priv fn window_help(mut p: page.Page, f: WindowHelper, a: js.Args) -> js.Value f
 priv fn screen_turn(p: page.Page) -> (str, u32) {
     let (width, height) = p.whole_screen()
     // Phones are made to be held upright.
-    p.opening.costume.turn.clone() ?? if width < height { ("portrait-primary", 0u32) } else { ("landscape-primary", if p.view.touch { 90u32 } else { 0u32 }) }
+    p.opening[0].costume.turn.clone() ?? if width < height { ("portrait-primary", 0u32) } else { ("landscape-primary", if p.view.touch { 90u32 } else { 0u32 }) }
 }
 
 priv fn new_uuid(mut p: page.Page) -> str { page.uuid_of(random_bytes(mut p, 16)) }
@@ -655,7 +655,7 @@ priv fn new_uuid(mut p: page.Page) -> str { page.uuid_of(random_bytes(mut p, 16)
 pub fn is_secure(p: page.Page) -> bool {
     let u = parse_url(page_address(p)) ?? return false
     let own = if u.scheme is "about" | "blob" | "data" { is_safe_origin(page_origin(p)) } else { is_safe(u) }
-    own && p.opening.ancestors.all({ o => is_safe_origin(o) })
+    own && p.opening[0].ancestors.all({ o => is_safe_origin(o) })
 }
 
 /// What has an origin that is like no other says nothing. The pages around it do.
@@ -724,10 +724,10 @@ fn moves_within(mut p: page.Page, to: url.Url, replace: bool) -> bool {
     let again = replace || o.text() == address
     if !may_go(mut p, if again { "replace" } else { "push" }, address, true, .None, .None) { return true }
     // The new entry keeps what the old one did, unless somebody says something else.
-    let kept: Option<Vec<u8>> = if p.opening.entries.get_cloned(p.opening.entry.to_u64()) is .Some(e) { e.state.clone() } else { .None }
+    let kept: Option<Vec<u8>> = if p.opening[0].entries.get_cloned(p.opening[0].entry.to_u64()) is .Some(e) { e.state.clone() } else { .None }
     move_to(mut p, address, .None, again)
-    if kept.is_some() { keep_state(mut p, p.opening.entry.to_u64(), move kept) }
-    p.web.api.state = .Some(js.NULL)
+    if kept.is_some() { keep_state(mut p, p.opening[0].entry.to_u64(), move kept) }
+    p.web.api[0].state = .Some(js.NULL)
     has_moved(mut p, again)
     keep_aim(mut p, move aim)
     fragment_changed(mut p, o.text(), address)
@@ -755,42 +755,42 @@ const MAX_STATE: u64 = 32 * 1024 * 1024
 /// The document has another address now.
 priv fn move_to(mut p: page.Page, address: str, state: Option<Vec<u8>>, replaces: bool) {
     // Nobody comes back to the empty page that a window begins with.
-    let replace = replaces || p.opening.entries.is_empty() && p.opening.url.starts_with("about:blank")
-    p.opening.url = address.clone()
+    let replace = replaces || p.opening[0].entries.is_empty() && p.opening[0].url.starts_with("about:blank")
+    p.opening[0].url = address.clone()
     if !replace {
         // It takes the place of those that somebody went back from.
-        let gone = p.opening.entries.len().saturating_sub(p.opening.entry.to_u64() + 1).to_u32()
-        p.note_length(std.num.min(p.web.api.history_length.saturating_sub(gone) + 1, 50))
+        let gone = p.opening[0].entries.len().saturating_sub(p.opening[0].entry.to_u64() + 1).to_u32()
+        p.note_length(std.num.min(p.web.api[0].history_length.saturating_sub(gone) + 1, 50))
         p.tell_scroll()
     }
     let (key, id) = (new_uuid(mut p), new_uuid(mut p))
-    let at = p.opening.entry.to_u64()
+    let at = p.opening[0].entry.to_u64()
     let from = here(p)
-    if p.opening.entries.is_empty() {
+    if p.opening[0].entries.is_empty() {
         // An empty page that a window begins with has none.
-    } else if replace && at < p.opening.entries.len() {
-        key = p.opening.entries[at].key.clone()
-        p.opening.entries[at] = page.Entry { key: key.clone(), id: id.clone(), url: address.clone() }
+    } else if replace && at < p.opening[0].entries.len() {
+        key = p.opening[0].entries[at].key.clone()
+        p.opening[0].entries[at] = page.Entry { key: key.clone(), id: id.clone(), url: address.clone() }
     } else {
-        p.opening.entries.truncate(at + 1)
-        p.opening.entries.push(page.Entry { key: key.clone(), id: id.clone(), url: address.clone() })
+        p.opening[0].entries.truncate(at + 1)
+        p.opening[0].entries.push(page.Entry { key: key.clone(), id: id.clone(), url: address.clone() })
         // As many as the browser keeps.
-        if p.opening.entries.len() > 50 { let _ = p.opening.entries.try_remove(0) }
-        p.opening.entry = (p.opening.entries.len() - 1).to_u32()
+        if p.opening[0].entries.len() > 50 { let _ = p.opening[0].entries.try_remove(0) }
+        p.opening[0].entry = (p.opening[0].entries.len() - 1).to_u32()
     }
     p.note_went(address)
     // The browser doesn't know this one, and would take it for the address of the document that comes.
     if p.is_stopgap() { return }
     p.out.push(.History { url: address.clone(), state: state.clone(), replace, key, id, from })
-    if !replace && p.web.api.forgets_scroll { p.tell_scroll() }
+    if !replace && p.web.api[0].forgets_scroll { p.tell_scroll() }
 }
 
 /// `history.state`: the same object as long as the entry stays the same.
 priv fn history_state(mut p: page.Page) -> js.Value {
-    if p.web.api.state is .Some(v) { return v }
-    let bytes = p.opening.state.clone() ?? []
+    if p.web.api[0].state is .Some(v) { return v }
+    let bytes = p.opening[0].state.clone() ?? []
     let v = unpack(mut p, Packed { bytes: move bytes }) ?? js.NULL
-    p.web.api.state = .Some(v)
+    p.web.api[0].state = .Some(v)
     v
 }
 
@@ -817,16 +817,16 @@ priv fn change_history(mut p: page.Page, a: js.Args) fails { js.Throw } {
     }
     if !p.web.hooks[Hook.index(.Navigates)].is_undefined() && !may_go(mut p, if replace { "replace" } else { "push" }, address, true, .Some(packed.bytes.clone()), .None) { return }
     move_to(mut p, address, .Some(packed.bytes.clone()), replace)
-    p.web.api.state = .Some(unpack(mut p, packed) ?? js.NULL)
+    p.web.api[0].state = .Some(unpack(mut p, packed) ?? js.NULL)
     has_moved(mut p, replace)
 }
 
 /// The user went back or forward within the document: `In.Traverse`.
 pub fn traversed(mut p: page.Page, address: str, move state: Option<Vec<u8>>, scroll_y: f32) {
     let old = page_address(p)
-    p.opening.url = address.clone()
-    p.opening.state = move state
-    p.web.api.state = .None
+    p.opening[0].url = address.clone()
+    p.opening[0].state = move state
+    p.web.api[0].state = .None
     let init = p.vm.new_object()
     p.vm.put(init, "state", history_state(mut p))
     send_later(mut p, "popstate", init)
@@ -851,8 +851,8 @@ priv fn send_later(mut p: page.Page, type: str, init: js.Object) {
 pub fn has_user(p: page.Page) -> bool { permission(p, "notifications").is_some() }
 
 priv fn permission(p: page.Page, name: str) -> Option<str> {
-    let i = p.opening.costume.grants.find_index({ g => g.0 == name })?
-    .Some(p.opening.costume.grants[i].1.clone())
+    let i = p.opening[0].costume.grants.find_index({ g => g.0 == name })?
+    .Some(p.opening[0].costume.grants[i].1.clone())
 }
 
 /// Puts a text on the clipboard, how it looks in its page if that is more, and a picture.
@@ -863,8 +863,8 @@ priv fn copy(mut p: page.Page, text: str, html: str, move image: Vec<u8>) {
 
 /// `In.CopyImage`
 pub fn copy_image(mut p: page.Page, address: str) {
-    let _ = p.images.wake(address)
-    let b = if p.images.at(address).pixels is .Some(b) { b.to_owned() } else if p.images.at(address).drawing is .Some(d) { d.pixels(mut p.fonts, 1.0) } else { return }
+    let _ = p.images[0].wake(address)
+    let b = if p.images[0].at(address).pixels is .Some(b) { b.to_owned() } else if p.images[0].at(address).drawing is .Some(d) { d.pixels(mut p.fonts, 1.0) } else { return }
     let html = "<img src=\"${address.replace("&", "&amp;").replace("\"", "&quot;")}\">"
     p.out.push(.Copy(page.Clip { text: "", html, image: encode_picture(b, .None, "image/png", 1.0).0 }))
 }
@@ -907,7 +907,7 @@ pub fn regrant(mut p: page.Page) { tell_hook(mut p, .Grants, []) }
 
 /// The answer to a dialog: `In.Answer`.
 pub fn got_answer(mut p: page.Page, move text: Option<str>) {
-    p.web.api.standing = .Some(Standing { id: 0, text: move text, done: true })
+    p.web.api[0].standing = .Some(Standing { id: 0, text: move text, done: true })
 }
 
 // --- Sockets ------------------------------------------------------------------------------------
@@ -920,14 +920,14 @@ pub fn socket_opened(mut p: page.Page, id: u32, protocol: str) {
 
 /// `In.SocketText`
 pub fn socket_text(mut p: page.Page, id: u32, move text: str) {
-    p.agent.spoke = 0.0
+    p.agent[0].spoke = 0.0
     let args: Vec<js.Value> = [text_value(mut p, "message"), text_value(mut p, move text)]
     tell_socket(mut p, id, move args)
 }
 
 /// `In.SocketData`
 pub fn socket_data(mut p: page.Page, id: u32, move data: Vec<u8>) {
-    p.agent.spoke = 0.0
+    p.agent[0].spoke = 0.0
     let args: Vec<js.Value> = [text_value(mut p, "message"), new_bytes(mut p, move data)]
     tell_socket(mut p, id, move args)
 }
@@ -938,9 +938,9 @@ pub fn socket_closed(mut p: page.Page, id: u32, code: u16, reason: str, clean: b
         text_value(mut p, "close"), js.Value.int(code.to_u64()), text_value(mut p, reason.clone()), js.Value.bool(clean),
     ]
     tell_socket(mut p, id, move args)
-    let _ = p.web.api.sockets.remove(id)
+    let _ = p.web.api[0].sockets.remove(id)
 }
 
 priv fn tell_socket(mut p: page.Page, id: u32, move args: Vec<js.Value>) {
-    if p.web.api.sockets.get_cloned(id) is .Some(f) { p.later(.Call { f, this: js.UNDEFINED, args: move args }) }
+    if p.web.api[0].sockets.get_cloned(id) is .Some(f) { p.later(.Call { f, this: js.UNDEFINED, args: move args }) }
 }

@@ -63,7 +63,7 @@ priv fn any_collage(seed: u64) -> Collage {
 /// Where the picture isn't as if it was painted anew.
 fn Lab.wrong_part(mut l: Lab) -> Option<str> {
     let (canvas, (x, y)) = (paint.Canvas.new(l.picture.width, l.picture.height), l.p.corner())
-    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen.caret && l.p.has_caret(), false)
+    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen[0].caret && l.p.has_caret(), false)
     unlike(l.picture, canvas.bitmap, 2)
 }
 

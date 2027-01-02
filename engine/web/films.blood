@@ -92,7 +92,7 @@ priv fn film_help(mut p: page.Page, f: FilmHelper, a: js.Args) -> js.Value fails
         .OpenReels => p.open_reels(n, p.vm.to_bool(p.vm.arg(a, 1)), p.vm.to_bool(p.vm.arg(a, 2)))
         .EndLive => p.end_live(n, p.vm.to_bool(p.vm.arg(a, 1)))
         .IsFar => {
-            p.loader.drop_lazy(n)
+            p.loader[0].drop_lazy(n)
             let is_far = p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy") && !p.is_near(n)
             if is_far { p.put_aside(n) }
             return js.Value.bool(is_far)
@@ -129,7 +129,7 @@ priv fn film_help(mut p: page.Page, f: FilmHelper, a: js.Args) -> js.Value fails
         .CoverFilm => if p.films.of(n) is .Some(i) {
             let (waits, has_poster) = (p.vm.to_bool(p.vm.arg(a, 1)), p.dom.has_attr(n, "poster"))
             p.films.players[i].is_covered = waits && has_poster
-            if (if waits { p.images.begun.remove(n.i) } else { p.images.begun.insert(n.i) }) && has_poster {
+            if (if waits { p.images[0].begun.remove(n.i) } else { p.images[0].begun.insert(n.i) }) && has_poster {
                 p.dom.touch_boxes(n)
                 p.show_again()
             }
@@ -150,7 +150,7 @@ priv fn film_help(mut p: page.Page, f: FilmHelper, a: js.Args) -> js.Value fails
             return wrap(mut p, root)
         }
         .MaySound => { return js.Value.bool(may_sound(p)) }
-        .IsUnseen => { return js.Value.bool(p.opening.is_behind) }
+        .IsUnseen => { return js.Value.bool(p.opening[0].is_behind) }
         .OwnFilm => { return wrap(mut p, if p.is_player() { p.dom.first_element(p.dom.body()) } else { dom.NONE }) }
         .TellSession => {
             let (title, artist, album) = (text_arg(mut p, a, 1)?, text_arg(mut p, a, 2)?, text_arg(mut p, a, 3)?)
@@ -219,7 +219,7 @@ priv fn pairs(mut p: page.Page, all: Vec<(f64, f64)>) -> js.Value {
 }
 
 /// Somebody sees the page for the first time, so what plays in it can load.
-pub fn begin_unseen(mut p: page.Page) { if std.mem.replace(mut p.opening.is_behind, false) { tell_hook(mut p, .Film, []) } }
+pub fn begin_unseen(mut p: page.Page) { if std.mem.replace(mut p.opening[0].is_behind, false) { tell_hook(mut p, .Film, []) } }
 
 /// The function that hears of what is new in a film.
 pub fn film_hook(mut p: page.Page) -> js.Value {
@@ -256,7 +256,7 @@ pub fn move_film(mut p: page.Page, here: bool) {
 
 /// The film at a place of the view that can go into the small window, also where the page has its own buttons over it.
 priv fn film_at(mut p: page.Page, x: f32, y: f32) -> dom.NodeId {
-    if !p.opening.has_little { return dom.NONE }
+    if !p.opening[0].has_little { return dom.NONE }
     for n in [f.node for f in p.films.players if f.size.0 > 0 || f.ready > 0] {
         if !p.dom.is_tag(n, .Video) || !p.dom.is_connected(n) || p.dom.has_attr(n, "disablepictureinpicture") { continue }
         let r = place_on_glass(mut p, n)

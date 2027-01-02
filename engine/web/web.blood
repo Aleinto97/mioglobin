@@ -6,6 +6,8 @@
 namespace web
 
 /// What the page keeps for its scripts.
+/// The largest parts are lists with one in them each, and so they are in `page.Page`: a page that goes to another realm takes all that stands here by itself along (`page.turn_to`), and for a
+/// script that works with the page in a frame that is hundreds of times a second.
 pub struct Web {
     /// The prototype of each `Interface`.
     pub protos: Vec<js.Object>
@@ -35,9 +37,9 @@ pub struct Web {
     pub slots: Vec<dom.NodeId>
     /// The job that tells them waits already.
     pub notifying: bool
-    pub sheets: Sheets
+    pub sheets: Vec<Sheets>
     pub events: Events
-    pub input: Input
+    pub input: Vec<Input>
     /// The properties of HTML elements that show an attribute: `reflect.blood`.
     pub reflected: Vec<Reflected>
     /// CSS properties by `Key.bits`, for names that scripts used on a `style`.
@@ -47,7 +49,7 @@ pub struct Web {
     listed_custom: (u32, u64, Vec<str>)
     pub chosen: Chosen
     pub highlights: Highlights
-    pub api: Api
+    pub api: Vec<Api>
     /// By `Styled.key`.
     pub styled: Map<u64, KnownStyle>
     /// `declare`
@@ -305,9 +307,9 @@ pub enum Fn {
 pub fn Web.new() -> Web {
     Web {
         protos: [], tag_protos: [], tag_names: [], svg_protos: Map.new(), hooks: [], lists: js.Pool.new(),
-        custom: Custom.new(), watchers: [], slots: [], notifying: false, sheets: Sheets.new(), events: Events.new(),
-        input: Input.new(), reflected: [], style_keys: Map.new(), listed: [], listed_custom: (0, 0, []),
-        chosen: Chosen { range: js.NO_OBJECT, backward: false, version: 0, told: .None }, highlights: Highlights {}, api: Api.new(), styled: Map.new(), driven: Driven.new(), decoder: htm.Decoder.new(.None), open_films: [], glides: Glides.new(), leads: Leads {}, cast: Cast {}, crossing: Crossing {},
+        custom: Custom.new(), watchers: [], slots: [], notifying: false, sheets: [Sheets.new()], events: Events.new(),
+        input: [Input.new()], reflected: [], style_keys: Map.new(), listed: [], listed_custom: (0, 0, []),
+        chosen: Chosen { range: js.NO_OBJECT, backward: false, version: 0, told: .None }, highlights: Highlights {}, api: [Api.new()], styled: Map.new(), driven: Driven.new(), decoder: htm.Decoder.new(.None), open_films: [], glides: Glides.new(), leads: Leads {}, cast: Cast {}, crossing: Crossing {},
     }
 }
 
@@ -338,9 +340,9 @@ pub fn call(mut p: page.Page, f: Fn, this: js.Value, a: js.Args) -> js.Value fai
     if is_elsewhere(p, this) {
         // A builtin of one page for something of another.
         let home = go_to(mut p, this.as_obj())
-        p.web.api.hurries = true
+        p.web.api[0].hurries = true
         let r = try call_here(mut p, f, this, a)
-        p.web.api.hurries = false
+        p.web.api[0].hurries = false
         come_home(mut p, home)
         return r?
     }
@@ -348,8 +350,8 @@ pub fn call(mut p: page.Page, f: Fn, this: js.Value, a: js.Args) -> js.Value fai
     let roams = js.stay(mut p)
     let r = try call_here(mut p, f, this, a)
     p.vm.exec.roams = roams
-    if p.web.api.too_early { return call_again(mut p, this, a) }
-    if p.web.api.hands_on { return hand_on(mut p, r?) }
+    if p.web.api[0].too_early { return call_again(mut p, this, a) }
+    if p.web.api[0].hands_on { return hand_on(mut p, r?) }
     r?
 }
 
@@ -361,22 +363,22 @@ priv fn is_elsewhere(p: page.Page, v: js.Value) -> bool { v.is_obj() && !is_here
 /// moment. Then what it answers doesn't count, and it is called again once they are here, unless a builtin waits for the
 /// script. So nothing but reading may happen twice.
 pub fn came_too_early(mut p: page.Page) -> bool {
-    p.web.api.too_early = p.fonts.awaited > 0 && can_wait(p)
-    p.web.api.too_early
+    p.web.api[0].too_early = p.fonts.awaited > 0 && can_wait(p)
+    p.web.api[0].too_early
 }
 
-priv fn can_wait(p: page.Page) -> bool { p.vm.exec.nesting == 0 && !p.web.api.hurries }
+priv fn can_wait(p: page.Page) -> bool { p.vm.exec.nesting == 0 && !p.web.api[0].hurries }
 
 /// `update_layout` for builtins that only read from it. `false`: the call came too early, and what it answers doesn't count. `about`: it only asks where
 /// this element is, or, with none, about the view. Nothing that moves out of sight counts for that, but what the element is in.
 fn read_layout(mut p: page.Page, about: Option<dom.NodeId> = .None) -> bool {
     let was = p.css.overlooks
-    p.screen.asks_where = about is .Some(n) && p.tree.anchored.is_empty() && (n.is_none() || p.dom.nodes[n.i].space != .Svg && !p.css.is_in_overlooked(p.dom, n))
+    p.screen[0].asks_where = about is .Some(n) && p.tree.anchored.is_empty() && (n.is_none() || p.dom.nodes[n.i].space != .Svg && !p.css.is_in_overlooked(p.dom, n))
     let is_early = can_wait(p) && p.waits_for_fonts()
     if !is_early { p.update_layout() }
-    p.screen.asks_where = false
+    p.screen[0].asks_where = false
     p.css.overlooks = was
-    if is_early { p.web.api.too_early = true }
+    if is_early { p.web.api[0].too_early = true }
     !is_early && !came_too_early(mut p)
 }
 
@@ -390,7 +392,7 @@ priv fn call_again(mut p: page.Page, this: js.Value, a: js.Args) -> js.Value {
 /// Leaves the scripts that a builtin has put into the document to the one behind `Hook.Inserted`, which gives `answer` once they ran.
 @inline(never)
 priv fn hand_on(mut p: page.Page, answer: js.Value) -> js.Value {
-    p.web.api.hands_on = false
+    p.web.api[0].hands_on = false
     let f = p.vm.add_obj(p.vm.proto(.Function), .Bound { target: p.web.hooks[Hook.index(.Inserted)].as_obj(), this: js.UNDEFINED }, js.EXTENSIBLE)
     p.vm.objs[f.id].items = [answer]
     p.vm.exec.heir = f.value()
@@ -399,7 +401,7 @@ priv fn hand_on(mut p: page.Page, answer: js.Value) -> js.Value {
 
 /// A function that waits for the fonts of the system, and then calls the first of `call` on `this` with the rest of them.
 priv fn once_fonts_came(mut p: page.Page, this: js.Value, move call: Vec<js.Value>) -> js.Value {
-    p.web.api.too_early = false
+    p.web.api[0].too_early = false
     let f = p.vm.add_obj(p.vm.proto(.Function), .Bound { target: p.web.hooks[Hook.index(.TooEarly)].as_obj(), this }, js.EXTENSIBLE)
     p.vm.objs[f.id].items = move call
     f.value()
@@ -587,7 +589,7 @@ priv fn come_home(mut p: page.Page, home: Home) {
 /// Whether a script of this realm, which `p` is the page of, sets `key` of a node as if the page had put nothing on the node itself. A sandbox
 /// of a test suite doesn't see that. React learns there which values are its own, and takes no notice of those. Playwright fills fields from
 /// the page's own scripts, so for `value` that holds there, too.
-pub fn looks_through(p: page.Page, realm: u8, key: js.Key) -> bool { p.web.api.boxes.contains(realm) || p.web.api.is_driven && key == js.Name.Value.key() }
+pub fn looks_through(p: page.Page, realm: u8, key: js.Key) -> bool { p.web.api[0].boxes.contains(realm) || p.web.api[0].is_driven && key == js.Name.Value.key() }
 
 /// A property of a `.Host` object that no shape holds, such as `list[0]` or `localStorage.token`.
 pub fn host_prop(mut p: page.Page, o: js.Object, k: js.Key) -> Option<js.Desc> {
@@ -717,7 +719,7 @@ priv fn keys_here(mut p: page.Page, o: js.Object, mut indexes: Vec<js.Key>, mut 
             }
         }
         WINDOW => {
-            let waiting = p.web.api.lazy.keys()
+            let waiting = p.web.api[0].lazy.keys()
             for bits in waiting { names.push(js.Key { bits }) }
             // It is made once somebody wants it, too.
             if !p.vm.has_intl { names.push(js.Name.Intl.key()) }
@@ -760,10 +762,10 @@ priv fn keys_here(mut p: page.Page, o: js.Object, mut indexes: Vec<js.Key>, mut 
 pub fn trace(p: page.Page, mut m: js.Marker) {
     m.values(p.web.hooks)
     p.web.events.trace(mut m)
-    p.web.input.trace(mut m)
+    p.web.input[0].trace(mut m)
     p.web.custom.trace(mut m)
     p.web.glides.trace(mut m)
-    p.web.api.trace(mut m)
+    p.web.api[0].trace(mut m)
     trace_wasm(p, mut m)
     for o in p.web.protos { m.object(o) }
     for s in p.web.tag_names { m.str(s) }
@@ -816,7 +818,7 @@ pub fn trace_detached(p: page.Page, mut done: Set<u32>, mut m: js.Marker) -> boo
     trace_heard(p, mut m)
     for w in p.web.watchers { w.trace(p, mut m) }
     // Each WebGL object knows its context. Don't let the context's own list keep the whole canvas.
-    for s in p.web.api.drawing.scenes.cells {
+    for s in p.web.api[0].drawing.scenes.cells {
         if s.is_empty() || !m.has(s[0].context) { continue }
         s[0].things.for_each { key, o => if p.vm.exec.nesting > 0 || !m.has(o) && s[0].gl.keeps(key.0, key.1) { m.object(o) } }
     }
@@ -858,7 +860,7 @@ priv fn release_own(mut p: page.Page, class: u16, id: u32) {
         RANGE => p.dom.live.ranges.remove(id)
         ITERATOR => p.dom.live.cursors.remove(id)
         REEL => p.films.reels.remove(id)
-        SHEET => p.web.sheets.gone.push(id)
+        SHEET => p.web.sheets[0].gone.push(id)
         GRAPH | SOUND_NODE | CLIP => release_sound(mut p, class, id)
         CODER => drop_coder(mut p, id)
         _ => release_drawing(mut p, class, id)

@@ -63,7 +63,7 @@ priv fn track_help(mut p: page.Page, f: TrackHelper, a: js.Args) -> js.Value fai
             p.films.rouse()
         }
         .IsParsing => {
-            if !p.loader.parser.is_inside(n) { return js.FALSE }
+            if !p.loader[0].parser.is_inside(n) { return js.FALSE }
             if !p.web.open_films.contains(n) { p.web.open_films.push(n) }
             return js.TRUE
         }
@@ -212,7 +212,7 @@ pub fn track_changed(mut p: page.Page, n: dom.NodeId, by_parser: bool) fails { j
 /// Tells scripts of the films that the parser is through with.
 pub fn close_films(mut p: page.Page) fails { js.Throw } {
     for n in std.mem.take(mut p.web.open_films) {
-        if p.loader.parser.is_inside(n) {
+        if p.loader[0].parser.is_inside(n) {
             p.web.open_films.push(n)
             continue
         }

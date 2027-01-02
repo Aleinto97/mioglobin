@@ -461,9 +461,9 @@ priv fn parse_html(mut p: page.Page, around: dom.NodeId, text: str, how: Reading
         let borrowed = !p.dom.is_element(context) || !whole && p.dom.is_tag(context, .Html)
         if borrowed { context = p.dom.new_element("body") }
         let rules: Set<str> = Set.new()
-        if how.cleans { std.mem.swap(mut rules, mut p.web.api.rules) }
+        if how.cleans { std.mem.swap(mut rules, mut p.web.api[0].rules) }
         let made = htm.parse_inside(mut p.dom, context, text, is_new, scripts, mut rules, how.runs)
-        if how.cleans { std.mem.swap(mut rules, mut p.web.api.rules) }
+        if how.cleans { std.mem.swap(mut rules, mut p.web.api[0].rules) }
         made
     }
     p.dom.adopt(made, doc)

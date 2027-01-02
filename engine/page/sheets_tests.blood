@@ -140,7 +140,7 @@ test "the bar goes to a sheet, shows the contents, saves and prints, where someb
     assert bare.eval("document.querySelector('nav')") == "null"
     // Nobody sees it.
     let l = lab_with([("https://a.example/two.pdf", TWO_SHEETS)])
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     l.run(5000.0)
     assert l.eval("document.querySelector('nav').hidden") == "true"
 }

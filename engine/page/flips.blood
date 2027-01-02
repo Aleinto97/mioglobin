@@ -5,53 +5,53 @@ namespace page
 /// When the next of those in view changes.
 fn Page.flips_at(p: Page) -> f64 {
     let at = std.f64.INFINITY
-    if p.screen.picture == .None { return at }
-    if !p.images.fresh.is_empty() { return 0.0 }
-    at = p.looks_at().min(p.screen.sways)
-    p.images.books.for_each { _, b => if !b.sleeps { at = at.min(b.due) } }
-    p.images.drawings.for_each { _, x => if !x.sleeps && x.next_move() is .Some(t) { at = at.min(x.start + t) } }
+    if p.screen[0].picture == .None { return at }
+    if !p.images[0].fresh.is_empty() { return 0.0 }
+    at = p.looks_at().min(p.screen[0].sways)
+    p.images[0].books.for_each { _, b => if !b.sleeps { at = at.min(b.due) } }
+    p.images[0].drawings.for_each { _, x => if !x.sleeps && x.next_move() is .Some(t) { at = at.min(x.start + t) } }
     at
 }
 
 /// Shows the next picture of those whose time has come, and finds out which ones are in view.
 fn Page.flip(mut p: Page) {
-    if p.screen.picture == .None { return }
+    if p.screen[0].picture == .None { return }
     p.look_closer()
     p.sway()
-    let drawings = [url.clone() for url in p.images.drawings.keys_view() if p.images.moves(url)]
-    if p.images.books.is_empty() && p.images.fresh.is_empty() && drawings.is_empty() { return }
-    let shown = p.tree.moving(p.css, p.images)
+    let drawings = [url.clone() for url in p.images[0].drawings.keys_view() if p.images[0].moves(url)]
+    if p.images[0].books.is_empty() && p.images[0].fresh.is_empty() && drawings.is_empty() { return }
+    let shown = p.tree.moving(p.css, p.images[0])
     let areas = p.tree.parts(p.dom, p.css, [x.0 for x in shown])
     let view = layout.Area { left: 0.0, top: 0.0, right: p.view.width, bottom: p.view.height }
     for url in drawings {
         let boxes = [shown[i].0 for i in 0..shown.len() if shown[i].1 == url && areas[i].left < areas[i].right && areas[i].touches(view)]
-        let x = p.images.drawings.remove(url) ?? continue
+        let x = p.images[0].drawings.remove(url) ?? continue
         x.sleeps = boxes.is_empty()
         if x.start == 0.0 { x.start = p.now }
         if !x.sleeps && x.play(mut p.fonts, p.now - x.start) { for b in boxes { p.note_flipped(b) } }
-        p.images.drawings.insert(url.clone(), move x)
+        p.images[0].drawings.insert(url.clone(), move x)
     }
-    for url in std.mem.take(mut p.images.fresh) {
+    for url in std.mem.take(mut p.images[0].fresh) {
         let boxes = [shown[i].0 for i in 0..shown.len() if shown[i].1 == url && areas[i].left < areas[i].right && areas[i].touches(view)]
         if boxes.is_empty() { continue }
-        let _ = p.images.wake(url)
-        let b = p.images.urls.remove(url) ?? continue
+        let _ = p.images[0].wake(url)
+        let b = p.images[0].urls.remove(url) ?? continue
         p.show_flipped(url, b, boxes)
-        p.images.urls.insert(url.clone(), b)
+        p.images[0].urls.insert(url.clone(), b)
     }
-    for url in p.images.books.keys() {
+    for url in p.images[0].books.keys() {
         let boxes = [shown[i].0 for i in 0..shown.len() if shown[i].1 == url && areas[i].left < areas[i].right && areas[i].touches(view)]
-        let b = p.images.urls.remove(url) ?? continue
-        let book = p.images.books.remove(url) ?? continue
+        let b = p.images[0].urls.remove(url) ?? continue
+        let book = p.images[0].books.remove(url) ?? continue
         book.sleeps = boxes.is_empty()
         if !book.sleeps && book.due <= p.now {
             // It starts when somebody sees it first.
-            let goes_on = book.due == 0.0 || p.images.files.get_view(url) is .Some(file) && book.turn(file.view_of(), mut b)
+            let goes_on = book.due == 0.0 || p.images[0].files.get_view(url) is .Some(file) && book.turn(file.view_of(), mut b)
             if book.due > 0.0 { p.show_flipped(url, b, boxes) }
             book.due = if goes_on { (if book.due == 0.0 { p.now } else { book.due }).max(p.now - book.lasts()) + book.lasts() } else { std.f64.INFINITY }
         }
-        p.images.books.insert(url.clone(), book)
-        p.images.urls.insert(url.clone(), b)
+        p.images[0].books.insert(url.clone(), book)
+        p.images[0].urls.insert(url.clone(), b)
     }
 }
 
@@ -60,14 +60,14 @@ priv const SWAY: f64 = 125.0
 
 /// Moves those, where somebody sees one.
 priv fn Page.sway(mut p: Page) {
-    if p.screen.bars_there.is_empty() && p.screen.sways == std.f64.INFINITY { return }
-    let boxes = [p.tree.of_node[n.i] for n in p.screen.bars_there if n.i < p.tree.of_node.len() && p.tree.of_node[n.i].is_some() && !p.dom.has_attr(n, "value")]
+    if p.screen[0].bars_there.is_empty() && p.screen[0].sways == std.f64.INFINITY { return }
+    let boxes = [p.tree.of_node[n.i] for n in p.screen[0].bars_there if n.i < p.tree.of_node.len() && p.tree.of_node[n.i].is_some() && !p.dom.has_attr(n, "value")]
     let (areas, view) = (p.tree.parts(p.dom, p.css, boxes), layout.Area { left: 0.0, top: 0.0, right: p.view.width, bottom: p.view.height })
     // One that a page draws itself has parts.
     let shown = [boxes[i] for i in 0..boxes.len() if p.tree.boxes[boxes[i].i].first.is_none() && areas[i].left < areas[i].right && areas[i].touches(view)]
-    if shown.is_empty() || p.view.reduced_motion { p.screen.sways = std.f64.INFINITY } else if p.screen.sways == std.f64.INFINITY { p.screen.sways = p.now + SWAY } else if p.screen.sways <= p.now {
-        p.screen.sways = p.now + SWAY
-        p.screen.steps += 1
+    if shown.is_empty() || p.view.reduced_motion { p.screen[0].sways = std.f64.INFINITY } else if p.screen[0].sways == std.f64.INFINITY { p.screen[0].sways = p.now + SWAY } else if p.screen[0].sways <= p.now {
+        p.screen[0].sways = p.now + SWAY
+        p.screen[0].steps += 1
         for b in shown { p.note_flipped(b) }
     }
 }
@@ -76,10 +76,10 @@ priv fn Page.sway(mut p: Page) {
 priv fn Page.show_flipped(mut p: Page, url: str, b: paint.Bitmap, boxes: Vec<layout.BoxId>) {
     // Those who show it in another density have their own.
     let copies: Vec<u32> = []
-    p.images.drawn.for_each { n, shown => if shown == url && p.images.nodes.contains(n) { copies.push(n) } }
+    p.images[0].drawn.for_each { n, shown => if shown == url && p.images[0].nodes.contains(n) { copies.push(n) } }
     for n in copies {
-        let density = if p.images.nodes.get_view(n) is .Some(old) { old.density } else { 1.0 }
-        p.images.nodes.insert(n, paint.Bitmap { density, ..b.clone() })
+        let density = if p.images[0].nodes.get_view(n) is .Some(old) { old.density } else { 1.0 }
+        p.images[0].nodes.insert(n, paint.Bitmap { density, ..b.clone() })
     }
     for x in boxes { p.note_flipped(x) }
 }
@@ -88,6 +88,6 @@ priv fn Page.show_flipped(mut p: Page, url: str, b: paint.Bitmap, boxes: Vec<lay
 fn Page.note_flipped(mut p: Page, x: layout.BoxId) {
     // The background of the page reaches further than its box.
     let n = p.tree.boxes[x.i].node
-    if n == p.dom.html() || n == p.dom.body() || p.screen.parts.boxes.len() > MANY_BOXES { p.screen.changed = true }
-    if !p.screen.changed { p.screen.parts.boxes.push(x) }
+    if n == p.dom.html() || n == p.dom.body() || p.screen[0].parts.boxes.len() > MANY_BOXES { p.screen[0].changed = true }
+    if !p.screen[0].changed { p.screen[0].parts.boxes.push(x) }
 }

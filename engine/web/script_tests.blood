@@ -18,9 +18,9 @@ priv fn Stage.new(document: str) -> Stage {
     let p = page.Page.new()
     // The same keys on every computer.
     p.view.mac = false
-    p.opening.url = "https://a.example/dir/page?q#top"
-    p.opening.languages = ["en-US", "de"]
-    p.opening.user_agent = "Hemoglobin"
+    p.opening[0].url = "https://a.example/dir/page?q#top"
+    p.opening[0].languages = ["en-US", "de"]
+    p.opening[0].user_agent = "Hemoglobin"
     p.started = 1.0e12
     p.now = p.started
     p.vm.now = p.started
@@ -31,7 +31,7 @@ priv fn Stage.new(document: str) -> Stage {
     parser.feed("<!DOCTYPE html>$document")
     parser.end()
     let _ = parser.run(mut p.dom, true)
-    p.web.api.moments[Moment.index(.Shown)] = 1.0
+    p.web.api[0].moments[Moment.index(.Shown)] = 1.0
     Stage { p: move p, said: [] }
 }
 
@@ -89,9 +89,9 @@ priv fn Stage.turn(mut s: Stage, end: f64) -> bool {
     if wants_frame(s.p) && due > s.p.vm.now {
         s.pass(s.p.vm.now + 16.0)
         let time = js.Value.num(s.p.vm.now - s.p.started)
-        s.p.web.api.wakes = false
-        s.p.screen.calls = take_frames(mut s.p)
-        while s.p.screen.calls.try_remove(0) is .Some(f) { s.call(f.call, js.UNDEFINED, [time]) }
+        s.p.web.api[0].wakes = false
+        s.p.screen[0].calls = take_frames(mut s.p)
+        while s.p.screen[0].calls.try_remove(0) is .Some(f) { s.call(f.call, js.UNDEFINED, [time]) }
         return true
     }
     if due > end { return false }
@@ -197,7 +197,7 @@ test "built-in scripts run, and offer what the table says" {
     // Some of it only on pages that nobody could change on their way, and where somebody could answer for a security key.
     let s = Stage.new("")
     let p = move s.p
-    p.opening.has_keys = true
+    p.opening[0].has_keys = true
     let known: Set<str> = Set.new()
     for (name, _) in helpers() { assert known.insert(name.clone()) }
     let missing: Vec<str> = []
@@ -503,7 +503,7 @@ test "the WebGL context keeps only the objects it still uses" {
         g.getParameter(g.TEXTURE_BINDING_2D).mine = 42
         """)
     js.collect(mut s.p)
-    assert s.p.web.api.drawing.scenes.cells.any({ all => !all.is_empty() && all[0].things.len() == 1 })
+    assert s.p.web.api[0].drawing.scenes.cells.any({ all => !all.is_empty() && all[0].things.len() == 1 })
     s.run("console.log(g.getParameter(g.TEXTURE_BINDING_2D).mine)")
     assert s.said == ["42"]
 }
@@ -567,8 +567,8 @@ test "history and location" {
 test "what a click leads to goes before a step back to another page that the same script wants, and after one in the page" {
     for (clicks, before, want) in [(true, "", ""), (false, "", "(go -1)\n"), (true, "history.pushState(1, '', '/a'); ", "(push https://a.example/a)\n(go -1)\n")] {
         let s = Stage.new("<body>")
-        s.p.opening.entries = [page.Entry { key: "k", id: "i", url: "https://a.example/" }]
-        if clicks { s.p.web.input.pressed = s.p.vm.now }
+        s.p.opening[0].entries = [page.Entry { key: "k", id: "i", url: "https://a.example/" }]
+        if clicks { s.p.web.input[0].pressed = s.p.vm.now }
         s.run("${before}history.back(); location.href = '/b'")
         assert std.text.join(s.said, "\n") == "${want}(go to https://a.example/b)"
     }
@@ -593,13 +593,13 @@ test "scripts hear that the page is left" {
         location.href = '/b'
         console.log('after')
     "##)
-    s.p.web.input.pressed = s.p.vm.now
+    s.p.web.input[0].pressed = s.p.vm.now
     s.run("location.href = '/c'")
     s.hear(.Leave(.Ask))
     s.hear(.Leave(.Go))
     assert std.text.join(s.said, "\n") == "beforeunload true true false visible\n(go to https://a.example/b)\nafter\nbeforeunload true true false visible\n(go to https://a.example/c, if the user agrees)\nbeforeunload true true false visible\n(stay)\npagehide true true true visible\nvisibilitychange true false true hidden\n(left)"
     s = Stage.new("<body>")
-    s.p.web.input.pressed = s.p.vm.now
+    s.p.web.input[0].pressed = s.p.vm.now
     s.run("onbeforeunload = () => 'unsaved'; location.href = '/c'")
     assert std.text.join(s.said, "\n") == "(go to https://a.example/c, if the user agrees)"
     // One that somebody may come back to sleeps in between.
@@ -1569,7 +1569,7 @@ test "what nobody can reach of WebAssembly goes, and all else stays" {
         """)
     assert s.said == ["CompileError", "5 15 hemo 120n marked 10 7"]
     js.collect(mut s.p)
-    let store: view wasm.Store = s.p.web.api.wasm.store
+    let store: view wasm.Store = s.p.web.api[0].wasm.store
     // Five instances with a page and four places each, the bytes of another one, and `other`.
     assert store.used == 6 * 65536 + 5 * 32 + 2 * 8 && store.instances.len() < 12 && store.funcs.len() < 120 && store.modules.len() < 5
 }
@@ -1754,7 +1754,7 @@ test "a memory that another thread made longer is as long here once something co
     let s = Stage.new("<body>")
     take_commons(mut s.p, js.new_commons(4 * js.PIECE))
     s.run("globalThis.memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true }); globalThis.view = new Int32Array(memory.buffer)")
-    let theirs = s.p.vm.buffers.cells[s.p.web.api.wasm.shown[0].cell].common.clone() ?? js.Common {}
+    let theirs = s.p.vm.buffers.cells[s.p.web.api[0].wasm.shown[0].cell].common.clone() ?? js.Common {}
     assert js.with_commons(s.p.vm.commons, { c => c.grow(mut theirs, js.PIECE, true) }) == .Some(.Some(js.PIECE))
     s.run("console.log(memory.buffer.byteLength, Atomics.load(view, 0), memory.buffer.byteLength)")
     assert s.said == ["65536 0 131072"]
@@ -1941,8 +1941,8 @@ test "a script doesn't see cookies that the browser refuses" {
 test "a frame of another website has the cookies that say they are for the pages of others" {
     for (is_foreign, origin, want) in [(false, "https://a.example", "a=1; b=2; c=3 true given"), (true, "https://a.example", "b=2; c=3 true given"), (true, "null", " false NotAllowedError")] {
         let s = Stage.new("")
-        s.p.opening.is_foreign = is_foreign
-        s.p.opening.origin = origin.clone()
+        s.p.opening[0].is_foreign = is_foreign
+        s.p.opening[0].origin = origin.clone()
         s.run(r##"
             const kept = () => {
               for (const x of ['a=1', 'b=2; samesite=none; secure', 'c=3; samesite=none; secure; partitioned', 'd=4; samesite=none', 'e=5; partitioned']) document.cookie = x
@@ -1956,7 +1956,7 @@ test "a frame of another website has the cookies that say they are for the pages
 
 test "on an address made of numbers a script learns at once that no part of it can have a cookie" {
     let s = Stage.new("")
-    s.p.opening.url = "http://127.0.0.1/"
+    s.p.opening[0].url = "http://127.0.0.1/"
     s.run(r##"for (const d of ['1', '.0.1', '0.0.1', '.127.0.0.1']) document.cookie = `d${d}=1; domain=${d}`; console.log(document.cookie)"##)
     assert std.text.join(s.said, "\n") == "d.127.0.0.1=1"
 }
@@ -2030,14 +2030,14 @@ test "handlers in attributes, whenever they come and go" {
 
 test "notifications and the clipboard wait for the user" {
     let s = Stage.new("<body>")
-    s.p.opening.costume.grants = [("notifications", "prompt"), ("clipboard-read", "prompt")]
+    s.p.opening[0].costume.grants = [("notifications", "prompt"), ("clipboard-read", "prompt")]
     s.run(r##"
         Notification.requestPermission(x => console.log('called', x)).then(x => console.log(x, Notification.permission))
         navigator.clipboard.readText().then(x => console.log(x))
         navigator.clipboard.readText().then(x => console.log(x))
         console.log(Notification.permission)
     "##)
-    s.p.opening.costume.grants = [("notifications", "granted"), ("clipboard-read", "prompt")]
+    s.p.opening[0].costume.grants = [("notifications", "granted"), ("clipboard-read", "prompt")]
     allowed(mut s.p, "notifications", "granted", page.Clip { text: "" })
     allowed(mut s.p, "clipboard-read", "granted", page.Clip { text: "words" })
     s.run("")
@@ -2059,7 +2059,7 @@ test "notifications and the clipboard wait for the user" {
 
 test "a page puts pictures on the clipboard, and gets what is there once the user agreed" {
     let s = Stage.new("<body>")
-    s.p.opening.costume.grants = [("clipboard-read", "prompt")]
+    s.p.opening[0].costume.grants = [("clipboard-read", "prompt")]
     s.run(r##"
         const png = 'image/png', c = document.createElement('canvas'), tried = p => p.then(() => console.log('copied'), e => console.log(e.name))
         c.width = 3
@@ -2088,7 +2088,7 @@ test "a page puts pictures on the clipboard, and gets what is there once the use
 
 test "a page hears when what it copies goes nowhere, and what it cuts stays then" {
     let s = Stage.new("<textarea id=t>words</textarea>")
-    s.p.opening.costume.grants = [("notifications", "prompt")]
+    s.p.opening[0].costume.grants = [("notifications", "prompt")]
     let source = r##"
         t.value = 'words'
         t.select()
@@ -2103,7 +2103,7 @@ test "a page hears when what it copies goes nowhere, and what it cuts stays then
         assert std.text.join(s.said, "\n") == want
     }
     // Nobody is there who could be asked for anything, as in tests.
-    s.p.opening.costume.grants = []
+    s.p.opening[0].costume.grants = []
     s.said = []
     s.run(source)
     assert std.text.join(s.said, "\n") == "true true true \ncopied"
@@ -2122,7 +2122,7 @@ test "what a notification says of itself" {
 
 test "a paste listener can read what the user just pasted without asking again" {
     let s = Stage.new("<body>")
-    s.p.opening.costume.grants = [("clipboard-read", "prompt")]
+    s.p.opening[0].costume.grants = [("clipboard-read", "prompt")]
     s.run(r##"
         document.addEventListener('paste', e => {
           e.preventDefault()

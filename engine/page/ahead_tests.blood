@@ -71,7 +71,7 @@ test "what another thread has made of a script that came ahead of its time is th
     first.read()
     l.p.has_read(move first)
     l.run(100.0)
-    assert l.p.loader.ahead.len() == 1 && l.p.loader.ahead[0].script.is_some() && l.eval("said.length") == "0"
+    assert l.p.loader[0].ahead.len() == 1 && l.p.loader[0].ahead[0].script.is_some() && l.eval("said.length") == "0"
     l.read()
     l.run(300.0)
     assert l.p.near.unread.is_empty() && l.eval("said.join()") == "\"b,a\""
@@ -98,7 +98,7 @@ test "a large script that pages of this website asked for before is translated b
             l.read()
             l.run(300.0)
         }
-        assert l.p.near.unread.is_empty() && l.eval("said.join()") == "\"one1,b\"" && l.p.loader.foreseen.is_empty()
+        assert l.p.near.unread.is_empty() && l.eval("said.join()") == "\"one1,b\"" && l.p.loader[0].foreseen.is_empty()
     }
     // It is there long before the document is.
     let slow = Lab { p: Page.new(), files: [], reads_later: true }
@@ -112,7 +112,7 @@ test "a large script that pages of this website asked for before is translated b
     slow.run(200.0)
     slow.read()
     slow.run(200.0)
-    assert slow.eval("document.readyState") == "\"loading\"" && slow.p.loader.foreseen[0].is_read
+    assert slow.eval("document.readyState") == "\"loading\"" && slow.p.loader[0].foreseen[0].is_read
     slow.p.hear(.Body { id: 0, data: std.bytes.of_str("<p>two"), done: true }, slow.now)
     slow.run(200.0)
     assert slow.eval("document.readyState + document.querySelectorAll('p').length") == "\"complete2\""
@@ -139,9 +139,9 @@ test "a large script that pages of this website asked for before is translated b
     l.p.hear(.Foreseen { id: FORESEEN + 1, url: "https://a.example/b.js", type: "", is_module: true }, l.now)
     l.p.hear(.Body { id: FORESEEN + 1, data: std.bytes.of_str(script), done: true }, l.now)
     l.run(1000.0)
-    assert l.p.loader.foreseen.len() == 1
+    assert l.p.loader[0].foreseen.len() == 1
     l.run(10_000.0)
-    assert l.p.loader.foreseen.is_empty() && l.eval("performance.getEntriesByType('resource').length") == "0"
+    assert l.p.loader[0].foreseen.is_empty() && l.eval("performance.getEntriesByType('resource').length") == "0"
 }
 
 test "pictures in blobs and sounds are unpacked by another thread, and the page goes on meanwhile" {

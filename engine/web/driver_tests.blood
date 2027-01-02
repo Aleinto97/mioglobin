@@ -90,7 +90,7 @@ test "test suites get values of every kind" {
 test "a page that a test suite drives has run no built-in script that nobody asked for" {
     let p = page_with("")
     assert bidi(mut p, "evaluate", "{\"params\":{\"expression\":\"1\"}}").contains("\"value\":1}")
-    let ran = [PARTS[i].name.clone() for i in 0..PARTS.len() if !PARTS[i].eager && !p.web.api.parts[i].is_undefined()]
+    let ran = [PARTS[i].name.clone() for i in 0..PARTS.len() if !PARTS[i].eager && !p.web.api[0].parts[i].is_undefined()]
     // To look at all that `window` has ran twenty of them, which took 11 ms and 6 MB for each page.
     assert ran == ["refs", "bidi"]
 }

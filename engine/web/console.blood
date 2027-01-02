@@ -62,36 +62,36 @@ priv fn obey_console(mut p: page.Page, f: ConsoleDo, a: js.Args) fails { js.Thro
         .Table => say(mut p, .Log, table_text(mut p, args) ?? say_text(mut p, args)?)
         .Group | .GroupCollapsed => {
             if args.len() > 0 { say(mut p, .Log, say_text(mut p, args)?) }
-            p.web.api.console.depth += 1
+            p.web.api[0].console.depth += 1
         }
-        .GroupEnd => { p.web.api.console.depth = p.web.api.console.depth.saturating_sub(1) }
+        .GroupEnd => { p.web.api[0].console.depth = p.web.api[0].console.depth.saturating_sub(1) }
         .Count => {
             let label = label_arg(mut p, a)?
-            let n = (p.web.api.console.counts.get_cloned(label) ?? 0) + 1
-            p.web.api.console.counts.insert(label.clone(), n)
+            let n = (p.web.api[0].console.counts.get_cloned(label) ?? 0) + 1
+            p.web.api[0].console.counts.insert(label.clone(), n)
             say(mut p, .Log, "$label: $n")
         }
         .CountReset => {
             let label = label_arg(mut p, a)?
-            if p.web.api.console.counts.remove(label).is_none() { say(mut p, .Warning, "Count for '$label' does not exist") }
+            if p.web.api[0].console.counts.remove(label).is_none() { say(mut p, .Warning, "Count for '$label' does not exist") }
         }
         .Time => {
             let label = label_arg(mut p, a)?
-            if p.web.api.console.timers.contains(label) {
+            if p.web.api[0].console.timers.contains(label) {
                 say(mut p, .Warning, "Timer '$label' already exists")
             } else {
-                p.web.api.console.timers.insert(label, since_start(p))
+                p.web.api[0].console.timers.insert(label, since_start(p))
             }
         }
         .TimeLog | .TimeEnd => {
             let label = label_arg(mut p, a)?
-            let .Some(from) = p.web.api.console.timers.get_cloned(label) else {
+            let .Some(from) = p.web.api[0].console.timers.get_cloned(label) else {
                 return say(mut p, .Warning, "Timer '$label' does not exist")
             }
             let ms = ((since_start(p) - from) * 10.0).round() / 10.0
             let rest = if f is .TimeLog && args.len() > 1 { " ${say_text(mut p, args[1..])?}" } else { "" }
             say(mut p, .Log, "$label: ${js.number_text(ms)} ms$rest")
-            if f is .TimeEnd { let _ = p.web.api.console.timers.remove(label) }
+            if f is .TimeEnd { let _ = p.web.api[0].console.timers.remove(label) }
         }
         .Assert => {
             if !p.vm.to_bool(p.vm.arg(a, 0)) {
@@ -99,7 +99,7 @@ priv fn obey_console(mut p: page.Page, f: ConsoleDo, a: js.Args) fails { js.Thro
                 say(mut p, .Error, "Assertion failed$text")
             }
         }
-        .Clear => { p.web.api.console.depth = 0 }
+        .Clear => { p.web.api[0].console.depth = 0 }
         // Marks for whoever records a page. Scripts don't ask whether there are such.
         .Profile | .ProfileEnd | .TimeStamp => {}
     }
@@ -113,7 +113,7 @@ priv fn label_arg(mut p: page.Page, a: js.Args) -> str fails { js.Throw } {
 priv fn say(mut p: page.Page, level: page.Level, text: str) {
     // An error made here knows where the script is.
     let (url, line, column) = js.error_position(mut p, js.type_error(mut p, "").value)
-    let indent = "  ".repeat(std.num.min(p.web.api.console.depth, 20))
+    let indent = "  ".repeat(std.num.min(p.web.api[0].console.depth, 20))
     let shown = shortened(text, MAX_MESSAGE)
     p.out.push(.Console(page.Message { level, text: "$indent${shown.replace("\n", "\n$indent")}", url, line, column }))
 }

@@ -129,7 +129,7 @@ priv fn cast_help(mut p: page.Page, f: CastHelper, a: js.Args) -> js.Value fails
         .TurnTypes => {
             p.update_styles()
             let types = p.css.cascade[0].turns.clone() ?? return js.NULL
-            if p.hidden || !p.screen.revealed || p.dom.html().is_none() { return js.NULL }
+            if p.hidden || !p.screen[0].revealed || p.dom.html().is_none() { return js.NULL }
             let all: Vec<js.Value> = [text_value(mut p, x.clone()) for x in types]
             return p.vm.new_array(all).value()
         }
@@ -253,7 +253,7 @@ priv fn cast_new(mut p: page.Page) -> str {
     put_up(mut p)
     p.dom.cast = [x.0 for x in found]
     p.web.cast.shows = true
-    p.screen.changed = true
+    p.screen[0].changed = true
     ""
 }
 
@@ -295,13 +295,13 @@ priv fn put_up(mut p: page.Page) {
         if std.mem.replace(mut m.picture, .None) is .Some((shot, picture)) {
             m.was = add_cast(mut p, pair, " view-transition-old", m.name, m.classes)
             p.dom.set_attr(m.was, css.CAST_RULES, "animation-name:-ua-view-transition-fade-out$mixes")
-            p.images.shots.insert(m.was.i, shot)
-            p.images.nodes.insert(m.was.i, picture.clone())
+            p.images[0].shots.insert(m.was.i, shot)
+            p.images[0].nodes.insert(m.was.i, picture.clone())
         }
         if m.new is .Some(look) {
             m.now = add_cast(mut p, pair, " view-transition-new", m.name, m.classes)
             p.dom.set_attr(m.now, css.CAST_RULES, "animation-name:-ua-view-transition-fade-in$mixes")
-            p.images.shots.insert(m.now.i, layout.Shot { width: look.width, height: look.height, area: layout.area_of(paint.Rect { x: 0.0, y: 0.0, w: look.width, h: look.height }) })
+            p.images[0].shots.insert(m.now.i, layout.Shot { width: look.width, height: look.height, area: layout.area_of(paint.Rect { x: 0.0, y: 0.0, w: look.width, h: look.height }) })
         }
     }
     for i in 0..all.len() {
@@ -334,7 +334,7 @@ priv fn put_up(mut p: page.Page) {
     }
     p.dom.curtain_shows = true
     place_groups(mut p)
-    p.tree.take_shots(p.images)
+    p.tree.take_shots(p.images[0])
 }
 
 /// An empty tree for them. Answers its `::view-transition`.
@@ -408,8 +408,8 @@ priv fn cast_again(mut p: page.Page) -> str {
         let look = look_of(mut p, n)
         let .Some(now) = look else { return NOT_THERE }
         let shot = p.web.cast.members[i].now
-        if p.images.shots.get_cloned(shot.i) is .Some(was) && (was.width != now.width || was.height != now.height) {
-            p.images.shots.insert(shot.i, layout.Shot { width: now.width, height: now.height, ..was })
+        if p.images[0].shots.get_cloned(shot.i) is .Some(was) && (was.width != now.width || was.height != now.height) {
+            p.images[0].shots.insert(shot.i, layout.Shot { width: now.width, height: now.height, ..was })
             p.dom.touch_boxes(shot)
             p.dom.version += 1
         }
@@ -429,26 +429,26 @@ pub fn renew_casts(mut p: page.Page) {
         if n.is_none() || now.is_none() || box_of(p, n).is_none() { continue }
         let (shot, picture) = p.capture(n, left)
         left -= (picture.pixels.len()).to_f32()
-        p.images.shots.insert(now.i, shot)
-        p.images.nodes.insert(now.i, move picture)
+        p.images[0].shots.insert(now.i, shot)
+        p.images[0].nodes.insert(now.i, move picture)
     }
-    p.tree.take_shots(p.images)
+    p.tree.take_shots(p.images[0])
 }
 
 priv fn end_cast(mut p: page.Page) {
     for m in std.mem.take(mut p.web.cast.members) {
         for n in [m.was, m.now] {
-            let _ = p.images.shots.remove(n.i)
-            let _ = p.images.nodes.remove(n.i)
+            let _ = p.images[0].shots.remove(n.i)
+            let _ = p.images[0].nodes.remove(n.i)
         }
     }
     let shown = p.web.cast.shows
     p.web.cast = Cast {}
     p.dom.cast = []
     p.css.drop_casts()
-    p.tree.take_shots(p.images)
+    p.tree.take_shots(p.images[0])
     if p.dom.curtain.is_some() { drop_curtain(mut p) }
-    if shown { p.screen.changed = true }
+    if shown { p.screen[0].changed = true }
 }
 
 priv fn drop_curtain(mut p: page.Page) {

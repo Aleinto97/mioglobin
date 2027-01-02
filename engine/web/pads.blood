@@ -19,26 +19,26 @@ struct PadPlace {
 pub fn hear_pad(mut p: page.Page, at: u8, move pad: Option<page.Pad>) {
     let (i, is_here) = (at.to_u64(), pad.is_some())
     if i >= 4 { return }
-    while p.web.api.pads.places.len() <= i { p.web.api.pads.places.push(PadPlace {}) }
-    let place = PadPlace { pad, count: p.web.api.pads.places[i].count.wrapping_add(1), since: since_start(p) }
-    if std.mem.replace(mut p.web.api.pads.places[i], place).pad.is_some() == is_here { return }
+    while p.web.api[0].pads.places.len() <= i { p.web.api[0].pads.places.push(PadPlace {}) }
+    let place = PadPlace { pad, count: p.web.api[0].pads.places[i].count.wrapping_add(1), since: since_start(p) }
+    if std.mem.replace(mut p.web.api[0].pads.places[i], place).pad.is_some() == is_here { return }
     let f = part_value(mut p, "pads", "came")
     p.later(.Call { f, this: js.UNDEFINED, args: [js.Value.int(i), js.Value.bool(is_here)] })
 }
 
 /// A script looks for them. As long as it goes on the browser hears so once a second.
 priv fn seek_pads(mut p: page.Page) -> bool {
-    if p.vm.now >= p.web.api.pads.asked + 1000.0 {
-        p.web.api.pads.asked = p.vm.now
+    if p.vm.now >= p.web.api[0].pads.asked + 1000.0 {
+        p.web.api[0].pads.asked = p.vm.now
         p.out.push(.SeeksPads { stays: false })
     }
-    p.web.api.pads.places.any({ x => x.pad.is_some() })
+    p.web.api[0].pads.places.any({ x => x.pad.is_some() })
 }
 
 priv fn pad_parts(mut p: page.Page, i: u64, count: u32) -> js.Value {
-    if i >= p.web.api.pads.places.len() { return js.NULL }
-    let (now, since) = (p.web.api.pads.places[i].count, p.web.api.pads.places[i].since)
-    let pad = p.web.api.pads.places[i].pad.clone() ?? return js.NULL
+    if i >= p.web.api[0].pads.places.len() { return js.NULL }
+    let (now, since) = (p.web.api[0].pads.places[i].count, p.web.api[0].pads.places[i].since)
+    let pad = p.web.api[0].pads.places[i].pad.clone() ?? return js.NULL
     if now == count { return js.UNDEFINED }
     let name = text_value(mut p, pad.name.clone())
     let axes = p.vm.new_array([js.Value.num(x.to_f64()) for x in pad.axes]).value()

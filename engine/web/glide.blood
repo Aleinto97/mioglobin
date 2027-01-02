@@ -120,7 +120,7 @@ pub fn Glides.move_on(g: Glides) -> bool { !g.all.is_empty() || !g.awaited.is_em
 /// Whether nothing moves what `node` scrolls any more: it is where it was to go, and no finger is on it.
 pub fn rests(p: page.Page, node: dom.NodeId) -> bool {
     let (moved, at) = (p.web.glides.hand.node, p.web.glides.hand.heard)
-    node.is_some() && !p.scrolled.contains(node) && !p.web.glides.all.any({ g => g.node == node }) && !(p.web.glides.pan is .Some(x) && scroller(p.dom, x.node) == node) && !(moved == node && p.vm.now < at + TURNING) && !(p.web.input.dragged.is_some() && scroller(p.dom, p.web.input.dragged) == node)
+    node.is_some() && !p.scrolled.contains(node) && !p.web.glides.all.any({ g => g.node == node }) && !(p.web.glides.pan is .Some(x) && scroller(p.dom, x.node) == node) && !(moved == node && p.vm.now < at + TURNING) && !(p.web.input[0].dragged.is_some() && scroller(p.dom, p.web.input[0].dragged) == node)
 }
 
 /// One axis: where it is before that is rounded, how fast it goes, in pixels for each millisecond, and where to.
@@ -291,10 +291,10 @@ const FASTEST: f32 = 4.0
 const SETTLING: f32 = 400.0
 
 /// Whether what the user scrolls takes a moment. Agents want to see where it ends.
-priv fn can_glide(p: page.Page) -> bool { !p.css.still && !p.agent.busy }
+priv fn can_glide(p: page.Page) -> bool { !p.css.still && !p.agent[0].busy }
 
 /// Whether it is there with the next frame, as somebody wants less motion, or nobody sees it.
-pub fn goes_at_once(p: page.Page) -> bool { p.view.reduced_motion || p.css.still || p.agent.busy }
+pub fn goes_at_once(p: page.Page) -> bool { p.view.reduced_motion || p.css.still || p.agent[0].busy }
 
 /// Sends what `node` scrolls on its way, from however it moves now.
 priv fn send(mut p: page.Page, node: dom.NodeId, to: (f32, f32), turn: Option<Turn>) {
@@ -381,7 +381,7 @@ priv fn turn(mut p: page.Page, n: dom.NodeId, by: (f32, f32), hand: Turner) -> b
     let (now, is_direct) = (user_place(p, n), hand is .Fingers | .Pull)
     let snaps = p.css.scrollings[p.css.style(node).scrolling].snaps != .None && !is_enlarged(p, n)
     // It may have waited for a script since then.
-    let turned = if p.web.input.wheeled > 0.0 { p.web.input.wheeled.min(p.vm.now) } else { p.vm.now }
+    let turned = if p.web.input[0].wheeled > 0.0 { p.web.input[0].wheeled.min(p.vm.now) } else { p.vm.now }
     let at = if hand == .Wheel { turned } else { p.vm.now }
     if is_direct && !follow_hand(mut p, n, node, if hand == .Pull { std.f64.NEG_INFINITY } else { turned }, by) { return false }
     let t = Turn { from: now, to: now, last: at, hand }
@@ -449,7 +449,7 @@ priv fn Fingers.place(h: Fingers, t: f64) -> (f32, f32) {
 /// Takes what the fingers move a frame further.
 priv fn follow_on(mut p: page.Page) {
     if p.web.glides.hand.moves.is_empty() { return }
-    let (h, t) = (std.mem.replace(mut p.web.glides.hand, no_fingers()), p.screen.time)
+    let (h, t) = (std.mem.replace(mut p.web.glides.hand, no_fingers()), p.screen[0].time)
     let n = if h.node == p.dom.html() { page_scroller(p.dom) } else { h.node }
     if n.is_none() || h.node != p.dom.html() && box_of(p, n).is_none() { return }
     h.to = h.moved(user_place(p, n))
@@ -465,15 +465,15 @@ pub fn rolls_page(p: page.Page, ms: f64) -> bool { rolls(p, page_scroller(p.dom)
 
 /// Or what scrolls in this element.
 pub fn rolls(p: page.Page, n: dom.NodeId, ms: f64) -> bool {
-    let (node, until) = p.web.input.rolling
+    let (node, until) = p.web.input[0].rolling
     node.is_some() && node == n && p.vm.now < until - ROLLING + ms
 }
 
 /// The box that the wheel scrolled last, or would scroll where the mouse came to rest since then, and when that was. `NONE`: that is the page, or nothing. A turn that
 /// scrolled nothing, as at the end of the box, doesn't count.
 pub fn box_under(p: page.Page) -> (dom.NodeId, f64) {
-    let ((node, until), page) = (p.web.input.rolling, page_scroller(p.dom))
-    if node.is_none() || until - ROLLING <= p.web.input.box.1 { return p.web.input.box }
+    let ((node, until), page) = (p.web.input[0].rolling, page_scroller(p.dom))
+    if node.is_none() || until - ROLLING <= p.web.input[0].box.1 { return p.web.input[0].box }
     (if node == page { dom.NONE } else { node }, until - ROLLING)
 }
 
@@ -482,26 +482,26 @@ const RESTS: f64 = 100.0
 
 /// When the page has to look what the wheel would do where the mouse came to rest, or never. While it scrolls, others go by below that.
 pub fn rest_due(p: page.Page) -> f64 {
-    let i: view Input = p.web.input
+    let i: view Input = p.web.input[0]
     if !i.inside || i.rested == (i.x, i.y, p.dom.hover) { std.f64.INFINITY } else { (i.moved + RESTS).max(last_roll(p) + TURNING) }
 }
 
 /// The page shows again, and the mouse may be over it all the time.
 pub fn rests_anew(mut p: page.Page) {
-    p.web.input.rested = (-1.0, -1.0, dom.NONE)
-    p.web.input.moved = p.vm.now
+    p.web.input[0].rested = (-1.0, -1.0, dom.NONE)
+    p.web.input[0].moved = p.vm.now
 }
 
 /// Looks for that. Answers whether it is news.
 pub fn look_at_rest(mut p: page.Page) -> bool {
     let known = rests_there(p)
-    p.web.input.rested = (p.web.input.x, p.web.input.y, p.dom.hover)
+    p.web.input[0].rested = (p.web.input[0].x, p.web.input[0].y, p.dom.hover)
     let n = would_roll(p)
-    p.web.input.leads = n.is_some() && n == page_scroller(p.dom)
+    p.web.input[0].leads = n.is_some() && n == page_scroller(p.dom)
     // Where a script may keep the wheel for itself the page mostly goes on all the same. So there is room for that, too, but nobody goes ahead of the page.
     let page = page_scroller(p.dom)
-    if page.is_some() && below_mouse(p) == page { p.web.input.awaits = p.vm.now }
-    p.web.input.box = (if p.web.input.leads { dom.NONE } else { n }, p.vm.now)
+    if page.is_some() && below_mouse(p) == page { p.web.input[0].awaits = p.vm.now }
+    p.web.input[0].box = (if p.web.input[0].leads { dom.NONE } else { n }, p.vm.now)
     rests_there(p) != known
 }
 
@@ -509,7 +509,7 @@ pub fn look_at_rest(mut p: page.Page) -> bool {
 /// which goes away then.
 priv fn would_roll(p: page.Page) -> dom.NodeId {
     let n = if holds_wheel(p, p.dom.hover) { dom.NONE } else { below_mouse(p) }
-    if p.web.input.menu.box.is_some() && n != p.web.input.menu.box { dom.NONE } else { n }
+    if p.web.input[0].menu.box.is_some() && n != p.web.input[0].menu.box { dom.NONE } else { n }
 }
 
 /// The same if no script does.
@@ -522,18 +522,18 @@ priv fn below_mouse(p: page.Page) -> dom.NodeId {
 
 /// Whether the last look was about where the mouse is, and it would then.
 priv fn rests_there(p: page.Page) -> bool {
-    let i: view Input = p.web.input
+    let i: view Input = p.web.input[0]
     (i.leads || i.box.0.is_some()) && i.inside && (i.rested.0, i.rested.1) == (i.x, i.y)
 }
 
 /// Whether the mouse came to rest where the wheel would scroll the page, in the last milliseconds: somebody may turn it next.
-pub fn may_roll(p: page.Page, ms: f64) -> bool { p.vm.now < p.web.input.awaits + ms }
+pub fn may_roll(p: page.Page, ms: f64) -> bool { p.vm.now < p.web.input[0].awaits + ms }
 
 /// When that was.
-pub fn last_rest(p: page.Page) -> f64 { p.web.input.awaits }
+pub fn last_rest(p: page.Page) -> f64 { p.web.input[0].awaits }
 
 /// And where that is, as long as it stays there and the page is as it was. Or the same for a box that it would scroll.
-pub fn wheel_spot(p: page.Page, n: dom.NodeId = dom.NONE) -> Option<(f32, f32)> { if rests_there(p) && would_roll(p) == (if n.is_some() { n } else { page_scroller(p.dom) }) { .Some((p.web.input.x, p.web.input.y)) } else { .None } }
+pub fn wheel_spot(p: page.Page, n: dom.NodeId = dom.NONE) -> Option<(f32, f32)> { if rests_there(p) && would_roll(p) == (if n.is_some() { n } else { page_scroller(p.dom) }) { .Some((p.web.input[0].x, p.web.input[0].y)) } else { .None } }
 
 /// What doesn't always go along with the page, where the view would have it so much further down.
 pub fn loose_from(mut p: page.Page, down: f32) -> Vec<layout.Loose> {
@@ -549,10 +549,10 @@ pub fn loose_from(mut p: page.Page, down: f32) -> Vec<layout.Loose> {
 pub fn scrolls_by_hand(p: page.Page) -> bool { p.vm.now < p.web.glides.hand.heard + TURNING }
 
 /// When it did that last.
-pub fn last_roll(p: page.Page) -> f64 { p.web.input.rolling.1 - ROLLING }
+pub fn last_roll(p: page.Page) -> f64 { p.web.input[0].rolling.1 - ROLLING }
 
 /// `In.Wheel.at` of the last turn that the page heard of.
-pub fn last_turn(p: page.Page) -> f64 { p.web.input.wheeled }
+pub fn last_turn(p: page.Page) -> f64 { p.web.input[0].wheeled }
 
 /// How the page still goes up or down because somebody turned the wheel or moved two fingers, counted from where the last picture has it, as long as they are with it, or
 /// would be with the first turn. Not where it snaps to something, or is larger than the glass over it: only the page knows where that ends. Or how what scrolls in element `n`
@@ -566,7 +566,7 @@ pub fn page_goes(p: page.Page, n: dom.NodeId, at: f32) -> Option<(Roll, Vec<Move
     if is_hand {
         moves = h.moves.clone()
         // Part of a pixel. Or what the fingers did while a script took all the time: that is over, and no picture shows it yet.
-        rest = h.place(p.screen.time).1 - h.put.1
+        rest = h.place(p.screen[0].time).1 - h.put.1
         if moves.is_empty() && rest.abs() >= 1.0 { rest = 0.0 }
     }
     let roll = Roll { at: rest, to: rest, since: last.since, gap: last.gap, ..Roll {} }
@@ -669,13 +669,13 @@ priv fn pan_on(mut p: page.Page) {
         p.web.glides.pan = .None
         return
     }
-    let (now, ms) = (user_place(p, x.node), (p.screen.time - x.since).max(0.0).to_f32())
+    let (now, ms) = (user_place(p, x.node), (p.screen[0].time - x.since).max(0.0).to_f32())
     // Something else may have moved it, too.
     let at = if now == x.put { x.at } else { now }
     // Not on whole pixels yet, or a slow one would never leave the first.
     let to = (within_ends(p, x.node, at.0 + x.speed.0 * ms, true), within_ends(p, x.node, at.1 + x.speed.1 * ms, false))
     take_user(mut p, x.node, to.0, to.1)
-    p.web.glides.pan = .Some(Pan { at: to, put: user_place(p, x.node), since: p.screen.time.max(x.since), ..x })
+    p.web.glides.pan = .Some(Pan { at: to, put: user_place(p, x.node), since: p.screen[0].time.max(x.since), ..x })
 }
 
 /// Takes all that is on its way a frame further.
@@ -701,15 +701,15 @@ pub fn glide(mut p: page.Page) {
         // It has been there for a frame, so that a script that began this could listen for the end.
         if now == g.put && (g.x.at, g.y.at) == (g.x.to, g.y.to) { continue }
         // What else moved it moved all of its way.
-        let ms = (p.screen.time - g.since).max(0.0).to_f32()
+        let ms = (p.screen[0].time - g.since).max(0.0).to_f32()
         let (by_x, by_y, left) = (now.0 - g.put.0, now.1 - g.put.1, (1.0 - ms / g.pace).max(0.0))
         if g.turn is .Some(t) && t.hand == .Wheel {
             let (roll_x, roll_y) = (g.roll_x.moved(by_x), g.roll_y.moved(by_y))
-            let ((left, fast_x), (top, fast_y)) = (roll_x.place(p.screen.time), roll_y.place(p.screen.time))
+            let ((left, fast_x), (top, fast_y)) = (roll_x.place(p.screen[0].time), roll_y.place(p.screen[0].time))
             let (x, y) = (Way { at: left, speed: fast_x, to: roll_x.to }, Way { at: top, speed: fast_y, to: roll_y.to })
             let (x, y) = if is_at_end(p, n, x, true) && is_at_end(p, n, y, false) { (resting(x.to), resting(y.to)) } else { (x, y) }
             take_user(mut p, n, x.at, y.at)
-            p.web.glides.all.push(Glide { roll_x, roll_y, x, y, put: user_place(p, n), since: p.screen.time, turn: .Some(Turn { to: (t.to.0 + by_x, t.to.1 + by_y), ..t }), ..g })
+            p.web.glides.all.push(Glide { roll_x, roll_y, x, y, put: user_place(p, n), since: p.screen[0].time, turn: .Some(Turn { to: (t.to.0 + by_x, t.to.1 + by_y), ..t }), ..g })
             continue
         }
         let (x, y) = if g.is_thrown() { (g.x.slower(by_x, left), g.y.slower(by_y, left)) } else { (g.further(g.x, by_x, ms), g.further(g.y, by_y, ms)) }
@@ -717,7 +717,7 @@ pub fn glide(mut p: page.Page) {
         let is_there = is_at_end(p, n, x, true) && is_at_end(p, n, y, false)
         let (x, y) = if is_there { (resting(x.to), resting(y.to)) } else { (x, y) }
         if g.turn.is_some() { take_user(mut p, n, x.at, y.at) } else { put_scroll(mut p, n, x.at, y.at) }
-        p.web.glides.all.push(Glide { x, y, pace: if g.is_thrown() { g.pace - ms } else { g.pace }, put: if g.turn.is_some() { user_place(p, n) } else { scroll_of(p.dom, g.node) }, since: p.screen.time, ..g })
+        p.web.glides.all.push(Glide { x, y, pace: if g.is_thrown() { g.pace - ms } else { g.pace }, put: if g.turn.is_some() { user_place(p, n) } else { scroll_of(p.dom, g.node) }, since: p.screen[0].time, ..g })
     }
     keep_promises(mut p)
 }

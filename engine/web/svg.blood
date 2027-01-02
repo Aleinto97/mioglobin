@@ -39,7 +39,7 @@ priv fn svg_part_of(p: page.Page, n: dom.NodeId) -> Option<(paint.Part, paint.Ma
 priv fn svg_rect(mut p: page.Page, n: dom.NodeId) -> Option<paint.Rect> {
     let (part, place) = svg_part_of(p, n)?
     if part.unseen { return .None }
-    let r = place.after(part.whole).bounds(part.extent(p.dom, p.css, mut p.fonts, p.images.nodes))
+    let r = place.after(part.whole).bounds(part.extent(p.dom, p.css, mut p.fonts, p.images[0].nodes))
     let (left, top) = page_scroll(p)
     .Some(paint.Rect { x: r.x + left.to_f32(), y: r.y + top.to_f32(), ..r })
 }
@@ -50,7 +50,7 @@ priv fn svg_parts_at(mut p: page.Page, root: dom.NodeId, x: f32, y: f32, all: bo
     let Some(back) = place.inverse() else { return [] }
     let (left, top) = page_scroll(p)
     let (px, py) = back.apply(x - left.to_f32(), y - top.to_f32())
-    paint.svg_hits(p.dom, p.css, mut p.fonts, p.images.nodes, root, width, height, px, py, all)
+    paint.svg_hits(p.dom, p.css, mut p.fonts, p.images[0].nodes, root, width, height, px, py, all)
 }
 
 /// `SvgWithin`, in the order of the document.
@@ -62,14 +62,14 @@ priv fn svg_within(mut p: page.Page, n: dom.NodeId, sides: [f32; 4], among: dom.
     let area = paint.Rect { x: x.min(x + w), y: y.min(y + h), w: w.abs(), h: h.abs() }
     // The coordinates are those around the `<svg>`: the pixels of the outermost, which no `viewBox` changes.
     if n != root { area = (paint.svg_part(p.dom, p.css, root, width, height, p.dom.parent_element(n)) ?? return []).whole.bounds(area) }
-    let found = paint.svg_hits(p.dom, p.css, mut p.fonts, p.images.nodes, root, width, height, 0.0, 0.0, true, .Some(area))
+    let found = paint.svg_hits(p.dom, p.css, mut p.fonts, p.images[0].nodes, root, width, height, 0.0, 0.0, true, .Some(area))
     found.reverse()
     found.retain { x => p.dom.is_inside(x, n) && p.dom.is_inside(x, among) }
     if !whole { return found }
     let out: Vec<dom.NodeId> = []
     for x in found {
         let part = paint.svg_part(p.dom, p.css, root, width, height, x) ?? continue
-        let r = part.whole.bounds(part.extent(p.dom, p.css, mut p.fonts, p.images.nodes, true))
+        let r = part.whole.bounds(part.extent(p.dom, p.css, mut p.fonts, p.images[0].nodes, true))
         if r.x >= area.x && r.y >= area.y && r.x + r.w <= area.x + area.w && r.y + r.h <= area.y + area.h { out.push(x) }
     }
     out
@@ -194,7 +194,7 @@ priv fn svg_value(mut p: page.Page, f: SvgHelper, n: dom.NodeId, x: f32, y: f32,
         .SvgBox => {
             // A shape in a group that doesn't show is where it would be.
             if part.gone { return if p.css.style(n).display != .None && !paint.is_left_out(p.dom, n) && part.outline(p.dom, p.css) is .Some(path) { let r = path.extent(); numbers(mut p, [r.x, r.y, r.w, r.h]) } else { js.NULL } }
-            let r = part.extent(p.dom, p.css, mut p.fonts, p.images.nodes)
+            let r = part.extent(p.dom, p.css, mut p.fonts, p.images[0].nodes)
             numbers(mut p, [r.x, r.y, r.w, r.h])
         }
         .SvgMatrix => {

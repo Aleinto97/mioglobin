@@ -138,7 +138,7 @@ priv fn bring_over(mut p: page.Page, v: js.Value) fails { js.Throw } {
     js.turn(mut p, there)
     let watched = leave_watched(mut p, all)
     // Observers of sizes and of what is in sight find out at the next frame.
-    p.web.api.wakes = true
+    p.web.api[0].wakes = true
     come_home(mut p, home)
     watch_on(mut p, move watched)
 }

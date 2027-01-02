@@ -64,7 +64,7 @@ priv fn Slack.around(s: Slack, r: paint.Rect) -> paint.Rect {
 
 /// Has elements remember how large their content is, for when it is skipped: those with `contain-intrinsic-size: auto`. Runs once layout is done for a frame.
 pub fn keep_sizes(mut p: page.Page) {
-    if !p.css.keeps_sizes || std.mem.replace(mut p.screen.sized, p.screen.placed) == p.screen.placed { return }
+    if !p.css.keeps_sizes || std.mem.replace(mut p.screen[0].sized, p.screen[0].placed) == p.screen[0].placed { return }
     let old = std.mem.take(mut p.dom.kept_sizes)
     // Whoever has no box, or only a part of a line, keeps what it knows.
     for i in old.keys() {
@@ -100,21 +100,21 @@ pub fn forget_sizes(mut p: page.Page) {
 }
 
 /// Whether the page should come by for a frame although nothing changed.
-pub fn wants_frame(p: page.Page) -> bool { p.web.api.wakes || p.web.api.begins || p.web.away.lags || !p.web.api.frames.is_empty() && !p.holds_calls() }
+pub fn wants_frame(p: page.Page) -> bool { p.web.api[0].wakes || p.web.api[0].begins || p.web.away.lags || !p.web.api[0].frames.is_empty() && !p.holds_calls() }
 
 priv fn sight_help(mut p: page.Page, f: SightHelper, a: js.Args) -> js.Value fails { js.Throw } {
     let n = node_of(p, p.vm.arg(a, 0))
     match f {
         .WakeFrame => {
-            p.web.api.wakes = true
+            p.web.api[0].wakes = true
             js.UNDEFINED
         }
         .AfterFrame => {
-            p.web.api.sights.push_back(p.vm.arg(a, 0))
+            p.web.api[0].sights.push_back(p.vm.arg(a, 0))
             js.UNDEFINED
         }
         .LookAnew => {
-            p.web.api.look = .None
+            p.web.api[0].look = .None
             js.UNDEFINED
         }
         .NewSizes => new_sizes(mut p, p.vm.arg(a, 0))
@@ -148,13 +148,13 @@ priv fn sight_help(mut p: page.Page, f: SightHelper, a: js.Args) -> js.Value fai
             let slack = slack_in(text_arg(mut p, a, 6)?)
             p.look_at_layout()
             p.tree.arrange(p.dom, p.css)
-            let k = match p.web.api.look.take() {
+            let k = match p.web.api[0].look.take() {
                 .Some(k) if k.laid_out == p.laid_out => k
                 _ => Glance.new(p)
             }
             k.turn(node_of(p, p.vm.arg(a, 1)), slack)
             let sight = k.sight(mut p, n, v)
-            p.web.api.look = .Some(move k)
+            p.web.api[0].look = .Some(move k)
             p.vm.new_array([js.Value.num(x) for x in sight]).value()
         }
         .IsClear => {
@@ -217,7 +217,7 @@ priv fn sizes_of(mut p: page.Page, n: dom.NodeId) -> [f64; 7] {
     let b = box_of(p, n)
     let is_box = b.is_some() && p.tree.boxes[b.i].kind != .Inline
     // A shape in a drawing has no box, and is as large as what it draws.
-    let shape = if b.is_none() && svg_part_of(p, n) is .Some((part, _)) && !part.gone { part.extent(p.dom, p.css, mut p.fonts, p.images.nodes) } else { paint.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
+    let shape = if b.is_none() && svg_part_of(p, n) is .Some((part, _)) && !part.gone { part.extent(p.dom, p.css, mut p.fonts, p.images[0].nodes) } else { paint.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
     let (width, height) = if is_box { content_size(p, n) } else { (shape.w, shape.h) }
     let (outer_width, outer_height) = if is_box { border_size(p, n) } else { (shape.w, shape.h) }
     let (left, top) = if is_box { (p.tree.boxes[b.i].padding.left, p.tree.boxes[b.i].padding.top) } else { (0.0f32, 0.0f32) }
@@ -258,7 +258,7 @@ priv fn new_sights(mut p: page.Page, all: js.Value) -> js.Value fails { js.Throw
             out.push(p.vm.new_array(move news).value())
         }
     }
-    p.web.api.look = if out.is_empty() { .None } else { .Some(move k) }
+    p.web.api[0].look = if out.is_empty() { .None } else { .Some(move k) }
     p.vm.new_array(move out).value()
 }
 
@@ -380,7 +380,7 @@ priv fn seen_of(p: page.Page, realm: u8, slack: Slack = NO_SLACK, beyond: bool =
     let x = p.of_realm(realm)
     let own = paint.Rect { x: 0.0, y: 0.0, w: x.view.width, h: x.view.height }
     let .Some((home, id)) = x.around else {
-        if x.opening.kind != .Frame { return (if beyond { EVERYWHERE } else { own }, .Some(own)) }
+        if x.opening[0].kind != .Frame { return (if beyond { EVERYWHERE } else { own }, .Some(own)) }
         if x.out_of_view { return (paint.Rect { x: 0.0, y: 0.0, w: -1.0, h: -1.0 }, .None) }
         return (if x.seen is .Some(g) { overlap(own, paint.Rect { x: g.x, y: g.y, w: g.width, h: g.height }) } else { own }, .None)
     }
@@ -411,7 +411,7 @@ pub fn part_in(p: page.Page, n: dom.NodeId, seen: paint.Rect, slack: Slack = NO_
 priv fn is_clear(mut p: page.Page, n: dom.NodeId, area: paint.Rect) -> bool {
     p.look_at_layout()
     if !p.tree.is_clear(p.dom, p.css, n, layout.Area { left: area.x, top: area.y, right: area.x + area.w, bottom: area.y + area.h }) { return false }
-    let .Some((home, id)) = p.around else { return p.opening.kind != .Frame || p.seen is .Some(g) && g.is_clear }
+    let .Some((home, id)) = p.around else { return p.opening[0].kind != .Frame || p.seen is .Some(g) && g.is_clear }
     let own = p.realm
     js.turn(mut p, home)
     let clear = p.node_of_child(id) is .Some(n) && is_frame_clear(mut p, n, area)

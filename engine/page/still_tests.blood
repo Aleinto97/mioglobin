@@ -65,20 +65,20 @@ priv fn Snow.goes_wrong(x: Snow, mut served: u64, off: bool = false) -> Option<(
     let view = View { width: 500.0, height: 400.0, scale: x.scale, sharp: x.sharp, stripes: if x.sharp { .Rgb } else { LAB_VIEW.stripes }, ..LAB_VIEW }
     let l = lab_of([("https://a.example/", "<!DOCTYPE html><style>$style</style><main>${std.text.join(main, "")}</main>$over$stays<script>$script</script>")], Opening.blank(), view)
     if x.shares { l.p.near.hands = 3 }
-    if off { let _ = l.p.images.painters.insert("any") }
+    if off { let _ = l.p.images[0].painters.insert("any") }
     l.run(300.0)
     for i in 0..x.deeds.len() + 1 {
         for ms in [20.0f64, 40.0, 150.0, 90.0] {
             if x.shares {
                 // As if the last picture had taken a while.
-                l.p.screen.alone = [Alone { took: 50.0, much: 0 }; 2]
-                l.p.screen.alone_until = 0.0
+                l.p.screen[0].alone = [Alone { took: 50.0, much: 0 }; 2]
+                l.p.screen[0].alone_until = 0.0
             }
             l.run(ms)
-            let (by, how) = (if x.shares { 1i32 } else { 0 }, if l.p.screen.still.does == .Serves { "over what is kept" } else { "painted anew" })
+            let (by, how) = (if x.shares { 1i32 } else { 0 }, if l.p.screen[0].still.does == .Serves { "over what is kept" } else { "painted anew" })
             let kept = l.unlike_kept(by)
             if kept != "" { return .Some((i, "what is kept is wrong: $kept")) }
-            if l.p.screen.still.does == .Serves { served += 1 }
+            if l.p.screen[0].still.does == .Serves { served += 1 }
             let n = l.wrong_pixels(by)
             if n > 0 { return .Some((i, "$n pixels, $how")) }
         }
@@ -89,15 +89,15 @@ priv fn Snow.goes_wrong(x: Snow, mut served: u64, off: bool = false) -> Option<(
 
 /// Where what is kept isn't what is below, by more than `by`.
 priv fn Lab.unlike_kept(mut l: Lab, by: i32) -> str {
-    let (w, h, (x, y)) = (l.p.screen.still.picture.width, l.p.screen.still.picture.height, l.p.corner())
-    if l.p.screen.still.there.is_empty() { return "" }
+    let (w, h, (x, y)) = (l.p.screen[0].still.picture.width, l.p.screen[0].still.picture.height, l.p.corner())
+    if l.p.screen[0].still.there.is_empty() { return "" }
     let (canvas, wide) = (paint.Canvas.new(w, h), w.to_u64())
-    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen.caret && l.p.has_caret(), false, [], .None, false, .Below)
+    l.p.draw(mut canvas, x, y, l.p.view.scale, l.p.screen[0].caret && l.p.has_caret(), false, [], .None, false, .Below)
     let far: fn(u32, u32, i32) -> bool = { a, b, by => [0u32, 8, 16, 24].any({ s => ((a >> s & 255).to_i32() - (b >> s & 255).to_i32()).abs() > by }) }
-    let bad = [i for i in 0..canvas.bitmap.pixels.len() if l.p.screen.still.there[i / wide / 64 * ((wide + 63) / 64) + i % wide / 64] && far(l.p.screen.still.picture.pixels[i], canvas.bitmap.pixels[i], by)]
+    let bad = [i for i in 0..canvas.bitmap.pixels.len() if l.p.screen[0].still.there[i / wide / 64 * ((wide + 63) / 64) + i % wide / 64] && far(l.p.screen[0].still.picture.pixels[i], canvas.bitmap.pixels[i], by)]
     if bad.is_empty() { return "" }
     let in_parts: fn(u32) -> str = { c => "${c >> 16 & 255} ${c >> 8 & 255} ${c & 255}" }
-    "${bad.len()} from ${bad[0] % wide},${bad[0] / wide} to ${bad[bad.len() - 1] % wide},${bad[bad.len() - 1] / wide}: ${in_parts(l.p.screen.still.picture.pixels[bad[0]])} for ${in_parts(canvas.bitmap.pixels[bad[0]])}"
+    "${bad.len()} from ${bad[0] % wide},${bad[0] / wide} to ${bad[bad.len() - 1] % wide},${bad[bad.len() - 1] / wide}: ${in_parts(l.p.screen[0].still.picture.pixels[bad[0]])} for ${in_parts(canvas.bitmap.pixels[bad[0]])}"
 }
 
 /// What of such a page it takes for that, or nothing if it doesn't go wrong, or without `Still` as well.
@@ -146,22 +146,22 @@ test "so it is on any other page" (seed: u64) {
 test "what lies below things that move is let go a second after they stand still, and isn't kept for something small" {
     let l = played(at_once("<style>body { margin: 0; height: 3000px; background: linear-gradient(#fff, #cde) } canvas { position: fixed; left: 0; top: 0 }</style><p>Below</p><canvas id=c width=800 height=600></canvas><script>const g = c.getContext('2d'); let t = 0, on = true; const draw = () => { g.clearRect(0, 0, 800, 600); g.fillRect(t++ % 700, 90, 60, 60); if (on) requestAnimationFrame(draw) }; draw()</script>"))
     l.run(300.0)
-    let all = l.p.screen.still.picture.pixels.len()
-    assert (all, l.p.screen.still.does == .Serves) == (480_000, true)
+    let all = l.p.screen[0].still.picture.pixels.len()
+    assert (all, l.p.screen[0].still.does == .Serves) == (480_000, true)
     // Whatever else happens, it begins anew.
     let _ = l.eval("document.querySelector('p').style.color = 'red'", 17.0)
-    assert l.p.screen.still.does != .Serves
+    assert l.p.screen[0].still.does != .Serves
     l.run(300.0)
     // Another thread may still paint the last one.
     let _ = l.wrong_pixels()
     l.run(17.0)
-    assert l.p.screen.still.does == .Serves && l.wrong_pixels() == 0
+    assert l.p.screen[0].still.does == .Serves && l.wrong_pixels() == 0
     let _ = l.eval("on = false", 0.0)
     l.run(900.0)
-    assert l.p.screen.still.picture.pixels.len() == all
+    assert l.p.screen[0].still.picture.pixels.len() == all
     l.run(400.0)
-    assert l.p.screen.still.picture.pixels.is_empty()
+    assert l.p.screen[0].still.picture.pixels.is_empty()
     let _ = l.eval("c.width = c.height = 90; on = true; draw()", 0.0)
     l.run(300.0)
-    assert l.p.screen.still.picture.pixels.is_empty() && l.wrong_pixels() == 0
+    assert l.p.screen[0].still.picture.pixels.is_empty() && l.wrong_pixels() == 0
 }

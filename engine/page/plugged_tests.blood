@@ -178,7 +178,7 @@ priv fn Lab.is_at_work(mut l: Lab, mut r: std.rand.Rng) {
                 l.run([4_000.0f64, 15_000.0, 30_000.0][r.below(3)])
                 l.empties()
             }
-            15 => if !l.p.opening.in_panel { l.goes(REST_AT[r.below(3)]) }
+            15 => if !l.p.opening[0].in_panel { l.goes(REST_AT[r.below(3)]) }
             16 | 17 => { let _ = l.ask(.Press { key: ["x", "2", "Backspace", "Delete", "ArrowUp", "Shift+Tab", "Control+a", "Shift+End"][r.below(8)].clone() }, ms) }
             _ => {
                 let (name, params) = plug_wish(mut r, names, many)

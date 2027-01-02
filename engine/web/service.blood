@@ -123,7 +123,7 @@ priv fn service_news(mut p: page.Page, m: page.In) -> js.Outcome {
         .Registration { state, controls } => {
             // Nobody here has looked at any yet.
             if p.web.hooks[Hook.index(.Service)].is_undefined() {
-                if controls { p.opening.controller = .Some(state.clone()) }
+                if controls { p.opening[0].controller = .Some(state.clone()) }
                 return .Done(js.UNDEFINED)
             }
             args = [js.Value.int(1), registration_value(mut p, state), js.Value.bool(controls)]

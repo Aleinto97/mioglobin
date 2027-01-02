@@ -12,18 +12,18 @@ test "a page that somebody scrolls paints rows ahead as they will be, and says h
     l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 300.0, mods: NOTCH, at: turned }, l.now)
     l.run(40.0)
     // On the way: what is left of it, and the head and the bar stay.
-    assert l.goes is .Some(c) && c.left() > 50.0 && c.left() < 300.0 && c.roll.place(c.at).1 > 0.0 && c.heard == turned && (c.left() + l.p.screen.at.1.to_f32() - 300.0).abs() < 1.0 && c.stays.len() == 2 && c.stays[0] == Patch { x: 0, y: 0, width: 800, height: 30 } && c.stays[1].x > 780 && c.stays[1].height == 600
+    assert l.goes is .Some(c) && c.left() > 50.0 && c.left() < 300.0 && c.roll.place(c.at).1 > 0.0 && c.heard == turned && (c.left() + l.p.screen[0].at.1.to_f32() - 300.0).abs() < 1.0 && c.stays.len() == 2 && c.stays[0] == Patch { x: 0, y: 0, width: 800, height: 30 } && c.stays[1].x > 780 && c.stays[1].height == 600
     l.run(400.0)
-    let b = l.p.screen.beyond
+    let b = l.p.screen[0].beyond
     assert l.eval("scrollY", 10.0) == "300" && (b.above, b.below, b.good_above, b.good_below) == (75, 525, 75, 525)
     // Something changes that isn't in sight yet: those are painted once more, after a moment.
     let _ = l.eval("document.querySelectorAll('p')[15].style.background = 'red'", 10.0)
     l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 40.0, mods: NOTCH, at: l.now }, l.now)
     l.run(50.0)
     let n = l.strips.len()
-    assert l.p.screen.beyond.good_below < 300 && l.p.screen.beyond.below > 300
+    assert l.p.screen[0].beyond.good_below < 300 && l.p.screen[0].beyond.below > 300
     l.run(500.0)
-    assert (l.p.screen.beyond.below, l.p.screen.beyond.good_below) == (525, 525) && l.strips.len() > n
+    assert (l.p.screen[0].beyond.below, l.p.screen[0].beyond.good_below) == (525, 525) && l.strips.len() > n
     // The last ones show what is there when the page has come so far.
     let strips = l.strips[n - 1..].to_vec()
     for (y, b) in strips {
@@ -43,10 +43,10 @@ test "a page that somebody scrolls paints rows ahead as they will be, and says h
         l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 10.0, mods: NOTCH, at: l.now }, l.now)
         l.run(300.0)
     }
-    assert (l.p.screen.at.1, l.p.screen.beyond.below) == (1230, 525)
+    assert (l.p.screen[0].at.1, l.p.screen[0].beyond.below) == (1230, 525)
     for k in 0..9u32 { l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 100.0, mods: NOTCH, at: l.now - 600.0 + k.to_f64() * 30.0 }, l.now) }
     l.goes = .None
-    while l.p.screen.at.1 < 2130 { l.run(1.0) }
+    while l.p.screen[0].at.1 < 2130 { l.run(1.0) }
     // The head is in all of those that it left behind. And as somebody was that far ahead of it, others come with the picture.
     assert l.goes is .Some(c) && c.above == 0 && c.below > 300 && c.left().abs() < 1.0 && c.stays.len() == 2
     // At the end of the page it goes no further, though more has come there since then, and shows.
@@ -62,23 +62,23 @@ test "a page that somebody scrolls paints rows ahead as they will be, and says h
     assert l.eval("scrollY - end", 100.0) == "100"
     // Nobody scrolls any more, and the memory is free again.
     l.run(50_000.0)
-    assert l.p.screen.beyond.below > 0
+    assert l.p.screen[0].beyond.below > 0
     l.run(11_000.0)
-    assert l.p.screen.beyond == Beyond {} && l.p.near.wants_spare == 0 && l.p.rows_due() == std.f64.INFINITY
+    assert l.p.screen[0].beyond == Beyond {} && l.p.near.wants_spare == 0 && l.p.rows_due() == std.f64.INFINITY
     // Where it lies below a large window the next turn shows before anything else, and there is room again once it stands.
     l.p.hear(.LiesBelow(true), l.now)
     l.p.hear(.Resize(View { scale: 3.0, ..l.p.view }), l.now)
     l.run(100.0)
     l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: -100.0, mods: NOTCH, at: l.now }, l.now)
-    let at = l.p.screen.at.1
+    let at = l.p.screen[0].at.1
     l.run(5.0)
     while l.p.web.glides.move_on() {
         assert l.p.near.wants_spare == 0
         l.run(1.0)
     }
-    assert l.p.screen.at.1 == at - 300
+    assert l.p.screen[0].at.1 == at - 300
     l.run(300.0)
-    assert l.p.near.wants_spare > 0 && l.p.screen.beyond.above + l.p.screen.beyond.below > 0
+    assert l.p.near.wants_spare > 0 && l.p.screen[0].beyond.above + l.p.screen[0].beyond.below > 0
 }
 
 /// Two fingers move it so far, or did a while `ago`.
@@ -109,22 +109,22 @@ test "where the mouse rests over a page that scrolls it paints one more view bef
     let c = l.goes.clone() ?? return assert false
     assert l.p.near.spare == 2000 && c.spot == .Some((50.0, 300.0)) && c.left() == 0.0 && c.down > 8000.0 && c.stays.len() == 3
     l.run(300.0)
-    let b = l.p.screen.beyond
+    let b = l.p.screen[0].beyond
     assert (b.above, b.below, b.good_below) == (0, 600, 600) && l.p.rows_due() == web.last_rest(l.p) + LETS_GO
     // What stays is known by then, and what lies below it is there.
-    for k in l.p.screen.kept { assert k.height == 600 || l.p.screen.under.any({ x => x.0.holds(k.x, k.y.to_i32(), k.width, k.height) }) }
+    for k in l.p.screen[0].kept { assert k.height == 600 || l.p.screen[0].under.any({ x => x.0.holds(k.x, k.y.to_i32(), k.width, k.height) }) }
     // With the first turn there are more, and the mouse in its place changes nothing.
     l.p.hear(.Wheel { x: 50.0, y: 300.0, dx: 0.0, dy: 100.0, mods: 0, at: l.now }, l.now)
     l.run(400.0)
-    assert l.p.screen.beyond.below > 1000 && l.goes is .Some(c) && c.spot == .Some((50.0, 300.0))
+    assert l.p.screen[0].beyond.below > 1000 && l.goes is .Some(c) && c.spot == .Some((50.0, 300.0))
     // Elsewhere it is another spot, and after a minute without either the memory is free again.
     l.point(60.0, 310.0)
     l.run(200.0)
     assert l.goes is .Some(c) && c.spot == .Some((60.0, 310.0))
     l.run(59_000.0)
-    assert l.p.screen.beyond.below > 0
+    assert l.p.screen[0].beyond.below > 0
     l.run(2000.0)
-    assert l.p.screen.beyond == Beyond {} && l.p.near.wants_spare == 0 && l.p.rows_due() == std.f64.INFINITY
+    assert l.p.screen[0].beyond == Beyond {} && l.p.near.wants_spare == 0 && l.p.rows_due() == std.f64.INFINITY
 }
 
 test "a page behind another tab lets its room go, and gets it again where the mouse rests all the time once it shows" {
@@ -132,10 +132,10 @@ test "a page behind another tab lets its room go, and gets it again where the mo
     l.point(50.0, 300.0)
     l.run(400.0)
     for behind in [1500.0f64, 2500.0, 90_000.0] {
-        assert l.p.near.spare > 0 && l.p.screen.beyond.below > 0
+        assert l.p.near.spare > 0 && l.p.screen[0].beyond.below > 0
         l.p.hear(.Shown(false), l.now)
         l.run(behind)
-        assert if behind < BEHIND { l.p.near.spare > 0 } else { l.p.near.spare == 0 && l.p.near.wants_spare == 0 && l.p.screen.beyond == Beyond {} && l.p.rows_due() == std.f64.INFINITY }
+        assert if behind < BEHIND { l.p.near.spare > 0 } else { l.p.near.spare == 0 && l.p.near.wants_spare == 0 && l.p.screen[0].beyond == Beyond {} && l.p.rows_due() == std.f64.INFINITY }
         l.p.hear(.Shown(true), l.now)
         l.run(400.0)
         assert l.wrong_pixels() == 0
@@ -172,7 +172,7 @@ test "a page has no rows ahead for a mouse that rests where the wheel would do s
         let l = played("<!DOCTYPE html><style>body { margin: 0 }</style>$source")
         l.point(50.0, 100.0)
         l.run(400.0)
-        assert "$source ${l.p.near.wants_spare > 0} ${l.p.screen.beyond.below > 0} ${l.goes is .Some(c) && c.spot.is_some() && !c.on_belt}" == "$source $goes $goes $says"
+        assert "$source ${l.p.near.wants_spare > 0} ${l.p.screen[0].beyond.below > 0} ${l.goes is .Some(c) && c.spot.is_some() && !c.on_belt}" == "$source $goes $goes $says"
     }
     // Nor one that nobody sees.
     let l = played("<!DOCTYPE html>$long")
@@ -222,9 +222,9 @@ test "a page asks for more room at once, but where it lies below a large window 
         l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 100.0, mods: NOTCH, at: l.now }, l.now)
         l.run(50.0)
         // The rows that are there stay while it moves.
-        assert l.p.web.glides.move_on() && l.p.near.wants_spare == if lies_below && scale > 1.0 { first } else { MOST_BEYOND } && (l.p.near.wants_spare == 0 || l.p.screen.beyond.below > 0)
+        assert l.p.web.glides.move_on() && l.p.near.wants_spare == if lies_below && scale > 1.0 { first } else { MOST_BEYOND } && (l.p.near.wants_spare == 0 || l.p.screen[0].beyond.below > 0)
         l.run(500.0)
-        assert !l.p.web.glides.move_on() && l.p.near.wants_spare == MOST_BEYOND && l.p.screen.beyond.below > high
+        assert !l.p.web.glides.move_on() && l.p.near.wants_spare == MOST_BEYOND && l.p.screen[0].beyond.below > high
     }
 }
 
@@ -252,10 +252,10 @@ test "a page below the window has rows ahead during all of the first scroll, how
             // There is no room for two of what lies below the bar, and the next one takes no picture its turn.
             assert "$scale $rests $script $step ${l.blanks - blanks}" == "$scale $rests $script $step 0"
             assert "$scale $rests $script $step ${l.p.web.glides.move_on()} ${l.p.near.wants_spare} ${l.p.near.wants_under}" == "$scale $rests $script $step true ${room.0} ${room.1}"
-            assert "$scale $rests $script $step ${l.p.screen.beyond.below > high / 3} ${l.p.screen.kept.len()} ${l.known.any({ u => u.holds(0, bar.0, bar.1, bar.2) })}" == "$scale $rests $script $step true 2 true"
+            assert "$scale $rests $script $step ${l.p.screen[0].beyond.below > high / 3} ${l.p.screen[0].kept.len()} ${l.known.any({ u => u.holds(0, bar.0, bar.1, bar.2) })}" == "$scale $rests $script $step true 2 true"
         }
         l.run(500.0)
-        assert l.p.near.wants_spare == MOST_BEYOND && l.p.screen.beyond.below > high
+        assert l.p.near.wants_spare == MOST_BEYOND && l.p.screen[0].beyond.below > high
         l.run(70_000.0)
         assert (l.p.near.wants_spare, l.p.near.wants_under) == (0, 0) && l.p.rows_due() == std.f64.INFINITY
     }
@@ -270,13 +270,13 @@ test "rows that a layout moved are nothing to go on over, and others come with t
     for _ in 0..20 { l.turn(100.0); l.run(20.0) }
     l.run(300.0)
     // 600 rows show from 2000 on, so there is one at 2550 and one at 2700.
-    let b = l.p.screen.beyond
-    assert l.p.screen.at.1 == 2000 && b.below == 525 && b.above == 75
+    let b = l.p.screen[0].beyond
+    assert l.p.screen[0].at.1 == 2000 && b.below == 525 && b.above == 75
     // Another colour, or something that is far away: all of it can still show.
     let _ = l.eval("document.querySelectorAll('i')[18].style.filter = 'invert(1)'; grow(300, 40)", 0.0)
     l.turn(1.0)
     l.show_next()
-    assert l.goes is .Some(c) && c.below > 500 && l.p.screen.beyond.good_below < 200
+    assert l.goes is .Some(c) && c.below > 500 && l.p.screen[0].beyond.good_below < 200
     l.run(300.0)
     for (from, by, least, most) in [(19u32, 40i32, 200u32, 340u32), (14, 90, 200, 210), (0, 0, 200, 210)] {
         let n = l.strips.len()
@@ -287,13 +287,13 @@ test "rows that a layout moved are nothing to go on over, and others come with t
         let below = if l.goes is .Some(c) { c.below } else { 0 }
         assert "$from ${if below >= least && below <= most { 0 } else { below }} ${l.strips.len() - n}" == "$from 0 ${if from == 19 { 0u32 } else { 1 }}"
         l.run(400.0)
-        assert l.p.screen.beyond.below > 500
+        assert l.p.screen[0].beyond.below > 500
     }
     // As far as the wheel leads, also with turns that wait until the frame is done, and though a script takes the page the other way.
     for deed in ["grow(0, 30)", "grow(0, -20); scrollBy(0, -20)"] {
         let n = l.strips.len()
         let _ = l.eval("requestAnimationFrame(() => { $deed })", 0.0)
-        while l.p.screen.step != .Calls {
+        while l.p.screen[0].step != .Calls {
             l.run(0.0)
             l.now += 0.01
         }
@@ -305,7 +305,7 @@ test "rows that a layout moved are nothing to go on over, and others come with t
         l.run(400.0)
     }
     // What fades in out of sight is there in full once it has, though the wheel never rests.
-    let k = l.p.screen.at.1 / 150 + 7
+    let k = l.p.screen[0].at.1 / 150 + 7
     let _ = l.eval("{ const e = document.querySelectorAll('i')[$k]; e.style.opacity = 0; e.offsetTop; e.style.transition = 'opacity 0.3s'; e.style.opacity = 1 }", 0.0)
     for _ in 0..50 { l.turn(4.0); l.run(16.0) }
     let row = k * 150 - 20 + 75
@@ -314,13 +314,13 @@ test "rows that a layout moved are nothing to go on over, and others come with t
     assert "${l.strips[i].1.pixels[((row - l.strips[i].0) * 800 + 9).to_u64()] >> 16 & 255}" == "$k"
     l.run(400.0)
     // Nobody turns the wheel, and nothing in the view is another: the browser hears of it all the same.
-    let (n, first) = (l.strips.len(), l.p.screen.at.1 / 150 + 5)
+    let (n, first) = (l.strips.len(), l.p.screen[0].at.1 / 150 + 5)
     let _ = l.eval("grow($first, 70)", 0.0)
     l.show_next()
     assert l.goes is .Some(c) && c.below < 500
     l.run(400.0)
     // All that is painted ahead is as it shows once the page is there.
-    assert l.p.screen.beyond.below > 500 && l.strips.len() > n
+    assert l.p.screen[0].beyond.below > 500 && l.strips.len() > n
     let strips = l.strips[n..].to_vec()
     for (y, b) in strips {
         let _ = l.eval("scrollTo(0, ${y - 200})")
@@ -361,7 +361,7 @@ test "a page whose scripts take longer than a frame each time gets rows ahead wi
     let l = played("<!DOCTYPE html><style>body { margin: 0 } main { height: 60000px; background: linear-gradient(red, blue) }</style><main></main>")
     l.room = MOST_BEYOND
     for _ in 0..3 { l.turn(100.0); l.run(300.0) }
-    assert l.p.screen.beyond.below > 2000
+    assert l.p.screen[0].beyond.below > 2000
     l.p.drop_rows()
     let _ = l.eval("n = 0; (function next() { document.body.style.color = 'rgb(0, 0, ' + n++ % 200 + ')'; requestAnimationFrame(next) })()", 0.0)
     let all: Vec<u32> = []
@@ -385,8 +385,8 @@ test "the shadow of a head is no part of it that stands still, and is painted ov
     assert told(c.stays) == "0,0 800x40, 300,200 90x50, 789,0 11x600" && told(c.soft) == "0,0 800x81"
     // Once it is still that is there for the way back.
     l.run(600.0)
-    let under = [(x.0.y, x.0.height) for x in l.p.screen.under]
-    assert "${l.p.screen.under.any({ x => x.0.holds(0, 0, 800, 81) })} $under" == "true $under"
+    let under = [(x.0.y, x.0.height) for x in l.p.screen[0].under]
+    assert "${l.p.screen[0].under.any({ x => x.0.holds(0, 0, 800, 81) })} $under" == "true $under"
 }
 
 test "something that stays can have only its shadow in the view" {
@@ -419,20 +419,20 @@ test "what lies below a head comes with the next picture, too, once a layout mov
         l.run(400.0)
     }
     // On the way up each picture has it, however long that is. And whoever goes on from there knows how far the fingers went, also between two pixels.
-    let place = l.p.screen.at.1.to_f32() + if l.p.coast() is .Some(c) { c.left() } else { 9.0 }
+    let place = l.p.screen[0].at.1.to_f32() + if l.p.coast() is .Some(c) { c.left() } else { 9.0 }
     for k in 0..50u32 {
         l.turn(-17.3)
         place -= 17.3
         l.show_next()
-        let (has, off) = if l.goes is .Some(c) { (c.under.any({ u => u.holds(0, 0, 800, 40) }), (c.left() + l.p.screen.at.1.to_f32() - place) * 20.0) } else { (false, 9999.0f32) }
+        let (has, off) = if l.goes is .Some(c) { (c.under.any({ u => u.holds(0, 0, 800, 40) }), (c.left() + l.p.screen[0].at.1.to_f32() - place) * 20.0) } else { (false, 9999.0f32) }
         assert "$k $has ${off.round().to_i32()}" == "$k true 0"
     }
     l.run(400.0)
     // It is as it shows without the head.
-    let ((u, was, b), at) = (l.unders[l.unders.len() - 1].clone(), l.p.screen.at.1)
+    let ((u, was, b), at) = (l.unders[l.unders.len() - 1].clone(), l.p.screen[0].at.1)
     let _ = l.eval("document.querySelector('header').remove()")
     l.run(50.0)
-    assert l.p.screen.at.1 == at && u.holds(0, 0, 800, 40)
+    assert l.p.screen[0].at.1 == at && u.holds(0, 0, 800, 40)
     for y in 0..40u32 { assert l.picture.pixels[(y * 800 + 5).to_u64()] == b.pixels[((y.to_i32() - u.y).to_u32() * b.width + 5).to_u64()] }
 }
 
@@ -442,7 +442,7 @@ test "what lies below things that stay has another place in the memory each time
     for (dy, times) in [(100.0f32, 8u32), (-100.0, 4), (40.0, 9), (-40.0, 9), (250.0, 2)] {
         for _ in 0..times { l.turn(dy); l.run(30.0) }
         l.run(400.0)
-        assert !l.is_torn && l.p.screen.under.len() == 2 && l.p.next_under(true).is_none()
+        assert !l.is_torn && l.p.screen[0].under.len() == 2 && l.p.next_under(true).is_none()
     }
 }
 
@@ -453,7 +453,7 @@ test "rows for somebody who turns back stay until the page goes there, as the br
         for _ in 0..30 { l.turn(200.0); l.run(30.0) }
         for (dy, stood) in [(-200.0f32, 500.0f64), (200.0, 500.0), (-200.0, 70.0), (200.0, 90.0)] {
             l.run(stood)
-            let (at, b) = (l.p.screen.at.1, l.p.screen.beyond)
+            let (at, b) = (l.p.screen[0].at.1, l.p.screen[0].beyond)
             let there = if dy < 0.0 { b.above } else { b.below }
             assert stood < 100.0 || there >= 375
             // A script had all of the time until now, and somebody turned the wheel.
@@ -461,11 +461,11 @@ test "rows for somebody who turns back stay until the page goes there, as the br
             for _ in 0..100_000u32 {
                 l.run(0.0)
                 l.now += 0.01
-                if l.p.screen.at.1 != at { break }
-                let b = l.p.screen.beyond
+                if l.p.screen[0].at.1 != at { break }
+                let b = l.p.screen[0].beyond
                 assert (if dy < 0.0 { b.above } else { b.below }) >= there
             }
-            assert l.p.screen.at.1 != at
+            assert l.p.screen[0].at.1 != at
             for _ in 0..12 { l.turn(dy); l.run(30.0) }
         }
     }
@@ -483,13 +483,13 @@ test "a page paints what lies below things that stay, and rows ahead have nothin
         for k in 0..times { l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy, mods: NOTCH, at: l.now - 30.0 * (times - 1 - k).to_f64() }, l.now) }
         // Rows that just were below the head are of no use.
         l.run(30.0)
-        assert dy < 0.0 || l.p.screen.beyond.above == 0
+        assert dy < 0.0 || l.p.screen[0].beyond.above == 0
         l.run(500.0)
-        let (b, at) = (l.p.screen.beyond, l.p.screen.at.1)
+        let (b, at) = (l.p.screen[0].beyond, l.p.screen[0].at.1)
         assert b.above > 50 && b.below > 50 && b.good_above == b.above && b.good_below == b.below
         // Once it stands still there is all of it, for both ways, and the browser knows that.
-        for k in l.p.screen.kept { assert k.height == 600 || l.p.screen.under.any({ x => x.0.holds(k.x, k.y.to_i32(), k.width, k.height) && x.1 }) }
-        assert l.p.screen.kept.len() == 5 && l.p.screen.under.len() == 4 && l.p.next_under(true).is_none()
+        for k in l.p.screen[0].kept { assert k.height == 600 || l.p.screen[0].under.any({ x => x.0.holds(k.x, k.y.to_i32(), k.width, k.height) && x.1 }) }
+        assert l.p.screen[0].kept.len() == 5 && l.p.screen[0].under.len() == 4 && l.p.next_under(true).is_none()
         assert "$dy: ${l.unders.len()}" == "$dy: ${std.num.min(l.unders.len(), 20)}"
         // It shows what is there when nothing is above that.
         let _ = l.eval("document.querySelectorAll('header, footer, b, nav').forEach(e => { e.style.visibility = 'hidden' })")
@@ -500,7 +500,7 @@ test "a page paints what lies below things that stay, and rows ahead have nothin
             if top < 0 { continue }
             let _ = l.eval("scrollTo(0, ${top - 100})")
             l.run(50.0)
-            let y = top - l.p.screen.at.1
+            let y = top - l.p.screen[0].at.1
             for row in 0..std.num.min(b.height.to_i32(), 600 - y) { for x in 0..b.width { if left + x < 780 {
                 if l.picture.pixels[((y + row).to_u32() * 800 + left + x).to_u64()] != b.pixels[(row.to_u32() * b.width + x).to_u64()] { assert "$dy: ${left + x}, $row of $top" == "" }
             } } }
@@ -518,16 +518,16 @@ test "a head that goes away once the page scrolls, and the bar of a wide page, l
             """)
         for (dy, times) in [(100.0f32, 1u32), (100.0, 9), (-60.0, 1), (-100.0, 5)] {
             for _ in 0..times { l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy, mods: NOTCH, at: l.now }, l.now) }
-            let was = l.p.screen.at.1
+            let was = l.p.screen[0].at.1
             for _ in 0..60 {
                 l.run(8.0)
-                if l.p.screen.at.1 == was { continue }
-                was = l.p.screen.at.1
+                if l.p.screen[0].at.1 == was { continue }
+                was = l.p.screen[0].at.1
                 // The first rows that leave the view have the head in them, and those below it the bar.
-                assert if dy < 0.0 { l.p.screen.beyond.below == 0 } else { was > 100 || l.p.screen.beyond.above.to_i32() < was }
+                assert if dy < 0.0 { l.p.screen[0].beyond.below == 0 } else { was > 100 || l.p.screen[0].beyond.above.to_i32() < was }
             }
             l.run(500.0)
-            assert l.p.screen.beyond.above > 50 && l.p.screen.beyond.below > 50
+            assert l.p.screen[0].beyond.above > 50 && l.p.screen[0].beyond.below > 50
         }
         // It waits right above the view, but the rows there are those of the page.
         assert !l.strips.is_empty() && !l.strips.any({ x => x.1.pixels.contains(0xFFFF_0000) })
@@ -543,13 +543,13 @@ test "what gets another look further down is painted again in the rows that are 
         // What was around it goes from there, too.
         ("style.boxShadow = '0 0 0 99px #123'", 0xFF11_2233, 0.0, 901), ("style.boxShadow = ''", 0, 0.0, 901), ("style.background = '#0f0'", 0, -60.0, 1000),
     ] {
-        assert l.p.screen.beyond.good_below == l.p.screen.beyond.below && l.p.screen.beyond.below > 450
+        assert l.p.screen[0].beyond.good_below == l.p.screen[0].beyond.below && l.p.screen[0].beyond.below > 450
         l.strips.clear()
         let _ = l.eval("document.querySelector('div').$change", 0.0)
         if dy != 0.0 { l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy, mods: NOTCH, at: l.now }, l.now) }
         for _ in 0..5 {
             l.run(16.0)
-            assert l.p.screen.beyond.good_below.to_i32() <= top - 600 - l.p.screen.at.1
+            assert l.p.screen[0].beyond.good_below.to_i32() <= top - 600 - l.p.screen[0].at.1
         }
         l.run(500.0)
         // Nobody needs so many rows where the page came from.
@@ -565,11 +565,11 @@ test "a page says how it goes on right after a jump, too, unless something began
             // So long ago that there is nothing left of it.
             l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy, mods: 0, at: l.now - 40.0 }, l.now)
             // Until its first picture there.
-            for _ in 0..30 { if l.p.screen.at.1 % 1500 != 0 || l.goes.is_none() { l.run(1.0) } }
-            assert l.p.screen.at.1 == (if dy > 0.0 { 3000 } else { 1500 }) && l.goes.is_some() == (stays == 2 || dy < 0.0)
+            for _ in 0..30 { if l.p.screen[0].at.1 % 1500 != 0 || l.goes.is_none() { l.run(1.0) } }
+            assert l.p.screen[0].at.1 == (if dy > 0.0 { 3000 } else { 1500 }) && l.goes.is_some() == (stays == 2 || dy < 0.0)
             if l.goes is .Some(c) { assert c.stays.len() == stays && (c.above, c.below) == (0, 0) }
             l.run(30.0)
-            let b = l.p.screen.beyond
+            let b = l.p.screen[0].beyond
             assert if dy > 0.0 { b.below > 300 && b.above < b.below } else { b.above > 300 && b.below < b.above }
         }
     }
@@ -584,11 +584,11 @@ test "whatever stays, once a page is still each of it has what lies below it as 
         for step in 0..12u32 {
             for _ in 0..r.below(4) { l.turn((r.below(500).to_f32() - 200.0)); l.run(r.below(90).to_f64()) }
             // At the end of the page the wheel would do nothing.
-            l.turn(if l.p.screen.at.1 < 300 { 30.0 } else { -30.0 })
+            l.turn(if l.p.screen[0].at.1 < 300 { 30.0 } else { -30.0 })
             // Something changes that lies below one of them, or beside it.
             let _ = l.eval("document.querySelectorAll('p')[Math.floor((scrollY + ${r.below(600)}) / 40)].style.background = 'rgb(${step * 9}, 99, 0)'", 0.0)
             l.run(700.0)
-            let missing = [k for k in l.p.screen.kept if k.height != 600 && !l.p.screen.under.any({ x => x.1 && x.0.holds(k.x, k.y.to_i32(), k.width, k.height) })]
+            let missing = [k for k in l.p.screen[0].kept if k.height != 600 && !l.p.screen[0].under.any({ x => x.1 && x.0.holds(k.x, k.y.to_i32(), k.width, k.height) })]
             assert "$seed $step ${missing.len()} ${l.is_torn}" == "$seed $step 0 false"
         }
     }
@@ -604,7 +604,7 @@ test "what begins to stay has what lies below it painted in the same picture" {
         l.show_next()
         if l.goes is .Some(c) && c.stays.len() == 2 {
             seen += 1
-            assert "${l.p.screen.at.1} ${c.under.any({ u => u.holds(0, 100, 800, 40) })}" == "${l.p.screen.at.1} true"
+            assert "${l.p.screen[0].at.1} ${c.under.any({ u => u.holds(0, 100, 800, 40) })}" == "${l.p.screen[0].at.1} true"
         }
     }
     assert seen > 20
@@ -633,19 +633,19 @@ test "a page knows where fingers led it while a script took all the time, and ke
     let _ = l.eval("scrollTo(0, 5000)")
     l.turn(-20.0)
     l.run(500.0)
-    let from = l.p.screen.at.1
-    assert from == 4980 && l.p.screen.beyond.above > 1500
+    let from = l.p.screen[0].at.1
+    assert from == 4980 && l.p.screen[0].beyond.above > 1500
     l.now += 1000.0
     // Up by 900 pixels, and down again by 400.
     for k in 0..65u32 { l.turn(if k < 45 { -20.0 } else { 20.0 }, 900.0 - k.to_f64() * 10.0) }
     let steps = 0u32
-    while l.p.screen.at.1 != from - 500 {
+    while l.p.screen[0].at.1 != from - 500 {
         let (left, back) = (if l.p.coast() is .Some(c) { c.left() } else { 0.0f32 }, true)
         for i in 0..l.p.inbox.len() { if l.p.inbox.get(i) is .Some(.Wheel { dy, .. }) { left += dy; back = back && dy > 0.0 } }
         // In the middle of a frame the page is further than its picture.
-        assert l.p.screen.step != .Rest || (l.p.screen.at.1.to_f32() + left).round().to_i32() == from - 500
+        assert l.p.screen[0].step != .Rest || (l.p.screen[0].at.1.to_f32() + left).round().to_i32() == from - 500
         // The browser goes by there.
-        assert back || l.p.screen.at.1 - l.p.screen.beyond.above.to_i32() <= from - 900
+        assert back || l.p.screen[0].at.1 - l.p.screen[0].beyond.above.to_i32() <= from - 900
         steps += 1
         assert steps < 20_000
         l.run(0.0)
@@ -702,9 +702,9 @@ test "a page paints rows ahead from the first step of fingers on, though they do
     for k in 0..90u32 {
         l.p.hear(.Wheel { x: 50.0, y: 50.0, dx: 0.0, dy: 15.0, mods: 0, at: l.now }, l.now)
         l.run(8.0)
-        assert k < 10 || l.p.screen.beyond.below > 300
+        assert k < 10 || l.p.screen[0].beyond.below > 300
     }
-    assert l.p.screen.at.1 > 1200
+    assert l.p.screen[0].at.1 > 1200
 }
 
 test "a page whose ground stays with the view, that snaps to places, or that has a frame with words in it around the view doesn't say how it goes on" {
@@ -746,7 +746,7 @@ test "below a cover of one colour the page goes on by itself, and what is painte
             l.run(400.0)
             assert l.wrong_pixels() == 0
         }
-        assert l.goes.is_some() && l.p.screen.beyond.good_below > 300 && !l.strips.is_empty()
+        assert l.goes.is_some() && l.p.screen[0].beyond.good_below > 300 && !l.strips.is_empty()
         // They show what will be there, but for the box above.
         for (y, b) in std.mem.take(mut l.strips) {
             if y < 400 { continue }
@@ -769,7 +769,7 @@ test "on a ground of one colour that stays behind all of it the page goes on as 
             assert l.wrong_pixels() == 0
         }
         // Of the view only what came in was painted.
-        assert l.goes.is_some() && l.p.screen.beyond.good_below > 300 && !l.strips.is_empty() && l.painted() < 300_000
+        assert l.goes.is_some() && l.p.screen[0].beyond.good_below > 300 && !l.strips.is_empty() && l.painted() < 300_000
         for (y, b) in std.mem.take(mut l.strips) {
             if y < 400 { continue }
             let _ = l.eval("scrollTo(0, ${y - 400})", 50.0)
@@ -815,15 +815,15 @@ test "rows that are painted ahead show what is in a frame by then, and end where
             l.p.hear(.Wheel { x: 750.0, y: 50.0, dx: 0.0, dy, mods: NOTCH, at: l.now }, l.now)
             l.run(400.0)
         }
-        let b = l.p.screen.beyond
-        assert "$height ${l.p.screen.at.1} ${b.above} ${b.below} ${b.good_below}" == "$height ${from + 150} $above $below $below"
+        let b = l.p.screen[0].beyond
+        assert "$height ${l.p.screen[0].at.1} ${b.above} ${b.below} ${b.good_below}" == "$height ${from + 150} $above $below $below"
         // Some 100 pixels below the view.
         let _ = l.eval("f.contentDocument.querySelectorAll('p')[${(from + 850 - 125) / 30}].style.background = 'red'; 0", 0.0)
         l.run(50.0)
-        assert l.p.screen.beyond.good_below < 300
+        assert l.p.screen[0].beyond.good_below < 300
         let n = l.strips.len()
         l.run(500.0)
-        assert "$height ${l.p.screen.beyond.good_below} ${l.strips.len() > n}" == "$height $below true"
+        assert "$height ${l.p.screen[0].beyond.good_below} ${l.strips.len() > n}" == "$height $below true"
         let strips = l.strips[n..].to_vec()
         for (y, b) in strips {
             let _ = l.eval("scrollTo(0, ${y - 200})")
@@ -845,7 +845,7 @@ priv fn fz_sound(c: Coast, across: u32, high: u32, spare: u32, under_room: u64) 
 
 priv fn Lab.fz_check(mut l: Lab, seed: u64, step: u32) -> bool {
     let .Some(c) = l.goes else { return false }
-    let (across, high, spare, under_room) = (l.p.screen.prints.width, l.p.screen.prints.height, l.p.near.spare, l.p.near.under)
+    let (across, high, spare, under_room) = (l.p.screen[0].prints.width, l.p.screen[0].prints.height, l.p.near.spare, l.p.near.under)
     if !fz_sound(c, across, high, spare, under_room) {
         assert "seed $seed step $step: across $across high $high spare $spare under $under_room stays ${c.stays.len()} soft ${c.soft.len()} under ${c.under.len()} above ${c.above} below ${c.below} up ${c.up} down ${c.down} at ${c.at} heard ${c.heard} roll ${c.roll.at} ${c.roll.to} ${c.roll.speed} ${c.roll.pace} ${c.roll.gap} ${c.roll.keeps} ${c.roll.brakes} ${c.roll.since} trail ${c.trail.last} ${c.trail.lag} moves ${c.moves.len()} traces ${c.traces().len()}" == "ok"
     }
@@ -930,7 +930,7 @@ test "random fixed and sticky boxes with shadows, filters, clip paths and transf
             l.goes = .None
             let _ = l.eval(script, 0.0)
             if l.fz_check(seed, step) { seen += 1 }
-            let at = l.p.screen.at.1
+            let at = l.p.screen[0].at.1
             let dir = if step % 2 == 1 && at > 5 { -1 } else { 1 }
             let mag = if dir < 0 { std.num.min(10 + r.below(80).to_i32(), at - 5) } else { 15 + r.below(300).to_i32() }
             l.goes = .None

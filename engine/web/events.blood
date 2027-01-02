@@ -487,7 +487,7 @@ pub fn log_error(mut p: page.Page, e: js.Value, in_promise: bool) -> page.Messag
     p.out.push(.Console(page.Message { calls: std.text.join(["    at ${if x.0 == "" { "" } else { "${x.0} " }}(${x.1}:${x.2}:${x.3})" for x in calls], "\n"), ..m.clone() }))
     p.trace_back(calls)
     follow_error(mut p, e)
-    if p.web.api.muted.contains(m.url) { page.Message { text: MUTED, url: "", line: 0, column: 0, ..m } } else { m }
+    if p.web.api[0].muted.contains(m.url) { page.Message { text: MUTED, url: "", line: 0, column: 0, ..m } } else { m }
 }
 
 priv fn event_class(name: str) -> u64 {
@@ -942,7 +942,7 @@ priv fn event_do(mut p: page.Page, f: EventDo, this: js.Value, a: js.Args) -> js
 /// An event like this one for each place where the mouse was since the one before it, if there is more than one.
 priv fn places_of(mut p: page.Page, e: js.Object) -> Vec<js.Value> {
     let out: Vec<js.Value> = []
-    let all = p.web.input.passed.clone()
+    let all = p.web.input[0].passed.clone()
     if all.is_empty() { return out }
     let (x, y) = (event_member(mut p, e, "clientX").as_num(), event_member(mut p, e, "clientY").as_num())
     let (far_x, far_y) = (event_member(mut p, e, "screenX").as_num() - x, event_member(mut p, e, "screenY").as_num() - y)
@@ -1445,7 +1445,7 @@ priv fn compile_handler(mut p: page.Page, o: js.Object, type: str, text: str) ->
     let is_drawn = n.is_some() && p.dom.nodes[n.i].space == .Svg
     let params = if o == p.vm.global && type == "error" { "event, source, lineno, colno, error" } else if is_drawn { "evt" } else { "event" }
     let own = "function on$type($params) {\n${if is_forbidden(p, "allow-scripts") { "" } else { text }}\n}"
-    let url = p.opening.url.clone()
+    let url = p.opening[0].url.clone()
     if o == p.vm.global {
         let script = js.compile_script(mut p, "($own)", url, 1)?
         return js.call(mut p, script, js.UNDEFINED, [])?
@@ -1528,7 +1528,7 @@ priv fn send_help(mut p: page.Page, f: SendHelper, a: js.Args) -> js.Value fails
             // `reportError(1)`: what isn't an error comes from who said it.
             if at.0 == "" { at = js.error_position(mut p, js.type_error(mut p, "").value) }
             let (url, line, column) = at
-            let muted = p.web.api.muted.contains(maker_of(mut p, x) ?? url.clone())
+            let muted = p.web.api[0].muted.contains(maker_of(mut p, x) ?? url.clone())
             let text = if muted { MUTED } else { "Uncaught ${thrown_text(mut p, x)}" }
             let type = p.vm.new_str("error")
             let e = make_event(mut p, ERROR_EVENT, p.web.events.classes[ERROR_EVENT].proto, .Some(type), TRUSTED | CANCELABLE)
@@ -1550,7 +1550,7 @@ priv fn send_help(mut p: page.Page, f: SendHelper, a: js.Args) -> js.Value fails
             js.Value.bool(std.mem.replace(mut p.hidden, on) != on)
         }
         .Left => {
-            if p.opening.kind == .Page { p.out.push(.Typed(typed_fields(p.dom, false))) }
+            if p.opening[0].kind == .Page { p.out.push(.Typed(typed_fields(p.dom, false))) }
             p.out.push(.Left { may: x == js.TRUE && !p.holds_unsaved() })
             js.UNDEFINED
         }
@@ -1576,7 +1576,7 @@ pub fn tell_refusal(mut p: page.Page, n: dom.NodeId, facts: [(str, str, str)]) {
         let v = if name is "lineNumber" | "columnNumber" | "statusCode" { js.Value.num(std.num.parse_f64(value) ?? 0.0) } else { text_value(mut p, value.clone()) }
         p.vm.put(init, name, v)
     }
-    let target = if p.opening.kind == .Worker { p.vm.global.value() } else { wrap(mut p, if n.is_some() && p.dom.is_connected(n) { n } else { dom.DOCUMENT }) }
+    let target = if p.opening[0].kind == .Worker { p.vm.global.value() } else { wrap(mut p, if n.is_some() && p.dom.is_connected(n) { n } else { dom.DOCUMENT }) }
     fire_later(mut p, target, "securitypolicyviolation", init.value())
 }
 
@@ -1594,7 +1594,7 @@ pub fn report_rejection(mut p: page.Page, promise: js.Object, by: u32) {
     let reason = p.vm.promises.cells[id].result
     let maker = maker_of(mut p, reason) ?? if by < p.vm.exec.sources.len().to_u32() { p.vm.exec.sources[by].url.clone() } else { "" }
     let o = reason.obj_or_none()
-    if p.web.api.muted.contains(maker) || p.vm.objs[o.id].kind is .Error && js.error_calls(mut p, reason).is_empty() && js.error_text(mut p, o).contains("JSON") {
+    if p.web.api[0].muted.contains(maker) || p.vm.objs[o.id].kind is .Error && js.error_calls(mut p, reason).is_empty() && js.error_text(mut p, o).contains("JSON") {
         let _ = log_error(mut p, reason, true)
         return
     }
@@ -1936,7 +1936,7 @@ priv fn next_stop(mut p: page.Page, i: u64) -> bool {
             }
         }
         if found.is_empty() { continue }
-        if !p.agent.heard { p.agent.heard = is_press(p.web.events.sending[i].type) || p.web.events.sending[i].type is "touchstart" | "touchend" | "submit" | "reset" | "input" | "change" }
+        if !p.agent[0].heard { p.agent[0].heard = is_press(p.web.events.sending[i].type) || p.web.events.sending[i].type is "touchstart" | "touchend" | "submit" | "reset" | "input" | "change" }
         let phase: u64 = if stop.target.is_some() { 2 } else if is_down { 1 } else { 3 }
         p.vm.objs[e.id].items[EVENT_PHASE] = js.Value.int(phase)
         p.vm.objs[e.id].items[EVENT_CURRENT] = stop.at.value()

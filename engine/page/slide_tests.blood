@@ -39,7 +39,7 @@ priv fn Framed.eval(mut x: Framed, script: str) { let _ = if x.is_far { x.own.ev
 priv fn Framed.wrong(mut x: Framed) -> (u64, u64) {
     let wrong = x.l.wrong_pixels()
     let n = x.l.p.dom.by_id("f", dom.DOCUMENT)
-    let had = x.l.p.images.nodes.get_cloned(n.i) ?? return (wrong, std.u64.MAX)
+    let had = x.l.p.images[0].nodes.get_cloned(n.i) ?? return (wrong, std.u64.MAX)
     let canvas = paint.Canvas.new(had.width, had.height)
     if x.is_far {
         let (left, top) = x.own.p.corner()
@@ -225,7 +225,7 @@ priv fn unlike_whole(is_far: bool) -> str {
                 let canvas = paint.Canvas.new(800, 600)
                 x.l.p.draw(mut canvas, 0.0, 0.0, 1.0, false, false)
                 let bad = far_off(canvas.bitmap.pixels, x.l.picture.pixels)
-                if !bad.is_empty() { let _ = dbg("${bad.len()} from ${bad[0] / 800},${bad[0] % 800} to ${bad[bad.len() - 1] / 800},${bad[bad.len() - 1] % 800}, ${canvas.bitmap.pixels[bad[0]]} not ${x.l.picture.pixels[bad[0]]}, ${x.l.p.children.all[0].top} ${x.l.p.screen.at}") }
+                if !bad.is_empty() { let _ = dbg("${bad.len()} from ${bad[0] / 800},${bad[0] % 800} to ${bad[bad.len() - 1] / 800},${bad[bad.len() - 1] % 800}, ${canvas.bitmap.pixels[bad[0]]} not ${x.l.picture.pixels[bad[0]]}, ${x.l.p.children.all[0].top} ${x.l.p.screen[0].at}") }
                 return "$style, $outer, $inside: $others ${x.wrong()}, from ${x.l.p.children.all[0].top} ${x.l.p.children.all[0].view.pane is .Some(_)}"
             }
         }
@@ -237,7 +237,7 @@ priv fn unlike_whole(is_far: bool) -> str {
 priv fn far_off(a: Vec<u32>, b: Vec<u32>) -> Vec<u64> { [i for i in 0..a.len() if [0u32, 8, 16].any({ s => ((a[i] >> s & 255).to_i32() - (b[i] >> s & 255).to_i32()).abs() > 12 })] }
 
 /// How many rows the page has of the picture of its frame.
-priv fn Framed.high(x: Framed) -> u32 { if x.l.p.images.nodes.get_view(x.l.p.dom.by_id("f", dom.DOCUMENT).i) is .Some(b) { b.height } else { 0 } }
+priv fn Framed.high(x: Framed) -> u32 { if x.l.p.images[0].nodes.get_view(x.l.p.dom.by_id("f", dom.DOCUMENT).i) is .Some(b) { b.height } else { 0 } }
 
 /// Runs a script in the page and one in its frame, and lets both go on.
 priv fn Framed.both(mut x: Framed, outer: str, inside: str) {

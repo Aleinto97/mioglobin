@@ -426,7 +426,7 @@ pub fn react(mut p: page.Page, leaves: bool = false) fails { js.Throw } {
         let styles = read_styles(mut p)
         p.react(styles, leaves)?
         // The rest has to wait for a script.
-        if p.web.api.hands_on { return }
+        if p.web.api[0].hands_on { return }
         // What a `<selectedcontent>` shows by now.
         note_changes(mut p)
     }

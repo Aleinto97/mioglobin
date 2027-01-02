@@ -89,7 +89,7 @@ priv fn feed_help(mut p: page.Page, f: FeedHelper, a: js.Args) -> js.Value fails
             p.out.push(.Capture(page.Capture { id, ear, eye, ear_names, eye_names, without, width, height, pace, is_screen: p.vm.to_bool(p.vm.arg(a, 9)) }))
             return js.Value.int(id.to_u64())
         }
-        .ShowsScreens => return js.Value.bool(p.opening.shows_screens)
+        .ShowsScreens => return js.Value.bool(p.opening[0].shows_screens)
         .AskDevices => {
             let id = p.take_id()
             p.out.push(.Devices(id))
@@ -98,13 +98,13 @@ priv fn feed_help(mut p: page.Page, f: FeedHelper, a: js.Args) -> js.Value fails
         .Release => p.out.push(.Release(js.to_uint32(mut p, x)?))
         .NewFeed => {
             let id = p.take_id()
-            p.web.api.feeds.all.push(Feed { id })
+            p.web.api[0].feeds.all.push(Feed { id })
             return js.Value.int(id.to_u64())
         }
         .DropFeed => {
             let id = js.to_uint32(mut p, x)?
-            p.web.api.feeds.all.retain({ f => f.id != id })
-            p.web.api.feeds.films.retain({ f => f.id != id })
+            p.web.api[0].feeds.all.retain({ f => f.id != id })
+            p.web.api[0].feeds.films.retain({ f => f.id != id })
             p.films.lent.retain({ x => x.feed != id })
         }
         .FeedFilm => {
@@ -120,7 +120,7 @@ priv fn feed_help(mut p: page.Page, f: FeedHelper, a: js.Args) -> js.Value fails
         }
         .WatchFeed => {
             let (id, on) = (js.to_uint32(mut p, x)?, p.vm.to_bool(p.vm.arg(a, 1)))
-            if p.web.api.feeds.place(id) is .Some(i) { p.web.api.feeds.all[i].is_watched = on }
+            if p.web.api[0].feeds.place(id) is .Some(i) { p.web.api[0].feeds.all[i].is_watched = on }
         }
         .FilmCanvas => {
             let (canvas, id, pace) = (x.obj_or_none(), js.to_uint32(mut p, p.vm.arg(a, 1))?, js.to_number(mut p, p.vm.arg(a, 2))?)
@@ -130,16 +130,16 @@ priv fn feed_help(mut p: page.Page, f: FeedHelper, a: js.Args) -> js.Value fails
                 // Nobody wants a picture of nothing: then the first one comes once something is drawn.
                 asks = picture_at(p, now) is .Some(b) && b.pixels.any({ c => c != 0 })
             }
-            p.web.api.feeds.films.push(Filmed { id, canvas, pace, due: 0.0, asks })
+            p.web.api[0].feeds.films.push(Filmed { id, canvas, pace, due: 0.0, asks })
         }
         .FilmNow => {
             let id = js.to_uint32(mut p, x)?
-            for f in mut p.web.api.feeds.films { if f.id == id { f.asks = true } }
+            for f in mut p.web.api[0].feeds.films { if f.id == id { f.asks = true } }
         }
         .RecordBegin => {
             let (pictures, sound) = (js.to_number(mut p, x)?, js.to_number(mut p, p.vm.arg(a, 1))?)
             let (every, count, id) = (js.to_number(mut p, p.vm.arg(a, 2))?, js.to_uint32(mut p, p.vm.arg(a, 3))?, p.take_id())
-            p.web.api.feeds.tapes.push(id)
+            p.web.api[0].feeds.tapes.push(id)
             p.tape(id, .Begin { pictures, sound, every, count })
             return js.Value.int(id.to_u64())
         }
@@ -167,10 +167,10 @@ priv fn view_feed(mut p: page.Page, el: js.Value, id: u32, is_dark: bool) {
     let .Host { class: NODE, id: n } = p.vm.objs[el.obj_or_none().id].kind else { return }
     let realm = p.vm.objs[el.index()].realm
     let to = Viewer { realm, page: p.near.number_of(realm), node: dom.NodeId { i: n }, is_dark }
-    for f in mut p.web.api.feeds.all { f.shown_by.retain({ x => (x.page, x.node) != (to.page, to.node) }) }
-    let i = p.web.api.feeds.place(id) ?? return
-    p.web.api.feeds.all[i].shown_by.push(to)
-    let picture = if p.web.api.feeds.all[i].picture is .Some(last) { if is_dark { last.darkened() } else { last.clone() } } else { return }
+    for f in mut p.web.api[0].feeds.all { f.shown_by.retain({ x => (x.page, x.node) != (to.page, to.node) }) }
+    let i = p.web.api[0].feeds.place(id) ?? return
+    p.web.api[0].feeds.all[i].shown_by.push(to)
+    let picture = if p.web.api[0].feeds.all[i].picture is .Some(last) { if is_dark { last.darkened() } else { last.clone() } } else { return }
     show_in(mut p, to, move picture)
 }
 
@@ -184,28 +184,28 @@ priv fn show_in(mut p: page.Page, to: Viewer, move picture: media.Picture) {
 
 /// The next picture of a source: for the elements that show it, and for those who watch.
 pub fn show_feed(mut p: page.Page, id: u32, move picture: media.Picture) {
-    let i = p.web.api.feeds.place(id) ?? return
-    let resized = !(p.web.api.feeds.all[i].picture is .Some(old) && (old.width, old.height) == (picture.width, picture.height))
-    for x in p.web.api.feeds.all[i].shown_by.clone() {
+    let i = p.web.api[0].feeds.place(id) ?? return
+    let resized = !(p.web.api[0].feeds.all[i].picture is .Some(old) && (old.width, old.height) == (picture.width, picture.height))
+    for x in p.web.api[0].feeds.all[i].shown_by.clone() {
         if !x.is_dark { show_in(mut p, x, picture.clone()) } else if resized { show_in(mut p, x, picture.darkened()) }
     }
-    p.web.api.feeds.all[i].picture = .Some(move picture)
-    if p.web.api.feeds.all[i].is_watched { tell_live(mut p, "fed", id, []) }
+    p.web.api[0].feeds.all[i].picture = .Some(move picture)
+    if p.web.api[0].feeds.all[i].is_watched { tell_live(mut p, "fed", id, []) }
 }
 
 /// The last picture of a source.
 pub fn feed_picture(p: page.Page, id: u32) -> Option<view media.Picture> from { p } {
-    if p.web.api.feeds.all[p.web.api.feeds.place(id)?].picture is .Some(x) { .Some(x) } else { .None }
+    if p.web.api[0].feeds.all[p.web.api[0].feeds.place(id)?].picture is .Some(x) { .Some(x) } else { .None }
 }
 
 /// The script that ran is over: takes the next picture of a canvas that it changed. `false` if there is none.
 pub fn film_canvases(mut p: page.Page) -> bool {
-    for i in 0..p.web.api.feeds.films.len() {
-        let f = p.web.api.feeds.films[i]
+    for i in 0..p.web.api[0].feeds.films.len() {
+        let f = p.web.api[0].feeds.films[i]
         let changed = f.asks || is_unfilmed(p, f.canvas)
         if !f.asks && (f.due > p.now || !changed && f.after == 0) { continue }
-        for g in mut p.web.api.feeds.films { if changed && g.canvas == f.canvas { g.after = f.id } }
-        p.web.api.feeds.films[i] = Filmed { due: p.now + f.pace, asks: false, after: 0, ..f }
+        for g in mut p.web.api[0].feeds.films { if changed && g.canvas == f.canvas { g.after = f.id } }
+        p.web.api[0].feeds.films[i] = Filmed { due: p.now + f.pace, asks: false, after: 0, ..f }
         let next: Option<media.Picture> = if changed { film(mut p, f.canvas) } else if feed_picture(p, f.after) is .Some(x) { .Some(x.to_owned()) } else { .None }
         if move next is .Some(picture) { show_feed(mut p, f.id, picture) }
         return true
@@ -214,7 +214,7 @@ pub fn film_canvases(mut p: page.Page) -> bool {
 }
 
 /// When there may be another picture of a canvas that changed.
-pub fn films_due(p: page.Page) -> f64 { p.web.api.feeds.films.fold(std.f64.INFINITY, { at, f => if f.after != 0 || is_unfilmed(p, f.canvas) { at.min(f.due) } else { at } }) }
+pub fn films_due(p: page.Page) -> f64 { p.web.api[0].feeds.films.fold(std.f64.INFINITY, { at, f => if f.after != 0 || is_unfilmed(p, f.canvas) { at.min(f.due) } else { at } }) }
 
 priv fn tell_live(mut p: page.Page, what: str, id: u32, more: [js.Value]) {
     let args: Vec<js.Value> = [text_value(mut p, what.clone()), js.Value.int(id.to_u64())]
@@ -247,7 +247,7 @@ pub fn recorded(mut p: page.Page, move x: page.Handed) {
         let (bytes, setup) = (buffer_of(mut p, move data ?? []), buffer_of(mut p, about.1))
         return tell_hook(mut p, .Packed, [js.Value.int(id.to_u64()), bytes, js.Value.bool(about.0), setup, js.Value.int(about.2.to_u64())])
     }
-    if is_last { p.web.api.feeds.tapes.retain({ t => t != id }) }
+    if is_last { p.web.api[0].feeds.tapes.retain({ t => t != id }) }
     let bytes = if move data is .Some(some) { new_bytes(mut p, move some) } else { js.UNDEFINED }
     tell_live(mut p, "recorded", id, [bytes, js.Value.bool(is_last)])
 }

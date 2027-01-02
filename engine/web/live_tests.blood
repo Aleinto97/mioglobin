@@ -19,7 +19,7 @@ fn Desk.run(mut d: Desk, source: str) -> str {
 /// Goes on with a script that stands still for fonts of the system. There are none.
 priv fn with_fonts(mut p: page.Page, r: js.Outcome) -> js.Outcome {
     let out = r
-    while out is .Paused && p.web.api.awaits_fonts {
+    while out is .Paused && p.web.api[0].awaits_fonts {
         p.fonts.awaited = 0
         p.vm.exec.fuel = 1_000_000
         out = js.resume(mut p)
@@ -698,7 +698,7 @@ test "what a copy of a field takes along, and pickers that want a click" {
     let _ = d.run("const i = document.createElement('input'); document.body.append(i); i.value = 'abc'; i.select(); const c = i.cloneNode()")
     assert d.run("[i.selectionEnd, c.value, c.selectionStart, c.selectionEnd].join()") == "3,abc,0,0"
     assert d.run("const tried = () => { try { i.showPicker(); return 'shown' } catch (e) { return e.name } }; tried()") == "NotAllowedError"
-    d.p.web.input.pressed = d.p.vm.now
+    d.p.web.input[0].pressed = d.p.vm.now
     assert d.run("[tried(), tried(), navigator.userActivation.isActive, navigator.userActivation.hasBeenActive].join()") == "shown,NotAllowedError,false,true"
     assert d.run("i.disabled = true; tried()") == "InvalidStateError"
 }

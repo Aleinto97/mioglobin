@@ -18,16 +18,16 @@ pub fn Page.resolve_module(mut p: Page, specifier: str, base: str) -> str fails 
     let own = module_address(specifier, base)
     let (name, by_prefix) = match own { .Some(u) => (u.text(), web.is_special(u.scheme)), .None => (specifier.clone(), true) }
     let found: Option<str> = .None
-    for (scope, names) in p.loader.map.scopes {
+    for (scope, names) in p.loader[0].map.scopes {
         if found.is_none() && covers(scope, base, true) { found = mapped(names, name, by_prefix) }
     }
-    if found.is_none() { found = mapped(p.loader.map.names, name, by_prefix) }
+    if found.is_none() { found = mapped(p.loader[0].map.names, name, by_prefix) }
     if found.is_none() && own.is_some() { found = .Some(name.clone()) }
     let .Some(address) = found else {
         fail js.type_error(mut p, "Failed to resolve module specifier \"$specifier\". Relative references must start with either \"/\", \"./\", or \"../\".")
     }
     if address == "" { fail js.type_error(mut p, "Failed to resolve module specifier \"$specifier\": the import map blocks it.") }
-    p.loader.map.settled.insert("$base $name", by_prefix)
+    p.loader[0].map.settled.insert("$base $name", by_prefix)
     address
 }
 
@@ -93,17 +93,17 @@ fn Page.add_import_map(mut p: Page, text: str) fails { js.Throw } {
         }
     }
     p.merge_names(mut names, .None)
-    add_names(mut p.loader.map.names, move names)
+    add_names(mut p.loader[0].map.names, move names)
     for (scope, inside) in scopes {
         let news = inside.clone()
         p.merge_names(mut news, .Some(scope.clone()))
-        let i = p.loader.map.scopes.find_index { x => x.0 == scope } ?? p.loader.map.scopes.len()
-        if i == p.loader.map.scopes.len() { p.loader.map.scopes.push((scope.clone(), [])) }
-        add_names(mut p.loader.map.scopes[i].1, move news)
+        let i = p.loader[0].map.scopes.find_index { x => x.0 == scope } ?? p.loader[0].map.scopes.len()
+        if i == p.loader[0].map.scopes.len() { p.loader[0].map.scopes.push((scope.clone(), [])) }
+        add_names(mut p.loader[0].map.scopes[i].1, move news)
     }
     // The longest scope counts first.
-    js.sort_by(mut p.loader.map.scopes, { a, b => b.0.cmp(a.0) })
-    hashes.for_each { address, h => if !p.loader.map.hashes.contains(address) { p.loader.map.hashes.insert(address.clone(), h.clone()) } }
+    js.sort_by(mut p.loader[0].map.scopes, { a, b => b.0.cmp(a.0) })
+    hashes.for_each { address, h => if !p.loader[0].map.hashes.contains(address) { p.loader[0].map.hashes.insert(address.clone(), h.clone()) } }
 }
 
 /// The names in a part of a map, from the last to the first: of two that mean the same, the last counts.
@@ -126,7 +126,7 @@ priv fn Page.names_in(mut p: Page, v: std.json.Value, base: str) -> Vec<(str, st
 /// Drops the names of a new map that would change what was resolved already, in modules of the scope if it is for one.
 priv fn Page.merge_names(mut p: Page, mut names: Vec<(str, str)>, scope: Option<str>) {
     let gone: Set<str> = Set.new()
-    p.loader.map.settled.for_each { what, by_prefix =>
+    p.loader[0].map.settled.for_each { what, by_prefix =>
         let at = what.find(" ") ?? 0
         if scope is .Some(s) && !covers(s, what[..at], true) { return }
         for (name, _) in names { if covers(name, what[at + 1..], by_prefix) { let _ = gone.insert(name.clone()) } }

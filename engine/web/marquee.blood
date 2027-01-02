@@ -27,7 +27,7 @@ pub fn took_marquee(mut p: page.Page, n: dom.NodeId, is_in: bool) {
 
 /// Whether one goes by where somebody sees it. For agents the text stands still, where all of it can be read.
 pub fn has_marquee(p: page.Page) -> bool {
-    !p.view.reduced_motion && p.screen.picture != .None && p.web.marquees.any({ m => !m.is_off && m.is_seen && !holds_focus(p, m.node) })
+    !p.view.reduced_motion && p.screen[0].picture != .None && p.web.marquees.any({ m => !m.is_off && m.is_seen && !holds_focus(p, m.node) })
 }
 
 /// `marquee.start()` and `marquee.stop()`
@@ -40,12 +40,12 @@ priv fn turn_marquee(mut p: page.Page, n: dom.NodeId, is_on: bool) {
 
 /// Puts what is in all of them where it is at the time of this frame. Layout is up to date.
 pub fn roll_marquees(mut p: page.Page) {
-    if p.screen.picture == .None { return }
+    if p.screen[0].picture == .None { return }
     let still = p.view.reduced_motion
     for i in 0..p.web.marquees.len() {
         let n = p.web.marquees[i].node
         let held = holds_focus(p, n)
-        let was = std.mem.replace(mut p.web.marquees[i].at, if still || held { 0.0 } else { p.screen.time })
+        let was = std.mem.replace(mut p.web.marquees[i].at, if still || held { 0.0 } else { p.screen[0].time })
         // Keep what got the focus in sight. For less motion bring the beginning back once, then let the reader scroll.
         if held || still && was == 0.0 { continue }
         let b = box_of(p, n)
@@ -53,7 +53,7 @@ pub fn roll_marquees(mut p: page.Page) {
         let (frame, seen, (left, top)) = (box_bounds(p, n), p.shows(), scroll_of(p.dom, p.dom.html()))
         p.web.marquees[i].is_seen = frame.x < left + seen.x + seen.w && frame.x + frame.w > left + seen.x && frame.y < top + seen.y + seen.h && frame.y + frame.h > top + seen.y
         if p.web.marquees[i].is_off && !still { continue }
-        let ms = if was == 0.0 { 0.0 } else { (p.screen.time - was).max(0.0).to_f32() }
+        let ms = if was == 0.0 { 0.0 } else { (p.screen[0].time - was).max(0.0).to_f32() }
         let to = if still { (0.0f32, 0.0f32) } else { place_of_marquee(mut p, i, frame, ms) }
         let c = p.dom.control(n)
         if (p.dom.controls[c].scroll_x, p.dom.controls[c].scroll_y) == to { continue }

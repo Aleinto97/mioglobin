@@ -141,12 +141,12 @@ pub fn has_snap_news(p: page.Page) -> bool {
 }
 
 /// Whether a box scrolls, or did a moment ago, so that `scrollend` is still to come.
-priv fn is_scrolling(p: page.Page, node: dom.NodeId) -> bool { p.scrolled.contains(node) || p.screen.moving.contains(node) || p.screen.rolls.contains(node) || p.web.glides.all.any({ g => g.node == node }) }
+priv fn is_scrolling(p: page.Page, node: dom.NodeId) -> bool { p.scrolled.contains(node) || p.screen[0].moving.contains(node) || p.screen[0].rolls.contains(node) || p.web.glides.all.any({ g => g.node == node }) }
 
 /// What a box stops for now. While a finger holds it, that is where it would go from here.
 priv fn snapped_to(p: page.Page, x: Snapped) -> (SnapTarget, SnapTarget) {
     let n = as_scroller(p, x.node)
-    if p.memory.is_stale(p.css) || n.is_none() || n != p.web.input.dragged && !p.web.glides.all.any({ g => g.node == x.node && g.turn is .Some(t) && t.hand == .Fingers }) { return x.held }
+    if p.memory.is_stale(p.css) || n.is_none() || n != p.web.input[0].dragged && !p.web.glides.all.any({ g => g.node == x.node && g.turn is .Some(t) && t.hand == .Fingers }) { return x.held }
     let .Some(s) = Snapper.new(p, n) else { return (NOTHING, NOTHING) }
     let now = scroll_of(p.dom, x.node)
     let (a, b) = s.held(p, s.place(p, now, now, .To))
@@ -175,7 +175,7 @@ priv fn hold_snaps(mut p: page.Page) {
         let node = scroller(p.dom, n)
         let i = snapped_at(mut p, node)
         // As long as a finger holds it or it is on its way, it goes where that wants.
-        if n == p.web.input.dragged || p.web.glides.all.any({ g => g.node == node }) { continue }
+        if n == p.web.input[0].dragged || p.web.glides.all.any({ g => g.node == node }) { continue }
         let .Some(x) = Snapper.new(p, n) else { continue }
         let (now, old) = (scroll_of(p.dom, node), p.web.snapped[i])
         let (a, b) = x.again(p, now, old)

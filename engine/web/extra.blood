@@ -80,7 +80,7 @@ priv fn extra_get(mut p: page.Page, x: Extra, n: dom.NodeId) -> js.Value fails {
             let size = natural_size(p, n)
             // As in Chrome 762.7 is 762 here, though `width` says 763, unless it is a drawing: .work/exp/tmp/lang/frames/svgnatural.js.
             // A `srcset` divides by numbers that aren't exact.
-            js.Value.num(((if x is .NaturalWidth { size.0 } else { size.1 }) + if p.images.of(n).drawing.is_some() { 0.5 } else { 0.01 }).floor().to_f64())
+            js.Value.num(((if x is .NaturalWidth { size.0 } else { size.1 }) + if p.images[0].of(n).drawing.is_some() { 0.5 } else { 0.01 }).floor().to_f64())
         }
         .Complete => js.Value.bool(!p.is_loading(n))
         .CurrentSrc => {
@@ -363,8 +363,8 @@ pub fn is_broken_picture(p: page.Page, n: dom.NodeId) -> bool {
 
 priv fn natural_size(p: page.Page, n: dom.NodeId) -> (f32, f32) {
     // While another one loads, the one that still shows doesn't count.
-    if p.dom.is_tag(n, .Img) && p.picture_of(n) != p.images.drawn.get_cloned(n.i) { return (0.0, 0.0) }
-    let x = p.images.of(n)
+    if p.dom.is_tag(n, .Img) && p.picture_of(n) != p.images[0].drawn.get_cloned(n.i) { return (0.0, 0.0) }
+    let x = p.images[0].of(n)
     let size = x.size()
     // What a drawing doesn't say isn't measured in its dots.
     let whole = if x.pixels.is_none() && x.drawing is .Some(d) { d.size() } else { (0.0f32, 0.0f32) }

@@ -307,9 +307,9 @@ pub fn Page.close_film(mut p: Page, n: dom.NodeId) {
     if x.heard > NEVER { web.hush_film(mut p, n) }
     if x.supply.request != 0 { p.out.push(.Abort(x.supply.request)) }
     if x.supply.url != "" { for r in x.reels { p.films.reels.remove(r) } }
-    let sized = p.images.films.remove(n.i).is_some()
-    let _ = p.images.begun.remove(n.i)
-    if x.shown > NEVER && p.images.nodes.remove(n.i).is_some() || sized {
+    let sized = p.images[0].films.remove(n.i).is_some()
+    let _ = p.images[0].begun.remove(n.i)
+    if x.shown > NEVER && p.images[0].nodes.remove(n.i).is_some() || sized {
         p.dom.touch_boxes(n)
         p.show_again()
     }
@@ -447,7 +447,7 @@ pub fn Page.film_track(p: Page, i: u64) -> Option<(u32, u32)> {
                 return .Some(size)
             }
         }
-    } else if p.images.films.get_cloned(p.films.players[i].node.i) is .Some(size) { return .Some(size) }
+    } else if p.images[0].films.get_cloned(p.films.players[i].node.i) is .Some(size) { return .Some(size) }
     let t = p.track_now(i)?
     .Some(t.shown(t.width, t.height))
 }
@@ -599,7 +599,7 @@ priv fn Page.media(p: Page) -> Option<Media> {
 /// Whether the screen should stay on for a film. What goes round and round without a sound is only there to look nice.
 priv fn Page.wants_light(p: Page, i: u64) -> bool {
     let x: view Player = p.films.players[i]
-    x.moves && !p.is_elsewhere(i) && p.is_watched(i) && p.images.films.contains(x.node.i) && (x.volume > 0.0 || !p.dom.has_attr(x.node, "loop"))
+    x.moves && !p.is_elsewhere(i) && p.is_watched(i) && p.images[0].films.contains(x.node.i) && (x.volume > 0.0 || !p.dom.has_attr(x.node, "loop"))
 }
 
 /// When there is something to do without a message.
@@ -615,7 +615,7 @@ fn Page.film_due(p: Page) -> f64 {
         if !x.moves { continue }
         due = due.min(x.rests)
         // Its next picture comes with one of the screen, or nobody has to do anything for it.
-        if !p.is_elsewhere(i) && x.node != p.shows_below() && p.may_show() && x.shots.find_index({ s => s.picture.time > x.shown }) is .Some(k) { due = due.min(p.next_step(x.comes_to(x.shots[k].picture.time - EARLY, p.now)).max(p.screen.next)) }
+        if !p.is_elsewhere(i) && x.node != p.shows_below() && p.may_show() && x.shots.find_index({ s => s.picture.time > x.shown }) is .Some(k) { due = due.min(p.next_step(x.comes_to(x.shots[k].picture.time - EARLY, p.now)).max(p.screen[0].next)) }
     }
     due
 }
@@ -692,8 +692,8 @@ pub fn Page.time_film(mut p: Page, i: u64) {
 /// Tells the layout how large the pictures of a film are.
 fn Page.size_film(mut p: Page, i: u64, size: (u32, u32)) {
     let n = p.films.players[i].node
-    if p.images.films.get_cloned(n.i) == .Some(size) { return }
-    p.images.films.insert(n.i, size)
+    if p.images[0].films.get_cloned(n.i) == .Some(size) { return }
+    p.images[0].films.insert(n.i, size)
     p.dom.touch_boxes(n)
     p.show_again()
 }
@@ -701,14 +701,14 @@ fn Page.size_film(mut p: Page, i: u64, size: (u32, u32)) {
 /// A silent film stops behind another tab, also if it first starts there. A call or a second window can still need it.
 priv fn Page.film_behind(mut p: Page, i: u64) {
     let x: view Player = p.films.players[i]
-    if p.hidden == x.behind || p.hidden && !x.moves || x.is_live || p.screen.picture == .None || p.opening.driven.is_some() { return }
+    if p.hidden == x.behind || p.hidden && !x.moves || x.is_live || p.screen[0].picture == .None || p.opening[0].driven.is_some() { return }
     // On return the first picture may still be missing. Tell the element that before it starts again.
     if !p.hidden && x.is_news { return }
     let n = x.node
     if !p.dom.is_tag(n, .Video) { return }
     p.films.players[i].behind = p.hidden
     let sound = p.reel_with(i, false).is_some()
-    if p.hidden && (p.web.api.has_live_call || p.lent(i).is_some() || web.is_film_joined(p, n) || p.reel_with(i, true).is_none() || sound && p.films.players[i].volume > 0.0) { return }
+    if p.hidden && (p.web.api[0].has_live_call || p.lent(i).is_some() || web.is_film_joined(p, n) || p.reel_with(i, true).is_none() || sound && p.films.players[i].volume > 0.0) { return }
     let (f, el) = (web.film_hook(mut p), web.wrap(mut p, n))
     p.later(.Call { f, this: js.UNDEFINED, args: [el, js.FALSE, js.Value.bool(!p.hidden), js.Value.bool(sound)] })
 }
@@ -948,7 +948,7 @@ fn Page.film_failed(mut p: Page, id: u32, why: str) -> bool {
 /// Whether the pictures of a film come into the picture of the page, or could soon.
 fn Page.is_in_sight(p: Page, i: u64) -> bool {
     let x: view Player = p.films.players[i]
-    p.screen.picture != .None && (x.is_seen || x.is_near && p.now < p.screen.went + COMES) && p.dom.is_tag(x.node, .Video) && p.dom.is_connected(x.node)
+    p.screen[0].picture != .None && (x.is_seen || x.is_near && p.now < p.screen[0].went + COMES) && p.dom.is_tag(x.node, .Video) && p.dom.is_connected(x.node)
 }
 
 /// Whether a script reads them, such as one that draws a film on a canvas.
@@ -1137,7 +1137,7 @@ priv fn Page.hurry(mut p: Page, i: u64, now: f64) { if !p.is_aside(i) || !p.has_
 
 /// Whether a picture that nobody saw is lost. Websites choose a film that is less work when they hear of many, so those don't count for which there
 /// was no screen, that were due while the film was out of sight, and before it got going.
-fn Page.is_loss(p: Page, i: u64) -> bool { !p.screen.is_quiet && p.films.players[i].is_seen && p.now >= p.films.players[i].begun + GETS_GOING }
+fn Page.is_loss(p: Page, i: u64) -> bool { !p.screen[0].is_quiet && p.films.players[i].is_seen && p.now >= p.films.players[i].begun + GETS_GOING }
 
 /// Puts a picture to the others. Those before the last one that is due are over. They are lost if that `counts`, unless the browser had them in trays.
 fn Player.add(mut x: Player, move s: FilmShot, now: f64, counts: bool) {
@@ -1183,7 +1183,7 @@ priv fn Page.needs_painting(p: Page, i: u64, now: f64) -> bool {
 priv fn Page.larger_stream(p: Page, i: u64, all: bool) -> Option<view media.Picture> from { p } {
     let x: view Player = p.films.players[i]
     if !x.is_live || x.shots.is_empty() || x.shots[0].picture.time != x.shown { return .None }
-    let b = p.images.nodes.get_view(x.node.i)?
+    let b = p.images[0].nodes.get_view(x.node.i)?
     if !all && x.size.0 <= b.width && x.size.1 <= b.height { return .None }
     let pic: view media.Picture = x.shots[0].picture
     if (b.width, b.height) == (pic.width, pic.height) { .None } else { .Some(pic) }
@@ -1196,8 +1196,8 @@ pub fn Page.show_films(mut p: Page, all: bool) -> Vec<dom.NodeId> {
         if p.is_elsewhere(i) { continue }
         let n = p.films.players[i].node
         let (picture, size, same) = p.film_picture(i, all) ?? continue
-        p.images.nodes.insert(n.i, move picture)
-        p.images.films.insert(n.i, size)
+        p.images[0].nodes.insert(n.i, move picture)
+        p.images[0].films.insert(n.i, size)
         if same { out.push(n) } else {
             p.dom.touch_boxes(n)
             p.show_again()
@@ -1238,9 +1238,9 @@ priv fn Page.film_picture(mut p: Page, i: u64, all: bool) -> Option<(paint.Bitma
     // The last one leaves its memory to this one.
     let (pixels, same): (Vec<u32>, bool) = ([], false)
     let n = p.films.players[i].node.i
-    let old = p.images.nodes.remove(n)
+    let old = p.images[0].nodes.remove(n)
     if move old is .Some(b) {
-        same = p.images.films.get_cloned(n) == .Some(size)
+        same = p.images[0].films.get_cloned(n) == .Some(size)
         pixels = std.mem.take(mut b.pixels)
     }
     if move ready is .Some(b) {
@@ -1346,7 +1346,7 @@ pub fn Page.film_planes(mut p: Page, n: dom.NodeId) -> Option<media.Picture> {
 pub fn Page.film_still(mut p: Page, n: dom.NodeId) -> Option<paint.Bitmap> {
     let (i, k) = p.read_film(n)?
     let x: view Player = p.films.players[i]
-    let (w, h) = p.images.films.get_cloned(n.i)?
+    let (w, h) = p.images[0].films.get_cloned(n.i)?
     let b = if k < x.shots.len() && !x.shots[k].picture.y.is_empty() {
         let s: view media.Picture = x.shots[k].picture
         let (turn, size) = p.film_shape(i, s.width, s.height)
@@ -1361,7 +1361,7 @@ pub fn Page.film_still(mut p: Page, n: dom.NodeId) -> Option<paint.Bitmap> {
         w = size.0
         h = size.1
         b.clone()
-    } else { p.images.nodes.get_cloned(n.i)? }
+    } else { p.images[0].nodes.get_cloned(n.i)? }
     if b.pixels.is_empty() { return .None }
     let secret = x.is_secret
     b.secret = secret
@@ -1375,13 +1375,13 @@ pub fn Page.film_still(mut p: Page, n: dom.NodeId) -> Option<paint.Bitmap> {
 // --- Sound ------------------------------------------------------------------------------------------
 
 /// Whether the sound of a film goes anywhere. Nobody hears one that is silent or in a page without a window, but Web Audio may look at it.
-priv fn Page.is_heard(p: Page, i: u64) -> bool { p.films.players[i].volume > 0.0 && (p.screen.picture != .None || web.is_film_joined(p, p.films.players[i].node)) }
+priv fn Page.is_heard(p: Page, i: u64) -> bool { p.films.players[i].volume > 0.0 && (p.screen[0].picture != .None || web.is_film_joined(p, p.films.players[i].node)) }
 
 /// From when on a film is heard. What comes too late for its pictures is left out, so it begins only then.
 priv fn Page.wake_speaker(mut p: Page, i: u64) -> f64 {
     let n = p.films.players[i].node
     let is_silent = p.films.players[i].volume == 0.0 || p.reel_with(i, true).is_some() && p.reel_with(i, false).is_none()
-    if is_silent || p.screen.picture == .None || !p.dom.is_tag(n, .Video) || web.is_film_joined(p, n) { return p.now }
+    if is_silent || p.screen[0].picture == .None || !p.dom.is_tag(n, .Video) || web.is_film_joined(p, n) { return p.now }
     if p.now > p.films.spoke + RESTS {
         p.films.spoke = p.now
         p.films.awake = p.now + WAKES

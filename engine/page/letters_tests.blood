@@ -81,7 +81,7 @@ test "the picture of a frame for paper waits for the letters only paper shows" {
     let file = font.large_font(0x4E00)
     for text in ["丁", "<svg width='400' height='400'><text y='300'>丁</text></svg>"] {
         let l = lab_with_first("<style>@media screen { aside { display: none } }</style><body style='font: 20px One'>一<aside style='font: 400px One'>$text</aside>", file)
-        l.p.opening.kind = .Frame
+        l.p.opening[0].kind = .Frame
         l.p.hear(.Sees(.None), l.now)
         l.p.hear(.Resize(View { paper: true, ..l.p.view }), l.now)
         l.p.hear(.Paint, l.now)

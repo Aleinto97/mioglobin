@@ -29,8 +29,8 @@ const BARS_STAY: f64 = 900.0
 fn Page.show_bars(mut p: Page, n: dom.NodeId) {
     if !p.view.bars_rest { return }
     let n = if n.is_some() { n } else { p.dom.html() }
-    if p.screen.bars.find_index({ b => b.0 == n }) is .Some(i) { p.screen.bars[i].1 = p.now + BARS_STAY; return }
-    p.screen.bars.push((n, p.now + BARS_STAY))
+    if p.screen[0].bars.find_index({ b => b.0 == n }) is .Some(i) { p.screen[0].bars[i].1 = p.now + BARS_STAY; return }
+    p.screen[0].bars.push((n, p.now + BARS_STAY))
     p.note_bars(n)
 }
 
@@ -42,32 +42,32 @@ priv fn Page.scrolled_with(p: Page, h: layout.Handle) -> dom.NodeId { if h.node.
 
 /// Takes those away that have shown for long enough, but none that somebody holds.
 fn Page.rest_bars(mut p: Page) {
-    let held = if p.screen.grip is .Some(g) { p.bar_owner(g.handle) } else { dom.NONE }
-    for b in mut p.screen.bars { if b.0 == held { b.1 = p.now + BARS_STAY } }
+    let held = if p.screen[0].grip is .Some(g) { p.bar_owner(g.handle) } else { dom.NONE }
+    for b in mut p.screen[0].bars { if b.0 == held { b.1 = p.now + BARS_STAY } }
     if p.now < p.bars_due() { return }
     // As on a Mac it stays below the mouse, or nobody would get hold of it.
-    let under = if !p.screen.bars.is_empty() && web.mouse_place(p) is .Some((x, y)) && p.bar_under(x, y) is .Some(h) && !h.is_corner() { p.bar_owner(h) } else { dom.NONE }
-    for b in mut p.screen.bars { if b.0 == under { b.1 = p.now + BARS_STAY } }
-    for n in [b.0 for b in p.screen.bars if b.1 <= p.now] { p.note_bars(n) }
-    p.screen.bars.retain({ b => b.1 > p.now })
+    let under = if !p.screen[0].bars.is_empty() && web.mouse_place(p) is .Some((x, y)) && p.bar_under(x, y) is .Some(h) && !h.is_corner() { p.bar_owner(h) } else { dom.NONE }
+    for b in mut p.screen[0].bars { if b.0 == under { b.1 = p.now + BARS_STAY } }
+    for n in [b.0 for b in p.screen[0].bars if b.1 <= p.now] { p.note_bars(n) }
+    p.screen[0].bars.retain({ b => b.1 > p.now })
 }
 
 fn Page.bars_due(p: Page) -> f64 {
-    let at = if p.screen.grip is .Some(g) { g.next } else { std.f64.INFINITY }
-    for b in p.screen.bars { at = at.min(b.1) }
+    let at = if p.screen[0].grip is .Some(g) { g.next } else { std.f64.INFINITY }
+    for b in p.screen[0].bars { at = at.min(b.1) }
     at
 }
 
 /// `layout.Tree.bars`
-fn Page.bars_shown(p: Page) -> Option<Vec<dom.NodeId>> { if p.view.bars_rest { .Some([b.0 for b in p.screen.bars]) } else { .None } }
+fn Page.bars_shown(p: Page) -> Option<Vec<dom.NodeId>> { if p.view.bars_rest { .Some([b.0 for b in p.screen[0].bars]) } else { .None } }
 
 /// The place of these scrollbars looks different now.
 priv fn Page.note_bars(mut p: Page, n: dom.NodeId) {
     if n != p.dom.html() { return p.note_boxes(n) }
     let ((left, top), seen, wide) = (p.scrolled_by(dom.NONE), p.shows(), layout.BARS / p.phone.near)
     let all = layout.Area { left: left + seen.x, top: top + seen.y, right: left + seen.x + seen.w, bottom: top + seen.y + seen.h }
-    p.screen.parts.areas.push(layout.Area { left: all.right - wide, ..all })
-    p.screen.parts.areas.push(layout.Area { top: all.bottom - wide, ..all })
+    p.screen[0].parts.areas.push(layout.Area { left: all.right - wide, ..all })
+    p.screen[0].parts.areas.push(layout.Area { top: all.bottom - wide, ..all })
 }
 
 /// The scrollbar at a point of the view.
@@ -81,9 +81,9 @@ priv fn Page.bar_under(mut p: Page, x: f32, y: f32) -> Option<layout.Handle> {
 
 /// The button is still down beside a scrollbar: one more page, until the bar is under the mouse once it gets where it goes.
 fn Page.page_on(mut p: Page) {
-    let .Some(g) = p.screen.grip else { return }
+    let .Some(g) = p.screen[0].grip else { return }
     if p.now < g.next { return }
-    p.screen.grip = .Some(Grip { next: p.now + NEXT_PAGE, ..g })
+    p.screen[0].grip = .Some(Grip { next: p.now + NEXT_PAGE, ..g })
     let .Some(h) = p.bar_under(g.x, g.y) else { return }
     if h.node != g.handle.node || h.across != g.handle.across { return }
     let node = p.scrolled_with(h)
@@ -95,13 +95,13 @@ fn Page.page_on(mut p: Page) {
 
 /// Moves a scrollbar with the mouse. Answers whether that is all that the mouse does right now.
 fn Page.grips(mut p: Page, e: Mouse) -> bool {
-    if p.screen.grip is .Some(g) && g.finger == e.finger {
+    if p.screen[0].grip is .Some(g) && g.finger == e.finger {
         if e.kind != .Move || e.buttons & 1 == 0 {
-            p.screen.grip = .None
+            p.screen[0].grip = .None
             return e.kind == .Up
         }
         if g.handle.aside != 0.0 {
-            p.screen.grip = .Some(Grip { x: e.x, y: e.y, ..g })
+            p.screen[0].grip = .Some(Grip { x: e.x, y: e.y, ..g })
             return true
         }
         let node = p.scrolled_with(g.handle)
@@ -122,7 +122,7 @@ fn Page.grips(mut p: Page, e: Mouse) -> bool {
     let jumps = p.view.bars_jump != (e.mods & if p.view.mac { ALT } else { SHIFT } != 0)
     if handle.aside != 0.0 && !jumps {
         web.turn_page(mut p, node, handle.across, handle.aside < 0.0)
-        p.screen.grip = .Some(Grip { handle, finger: e.finger, x: e.x, y: e.y, next: p.now + HELD_BESIDE })
+        p.screen[0].grip = .Some(Grip { handle, finger: e.finger, x: e.x, y: e.y, next: p.now + HELD_BESIDE })
         return true
     }
     if handle.aside != 0.0 {
@@ -130,7 +130,7 @@ fn Page.grips(mut p: Page, e: Mouse) -> bool {
         web.take_user(mut p, node, if handle.across { x + far } else { x }, if handle.across { y } else { y + far })
     }
     let (x, y) = web.user_place(p, node)
-    p.screen.grip = .Some(Grip { handle: layout.Handle { aside: 0.0, ..handle }, finger: e.finger, x: e.x, y: e.y, mouse: p.on_bar(e, handle.across), from: if handle.across { x } else { y } })
+    p.screen[0].grip = .Some(Grip { handle: layout.Handle { aside: 0.0, ..handle }, finger: e.finger, x: e.x, y: e.y, mouse: p.on_bar(e, handle.across), from: if handle.across { x } else { y } })
     true
 }
 

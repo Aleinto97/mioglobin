@@ -25,13 +25,13 @@ pub fn Unpack.unpack(how: Unpack, file: [u8]) -> Option<Found> {
 /// Calls `f` some time later with what is in the file, or `undefined`. `x` is the prototype of an ImageBitmap, or the AudioBuffer that gets the sound.
 priv fn unpack_later(mut p: page.Page, f: js.Value, x: js.Value, move file: Vec<u8>, how: Unpack) {
     let (id, ask) = (p.take_id(), p.vm.new_array([f, x]).value())
-    p.web.api.unpacked.insert(id, ask)
+    p.web.api[0].unpacked.insert(id, ask)
     p.unpack_for(id, move file, how)
 }
 
 /// What `unpack_later` asked for under this number.
 pub fn take_unpacked(mut p: page.Page, id: u32, move found: Option<Found>) {
-    let ask = p.web.api.unpacked.remove(id) ?? return
+    let ask = p.web.api[0].unpacked.remove(id) ?? return
     let (f, x) = (p.vm.objs[ask.index()].items[0], p.vm.objs[ask.index()].items[1])
     let made = match move found {
         .Some(.Picture(b, plain)) => new_bitmap(mut p, x.as_obj(), move b, move plain)

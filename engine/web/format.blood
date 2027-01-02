@@ -433,7 +433,7 @@ priv fn take_from(mut p: page.Page, root: dom.NodeId, n: dom.NodeId, part: Chunk
 priv fn give_trait(mut p: page.Page, root: dom.NodeId, first: dom.NodeId, last: dom.NodeId, t: Trait, value: str) {
     let around = p.dom.nodes[first.i].parent
     let is_all = around != root && p.dom.nodes[first.i].prev.is_none() && p.dom.nodes[last.i].next.is_none()
-    let by_css = t != .Link && (p.web.input.with_css || t == .Background || value is "normal" | "baseline")
+    let by_css = t != .Link && (p.web.input[0].with_css || t == .Background || value is "normal" | "baseline")
     let made = around
     if by_css {
         if !(is_all && p.dom.nodes[around.i].tag is .Span | .Font) { made = p.dom.new_element("span") }
@@ -477,7 +477,7 @@ priv fn trait_now(mut p: page.Page, t: Trait, first: bool) -> Option<str> {
     if !first && s.from != s.to && t is .Bold | .Italic | .Underline | .Strike | .Script | .Side && !is_editable(p, s.from.node) { return .Some("") }
     let texts = texts_now(p)
     if texts.is_empty() {
-        if p.web.input.typing is .Some(x) && x.traits.find({ y => y.0 == t }) is .Some(y) { return .Some(y.1.clone()) }
+        if p.web.input[0].typing is .Some(x) && x.traits.find({ y => y.0 == t }) is .Some(y) { return .Some(y.1.clone()) }
         return .Some(trait_at(p, s.from.node, t))
     }
     let out = trait_at(p, texts[0], t)
@@ -501,7 +501,7 @@ priv fn format_text(mut p: page.Page, root: dom.NodeId, f: Flat, from: u64, to: 
             return end <= from || format_text(mut p, root, g, from, end, t, type, data)
         }
         if t is .Link | .All { return false }
-        let x = p.web.input.typing.clone() ?? Typing { shell: dom.NONE, traits: [] }
+        let x = p.web.input[0].typing.clone() ?? Typing { shell: dom.NONE, traits: [] }
         x.traits.retain { y => y.0 != t }
         x.traits.push((t, value.clone()))
         set_typing(mut p, .Some(x))
@@ -594,7 +594,7 @@ priv fn kept_look(mut p: page.Page, before: Vec<dom.NodeId>) -> Option<Typing> {
 /// Sets how the next text will look, and forgets what was set before.
 priv fn set_typing(mut p: page.Page, move x: Option<Typing>) {
     let shell = if x is .Some(t) { t.shell } else { dom.NONE }
-    if std.mem.replace(mut p.web.input.typing, move x) is .Some(old) && old.shell != shell { p.held.retain { n => n != old.shell } }
+    if std.mem.replace(mut p.web.input[0].typing, move x) is .Some(old) && old.shell != shell { p.held.retain { n => n != old.shell } }
     if shell.is_some() && !p.held.contains(shell) { p.held.push(shell) }
 }
 
@@ -661,7 +661,7 @@ priv fn blocks_between(mut p: page.Page, root: dom.NodeId, f: Flat, from: u64, t
             let last = first
             while is_loose(p, p.dom.nodes[first.i].prev) && !p.dom.is_tag(p.dom.nodes[first.i].prev, .Br) { first = p.dom.nodes[first.i].prev }
             while !p.dom.is_tag(last, .Br) && is_loose(p, p.dom.nodes[last.i].next) { last = p.dom.nodes[last.i].next }
-            block = enclose(mut p, first, last, p.web.input.separator)
+            block = enclose(mut p, first, last, p.web.input[0].separator)
             loose.push(block)
             if first != last && p.dom.is_tag(last, .Br) { p.dom.remove(last) }
         }
@@ -740,7 +740,7 @@ priv fn lift(mut p: page.Page, root: dom.NodeId, item: dom.NodeId) -> dom.NodeId
         if p.dom.children(item).any({ c => p.dom.is_element(c) && is_block(p, c) }) {
             line = p.dom.nodes[item.i].first
             unwrap(mut p, item)
-        } else { line = rename(mut p, item, p.web.input.separator) }
+        } else { line = rename(mut p, item, p.web.input[0].separator) }
     }
     unwrap(mut p, list)
     line
@@ -814,7 +814,7 @@ priv fn format_lines(mut p: page.Page, root: dom.NodeId, f: Flat, from: u64, to:
             while around != root && around.is_some() && !p.dom.is_tag(around, .Blockquote) { around = p.dom.parent_element(around) }
             if around == root || around.is_none() { continue }
             if around == b {
-                let _ = rename(mut p, b, p.web.input.separator)
+                let _ = rename(mut p, b, p.web.input[0].separator)
                 continue
             }
             let child = p.dom.child_towards(around, b)

@@ -121,8 +121,8 @@ priv fn motion_help(mut p: page.Page, f: MotionHelper, a: js.Args) -> js.Value f
             js.UNDEFINED
         }
         .AwaitFrame => {
-            p.web.api.begins = !p.css.still && !p.is_unseen()
-            js.Value.bool(p.web.api.begins)
+            p.web.api[0].begins = !p.css.still && !p.is_unseen()
+            js.Value.bool(p.web.api[0].begins)
         }
         .IsStill => js.Value.bool(p.css.still)
         .Clock => {
@@ -224,7 +224,7 @@ priv fn motion_help(mut p: page.Page, f: MotionHelper, a: js.Args) -> js.Value f
 /// With the frame that shows it begins what was set in motion since the last one, and scripts hear of that.
 pub fn begin_moves(mut p: page.Page) {
     p.css.begin_moves()
-    if std.mem.replace(mut p.web.api.begins, false) { p.first.push_back(.Call { f: p.web.hooks[Hook.index(.Began)], this: js.UNDEFINED, args: [] }) }
+    if std.mem.replace(mut p.web.api[0].begins, false) { p.first.push_back(.Call { f: p.web.hooks[Hook.index(.Began)], this: js.UNDEFINED, args: [] }) }
 }
 
 /// Scripts can ask at once how something looks that goes by scrolling.

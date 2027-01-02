@@ -24,24 +24,24 @@ fn Page.before_paper(mut p: Page, size: str) -> Option<str> {
 
 /// `print()`: many pages change for this and right back. For the letters of the system the calling script itself waits.
 pub fn Page.print(mut p: Page) fails { js.Throw } {
-    if p.loader.stage != .Loaded { p.loader.prints = true }
-    if p.loader.stage != .Loaded || p.children.held == std.f64.INFINITY || p.paper.is_some() { return }
+    if p.loader[0].stage != .Loaded { p.loader[0].prints = true }
+    if p.loader[0].stage != .Loaded || p.children.held == std.f64.INFINITY || p.paper.is_some() { return }
     // It goes without asking its frames for anything, and once at a time.
     p.children.held = std.f64.INFINITY
     let window = p.vm.global.value()
-    if !std.mem.replace(mut p.loader.prints, false) { let _ = web.dispatch_at(mut p, window, "beforeprint", "cancelable")? }
+    if !std.mem.replace(mut p.loader[0].prints, false) { let _ = web.dispatch_at(mut p, window, "beforeprint", "cancelable")? }
     let title = web.title_text(p.dom, dom.DOCUMENT)
     let reply = p.pdf("", false, .None, false, "", false)
     // A PDF already has its sheets, and its own print button calls this without a script.
     if p.sheets.is_none() && web.came_too_early(mut p) {
-        p.loader.prints = true
+        p.loader[0].prints = true
         return
     }
     match reply {
         .Some(.Data(data)) => p.out.push(.Save { name: file_name(title), data: data.clone(), printed: true, url: "" })
         _ => {}
     }
-    if std.mem.replace(mut p.loader.closes, false) { p.out.push(.Close) }
+    if std.mem.replace(mut p.loader[0].closes, false) { p.out.push(.Close) }
     let _ = web.dispatch_at(mut p, window, "afterprint", "cancelable")?
     p.check_media(false)
 }
@@ -82,7 +82,7 @@ priv fn Leaf.room(x: Leaf) -> (f32, f32) {
 fn Page.pdf(mut p: Page, size: str, wide: bool, paper: Option<Paper>, may_wait: bool, some: str, bare: bool) -> Option<Reply> {
     let ranges = if paper is .Some(x) { x.ranges.clone() } else { ranges_in(some) ?? return .Some(.Failed(bad_sheets(some))) }
     // Asking for the password opened the page anew as HTML, even if it now has its sheets.
-    if p.sheets.is_some() || p.locked.is_some() || p.loader.shape == .Sheets {
+    if p.sheets.is_some() || p.locked.is_some() || p.loader[0].shape == .Sheets {
         if ranges.is_empty() && some != "" { return .Some(.Failed(CHOOSE_SHEETS)) }
         return .Some(p.sheets_file(ranges))
     }
@@ -111,7 +111,7 @@ fn Page.pdf(mut p: Page, size: str, wide: bool, paper: Option<Paper>, may_wait: 
         // To learn how large containers are, nothing has to be cut.
         let (view, sizes, cuts): (css.Viewport, Vec<Vec<(dom.NodeId, Option<(f32, f32)>)>>, bool) = (p.viewport(), [], p.css.containers().is_empty())
         loop {
-            p.tree = layout.layout(p.dom, p.css, mut p.fonts, p.images, view, false, cuts)
+            p.tree = layout.layout(p.dom, p.css, mut p.fonts, p.images[0], view, false, cuts)
             if !p.fit_containers(mut sizes) && cuts { break }
             cuts = true
             p.take_styles()
@@ -125,7 +125,7 @@ fn Page.pdf(mut p: Page, size: str, wide: bool, paper: Option<Paper>, may_wait: 
     p.ask_fonts()
     p.load_images()
     let first = p.now >= p.children.held
-    let out: Option<Reply> = if may_wait && (!p.loader.fonts.is_empty() || first && !p.loader.is_quiet()) { .None } else if first && !p.children.all.is_empty() {
+    let out: Option<Reply> = if may_wait && (!p.loader[0].fonts.is_empty() || first && !p.loader[0].is_quiet()) { .None } else if first && !p.children.all.is_empty() {
         // They are as large as on paper for a moment, but no longer than it takes if nobody comes back.
         p.fit_frames()
         p.children.held = p.now + FRAMES_TIME
@@ -172,11 +172,11 @@ priv fn Page.paint_near(mut p: Page) {
         let canvas = paint.Canvas.new(width, height)
         p.draw(mut canvas, 0.0, 0.0, view.scale, false, false)
         // Nothing of that is for the screen.
-        p.screen.whole = true
+        p.screen[0].whole = true
         js.turn(mut p, home)
         p.children.all[i].left = 0
         p.children.all[i].top = 0
-        p.images.nodes.insert(n.i, paint.Bitmap { density: p.density_of(i), opaque: false, ..canvas.bitmap })
+        p.images[0].nodes.insert(n.i, paint.Bitmap { density: p.density_of(i), opaque: false, ..canvas.bitmap })
     }
 }
 
@@ -279,7 +279,7 @@ priv fn PaperLink.put(x: PaperLink, mut canvas: paint.Canvas, r: paint.Rect, she
 /// Draws the layout sheet by sheet. The page is `k` times larger than on paper. `sheets`: which of them, from 0. `bare`: without backgrounds.
 priv fn Page.write_sheets(mut p: Page, leaves: Vec<Leaf>, k: f32, sheets: Vec<u32>, bare: bool) -> Vec<u8> {
     let awake: Set<str> = Set.new()
-    for url in p.images.urls.keys() { if !p.images.sleeps(url) { let _ = awake.insert(url.clone()) } }
+    for url in p.images[0].urls.keys() { if !p.images[0].sleeps(url) { let _ = awake.insert(url.clone()) } }
     if p.films.of(p.shows_below()) is .Some(i) { p.fill_below(i) }
     // As large as the largest sheet.
     let (wide, high) = leaves.fold((0.0f32, 0.0f32), { sum, x => (sum.0.max(x.width), sum.1.max(x.height)) })
@@ -315,7 +315,7 @@ priv fn Page.write_sheets(mut p: Page, leaves: Vec<Leaf>, k: f32, sheets: Vec<u3
     let repeats = [(p.tree.rect_of(p.dom, p.css, x.0), x.1, x.0) for x in p.tree.repeats]
     p.light_up()
     web.lend_canvases(mut p)
-    let nothing = layout.PaintState { from: nowhere, to: nowhere, caret: false, clear: true, bare, lit: layout.Lights { parts: p.screen.lit.parts.clone() } }
+    let nothing = layout.PaintState { from: nowhere, to: nowhere, caret: false, clear: true, bare, lit: layout.Lights { parts: p.screen[0].lit.parts.clone() } }
     for i in sheets {
         let (from, to) = (p.tree.edges[i], p.tree.edges[i + 1])
         let name = p.tree.names.get_cloned(i.to_u64()) ?? dom.NO_WORD
@@ -330,7 +330,7 @@ priv fn Page.write_sheets(mut p: Page, leaves: Vec<Leaf>, k: f32, sheets: Vec<u3
             canvas.transform(place)
             canvas.clip_rect(room)
             // shortcut: what scripts draw for `paint()` in styles isn't on paper, until somebody misses it there
-            layout.paint_page(mut p.tree, p.dom, p.css, mut p.fonts, p.images, nothing, mut canvas)
+            layout.paint_page(mut p.tree, p.dom, p.css, mut p.fonts, p.images[0], nothing, mut canvas)
             for (r, y, _) in repeats {
                 if y < from || y >= to { continue }
                 // The page again, but only this part of it, and somewhere else.
@@ -338,15 +338,15 @@ priv fn Page.write_sheets(mut p: Page, leaves: Vec<Leaf>, k: f32, sheets: Vec<u3
                 canvas.save()
                 canvas.clip_rect(paint.Rect { y: y - from, ..r }.grow(0.5))
                 canvas.translate(0.0, y - from - (r.y - p.dom.controls[c].scroll_y))
-                layout.paint_page(mut p.tree, p.dom, p.css, mut p.fonts, p.images, nothing, mut canvas)
+                layout.paint_page(mut p.tree, p.dom, p.css, mut p.fonts, p.images[0], nothing, mut canvas)
                 canvas.restore()
             }
             canvas.restore()
             if !leaf.boxes.is_empty() { p.write_margins(leaf, i + 1, mut canvas) }
             // What is written can't be painted over, so a sheet that lacked pictures begins anew once they are read. All of a long page take gigabytes.
-            if !p.images.wake_drawn(std.mem.take(mut canvas.files), p.now) { break }
+            if !p.images[0].wake_drawn(std.mem.take(mut canvas.files), p.now) { break }
         }
-        p.images.rest(std.f64.INFINITY, awake)
+        p.images[0].rest(std.f64.INFINITY, awake)
         canvas.save()
         canvas.transform(place)
         canvas.clip_rect(room)
@@ -405,10 +405,10 @@ priv fn Page.write_margins(mut p: Page, leaf: Leaf, n: u32, mut canvas: paint.Ca
     d.insert(body, content, dom.NONE)
     let view = css.Viewport { width: w, height: h, scale: PAPER_SCALE, print: false, shrunk: 1.0, ..p.viewport() }
     let _ = c.update(mut d, mut p.fonts, view)
-    let tree = layout.layout(d, c, mut p.fonts, p.images, view)
+    let tree = layout.layout(d, c, mut p.fonts, p.images[0], view)
     let nowhere = layout.Place { node: dom.NONE, at: 0 }
     canvas.save()
     canvas.transform(paint.Matrix { a: PAPER_SCALE, b: 0.0, c: 0.0, d: PAPER_SCALE, e: 0.0, f: 0.0 })
-    layout.paint_page(mut tree, d, c, mut p.fonts, p.images, layout.PaintState { from: nowhere, to: nowhere, caret: false, clear: true }, mut canvas)
+    layout.paint_page(mut tree, d, c, mut p.fonts, p.images[0], layout.PaintState { from: nowhere, to: nowhere, caret: false, clear: true }, mut canvas)
     canvas.restore()
 }

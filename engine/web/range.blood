@@ -383,7 +383,7 @@ priv fn tell_selection(mut p: page.Page) {
     let now = ends(p)
     if now == p.web.chosen.told { return }
     p.web.chosen.told = now
-    p.web.input.goal = .None
+    p.web.input[0].goal = .None
     set_typing(mut p, .None)
     send_soon(mut p, dom.DOCUMENT, "selectionchange")
 }
@@ -452,7 +452,7 @@ priv fn selection_do(mut p: page.Page, x: SelectionDo, this: js.Value, a: js.Arg
     let (now, version) = (ends(p), p.web.chosen.version)
     // How the next letter was to look is forgotten then, even where nothing moves.
     if x is .Collapse | .SetPosition | .CollapseToStart | .CollapseToEnd | .Extend | .SetBaseAndExtent | .SelectAllChildren { set_typing(mut p, .None) }
-    if !(x is .Modify | .ContainsNode | .ToString | .GetComposedRanges) { p.web.input.beside = dom.Point { node: dom.NONE, at: 0 } }
+    if !(x is .Modify | .ContainsNode | .ToString | .GetComposedRanges) { p.web.input[0].beside = dom.Point { node: dom.NONE, at: 0 } }
     match x {
         .GetRangeAt => {
             if now.is_none() || js.to_uint32(mut p, p.vm.arg(a, 0))? != 0 {
@@ -549,7 +549,7 @@ priv fn selection_do(mut p: page.Page, x: SelectionDo, this: js.Value, a: js.Arg
         }
     }
     if p.web.chosen.version != version {
-        if selected(p) is .Some(s) { p.web.input.marked = editing_host(p, s.from.node) }
+        if selected(p) is .Some(s) { p.web.input[0].marked = editing_host(p, s.from.node) }
         if ends(p) != now { follow_selection(mut p)? }
     }
     js.UNDEFINED

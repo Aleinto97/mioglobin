@@ -49,7 +49,7 @@ test "what is misspelled gets a red line, once the word is done, and another wor
         // Whoever leaves the last word is done with it, too.
         let _ = l.eval("t.blur(); log.length = 0")
         l.run(100.0)
-        assert l.spells("") == "spell en now" && l.reds() == "eror wrogn" && !l.p.screen.lit.parts.is_empty()
+        assert l.spells("") == "spell en now" && l.reds() == "eror wrogn" && !l.p.screen[0].lit.parts.is_empty()
         // The right button on it.
         let at = l.eval("const r = t.getBoundingClientRect(); [r.x + 60, r.y + 10].join()")
         let (x, y) = (std.num.parse_f64(at[1..at.find(",")?].clone()) ?? 0.0, std.num.parse_f64(at[at.find(",")? + 1..at.len() - 1].clone()) ?? 0.0)

@@ -244,11 +244,11 @@ fn Page.open_below(p: Page, mut state: layout.PaintState) {
 /// Where the film of an element, or the picture of a frame, would show if it lay below the page: all of it, and the part that one sees. Nothing may
 /// change its pixels, or mix with them. The picture of the page has to be one that a window shows.
 priv fn Page.place_below(mut p: Page, n: dom.NodeId) -> Option<(paint.Rect, paint.Area)> {
-    if p.films.below.room == 0 || p.screen.picture != .Frames || p.opening.kind == .Worker || p.realm != 0 || p.web.cast.shows { return .None }
+    if p.films.below.room == 0 || p.screen[0].picture != .Frames || p.opening[0].kind == .Worker || p.realm != 0 || p.web.cast.shows { return .None }
     let b = p.tree.of_node.get_cloned(n.i.to_u64()) ?? return .None
     if b.is_none() { return .None }
     let (k, (left, top), (width, height)) = (p.view.scale, p.corner(), pixels_of(p.phone.glass))
-    let (all, part) = p.tree.film_hole(p.dom, p.css, p.images, b, p.lens())?
+    let (all, part) = p.tree.film_hole(p.dom, p.css, p.images[0], b, p.lens())?
     let (whole, seen) = (all.moved(-left, -top), part.moved(-left, -top))
     let a = paint.Area { x0: (seen.left * k).round().to_i32(), y0: (seen.top * k).round().to_i32(), x1: (seen.right * k).round().to_i32(), y1: (seen.bottom * k).round().to_i32() }.meet(paint.Area { x0: 0, y0: 0, x1: width.to_i32(), y1: height.to_i32() })
     if a.is_empty() || !(whole.right > whole.left && whole.bottom > whole.top) { return .None }
@@ -263,7 +263,7 @@ priv fn Page.own_hole(mut p: Page, i: u64) -> Option<Hole> {
 }
 
 /// Whether what lies below shows through whatever is around this page.
-priv fn Page.is_open(p: Page) -> bool { if p.opening.kind == .Frame { p.view.below } else { !p.view.beside } }
+priv fn Page.is_open(p: Page) -> bool { if p.opening[0].kind == .Frame { p.view.below } else { !p.view.beside } }
 priv fn Page.may_open(p: Page) -> bool { p.is_open() && p.now >= p.films.below.held }
 
 fn Page.hole_for(mut p: Page, i: u64) -> Option<Hole> { if p.may_open() { p.own_hole(i) } else { .None } }
@@ -285,7 +285,7 @@ priv fn Page.hole_in(mut p: Page, i: u64) -> Option<Hole> {
     let (child, n, (width, height)) = (p.children.all[i].id, p.children.all[i].node, p.children.all[i].view.pixels())
     let (all, seen) = p.place_below(n)?
     // On a screen of another scale the last picture is as large as before until the next one comes.
-    let grown = p.view.scale / (if p.images.nodes.get_view(n.i) is .Some(b) { b.density } else { p.view.scale })
+    let grown = p.view.scale / (if p.images[0].nodes.get_view(n.i) is .Some(b) { b.density } else { p.view.scale })
     let (kx, ky) = (all.w / std.num.max(width, 1).to_f32() * grown, all.h / std.num.max(height, 1).to_f32() * grown)
     let (left, top) = (all.x + p.children.all[i].left.to_f32() * kx, all.y + p.children.all[i].top.to_f32() * ky)
     let (x, y) = (left + h.seen.x.to_f32() * kx, top + h.seen.y.to_f32() * ky)
@@ -333,7 +333,7 @@ fn Page.note_glass(mut p: Page) {
     let i = p.films.of(p.shows_below()) ?? return
     if !p.films.below.has_glass || std.mem.replace(mut p.films.below.glass_of, p.films.players[i].shown) == p.films.players[i].shown { return }
     let (x, y) = web.page_scroll(p)
-    for a in p.glass(h.seen) { p.screen.parts.areas.push(a.moved(x.to_f32(), y.to_f32())) }
+    for a in p.glass(h.seen) { p.screen[0].parts.areas.push(a.moved(x.to_f32(), y.to_f32())) }
 }
 
 /// What is seen through it, for `Canvas.beneath`: a rough copy of the film is enough, as it gets blurred.
@@ -382,7 +382,7 @@ fn Page.choose_below(mut p: Page) {
     }
     // What somebody needed its pixels for is done.
     let n = p.shows_below()
-    if n.is_some() && p.images.nodes.get_view(n.i) is .Some(b) && !b.pixels.is_empty() { p.images.nodes.insert(n.i, paint.Bitmap { width: b.width, height: b.height, pixels: [], opaque: true, secret: b.secret }) }
+    if n.is_some() && p.images[0].nodes.get_view(n.i) is .Some(b) && !b.pixels.is_empty() { p.images[0].nodes.insert(n.i, paint.Bitmap { width: b.width, height: b.height, pixels: [], opaque: true, secret: b.secret }) }
     let could = false
     // One that is there stays while it plays, unless another one is much larger.
     let least = if now is .Some(i) && p.films.players[i].moves { std.num.max(2 * p.films.players[i].shows_over(), LEAST_BELOW) } else { LEAST_BELOW }
@@ -400,7 +400,7 @@ fn Page.choose_below(mut p: Page) {
         p.films.below.fits = could && p.may_open()
         p.tell_below()
     }
-    if p.opening.kind == .Frame && p.films.below.hole.is_none() { p.say_below(if could || p.frame_below().is_some() { .Wants } else { .Nothing }) }
+    if p.opening[0].kind == .Frame && p.films.below.hole.is_none() { p.say_below(if could || p.frame_below().is_some() { .Wants } else { .Nothing }) }
 }
 
 /// Another film takes the place of this one. What was made for it ahead of time nobody will see.
@@ -434,7 +434,7 @@ fn Page.go_below(mut p: Page, i: u64, k: u64) -> (paint.Bitmap, (u32, u32), bool
     let (width, height) = (s.width, s.height)
     let size = p.film_shape(i, width, height).1
     let n = p.films.players[i].node.i
-    let same = p.images.nodes.get_view(n).is_some() && p.images.films.get_cloned(n) == .Some(size)
+    let same = p.images[0].nodes.get_view(n).is_some() && p.images[0].films.get_cloned(n) == .Some(size)
     (paint.Bitmap { width, height, pixels: [], opaque: true, secret: p.films.players[i].is_secret }, size, same)
 }
 
@@ -447,7 +447,7 @@ fn Page.fill_below(mut p: Page, i: u64) {
     let (width, height) = if x.size.0 == 0 || x.size.1 == 0 { (s.width, s.height) } else { x.size }
     let pixels = Vec.filled<u32>(width.to_u64() * height.to_u64(), 0)
     s.rows_sized(width, height, 0, mut pixels)
-    p.images.nodes.insert(x.node.i, paint.Bitmap { width, height, pixels: move pixels, opaque: true, secret: x.is_secret })
+    p.images[0].nodes.insert(x.node.i, paint.Bitmap { width, height, pixels: move pixels, opaque: true, secret: x.is_secret })
 }
 
 /// The browser and the thread that unpacks the film hear how it goes on.

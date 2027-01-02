@@ -17,7 +17,7 @@ priv const HIDDEN: str = " { display: none !important }\n"
 
 /// The page opens: from its first element on some things don't show.
 fn Page.draw_veil(mut p: Page) {
-    let h = std.mem.replace(mut p.opening.hides, Hides {})
+    let h = std.mem.replace(mut p.opening[0].hides, Hides {})
     p.consent = Consent { is_on: h.answers, shows: if h.answers { .NotYet } else { .Always } }
     p.veil = Veil { is_on: h.is_on, is_general: h.is_on && h.is_general }
     if !h.is_on && !h.answers { return }

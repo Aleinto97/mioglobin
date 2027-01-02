@@ -161,7 +161,7 @@ pub fn Writing.held(w: Writing) -> Vec<dom.NodeId> {
 }
 
 /// Whether a stream still reads what is in an element, or decides when a script runs.
-pub fn is_streamed(p: page.Page, n: dom.NodeId) -> bool { p.web.api.writings.any { w => w.script == n || w.parser.is_inside(n) || w.late.contains(n) } }
+pub fn is_streamed(p: page.Page, n: dom.NodeId) -> bool { p.web.api[0].writings.any { w => w.script == n || w.parser.is_inside(n) || w.late.contains(n) } }
 
 /// `n.streamHTML(options)` and its kin: a WritableStream whose HTML goes to its place as it comes.
 priv fn stream_html(mut p: page.Page, n: dom.NodeId, spot: HtmlSpot, is_safe: bool, name: str, a: js.Args) -> js.Value fails { js.Throw } {
@@ -173,11 +173,11 @@ priv fn stream_html(mut p: page.Page, n: dom.NodeId, spot: HtmlSpot, is_safe: bo
     let parser = htm.Parser.inside(mut p.dom, context, scripts_run_in(p, p.dom.nodes[context.i].doc), into)
     parser.go_before(match spot { .Prepend => p.dom.nodes[into.i].first, .Before => n, .After | .Replace => p.dom.nodes[n.i].next, _ => dom.NONE }, how.runs)
     parser.allow_shadows()
-    if how.cleans { parser.clean(mut p.web.api.rules) }
+    if how.cleans { parser.clean(mut p.web.api[0].rules) }
     // The next one makes them anew.
-    p.web.api.rules_text = ""
+    p.web.api[0].rules_text = ""
     let id = p.take_id()
-    p.web.api.writings.push(Writing { id, doc: into, parser: move parser })
+    p.web.api[0].writings.push(Writing { id, doc: into, parser: move parser })
     if spot is .Set | .Replace {
         leave_focus(mut p, n, spot == .Set)
         if spot == .Set { p.dom.replace(into, dom.NONE, dom.NONE) } else if p.dom.nodes[n.i].parent == into { p.dom.remove(n) }
@@ -196,8 +196,8 @@ priv fn spot_for_stream(mut p: page.Page, n: dom.NodeId, spot: HtmlSpot, name: s
 }
 
 priv fn drop_stream(mut p: page.Page, id: u32) {
-    let i = p.web.api.writings.find_index({ w => w.id == id }) ?? return
-    let w = p.web.api.writings.try_remove(i) ?? return
+    let i = p.web.api[0].writings.find_index({ w => w.id == id }) ?? return
+    let w = p.web.api[0].writings.try_remove(i) ?? return
     w.parser.abort(mut p.dom)
     if w.waits { p.forget_script(w.script) }
 }
@@ -205,41 +205,41 @@ priv fn drop_stream(mut p: page.Page, id: u32) {
 /// More for a stream, or its end. Gives the script that has to run before it goes on, `true` once all is read, or `undefined`. `goes_on`: that
 /// script ran.
 priv fn feed_stream(mut p: page.Page, id: u32, text: str, is_last: bool, goes_on: bool) -> js.Value fails { js.Throw } {
-    let i = p.web.api.writings.find_index({ w => w.id == id }) ?? return js.UNDEFINED
-    let is_lost = !is_last && !goes_on && p.web.api.writings[i].parser.has_moved(p.dom)
+    let i = p.web.api[0].writings.find_index({ w => w.id == id }) ?? return js.UNDEFINED
+    let is_lost = !is_last && !goes_on && p.web.api[0].writings[i].parser.has_moved(p.dom)
     if !is_lost {
-        p.web.api.writings[i].parser.feed(text)
-        if is_last { p.web.api.writings[i].parser.end() }
-        if p.web.api.writings[i].waits && !goes_on { return js.UNDEFINED }
-        p.web.api.writings[i].waits = true
+        p.web.api[0].writings[i].parser.feed(text)
+        if is_last { p.web.api[0].writings[i].parser.end() }
+        if p.web.api[0].writings[i].waits && !goes_on { return js.UNDEFINED }
+        p.web.api[0].writings[i].waits = true
     }
     loop {
         // What runs meanwhile can end this stream, and begin others.
-        let k = p.web.api.writings.find_index({ w => w.id == id }) ?? return js.UNDEFINED
+        let k = p.web.api[0].writings.find_index({ w => w.id == id }) ?? return js.UNDEFINED
         let step: htm.Step = .Hungry
         if !is_lost {
-            step = p.web.api.writings[k].parser.run(mut p.dom, scripts_run_in(p, p.dom.nodes[html_context(p.dom, p.web.api.writings[k].doc).i].doc))
-            p.web.api.writings[k].script = if step is .Script(n) { n } else { dom.NONE }
-            is_lost = p.web.api.writings[k].parser.is_lost()
+            step = p.web.api[0].writings[k].parser.run(mut p.dom, scripts_run_in(p, p.dom.nodes[html_context(p.dom, p.web.api[0].writings[k].doc).i].doc))
+            p.web.api[0].writings[k].script = if step is .Script(n) { n } else { dom.NONE }
+            is_lost = p.web.api[0].writings[k].parser.is_lost()
         }
         if is_lost { drop_stream(mut p, id) }
         changed(mut p)?
         if is_lost { fail dom_error(mut p, "HierarchyRequestError", "The node that the HTML goes before was moved.") }
         match step {
             .Hungry => {
-                if p.web.api.writings.find_index({ w => w.id == id }) is .Some(k) { p.web.api.writings[k].waits = false }
+                if p.web.api[0].writings.find_index({ w => w.id == id }) is .Some(k) { p.web.api[0].writings[k].waits = false }
                 return js.UNDEFINED
             }
             .Script(n) => match p.prepare_streamed(n) {
                 .Over => {}
-                .Late => { if p.web.api.writings.find_index({ w => w.id == id }) is .Some(k) { p.web.api.writings[k].late.push(n) } }
+                .Late => { if p.web.api[0].writings.find_index({ w => w.id == id }) is .Some(k) { p.web.api[0].writings[k].late.push(n) } }
                 .First => return wrap(mut p, n)
             }
             // Only the parser of the page's own document asks for these.
             .Custom | .Placed | .Link(_) => {}
             .Done => {
-                let k = p.web.api.writings.find_index({ w => w.id == id }) ?? return js.TRUE
-                let w = p.web.api.writings.try_remove(k) ?? return js.TRUE
+                let k = p.web.api[0].writings.find_index({ w => w.id == id }) ?? return js.TRUE
+                let w = p.web.api[0].writings.try_remove(k) ?? return js.TRUE
                 for n in w.late { p.prepare(n, false) }
                 return js.TRUE
             }
@@ -253,21 +253,21 @@ priv fn open_apart(mut p: page.Page, doc: dom.NodeId) {
     p.dom.replace(doc, dom.NONE, dom.NONE)
     let parser = htm.Parser.new()
     parser.root = doc
-    p.web.api.writings.push(Writing { id: 0, doc, parser })
+    p.web.api[0].writings.push(Writing { id: 0, doc, parser })
 }
 
 /// `doc.write(text)`. The parser waits for more until somebody closes the document, or writes another one.
 priv fn write_apart(mut p: page.Page, doc: dom.NodeId, text: str) {
-    if !p.web.api.writings.any({ w => w.id == 0 && w.doc == doc }) { open_apart(mut p, doc) }
-    let i = p.web.api.writings.find_index({ w => w.id == 0 }) ?? return
-    p.web.api.writings[i].parser.write(text)
-    while p.web.api.writings[i].parser.run_written(mut p.dom, false) is .Script(n) { p.dom.nodes[n.i].flags |= dom.STARTED }
+    if !p.web.api[0].writings.any({ w => w.id == 0 && w.doc == doc }) { open_apart(mut p, doc) }
+    let i = p.web.api[0].writings.find_index({ w => w.id == 0 }) ?? return
+    p.web.api[0].writings[i].parser.write(text)
+    while p.web.api[0].writings[i].parser.run_written(mut p.dom, false) is .Script(n) { p.dom.nodes[n.i].flags |= dom.STARTED }
 }
 
 /// `doc.close()`
 priv fn close_apart(mut p: page.Page) {
-    let i = p.web.api.writings.find_index({ w => w.id == 0 }) ?? return
-    let w = p.web.api.writings.try_remove(i) ?? return
+    let i = p.web.api[0].writings.find_index({ w => w.id == 0 }) ?? return
+    let w = p.web.api[0].writings.try_remove(i) ?? return
     w.parser.end()
     while w.parser.run(mut p.dom, false) is .Script(n) { p.dom.nodes[n.i].flags |= dom.STARTED }
 }
@@ -290,9 +290,9 @@ priv fn write_to(mut p: page.Page, doc: dom.NodeId, text: str, is_new: bool, how
     let parser = htm.Parser.new()
     parser.root = doc
     if is_new { parser.allow_shadows() }
-    if how.cleans { parser.clean(mut p.web.api.rules) }
+    if how.cleans { parser.clean(mut p.web.api[0].rules) }
     parser.feed(text)
     parser.end()
     while parser.run(mut p.dom, false) is .Script(n) { p.dom.nodes[n.i].flags |= dom.STARTED }
-    if how.cleans { parser.clean(mut p.web.api.rules) }
+    if how.cleans { parser.clean(mut p.web.api[0].rules) }
 }

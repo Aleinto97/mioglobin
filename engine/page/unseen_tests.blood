@@ -109,7 +109,7 @@ test "in a tab that nobody has seen yet nothing loads or sounds until somebody g
     let l = cinema("<video id=v loop></video><audio id=a autoplay loop></audio>")
     // It may be heard.
     let _ = l.click("#v")
-    l.p.opening.is_behind = true
+    l.p.opening[0].is_behind = true
     l.p.hear(.Shown(false), l.now)
     let _ = l.eval("var told = [], c = new AudioContext, s = new MediaSource, m = new Audio(URL.createObjectURL(s)), r = new Audio('one.mp3'); s.onsourceopen = () => told.push('opens'); a.src = v.src = film; v.play().then(() => told.push('plays'), e => told.push(e.name)); 1", 500.0)
     // The page goes elsewhere without loading: what it asked for stays what it was.
@@ -164,8 +164,8 @@ test "silent films in calls and agents' tabs keep going behind others, as do fil
     for (why, set) in [("call", ""), ("agent", ""), ("sound", "v.muted = false"), ("unmute", "document.onvisibilitychange = () => v.muted = false"), ("zero", "v.muted = false; v.volume = 0")] {
         let l = cinema("<video id=v muted loop></video>")
         let _ = l.click("#v")
-        if why == "call" { l.p.web.api.has_live_call = true }
-        if why == "agent" { l.p.screen.picture = .None }
+        if why == "call" { l.p.web.api[0].has_live_call = true }
+        if why == "agent" { l.p.screen[0].picture = .None }
         let _ = l.eval("v.src = film; $set; v.play()", 300.0)
         l.p.hear(.Shown(false), l.now)
         l.run(1000.0)
@@ -175,7 +175,7 @@ test "silent films in calls and agents' tabs keep going behind others, as do fil
 
 test "without a window tabs behind others keep their pace, since agents work in several" {
     let l = lab(COUNTS)
-    l.p.screen.picture = .None
+    l.p.screen[0].picture = .None
     l.run(1000.0)
     l.p.hear(.Shown(false), l.now)
     l.run(100.0)
@@ -323,9 +323,9 @@ test "what moves out of sight asks for no frames, unless it comes into the view 
     ]
     for (source, goes) in all {
         let l = played("$MOVERS$source")
-        let was = l.p.screen.laid
+        let was = l.p.screen[0].laid
         l.run(300.0)
-        assert "$source ${l.p.screen.laid > was}" == "$source $goes"
+        assert "$source ${l.p.screen[0].laid > was}" == "$source $goes"
     }
 }
 
@@ -338,13 +338,13 @@ test "scripts see what moves out of sight as it is, its events come in time, and
         </script>
         """)
     l.run(300.0)
-    let was = l.p.screen.laid
+    let was = l.p.screen[0].laid
     for _ in 0..3 {
         l.run(100.0)
         assert l.eval("Math.abs(red() - due()) < 3", 1.0) == "true"
     }
     // The answers alone are no reason for a frame.
-    assert l.p.screen.laid == was
+    assert l.p.screen[0].laid == was
     l.run(3500.0)
     assert l.eval("log.join()", 1.0) == "\"iteration 2 true,iteration 4 true,iteration 6 true,end 7 true,iteration 8 true\""
     let _ = l.eval("scrollTo(0, 2000)", 0.0)
@@ -367,15 +367,15 @@ test "while something small moves, frames look at everything else ten times a se
     let _ = l.eval("a.className = 'on'", 10.0)
     let (frames, looks) = (0u64, 0u64)
     for _ in 0..80 {
-        let (laid, looked) = (l.p.screen.laid, l.p.screen.looked)
+        let (laid, looked) = (l.p.screen[0].laid, l.p.screen[0].looked)
         l.run(10.0)
-        if l.p.screen.laid != laid { frames += 1 }
-        if l.p.screen.looked != looked { looks += 1 }
+        if l.p.screen[0].laid != laid { frames += 1 }
+        if l.p.screen[0].looked != looked { looks += 1 }
     }
     assert frames > 40 && is_between(looks, 6, 10)
     l.run(1000.0)
     // As in Chrome a transform brings nothing under a mouse that rests.
-    assert l.eval("seen.join()", 1.0) == "\"in,out\"" && !l.p.screen.owes
+    assert l.eval("seen.join()", 1.0) == "\"in,out\"" && !l.p.screen[0].owes
 }
 
 test "a script that asks where something is brings nothing on that moves out of sight, unless that is in it" {
@@ -448,7 +448,7 @@ test "a page that never has all it wants paints ahead without it, and one that s
     l.run(150.0)
     l.p.hear(.Shown(true), l.now)
     l.run(100.0)
-    assert l.painted() == 800 * 600 && l.p.screen.ahead.is_none()
+    assert l.painted() == 800 * 600 && l.p.screen[0].ahead.is_none()
     // One that never has loaded at all does it some seconds after its document.
     let l = lab("<img src=/slow.gif><p>text")
     l.holds = true

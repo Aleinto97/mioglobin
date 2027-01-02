@@ -62,7 +62,7 @@ test "only text that people see is found, and what an agent wants comes first" {
     for (target, want) in [("text=Save", "save"), ("text=as PNG", "Nothing shows the text \"as PNG\"."), ("text=Skylight", "s"), ("text=Workshop", "Nothing shows the text \"Workshop\"."), ("text=Grand total 5", "q"), ("text=we save it", "p")] {
         assert found(mut p, target) == want
     }
-    assert p.web.input.note.contains("\"we save it\" is a part of ")
+    assert p.web.input[0].note.contains("\"we save it\" is a part of ")
     for (target, field, want) in [("text=Search", true, "find"), ("text=Search", false, "go"), ("Search", false, "go"), ("Search", true, "find")] {
         let n = find_target(mut p, target, field)?
         assert p.dom.attr_or_empty(n, "id") == want

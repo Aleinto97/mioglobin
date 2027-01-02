@@ -48,7 +48,7 @@ test "what a click does" {
 
 test "going to an address" {
     let p = page_with("<p>1</p><p id=two>2</p>")
-    p.opening.url = "https://a.example/x?q#one"
+    p.opening[0].url = "https://a.example/x?q#one"
     let none = js.NO_OBJECT
     let before = p.tasks.len()
     let _ = follow(mut p, "https://a.example/x?q#two", none)
@@ -59,7 +59,7 @@ test "going to an address" {
     let _ = follow(mut p, "https://a.example/x?q#two", none)
     assert p.tasks.len() == before + 1 && p.out[1] is .History { replace: true, .. }
     p.vm.now = 10_000.0
-    p.web.input.pressed = 9_000.0
+    p.web.input[0].pressed = 9_000.0
     let how = make_record(mut p, [("newTab", js.TRUE)])
     assert follow(mut p, "https://b.example/#two", how.as_obj()).is_undefined()
     assert p.out[2] is .Navigate(n) && n.new_tab && n.by_user && n.method == "GET"
@@ -92,7 +92,7 @@ test "details close the others of their name and tell once" {
 
 test "what a target means" {
     let p = page_with("<iframe name=inner></iframe><iframe name=shut sandbox></iframe>")
-    p.web.api.name = "me"
+    p.web.api[0].name = "me"
     for t in ["", "_SELF", "_top", "_parent", "me"] {
         let g = goal_of(mut p, t, true)
         assert !g.new_tab && g.target == "" && g.window == 0
@@ -110,6 +110,6 @@ test "what a target means" {
     assert goal_of(mut p, "help", true).new_tab
     let blank = goal_of(mut p, "_blank", false)
     assert blank.new_tab && blank.window == 0 && blank.target == ""
-    p.opening.kind = .Frame
+    p.opening[0].kind = .Frame
     assert goal_of(mut p, "_Top", true).target == "_top"
 }

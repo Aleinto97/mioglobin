@@ -11,7 +11,7 @@ fn Page.took_link(mut p: Page, n: dom.NodeId, on: bool, by_parser: bool) {
     let address = p.dom.attr_or_empty(n, "href").trim()
     p.note_expected(n, on && rel.contains("expect"), address)
     if rel.contains("icon") {
-        p.loader.icon_is_due = true
+        p.loader[0].icon_is_due = true
         p.forget_link(n)
         return
     }
@@ -35,15 +35,15 @@ fn Page.took_link(mut p: Page, n: dom.NodeId, on: bool, by_parser: bool) {
     }
     let words = if is_sheet { "" } else { std.text.join([p.dom.attr_or_empty(n, name) for name in ["as", "media", "type", "crossorigin", "imagesrcset", "imagesizes"]], " ") }
     let mark = "${if is_sheet { "sheet" } else { "hint" }} $url$words"
-    let was = p.loader.links.get_cloned(n.i) ?? ""
+    let was = p.loader[0].links.get_cloned(n.i) ?? ""
     if was == mark {
         // It may stand elsewhere now, which counts.
         if is_sheet { p.css.cascade[0].changed = true }
         return
     }
     // The sheet that it has stays until the next one is there: pages change all their colours that way.
-    if is_sheet && was.starts_with("sheet ") { p.loader.blocking.retain { x => x != n } } else { p.forget_link(n) }
-    p.loader.links.insert(n.i, move mark)
+    if is_sheet && was.starts_with("sheet ") { p.loader[0].blocking.retain { x => x != n } } else { p.forget_link(n) }
+    p.loader[0].links.insert(n.i, move mark)
     if !is_sheet {
         if rel.contains("modulepreload") {
             // Policies take it for one that a script adds, even when it stands in the document.
@@ -61,19 +61,19 @@ fn Page.took_link(mut p: Page, n: dom.NodeId, on: bool, by_parser: bool) {
     // Sheets that a script puts in, and those for other media, hold nobody up.
     let media = p.dom.attr_or_empty(n, "media")
     let fits = media == "" || p.css.media_matches(media, p.viewport())
-    if by_parser && !rel.contains("alternate") && fits { p.loader.blocking.push(n) }
+    if by_parser && !rel.contains("alternate") && fits { p.loader[0].blocking.push(n) }
     p.load(url, .Style, .Sheet(n), Manner { urgency: if fits { .Usual } else { .Later }, ..p.manner_of(n) }, p.dom.attr_or_empty(n, "integrity"))
 }
 
 /// Notes what a `<link rel=expect>` waits for, if that was there before the body.
 priv fn Page.note_expected(mut p: Page, n: dom.NodeId, on: bool, address: str) {
-    let was = p.loader.expects.any({ x => x.0 == n })
-    p.loader.expects.retain { x => x.0 != n }
+    let was = p.loader[0].expects.any({ x => x.0 == n })
+    p.loader[0].expects.retain { x => x.0 != n }
     let media = p.dom.attr_or_empty(n, "media")
     if !on || !was && p.dom.body().is_some() || !p.is_awaited(n) || media != "" && !p.css.media_matches(media, p.viewport()) { return }
     let .Some(u) = web.resolve(p, address) else { return }
     let parts = u.text().split("#")
-    if parts.len() > 1 && parts[0] == web.page_address(p).split("#")[0] { p.loader.expects.push((n, parts[1].clone())) }
+    if parts.len() > 1 && parts[0] == web.page_address(p).split("#")[0] { p.loader[0].expects.push((n, parts[1].clone())) }
 }
 
 /// What an attribute says in a list of them.
@@ -106,7 +106,7 @@ fn Page.preload(mut p: Page, said: Vec<(str, str)>, n: dom.NodeId, by_parser: bo
     if from_scout {
         // Only the real link should report a refusal.
         if !p.would_allow(ask) || url.starts_with("data:") || url.starts_with("blob:") || url.starts_with("http:") && web.known_address(p).starts_with("https:") { return }
-        if purpose == .Image && p.loader.pictures.contains(url) { return }
+        if purpose == .Image && p.loader[0].pictures.contains(url) { return }
     } else if !p.allows(ask) { return p.tell(n, "error") }
     let has_mode = said.any({ x => x.0 == "crossorigin" })
     let important = said_in(said, "fetchpriority").eq_ignore_ascii_case("high")
@@ -126,7 +126,7 @@ fn Page.take_link_header(mut p: Page, text: str) {
         let rel = said_in(said, "rel").ascii_lower_str().split_whitespace()
         if rel.contains("preconnect") && web.resolve(p, said_in(said, "href")) is .Some(u) { p.preconnect(u, said_in(said, "media")) }
         if rel.contains("preload") { p.preload(said, dom.NONE, true, false) }
-        if rel.contains("modulepreload") && web.resolve(p, said_in(said, "href")) is .Some(u) { let _ = p.want_module(u.text(), "", .None, "", p.loader.keep(Terms { nonce: said_in(said, "nonce") })) }
+        if rel.contains("modulepreload") && web.resolve(p, said_in(said, "href")) is .Some(u) { let _ = p.want_module(u.text(), "", .None, "", p.loader[0].keep(Terms { nonce: said_in(said, "nonce") })) }
     }
 }
 
@@ -182,8 +182,8 @@ fn params_in(mut rest: str) -> Vec<(str, str)> {
 
 /// The link means something else now, or nothing.
 priv fn Page.forget_link(mut p: Page, n: dom.NodeId) {
-    if p.loader.links.remove(n.i).is_none() { return }
-    p.loader.blocking.retain { x => x != n }
+    if p.loader[0].links.remove(n.i).is_none() { return }
+    p.loader[0].blocking.retain { x => x != n }
     web.drop_sheet(mut p, n)
 }
 
@@ -208,15 +208,15 @@ fn without_fragment(address: str) -> str { address[..address.find("#") ?? addres
 
 /// Whether the page may use what it has from the same request again. Then the link has that from now on.
 fn Page.has_kept_sheet(mut p: Page, n: dom.NodeId, ask: str) -> bool {
-    if !p.loader.imports.is_empty() || !web.give_kept_sheet(mut p, n, ask) { return false }
-    let mark = p.loader.links.get_cloned(n.i) ?? return true
-    p.web.sheets.addresses.insert(n.i, mark[6..].clone())
+    if !p.loader[0].imports.is_empty() || !web.give_kept_sheet(mut p, n, ask) { return false }
+    let mark = p.loader[0].links.get_cloned(n.i) ?? return true
+    p.web.sheets[0].addresses.insert(n.i, mark[6..].clone())
     p.sheet_done(n, true)
     true
 }
 
 fn Page.sheet_came(mut p: Page, n: dom.NodeId, l: Load) {
-    let current = p.loader.links.get_cloned(n.i) ?? ""
+    let current = p.loader[0].links.get_cloned(n.i) ?? ""
     if !current.starts_with("sheet ") || p.dom.kind(n) == .Free { return }
     // It may be for an address that the link no longer has.
     let address = current[6..].clone()
@@ -227,7 +227,7 @@ fn Page.sheet_came(mut p: Page, n: dom.NodeId, l: Load) {
         let secret = if l.head is .Some(h) { h.visibility == .Opaque } else { !web.has_own_origin(p, l.url) }
         p.note_sheet(l)
         web.set_sheet(mut p, n, if fits { htm.decode_sheet(l.data, charset_in(l.type()), p.encoding_for(n)) } else { "" }, l.url, secret)
-        p.web.sheets.addresses.insert(n.i, move address)
+        p.web.sheets[0].addresses.insert(n.i, move address)
         if fits && l.head is .Some(h) && h.lasts > 0 { p.css.cascade[0].keep(n, l.ask, p.now, p.now + h.lasts.to_f64() * 1000.0, secret) }
         p.fetch_imports()
     } else { web.drop_sheet(mut p, n) }
@@ -237,19 +237,19 @@ fn Page.sheet_came(mut p: Page, n: dom.NodeId, l: Load) {
 /// Asks for the `@import`s that sheets want.
 fn Page.fetch_imports(mut p: Page) {
     for x in p.css.take_imports() {
-        p.loader.imports.push((x.id, x.node))
-        if !p.loader.blocking.contains(x.node) && p.loader.stage == .Parsing { p.loader.blocking.push(x.node) }
+        p.loader[0].imports.push((x.id, x.node))
+        if !p.loader[0].blocking.contains(x.node) && p.loader[0].stage == .Parsing { p.loader[0].blocking.push(x.node) }
         p.load(x.url, .Style, .Import(x.id), Manner {}, "")
     }
 }
 
 fn Page.import_came(mut p: Page, id: u32, l: Load) {
-    let i = p.loader.imports.find_index({ x => x.0 == id }) ?? return
-    let n = p.loader.imports[i].1
-    let _ = p.loader.imports.try_remove(i)
-    if l.head is .Some(h) && h.visibility == .Opaque { p.web.sheets.foreign_imports.insert(id) }
+    let i = p.loader[0].imports.find_index({ x => x.0 == id }) ?? return
+    let n = p.loader[0].imports[i].1
+    let _ = p.loader[0].imports.try_remove(i)
+    if l.head is .Some(h) && h.visibility == .Opaque { p.web.sheets[0].foreign_imports.insert(id) }
     let fits = p.is_sheet(l)
-    if !fits && !p.loader.lacking.contains(n) { p.loader.lacking.push(n) }
+    if !fits && !p.loader[0].lacking.contains(n) { p.loader[0].lacking.push(n) }
     p.note_sheet(l)
     p.css.add_import(mut p.dom, id, if fits { htm.decode_sheet(l.data, charset_in(l.type()), p.encoding_for(n)) } else { "" }, l.url)
     p.fetch_imports()
@@ -258,12 +258,12 @@ fn Page.import_came(mut p: Page, id: u32, l: Load) {
 
 /// Tells an element that its sheet is there, once everything the sheet imports is too.
 fn Page.sheet_done(mut p: Page, n: dom.NodeId, ok: bool) {
-    if p.loader.imports.any({ x => x.1 == n }) { return }
-    let holds = p.loader.blocking.contains(n)
-    p.loader.blocking.retain { x => x != n }
-    p.screen.changed = true
-    let is_whole = !p.loader.lacking.contains(n)
-    p.loader.lacking.retain { x => x != n }
+    if p.loader[0].imports.any({ x => x.1 == n }) { return }
+    let holds = p.loader[0].blocking.contains(n)
+    p.loader[0].blocking.retain { x => x != n }
+    p.screen[0].changed = true
+    let is_whole = !p.loader[0].lacking.contains(n)
+    p.loader[0].lacking.retain { x => x != n }
     let type = if ok && is_whole { "load" } else { "error" }
     // The scripts that waited for it come after its event.
     if holds { p.tell_first(n, type) } else { p.tell(n, type) }
@@ -278,29 +278,29 @@ fn Page.uses_srcset(p: Page, n: dom.NodeId) -> bool {
 /// The `src`, `srcset`, `sizes` or `loading` of an `<img>` may be others. With `anew` it loads again even if it shows that already.
 fn Page.took_picture(mut p: Page, n: dom.NodeId, anew: bool) {
     let found = web.picture_source(mut p, n)
-    let now = p.loader.shown.get_cloned(n.i)
-    if !anew && (if found is .Some((url, _)) { now == .Some(url.clone()) && p.asks_as(n) == p.loader.asked_as.get_cloned(n.i) } else { now == .Some("") }) { return }
+    let now = p.loader[0].shown.get_cloned(n.i)
+    if !anew && (if found is .Some((url, _)) { now == .Some(url.clone()) && p.asks_as(n) == p.loader[0].asked_as.get_cloned(n.i) } else { now == .Some("") }) { return }
     // With an address that is none it fails like one that doesn't come.
     let asks = found.is_some() || p.dom.attr_or_empty(n, "src") != ""
-    if asks && now == .Some("") { let _ = p.loader.shown.remove(n.i) }
+    if asks && now == .Some("") { let _ = p.loader[0].shown.remove(n.i) }
     // What it had before may be there, and its event still on its way.
     if now.is_some() && !p.loader_parses { for type in ["load", "error"] { web.call_off(mut p, n, type) } }
     // A script may be about to change more of it, unless the picture is there at once: then some measure it in the next line.
-    let is_there = found is .Some((url, _)) && p.loader.pictures.get_cloned(url) == .Some(.There)
+    let is_there = found is .Some((url, _)) && p.loader[0].pictures.get_cloned(url) == .Some(.There)
     if p.loader_parses || is_there || !p.dom.is_tag(n, .Img) {
-        p.loader.due.retain { x => x.0 != n }
+        p.loader[0].due.retain { x => x.0 != n }
         return p.choose_picture(n, anew)
     }
-    if p.loader.due.is_empty() { web.queue_pictures(mut p) }
+    if p.loader[0].due.is_empty() { web.queue_pictures(mut p) }
     // The text that stood in for it is gone already.
-    if !asks { p.show_nothing(n) } else if !p.images.drawn.contains(n.i) { p.await_picture(n, true) }
-    if p.loader.due.find_index({ x => x.0 == n }) is .Some(i) { p.loader.due[i].1 = p.loader.due[i].1 || anew } else { p.loader.due.push((n, anew)) }
+    if !asks { p.show_nothing(n) } else if !p.images[0].drawn.contains(n.i) { p.await_picture(n, true) }
+    if p.loader[0].due.find_index({ x => x.0 == n }) is .Some(i) { p.loader[0].due[i].1 = p.loader[0].due[i].1 || anew } else { p.loader[0].due.push((n, anew)) }
 }
 
 /// An element has no picture to show any more.
 fn Page.show_nothing(mut p: Page, n: dom.NodeId) {
     p.turn_from_picture(n, "")
-    p.loader.shown.insert(n.i, "")
+    p.loader[0].shown.insert(n.i, "")
     p.drop_picture(n)
     p.await_picture(n, false)
     p.leave_out(n, false)
@@ -308,32 +308,32 @@ fn Page.show_nothing(mut p: Page, n: dom.NodeId) {
 
 /// An element turns to another picture. Nobody asks any longer for the one that it had, unless another element or a style wants that, too: `site/js/holds/cuts.mjs` has when Chrome does so.
 priv fn Page.turn_from_picture(mut p: Page, n: dom.NodeId, to: str) {
-    let was = p.loader.shown.get_cloned(n.i) ?? return
-    if was == to || p.loader.pictures.get_cloned(was) != .Some(.Loading) { return }
+    let was = p.loader[0].shown.get_cloned(n.i) ?? return
+    if was == to || p.loader[0].pictures.get_cloned(was) != .Some(.Loading) { return }
     let is_wanted = p.css.styles_with(was).any({ x => x })
-    p.loader.shown.for_each { k, url => if k != n.i && url == was { is_wanted = true } }
-    let i = if is_wanted { return } else { p.loader.loads.find_index({ l => l.what is .Picture(url) && url == was }) ?? return }
-    if p.loader.loads.try_remove(i) is .Some(l) { p.out.push(.Abort(l.id)) }
-    p.loader.pictures.remove(was)
-    if p.images.coming.remove(was) {
-        p.images.forget(was)
+    p.loader[0].shown.for_each { k, url => if k != n.i && url == was { is_wanted = true } }
+    let i = if is_wanted { return } else { p.loader[0].loads.find_index({ l => l.what is .Picture(url) && url == was }) ?? return }
+    if p.loader[0].loads.try_remove(i) is .Some(l) { p.out.push(.Abort(l.id)) }
+    p.loader[0].pictures.remove(was)
+    if p.images[0].coming.remove(was) {
+        p.images[0].forget(was)
         p.drop_picture(n)
     }
 }
 
 /// The scripts that changed `<img>`s are through.
 pub fn Page.choose_pictures(mut p: Page) {
-    for (n, anew) in std.mem.take(mut p.loader.due) { if p.dom.is_element(n) { p.choose_picture(n, anew) } }
+    for (n, anew) in std.mem.take(mut p.loader[0].due) { if p.dom.is_element(n) { p.choose_picture(n, anew) } }
 }
 
 /// The view has another size, and an `<img>` with several files may show another one. Until that is there, and if it never comes,
 /// everything stays as it is.
 fn Page.turn_picture(mut p: Page, n: dom.NodeId) {
     if !p.uses_srcset(n) { return }
-    let shown = p.loader.shown.get_cloned(n.i) ?? return
-    if p.loader.is_aside(n) { return }
+    let shown = p.loader[0].shown.get_cloned(n.i) ?? return
+    if p.loader[0].is_aside(n) { return }
     let (url, density) = web.picture_source(mut p, n) ?? return
-    if p.loader.pictures.get_cloned(shown) == .Some(.Loading) {
+    if p.loader[0].pictures.get_cloned(shown) == .Some(.Loading) {
         // Nobody waits for the one that would be wrong now: tools/slow_pictures.mjs.
         if url != shown { p.choose_picture(n, false) }
         return
@@ -341,11 +341,11 @@ fn Page.turn_picture(mut p: Page, n: dom.NodeId) {
     if url != shown {
         match p.want_picture(url, p.manner_of(n), false) {
             .There => p.show_picture(n, url, density, false)
-            .Loading => { if !p.loader.turning.contains(n) { p.loader.turning.push(n) } }
+            .Loading => { if !p.loader[0].turning.contains(n) { p.loader[0].turning.push(n) } }
             .Broken | .LeftOut => {}
         }
-    } else if p.images.drawn.contains(n.i) && p.images.dots.get_cloned(n.i) != .Some(density) {
-        p.images.dots.insert(n.i, density)
+    } else if p.images[0].drawn.contains(n.i) && p.images[0].dots.get_cloned(n.i) != .Some(density) {
+        p.images[0].dots.insert(n.i, density)
         p.dom.touch_boxes(n)
         p.show_again()
     }
@@ -360,8 +360,8 @@ priv fn Page.asks_as(p: Page, n: dom.NodeId) -> Option<(RequestMode, Credentials
 fn Page.choose_picture(mut p: Page, n: dom.NodeId, anew: bool) {
     // Neither one that is lazy nor one that was holds up `load`.
     let is_lazy = p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy")
-    let holds = !is_lazy && !p.loader.is_aside(n)
-    p.loader.drop_lazy(n)
+    let holds = !is_lazy && !p.loader[0].is_aside(n)
+    p.loader[0].drop_lazy(n)
     let .Some((url, density)) = web.picture_source(mut p, n) else {
         p.show_nothing(n)
         if p.dom.has_attr(n, "src") && !p.is_embedded(n) { p.tell_picture(n, "error") }
@@ -369,29 +369,29 @@ fn Page.choose_picture(mut p: Page, n: dom.NodeId, anew: bool) {
     }
     if p.is_embedded(n) && !p.allows(PolicyAsk { directive: "object-src", address: p.upgraded(url), node: n }) { return p.turn_out(n, .Nothing) }
     // What is here already or comes for something else doesn't wait.
-    let is_due = match p.loader.pictures.get_cloned(url) { .Some(.There) => true, .Some(.Loading) => p.manner_of(n).mode != .Cors, _ => false }
+    let is_due = match p.loader[0].pictures.get_cloned(url) { .Some(.There) => true, .Some(.Loading) => p.manner_of(n).mode != .Cors, _ => false }
     if !is_due && is_lazy && !p.is_near(n) {
         p.put_aside(n, url)
         p.await_picture(n, true)
         return
     }
     // What failed gets another chance.
-    if anew && p.loader.pictures.get_cloned(url) == .Some(.Broken) { p.loader.pictures.remove(url) }
+    if anew && p.loader[0].pictures.get_cloned(url) == .Some(.Broken) { p.loader[0].pictures.remove(url) }
     p.show_picture(n, url, density, holds)
 }
 
 /// Notes whether an `<img>` waits for its picture. Until then it takes no room, and without any its text shows.
 fn Page.await_picture(mut p: Page, n: dom.NodeId, waits: bool) {
-    if waits == p.images.awaited.contains(n.i) { return }
-    if waits { let _ = p.images.awaited.insert(n.i) } else { let _ = p.images.awaited.remove(n.i) }
+    if waits == p.images[0].awaited.contains(n.i) { return }
+    if waits { let _ = p.images[0].awaited.insert(n.i) } else { let _ = p.images[0].awaited.remove(n.i) }
     p.dom.touch_boxes(n)
     p.show_again()
 }
 
 /// Notes whether what an element was to show was left out. A film can do without its poster.
 fn Page.leave_out(mut p: Page, n: dom.NodeId, on: bool) {
-    if on == p.images.left_out.contains(n.i) || on && p.dom.is_tag(n, .Video) { return }
-    if on { let _ = p.images.left_out.insert(n.i) } else { let _ = p.images.left_out.remove(n.i) }
+    if on == p.images[0].left_out.contains(n.i) || on && p.dom.is_tag(n, .Video) { return }
+    if on { let _ = p.images[0].left_out.insert(n.i) } else { let _ = p.images[0].left_out.remove(n.i) }
     p.dom.touch_boxes(n)
     p.show_again()
 }
@@ -399,19 +399,19 @@ fn Page.leave_out(mut p: Page, n: dom.NodeId, on: bool) {
 priv fn Page.show_picture(mut p: Page, n: dom.NodeId, url: str, density: f32, holds: bool) {
     p.turn_from_picture(n, url)
     // What fails at once is told below.
-    let _ = p.loader.shown.remove(n.i)
-    let state = p.want_picture(url, p.manner_of(n), holds && p.loader.stage != .Loaded)
-    p.loader.shown.insert(n.i, url.clone())
-    if p.asks_as(n) is .Some(how) { p.loader.asked_as.insert(n.i, how) }
+    let _ = p.loader[0].shown.remove(n.i)
+    let state = p.want_picture(url, p.manner_of(n), holds && p.loader[0].stage != .Loaded)
+    p.loader[0].shown.insert(n.i, url.clone())
+    if p.asks_as(n) is .Some(how) { p.loader[0].asked_as.insert(n.i, how) }
     // Another picture stays until this one is there.
-    let has_other = state == .Loading && p.images.drawn.contains(n.i)
+    let has_other = state == .Loading && p.images[0].drawn.contains(n.i)
     if !has_other { p.drop_picture(n) }
     p.await_picture(n, state == .Loading && !has_other)
     p.leave_out(n, state == .LeftOut)
     match state {
         .Loading => p.await_room(n, url)
         .There => {
-            p.images.late.remove(url)
+            p.images[0].late.remove(url)
             p.picture_ready(n, url, density)
         }
         .Broken | .LeftOut => p.tell_picture(n, "error")
@@ -423,13 +423,13 @@ priv fn Page.tell_picture(mut p: Page, n: dom.NodeId, type: str) {
     if type == "error" && p.is_embedded(n) { return p.turn_out(n, .Nothing) }
     if p.dom.is_tag(n, .Video) || is_use(p.dom, n) { return }
     // All of an XML file is there before its first script, and those that come later want to hear of it, too.
-    if p.loader.shape == .Xml && p.loader.stage is .Parsing | .Late { p.loader.told.push((n, type.clone())) } else { p.tell(n, type) }
+    if p.loader[0].shape == .Xml && p.loader[0].stage is .Parsing | .Late { p.loader[0].told.push((n, type.clone())) } else { p.tell(n, type) }
 }
 
 /// Takes the picture an element showed away.
 priv fn Page.drop_picture(mut p: Page, n: dom.NodeId) {
-    let had = p.images.nodes.remove(n.i).is_some()
-    if p.images.drawn.remove(n.i).is_some() || had {
+    let had = p.images[0].nodes.remove(n.i).is_some()
+    if p.images[0].drawn.remove(n.i).is_some() || had {
         p.dom.touch_boxes(n)
         p.show_again()
     }
@@ -441,10 +441,10 @@ fn Page.show_again(mut p: Page) { p.effect = .Layout }
 /// Asks for a picture unless that happened before. One that may only be shown comes again for whoever wants to read it.
 priv fn Page.want_picture(mut p: Page, url: str, how: Manner, holds: bool) -> PictureState {
     // One that may not be read is asked for again by those who want to.
-    if p.loader.pictures.get_cloned(url) is .Some(state) && !(state is .There && how.mode == .Cors && p.images.is_secret(url)) { return state }
-    p.loader.pictures.insert(url.clone(), .Loading)
+    if p.loader[0].pictures.get_cloned(url) is .Some(state) && !(state is .There && how.mode == .Cors && p.images[0].is_secret(url)) { return state }
+    p.loader[0].pictures.insert(url.clone(), .Loading)
     p.load(url, .Image, .Picture(url.clone()), Manner { holds, ..how }, "")
-    p.loader.pictures.get_cloned(url) ?? .Loading
+    p.loader[0].pictures.get_cloned(url) ?? .Loading
 }
 
 /// What another page here has read of a drawing that its address holds whole.
@@ -460,7 +460,7 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
     let type = essence(l.type())
     let secret = l.head is .Some(h) && h.visibility == .Opaque
     // How large it is since its head came.
-    let early: Option<(u32, u32)> = if p.images.coming.remove(address) && p.images.urls.get_view(address) is .Some(b) { .Some((b.width, b.height)) } else { .None }
+    let early: Option<(u32, u32)> = if p.images[0].coming.remove(address) && p.images[0].urls.get_view(address) is .Some(b) { .Some((b.width, b.height)) } else { .None }
     let (ok, is_placed) = (false, false)
     if l.problem.is_none() {
         let is_drawing = type == "image/svg+xml" || type == "" && looks_like_svg(l.data)
@@ -472,7 +472,7 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
             if read.is_none() {
                 p.near.begin_ground()
                 let source = htm.decode(l.data, charset_in(l.type()))
-                read = p.images.other_part(bare[..from], source, part)
+                read = p.images[0].other_part(bare[..from], source, part)
                 if read.is_none() { read = layout.Drawing.parse(source, mut p.fonts, part, p.css.still, p.near.ground[0]) }
             }
             if move read is .Some(d) {
@@ -480,13 +480,13 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
                 for (n, link) in d.links() { if inner_picture(mut p.fonts, link, 0, mut has_text) is .Some(b) { d.pictures.insert(n, b) } }
                 // Scripts draw it on a canvas right after its `load` event, and other drawings take its pixels once.
                 if has_text { p.ask_fonts() }
-                if has_text && !p.loader.fonts.is_empty() {
-                    p.loader.loads.push(Load { id: l.id, what: .Picture(address.clone()), asked: l.asked.clone(), url: l.url.clone(), head: l.head.clone(), data: l.data.clone(), problem: .None, holds: l.holds, lacks_letters: true })
+                if has_text && !p.loader[0].fonts.is_empty() {
+                    p.loader[0].loads.push(Load { id: l.id, what: .Picture(address.clone()), asked: l.asked.clone(), url: l.url.clone(), head: l.head.clone(), data: l.data.clone(), problem: .None, holds: l.holds, lacks_letters: true })
                     return
                 }
                 p.keep_drawing(address, d, has_text)
                 d.secret = secret
-                p.images.drawings.insert(address.clone(), d)
+                p.images[0].drawings.insert(address.clone(), d)
                 ok = true
             }
         } else {
@@ -496,7 +496,7 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
                 moves = book.moves()
                 // Agents want to see where things end up.
                 if p.css.still { book.finish(l.data, mut first) }
-                if moves { p.images.books.insert(address.clone(), book) }
+                if moves { p.images[0].books.insert(address.clone(), book) }
                 .Some(first)
             } else {
                 // Most pictures on long pages are never seen, so their size is enough for now.
@@ -506,29 +506,29 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
             if move shown is .Some(b) {
                 b.secret = secret
                 is_placed = early == .Some((b.width, b.height))
-                if early.is_some() { p.images.take_more(address, b, l.data, p.now) } else { p.images.take(address, b, l.data, p.now) }
-                if moves { p.images.stay(address) }
+                if early.is_some() { p.images[0].take_more(address, b, l.data, p.now) } else { p.images[0].take(address, b, l.data, p.now) }
+                if moves { p.images[0].stay(address) }
                 ok = true
             }
         }
     }
-    if early.is_some() && !ok { p.images.forget(address) }
-    p.images.grown += l.data.len() + address.len() * 4 + if p.images.drawings.contains(address) { l.data.len() * 8 + 20_000 } else { 0 }
+    if early.is_some() && !ok { p.images[0].forget(address) }
+    p.images[0].grown += l.data.len() + address.len() * 4 + if p.images[0].drawings.contains(address) { l.data.len() * 8 + 20_000 } else { 0 }
     // The collector lets go of elements that nobody has, and `forget_pictures` then of what only they showed.
-    if p.images.grown > MOST_PICTURES && p.vm.live_limit != 0 { p.vm.live_limit = 1 }
-    let is_there = ok || !p.images.at(address).is_missing()
+    if p.images[0].grown > MOST_PICTURES && p.vm.live_limit != 0 { p.vm.live_limit = 1 }
+    let is_there = ok || !p.images[0].at(address).is_missing()
     let is_left_out = l.problem == .Some(LEFT_OUT)
-    p.loader.pictures.insert(address.clone(), if is_there { .There } else if is_left_out { .LeftOut } else { .Broken })
+    p.loader[0].pictures.insert(address.clone(), if is_there { .There } else if is_left_out { .LeftOut } else { .Broken })
     let waiting = p.shown_by(address)
-    if ok && waiting.all({ n => p.dom.is_connected(n) && !p.images.drawn.contains(n.i) }) { p.images.late.insert(address.clone()) }
+    if ok && waiting.all({ n => p.dom.is_connected(n) && !p.images[0].drawn.contains(n.i) }) { p.images[0].late.insert(address.clone()) }
     for n in waiting {
         // It had it already, and only somebody else wanted to read it, or a camera sends another size now.
-        if early.is_none() && p.images.drawn.get_view(n.i) is .Some(shown) && shown == address {
+        if early.is_none() && p.images[0].drawn.get_view(n.i) is .Some(shown) && shown == address {
             p.dom.touch_boxes(n)
             continue
         }
         // Another element tried once more what this one gave up.
-        if !ok && !p.images.awaited.contains(n.i) && !p.images.drawn.contains(n.i) { continue }
+        if !ok && !p.images[0].awaited.contains(n.i) && !p.images[0].drawn.contains(n.i) { continue }
         p.await_picture(n, false)
         p.leave_out(n, is_left_out)
         // An `<object>` shows what is in it instead of what a server sends along with a 404.
@@ -544,19 +544,19 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
         // Whoever joined those who only show it, and wants to read it, waits for another one.
         if secret && p.manner_of(n).mode == .Cors { p.show_picture(n, address, density, true) } else { p.picture_ready(n, address, density, is_placed) }
     }
-    for n in std.mem.take(mut p.loader.turning) { p.turn_picture(n) }
+    for n in std.mem.take(mut p.loader[0].turning) { p.turn_picture(n) }
     // As in Chrome, those that nobody is near take what came for something else, and nothing moves for them later.
-    if ok { for (n, base, _) in [x.clone() for x in p.loader.lazy if x.2 == address] { if p.dom.kind(n) != .Free && p.manner_of(n).mode != .Cors { p.take_lazy(n, base) } } }
+    if ok { for (n, base, _) in [x.clone() for x in p.loader[0].lazy if x.2 == address] { if p.dom.kind(n) != .Free && p.manner_of(n).mode != .Cors { p.take_lazy(n, base) } } }
     if ok { p.reshape(address) }
     web.paint_again(mut p)
-    if !p.css.styles_with(address).is_empty() { p.screen.parts.pictures.push(address.clone()) }
+    if !p.css.styles_with(address).is_empty() { p.screen[0].parts.pictures.push(address.clone()) }
     p.show_again()
 }
 
 /// The elements that are to show what is at an address.
 fn Page.shown_by(p: Page, address: str) -> Vec<dom.NodeId> {
     let out: Vec<dom.NodeId> = []
-    p.loader.shown.for_each { n, shown => if shown == address { out.push(dom.NodeId { i: n }) } }
+    p.loader[0].shown.for_each { n, shown => if shown == address { out.push(dom.NodeId { i: n }) } }
     out
 }
 
@@ -582,14 +582,14 @@ priv fn looks_like_svg(data: Vec<u8>) -> bool {
 
 /// `is_placed`: it is as large as its head said, for those who had room for it since then.
 priv fn Page.picture_ready(mut p: Page, n: dom.NodeId, url: str, density: f32, is_placed: bool = false) {
-    let stays = is_placed && p.images.drawn.get_cloned(n.i) == .Some(url.clone()) && p.images.dots.get_cloned(n.i) == .Some(density)
-    p.images.drawn.insert(n.i, url.clone())
-    p.images.dots.insert(n.i, density)
+    let stays = is_placed && p.images[0].drawn.get_cloned(n.i) == .Some(url.clone()) && p.images[0].dots.get_cloned(n.i) == .Some(density)
+    p.images[0].drawn.insert(n.i, url.clone())
+    p.images[0].dots.insert(n.i, density)
     // Those in a drawing are drawn with it, from pixels.
     if p.dom.nodes[n.i].space == .Svg && !is_use(p.dom, n) {
-        let _ = p.images.wake(url)
-        if p.images.drawings.get_view(url) is .Some(d) { p.images.nodes.insert(n.i, d.pixels(mut p.fonts, 2.0)) }
-        if p.images.urls.get_view(url) is .Some(b) { p.images.nodes.insert(n.i, paint.Bitmap { density, file: 0, ..b.to_owned() }) }
+        let _ = p.images[0].wake(url)
+        if p.images[0].drawings.get_view(url) is .Some(d) { p.images[0].nodes.insert(n.i, d.pixels(mut p.fonts, 2.0)) }
+        if p.images[0].urls.get_view(url) is .Some(b) { p.images[0].nodes.insert(n.i, paint.Bitmap { density, file: 0, ..b.to_owned() }) }
     }
     if stays { p.note_node(n) } else {
         p.dom.touch_boxes(n)
@@ -603,19 +603,19 @@ const MOST_PICTURES: u64 = 64 * 1024 * 1024
 
 /// Lets go of the pictures that no element and no style shows any more. Whoever wants one again loads it again.
 fn Page.forget_pictures(mut p: Page) {
-    if p.images.grown <= MOST_PICTURES { return }
-    p.images.grown = 0
+    if p.images[0].grown <= MOST_PICTURES { return }
+    p.images[0].grown = 0
     let shown = p.css.shown_images()
-    p.loader.shown.for_each { _, url => { let _ = shown.insert(url.clone()) } }
-    p.images.drawn.for_each { _, url => { let _ = shown.insert(url.clone()) } }
-    for url in p.loader.pictures.keys() {
-        if shown.contains(url) || p.loader.pictures.get_cloned(url) == .Some(.Loading) { continue }
-        p.loader.pictures.remove(url)
-        p.images.forget(url)
+    p.loader[0].shown.for_each { _, url => { let _ = shown.insert(url.clone()) } }
+    p.images[0].drawn.for_each { _, url => { let _ = shown.insert(url.clone()) } }
+    for url in p.loader[0].pictures.keys() {
+        if shown.contains(url) || p.loader[0].pictures.get_cloned(url) == .Some(.Loading) { continue }
+        p.loader[0].pictures.remove(url)
+        p.images[0].forget(url)
         p.css.forget_image(url)
     }
     // What a camera sent last stays without being known.
-    for url in p.images.files.keys() { if !shown.contains(url) && !p.loader.pictures.contains(url) { p.images.forget(url) } }
+    for url in p.images[0].files.keys() { if !shown.contains(url) && !p.loader[0].pictures.contains(url) { p.images[0].forget(url) } }
 }
 
 /// Pixels that could be read from their files again may take so many bytes.
@@ -623,10 +623,10 @@ const MOST_PIXELS: u64 = 64 * 1024 * 1024
 
 /// Lets go of the pixels of pictures that nobody wanted for `ms` milliseconds, if they aren't near the view and all of them take much.
 fn Page.rest_pictures(mut p: Page, ms: f64) {
-    if p.images.awake() < MOST_PIXELS { return }
+    if p.images[0].awake() < MOST_PIXELS { return }
     let keep: Set<str> = Set.new()
-    for n in p.images.drawn.keys() { if ms > 0.0 && p.is_near(dom.NodeId { i: n }, true) && p.images.drawn.get_cloned(n) is .Some(url) { let _ = keep.insert(url) } }
-    p.images.rest(p.now - ms, keep)
+    for n in p.images[0].drawn.keys() { if ms > 0.0 && p.is_near(dom.NodeId { i: n }, true) && p.images[0].drawn.get_cloned(n) is .Some(url) { let _ = keep.insert(url) } }
+    p.images[0].rest(p.now - ms, keep)
 }
 
 /// A picture whose pixels another thread reads from its file, since that takes longer than there is time from one picture of the screen to the next.
@@ -657,20 +657,20 @@ pub fn Page.unpack_for(mut p: Page, id: u32, move file: Vec<u8>, how: web.Unpack
 
 /// Has another thread read a large picture, if there is one for that. Answers whether it does.
 priv fn Page.read_aside(mut p: Page, url: str) -> bool {
-    if p.images.called.contains(url) { return true }
-    if !p.near.has_hands || !p.images.is_large(url) { return false }
-    let stamp = if p.images.urls.get_view(url) is .Some(b) { b.stamp } else { 0 }
-    let file = p.images.files.get_cloned(url) ?? return false
-    p.images.called.insert(url.clone())
-    p.near.sleepers.push(Sleeper { realm: p.realm, url: url.clone(), stamp, file: move file, is_coming: p.images.coming.contains(url) })
+    if p.images[0].called.contains(url) { return true }
+    if !p.near.has_hands || !p.images[0].is_large(url) { return false }
+    let stamp = if p.images[0].urls.get_view(url) is .Some(b) { b.stamp } else { 0 }
+    let file = p.images[0].files.get_cloned(url) ?? return false
+    p.images[0].called.insert(url.clone())
+    p.near.sleepers.push(Sleeper { realm: p.realm, url: url.clone(), stamp, file: move file, is_coming: p.images[0].coming.contains(url) })
     true
 }
 
 /// Has the pixels of the files ready that a picture of the page drew. If that `can_wait`, large ones that came only now show once another thread has
 /// read them. Answers whether there is more to draw at once.
 fn Page.wake_drawn(mut p: Page, files: Vec<u32>, can_wait: bool) -> bool {
-    let news = p.images.wake_drawn(files, p.now, can_wait && p.near.has_hands && !p.hidden)
-    for url in p.images.missed.items() { let _ = p.read_aside(url) }
+    let news = p.images[0].wake_drawn(files, p.now, can_wait && p.near.has_hands && !p.hidden)
+    for url in p.images[0].missed.items() { let _ = p.read_aside(url) }
     news
 }
 
@@ -683,24 +683,24 @@ pub fn Page.woken(mut p: Page, move x: Woken) {
         web.take_unpacked(mut p, id, move y)
         return js.turn(mut p, 0)
     }
-    p.images.was_read(url, stamp, move read)
-    if p.images.missed.remove(url) { p.note_picture(url) }
+    p.images[0].was_read(url, stamp, move read)
+    if p.images[0].missed.remove(url) { p.note_picture(url) }
     js.turn(mut p, 0)
 }
 
 /// Reads the pixels of a picture that is near the view, so that nobody waits for it when it gets there. Answers whether there was one.
 fn Page.wake_ahead(mut p: Page) -> bool {
-    if !p.screen.looks_ahead { return false }
-    for n in p.images.drawn.keys() {
-        let url = p.images.drawn.get_cloned(n) ?? continue
-        if p.images.sleeps(url) && p.is_near(dom.NodeId { i: n }, true) && !p.read_aside(url) { return p.images.wake(url) }
+    if !p.screen[0].looks_ahead { return false }
+    for n in p.images[0].drawn.keys() {
+        let url = p.images[0].drawn.get_cloned(n) ?? continue
+        if p.images[0].sleeps(url) && p.is_near(dom.NodeId { i: n }, true) && !p.read_aside(url) { return p.images[0].wake(url) }
     }
-    p.screen.looks_ahead = false
+    p.screen[0].looks_ahead = false
     false
 }
 
 /// Has the pixels of what an `<img>` shows ready.
-pub fn Page.wake_picture(mut p: Page, n: dom.NodeId) { if p.images.drawn.get_cloned(n.i) is .Some(url) { let _ = p.images.wake(url) } }
+pub fn Page.wake_picture(mut p: Page, n: dom.NodeId) { if p.images[0].drawn.get_cloned(n.i) is .Some(url) { let _ = p.images[0].wake(url) } }
 
 /// The lines around whatever has its shape from this picture go another way now.
 priv fn Page.reshape(mut p: Page, address: str) {
@@ -717,13 +717,13 @@ fn Page.load_images(mut p: Page) {
 }
 
 fn Page.load_styled(mut p: Page) {
-    for url in p.css.images() { let _ = p.want_picture(url, Manner { by_style: true }, p.loader.stage != .Loaded) }
+    for url in p.css.images() { let _ = p.want_picture(url, Manner { by_style: true }, p.loader[0].stage != .Loaded) }
     // Lines go around what is in these, so layout has to see their pixels. An `<img>` with the same picture may have woken it already.
     for s in 0..p.css.shapes.len().to_u32() {
         let .Url(k) = p.css.shapes[s].outside_image else { continue }
-        if !p.images.may_sleep(p.css.strings[k]) || p.images.coming.contains(p.css.strings[k]) { continue }
-        let _ = p.images.wake(p.css.strings[k])
-        p.images.stay(p.css.strings[k])
+        if !p.images[0].may_sleep(p.css.strings[k]) || p.images[0].coming.contains(p.css.strings[k]) { continue }
+        let _ = p.images[0].wake(p.css.strings[k])
+        p.images[0].stay(p.css.strings[k])
         p.reshape(p.css.strings[k])
         p.show_again()
     }
@@ -732,15 +732,15 @@ fn Page.load_styled(mut p: Page) {
 /// Nobody is near `n` yet. Its address goes by the base that the document has now, whatever that is once somebody comes.
 fn Page.put_aside(mut p: Page, n: dom.NodeId, picture: str = "") {
     let base = web.base_address(p)
-    p.loader.lazy.push((n, base, picture.clone()))
+    p.loader[0].lazy.push((n, base, picture.clone()))
 }
 
 fn Page.load_lazy(mut p: Page) {
-    if p.loader.lazy.is_empty() { return }
+    if p.loader[0].lazy.is_empty() { return }
     // For a few of them nobody has to know where everything is.
-    let first = if p.loader.lazy.len() <= 1 + p.tree.boxes.len() / 128 { 0u64 } else {
+    let first = if p.loader[0].lazy.len() <= 1 + p.tree.boxes.len() / 128 { 0u64 } else {
         p.tree.arrange(p.dom, p.css)
-        p.loader.lazy.find_index({ x =>
+        p.loader[0].lazy.find_index({ x =>
             let n = x.0
             if p.dom.kind(n) == .Free { return false }
             if !p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy") { return true }
@@ -750,7 +750,7 @@ fn Page.load_lazy(mut p: Page) {
             p.near_view(p.tree.place_of(p.dom, p.css, b), false)
         }) ?? return
     }
-    for (n, base, _) in p.loader.lazy[first..].to_vec() {
+    for (n, base, _) in p.loader[0].lazy[first..].to_vec() {
         if p.dom.kind(n) == .Free || p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy") && !p.is_near(n) { continue }
         // Behind another tab only pictures come, for the one that is painted ahead.
         if p.rests() && !p.dom.is_tag(n, .Img) { continue }
@@ -760,17 +760,17 @@ fn Page.load_lazy(mut p: Page) {
 
 /// Those in an element, however far away it is: somebody wants a picture of it.
 fn Page.load_lazy_in(mut p: Page, root: dom.NodeId) {
-    for (n, base, _) in p.loader.lazy.clone() { if p.dom.kind(n) != .Free && p.dom.is_inside(n, root) { p.take_lazy(n, base) } }
+    for (n, base, _) in p.loader[0].lazy.clone() { if p.dom.kind(n) != .Free && p.dom.is_inside(n, root) { p.take_lazy(n, base) } }
 }
 
 /// Loads one of them.
 priv fn Page.take_lazy(mut p: Page, n: dom.NodeId, base: str) {
-    p.loader.drop_lazy(n)
+    p.loader[0].drop_lazy(n)
     if p.dom.nodes[n.i].tag is .Video | .Audio { web.film_near(mut p, n) }
-    p.loader.lazy_base = base.clone()
+    p.loader[0].lazy_base = base.clone()
     if p.dom.is_frame(n) { return p.took_frame(n, p.dom.is_connected(n)) }
     let found = if p.dom.is_tag(n, .Audio) { Option<(str, f32)>.None } else { web.picture_source(mut p, n) }
-    p.loader.lazy_base = ""
+    p.loader[0].lazy_base = ""
     if found is .Some((url, density)) { p.show_picture(n, url, density, false) }
 }
 
@@ -784,7 +784,7 @@ fn Page.is_near(p: Page, n: dom.NodeId, for_pixels: bool = false, within: f32 = 
 
 priv fn Page.near_view(p: Page, r: paint.Rect, for_pixels: bool, within: f32 = 1250.0) -> bool {
     // Paper needs every file, but the screen shouldn't read or keep the pixels of distant sheets.
-    if p.loader.shows_all && !for_pixels { return true }
+    if p.loader[0].shows_all && !for_pixels { return true }
     let (x, y) = web.page_scroll(p)
     let (left, top) = (r.x - x.to_f32(), r.y - y.to_f32())
     top + r.h > -within && top < p.view.height + within && left + r.w > -within && left < p.view.width + within
@@ -797,31 +797,31 @@ const LETTERS: u32 = 1 << 30
 
 /// Asks for the fonts that the last layout missed, or a script wants.
 pub fn Page.ask_fonts(mut p: Page) {
-    if p.loader.fonts.is_empty() {
-        p.screen.fonts_by = p.now + FONT_WAIT
-        p.screen.asks_fonts = true
+    if p.loader[0].fonts.is_empty() {
+        p.screen[0].fonts_by = p.now + FONT_WAIT
+        p.screen[0].asks_fonts = true
     }
     if p.fonts.wanted.any({ w => w.what is .Url(_) }) { web.font_came(mut p, .None) }
     for w in std.mem.take(mut p.fonts.wanted) {
         match w.what {
             .Url(urls) => p.load_font(w.id, urls.clone())
             .Family { name, weight, italic } => {
-                let _ = p.loader.fonts.insert(w.id)
+                let _ = p.loader[0].fonts.insert(w.id)
                 p.out.push(.Font { id: w.id, name: .Family { name: name.clone(), weight, italic } })
             }
             .Character { c, weight, italic, language, plain } => {
-                let _ = p.loader.fonts.insert(w.id)
+                let _ = p.loader[0].fonts.insert(w.id)
                 p.out.push(.Font { id: w.id, name: .Character { c, weight, italic, language, plain } })
             }
             .Letters => {
-                let _ = p.loader.fonts.insert(LETTERS | w.id)
+                let _ = p.loader[0].fonts.insert(LETTERS | w.id)
                 let (file, parts) = p.fonts.ask_letters(w.id)
                 p.out.push(.Letters { id: w.id, file, parts: move parts })
             }
         }
     }
     // Pictures that waited for letters get their turn once nothing is on its way.
-    while p.loader.fonts.is_empty() && p.loader.loads.find_index({ l => l.lacks_letters }) is .Some(i) { p.load_over(i) }
+    while p.loader[0].fonts.is_empty() && p.loader[0].loads.find_index({ l => l.lacks_letters }) is .Some(i) { p.load_over(i) }
 }
 
 priv fn Page.load_font(mut p: Page, id: u32, move urls: Vec<str>) {
@@ -832,9 +832,9 @@ priv fn Page.load_font(mut p: Page, id: u32, move urls: Vec<str>) {
         return
     }
     if url.starts_with(font.LOCAL) {
-        let _ = p.loader.fonts.insert(id)
+        let _ = p.loader[0].fonts.insert(id)
         let has_other = urls.any({ u => !u.starts_with(font.LOCAL) })
-        p.loader.locals.insert(id, move urls)
+        p.loader[0].locals.insert(id, move urls)
         p.out.push(.Font { id, name: .Exact { name: url[font.LOCAL.len()..].clone(), has_other } })
         return
     }
@@ -853,15 +853,15 @@ fn Page.font_came(mut p: Page, id: u32, others: Vec<str>, move data: Vec<u8>, at
 priv const ICON_SIZE: u64 = 32
 
 priv fn Page.note_icon(mut p: Page, url: str) {
-    if url == "" || p.loader.icon == url { return }
-    p.loader.icon = url.clone()
+    if url == "" || p.loader[0].icon == url { return }
+    p.loader[0].icon = url.clone()
     p.out.push(.Icon(url.clone()))
 }
 
 /// The icon that the document names now. Scripts put others there, with the number of new messages for one. It has enough pixels and not many more, and of several
 /// that fit it is the last one, as the standard says.
 fn Page.tell_icon(mut p: Page) {
-    if !std.mem.replace(mut p.loader.icon_is_due, false) { return }
+    if !std.mem.replace(mut p.loader[0].icon_is_due, false) { return }
     let head = p.dom.child_of_html(.Head)
     let n = if head.is_some() { p.dom.first_element(head) } else { dom.NONE }
     let (best, least) = ("", std.u64.MAX)
@@ -899,13 +899,13 @@ fn Page.took_meta(mut p: Page, n: dom.NodeId) {
     }
     // Only before there is a body. By then the parser may be through with all of it, and puts none of these into the head any more.
     if p.dom.attr_or_empty(n, "name").eq_ignore_ascii_case("responsive-embedded-sizing") && (if p.loader_parses { p.dom.is_tag(p.dom.nodes[n.i].parent, .Head) } else { p.dom.body().is_none() }) && p.shares_with(p.dom.attr_or_empty(n, "content")) {
-        p.loader.shares_size = true
+        p.loader[0].shares_size = true
     }
     if p.dom.attr_or_empty(n, "name").ascii_lower_str() == "referrer" {
         let word = p.dom.attr_or_empty(n, "content").trim().ascii_lower_str()
         let policy = match word { "never" => "no-referrer", "default" => "strict-origin-when-cross-origin", "always" => "unsafe-url", "origin-when-crossorigin" => "origin-when-cross-origin", _ => word }
         if policy != "" && REFERRER_POLICIES.any({ x => x == policy }) {
-            p.loader.policy = referrer_policy_in(policy)
+            p.loader[0].policy = referrer_policy_in(policy)
             p.out.push(.ReferrerPolicy(move policy))
         }
     }
@@ -924,7 +924,7 @@ fn Page.took_meta(mut p: Page, n: dom.NodeId) {
 
 /// Goes elsewhere by itself, as a page or its server says: `5; url=...`. The first one counts.
 fn Page.plan_refresh(mut p: Page, text: str) {
-    if p.loader.refresh.is_some() || p.opening.sandbox.is_some() && web.is_forbidden(p, "allow-scripts") { return }
+    if p.loader[0].refresh.is_some() || p.opening[0].sandbox.is_some() && web.is_forbidden(p, "allow-scripts") { return }
     let end = text.find_byte_from(0, { c => !(std.text.is_ascii_digit(c) || c == '.') }) ?? text.len()
     let .Some(seconds) = (try { .Some(std.num.parse_f64(text[..end])?) } catch { std.Malformed { .. } => .None }) else { return }
     let b: [u8] = text
@@ -939,8 +939,8 @@ fn Page.plan_refresh(mut p: Page, text: str) {
             break
         }
     }
-    let to = if rest == "" { p.opening.url.clone() } else if web.resolve(p, rest) is .Some(u) && u.scheme != "javascript" { u.text() } else { return }
-    p.loader.refresh = .Some((seconds * 1000.0 + if p.loader.stage == .Loaded { p.now } else { 0.0 }, move to))
+    let to = if rest == "" { p.opening[0].url.clone() } else if web.resolve(p, rest) is .Some(u) && u.scheme != "javascript" { u.text() } else { return }
+    p.loader[0].refresh = .Some((seconds * 1000.0 + if p.loader[0].stage == .Loaded { p.now } else { 0.0 }, move to))
 }
 
 /// Collects what `<meta name="color-scheme">` say. The first one that says something valid counts, so it goes last.
@@ -957,7 +957,7 @@ fn Page.note_schemes(mut p: Page) {
 
 /// Goes where `plan_refresh` wants it.
 fn Page.refresh(mut p: Page) -> bool {
-    let .Some((_, to)) = std.mem.replace(mut p.loader.refresh, .None) else { return false }
+    let .Some((_, to)) = std.mem.replace(mut p.loader[0].refresh, .None) else { return false }
     if web.resolve(p, to) is .Some(u) { let _ = web.navigate(mut p, u, true) }
     true
 }

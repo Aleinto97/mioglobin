@@ -175,7 +175,7 @@ test "all pages of a process make their frames together, step by step, from the 
     // The input gets the focus in the first frame, and what that does to another page still belongs to it.
     let first = lab("<script>var heard = [], go = () => { f.contentWindow.onresize = () => heard.push('resize'); requestAnimationFrame(() => { heard.push('frame'); requestAnimationFrame(() => heard.push('next')) }); f.style.width = '600px'; f.contentDocument.body.offsetWidth; heard.push('focus') }</script><iframe id=f></iframe><input autofocus onfocus='go()'>")
     first.is_near = true
-    first.p.screen.picture = .None
+    first.p.screen[0].picture = .None
     first.run(1000.0)
     assert first.eval("heard.join()") == "\"focus,resize,frame,next\""
     let l = lab("<iframe id=f srcdoc='<p>x'></iframe><iframe id=g srcdoc='<p>y'></iframe><script>var heard = [], go = () => { f.contentWindow.onresize = () => heard.push('resize'); requestAnimationFrame(() => { heard.push('frame'); requestAnimationFrame(() => heard.push('next')) }); f.style.width = '600px'; f.contentDocument.body.offsetWidth; heard.push('focus') }</script><input autofocus onfocus='go()'>")
@@ -1599,7 +1599,7 @@ test "a tab that a script opened has the name that it gave itself, and is there 
     l.is_near = true
     l.run(1000.0)
     assert l.checks([("var w = open('/two.html', 'a'); 'opened'", "opened"), ("w.name = 'b'; [open('', 'b') === w, w.closed, w.answer].join()", "true,false,7")]) == ""
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     assert l.eval("w.close(); w.closed") == "true"
     l.p.hear(.WindowGone(id), l.now)
     assert l.checks([("[w.closed, w.answer, w.document.title, w.opener].join()", "true,7,two,")]) == ""
@@ -1719,7 +1719,7 @@ test "what one window posts to another keeps its class, and nothing else goes al
 test "the page a popup waits with goes when its first document lands in another process" {
     let l = lab_of([("https://a.example/", "<script>var w = open('/x')</script>")], Opening { may_open: true, ..Opening.blank() })
     l.run(100.0)
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     let realm = l.p.near_tab(0, id) ?? 99
     assert realm == 1 && l.p.near.page_away(realm) is .Some(_) && l.eval("w.document.URL") == "\"about:blank\""
     l.p.hear(.WindowAt { id, url: "" }, l.now)
@@ -1727,14 +1727,14 @@ test "the page a popup waits with goes when its first document lands in another 
     // The same when the first document is of this origin but got a process of its own.
     let other = lab_of([("https://a.example/", "<script>var w = open('/x')</script>")], Opening { may_open: true, ..Opening.blank() })
     other.run(100.0)
-    let other_id = other.p.web.api.windows[0].id
+    let other_id = other.p.web.api[0].windows[0].id
     let other_realm = other.p.near_tab(0, other_id) ?? 99
     other.p.hear(.WindowAt { id: other_id, url: "https://a.example/next" }, other.now)
     assert other.eval("typeof w.document") == "\"undefined\"" && other.p.near_tab(0, other_id) is .None && other.p.near.page_away(other_realm) is .None
     // And when COOP cuts the opener before its first document arrives.
     let cut = lab_of([("https://a.example/", "<script>var w = open('/x')</script>")], Opening { may_open: true, ..Opening.blank() })
     cut.run(100.0)
-    let cut_id = cut.p.web.api.windows[0].id
+    let cut_id = cut.p.web.api[0].windows[0].id
     let cut_realm = cut.p.near_tab(0, cut_id) ?? 99
     cut.p.hear(.WindowGone(cut_id), cut.now)
     assert cut.eval("w.closed") == "true" && cut.p.near_tab(0, cut_id) is .None && cut.p.near.page_away(cut_realm) is .None
@@ -1743,22 +1743,22 @@ test "the page a popup waits with goes when its first document lands in another 
 test "a window that showed something while it was empty shows the page that comes, too" {
     let l = lab_of([("https://a.example/", "<script>var w = open('about:blank', 'pay')</script>")], Opening { may_open: true, ..Opening.blank() })
     l.run(100.0)
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     let realm = l.p.near_tab(0, id) ?? 99
     let i = l.p.near.page_away(realm) ?? 99
     // A spinner turns there, and its last picture is on the way.
-    l.p.near.away[i].screen.is_answered = true
-    l.p.near.away[i].screen.waits = true
-    l.p.near.away[i].screen.owed = 1
+    l.p.near.away[i].screen[0].is_answered = true
+    l.p.near.away[i].screen[0].waits = true
+    l.p.near.away[i].screen[0].owed = 1
     l.p.hear(.For(50), l.now)
     l.p.hear(.Start { view: LAB_VIEW, seed: [4, 5, 6], picture: .Frames, around: .Some((0, id)) }, l.now)
-    assert l.p.near.number_of(realm) == 50 && !l.p.near.away[i].screen.waits && l.p.near.away[i].screen.owed == 0 && l.p.near.away[i].screen.whole
+    assert l.p.near.number_of(realm) == 50 && !l.p.near.away[i].screen[0].waits && l.p.near.away[i].screen[0].owed == 0 && l.p.near.away[i].screen[0].whole
 }
 
 test "a window that a script opened goes on with the next page of its opener" {
     let l = lab_of([("https://a.example/", "<script>var w = open('about:blank', 'pick')</script>")], Opening { may_open: true, ..Opening.blank() })
     l.run(100.0)
-    let realm = l.p.near_tab(0, l.p.web.api.windows[0].id) ?? 99
+    let realm = l.p.near_tab(0, l.p.web.api[0].windows[0].id) ?? 99
     assert l.p.near_tab(realm, OPENER) == .Some(0)
     let number = l.p.near.number_of(realm)
     assert l.eval("w.eval('var kept = opener; kept === opener && !kept.closed')") == "true"
@@ -1780,7 +1780,7 @@ test "a window that a script opened goes on with the next page of its opener" {
 test "the page in a window that a script opened hears that this closes" {
     let l = lab_of([("https://a.example/", "<script>var heard = [], w = open('about:blank'); w.addEventListener('pagehide', () => heard.push('pagehide'))</script>")], Opening { may_open: true, ..Opening.blank() })
     l.run(100.0)
-    let id = l.p.web.api.windows[0].id
+    let id = l.p.web.api[0].windows[0].id
     l.p.hear(.WindowGone(id), l.now)
     assert l.eval("[heard, w.closed].join()") == "\"pagehide,true\""
 }
@@ -1902,7 +1902,7 @@ test "programs of a page and its Worker share a memory, and wait for each other 
         // One that is made now is where other threads can reach it from the start, if there is room.
         ("const late = new WebAssembly.Memory({ initial: 2, maximum: 3, shared: true }), own = new WebAssembly.Instance(module, { env: { memory: late, ask: at => at } }).exports; own.add(8, 3); [late.buffer.byteLength, new Int32Array(late.buffer)[2], own.grow(1), own.grow(1), late.buffer.byteLength, failure(() => new WebAssembly.Memory({ initial: 4096, maximum: 4096, shared: true }))].join()", "131072,3,2,-1,196608,WebAssembly.Memory(): could not allocate memory"),
     ]) == ""
-    assert l.p.web.api.wasm.store.modules.len() == 1
+    assert l.p.web.api[0].wasm.store.modules.len() == 1
 }
 
 test "a document in a frame begins with the size that the frame has by then" {
@@ -1928,7 +1928,7 @@ test "a frame that knew its size before the page around it has all of its pictur
     l.p.children.all[0].view = View { height: 150.0, ..now }
     l.p.fit_frames()
     l.run(1000.0)
-    let b = l.p.images.nodes.get_cloned(l.p.children.all[0].node.i) ?? paint.Bitmap.default()
+    let b = l.p.images[0].nodes.get_cloned(l.p.children.all[0].node.i) ?? paint.Bitmap.default()
     assert (b.width, b.height) == (310, 180) && b.pixels.any({ c => c == 0xFF00_0000 }) && l.wrong_pixels() == 0
 }
 

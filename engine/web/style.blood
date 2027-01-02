@@ -133,7 +133,7 @@ priv fn put_declarations(mut p: page.Page, x: Styled, move all: Vec<Declared>, m
 /// The kind of rule that it is about, if it is about one.
 priv fn rule_kind(p: page.Page, x: Styled) -> Option<css.RuleKind> {
     let .Rule { sheet, rule } = x else { return .None }
-    .Some(p.css.cascade[0].sheets[p.web.sheets.known.get_cloned(sheet)?].rules[rule].kind)
+    .Some(p.css.cascade[0].sheets[p.web.sheets[0].known.get_cloned(sheet)?].rules[rule].kind)
 }
 
 /// Whether `name` is a descriptor in there and no property: all in `@font-face`, and what `@page` says about the paper.
@@ -500,7 +500,7 @@ priv fn computed_value(mut p: page.Page, n: dom.NodeId, which: Which, prop: css.
     let is_drawing = which.pseudo == .None && p.dom.nodes[n.i].space == .Svg && !p.dom.is_tag(n, .Svg)
     if is_size && is_drawing {
         p.update_layout()
-        if svg_part_of(p, n) is .Some((part, _)) && part.size(p.dom, p.css, p.images.nodes) is .Some((width, height)) { return css.px_text(if prop == .Width { width } else { height }) }
+        if svg_part_of(p, n) is .Some((part, _)) && part.size(p.dom, p.css, p.images[0].nodes) is .Some((width, height)) { return css.px_text(if prop == .Width { width } else { height }) }
     }
     if is_drawing && p.dom.shown(n, looks_by(p.dom, n, prop)) is .Some(text) {
         let own = text.to_owned()

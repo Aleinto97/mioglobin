@@ -453,7 +453,7 @@ priv fn is_said(text: str, list: str) -> bool {
 priv fn Page.is_about_cookies(p: Page, n: dom.NodeId) -> bool {
     let at = p.outside(n)
     for _ in 0..20 {
-        if at.is_none() || p.dom.is_tag(at, .Body) && p.opening.kind != .Frame { return false }
+        if at.is_none() || p.dom.is_tag(at, .Body) && p.opening[0].kind != .Frame { return false }
         let text = p.dom.text_content(at)
         if text.len() > 20_000 { return false }
         if ["cookie", "Cookie", "COOKIE", "traccia", "tracking", "クッキー"].any({ x => text.contains(x) }) { return true }

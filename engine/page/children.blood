@@ -130,7 +130,7 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
     let had = p.children.place_of(n)
     let wanted: Option<(str, Option<Made>)> = if on { p.frame_source(n) } else { .None }
     // Scripts may run from here on.
-    p.loader.lazy_base = ""
+    p.loader[0].lazy_base = ""
     let rules: Vec<SourceRule> = []
     if wanted is .Some((address, _)) && !address.starts_with("about:") {
         let ask = PolicyAsk { directive: if p.dom.is_tag(n, .Iframe) || p.dom.is_tag(n, .Frame) { "frame-src" } else { "object-src" }, address: p.upgraded(address), node: n }
@@ -151,18 +151,18 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
             }
             return
         }
-        let is_first = p.loader.links.get_cloned(n.i).is_none() && !(had is .Some(i) && p.children.all[i].key != "")
+        let is_first = p.loader[0].links.get_cloned(n.i).is_none() && !(had is .Some(i) && p.children.all[i].key != "")
         // An empty page that a script asked for stays until the frame goes to another one: `Page.near_frame`.
         if had is .Some(i) && !(on && (is_first || runs) && p.children.all[i].key == "") { p.end_child(p.children.all[i].id) }
         // Test suites know of every frame.
         if on && web.is_followed(p) { let _ = p.frame_for(n) }
         if !on {
-            let _ = p.loader.links.remove(n.i)
+            let _ = p.loader[0].links.remove(n.i)
             // The empty page that it went to last may not have said so yet.
             web.call_off(mut p, n, "load")
             return
         }
-        p.loader.links.insert(n.i, "frame")
+        p.loader[0].links.insert(n.i, "frame")
         if runs && to is .Some(u) && p.near_frame(n) is .Some(realm) {
             let home = p.realm
             js.turn(mut p, realm)
@@ -181,7 +181,7 @@ fn Page.took_frame(mut p: Page, n: dom.NodeId, on: bool) {
     let base = if source.is_some() { web.base_address(p) } else { "" }
     let key = address.clone()
     let sandbox = p.sandbox_of(n)
-    p.loader.drop_lazy(n)
+    p.loader[0].drop_lazy(n)
     // What is there stays until somebody is near.
     if p.dom.attr_or_empty(n, "loading").eq_ignore_ascii_case("lazy") && !p.is_near(n) {
         p.put_aside(n)
@@ -256,7 +256,7 @@ priv fn Page.frame_source(mut p: Page, n: dom.NodeId) -> Option<(str, Option<Mad
     let u = web.resolve(p, address)?
     match u.scheme {
         // Behind this one is what the browser has: the panel of a plugin. It gives that to its own interface alone.
-        "about" if p.opening.trusted && u.path.starts_with("panel/") => .Some((u.text(), .None))
+        "about" if p.opening[0].trusted && u.path.starts_with("panel/") => .Some((u.text(), .None))
         "about" | "javascript" => .None
         "data" => {
             let made = p.own_made(u)?
@@ -299,7 +299,7 @@ pub fn Page.end_child(mut p: Page, id: u32) {
     if n.is_none() { return }
     web.forget_frame(mut p, id)
     p.forget_size(n)
-    if p.images.nodes.remove(n.i).is_some() {
+    if p.images[0].nodes.remove(n.i).is_some() {
         p.dom.touch_boxes(n)
         p.show_again()
     }
@@ -466,12 +466,12 @@ pub fn Page.mind_cover(mut p: Page) {
         js.turn(mut p, home)
         p.mind_cover()
         js.turn(mut p, own)
-    } else if p.opening.kind == .Frame { p.out.push(.MindsCover) }
+    } else if p.opening[0].kind == .Frame { p.out.push(.MindsCover) }
 }
 
 /// Something else of this page is in the window by now: its observers of that look again, and so do its frames.
 fn Page.look_again(mut p: Page) {
-    if !p.web.hooks[web.Hook.index(.LaidOut)].is_undefined() { p.web.api.wakes = true }
+    if !p.web.hooks[web.Hook.index(.LaidOut)].is_undefined() { p.web.api[0].wakes = true }
     if p.is_laid_out() { p.tell_in_view() }
 }
 
@@ -505,7 +505,7 @@ fn Page.child_picture(mut p: Page, id: u32, x: u32, y: u32, width: u32, height: 
     let (n, view) = (p.children.all[i].node, p.children.all[i].view)
     if n.is_none() || pixels.len() != width.to_u64() * height.to_u64() { return }
     let (w, h) = pixels_of(view)
-    let b = p.images.nodes.remove(n.i) ?? paint.Bitmap { width: 0, height: 0, pixels: [], opaque: false }
+    let b = p.images[0].nodes.remove(n.i) ?? paint.Bitmap { width: 0, height: 0, pixels: [], opaque: false }
     if (x, y, width, height) == (0, 0, w, h) { b = paint.Bitmap { width, height, pixels: move pixels, opaque: false } } else {
         // It has another size now, and may not have heard of that when it painted this. All of it comes soon, and until then the last one stays.
         if b.width != w || b.height != h { b = b.sized(w, h) }
@@ -521,7 +521,7 @@ fn Page.child_picture(mut p: Page, id: u32, x: u32, y: u32, width: u32, height: 
     b.left = p.children.all[i].left
     b.top = p.children.all[i].top
     p.look_through(i, mut b, [paint.Area { x0: x.to_i32(), y0: y.to_i32(), x1: (x + width).to_i32(), y1: (y + height).to_i32() }])
-    p.images.nodes.insert(n.i, move b)
+    p.images[0].nodes.insert(n.i, move b)
     p.note_patch(id, paint.Rect { x: x.to_f32(), y: y.to_f32(), w: width.to_f32(), h: height.to_f32() })
 }
 
@@ -540,10 +540,10 @@ fn Page.hole_of(p: Page, id: u32) -> u64 { if p.children.place_by(id) is .Some(i
 /// For paper a frame has more pixels than the page has on the screen, where that is again by now.
 fn Page.density_of(p: Page, i: u64) -> f32 { p.children.all[i].view.scale / if p.tree.boxes.is_empty() { 1.0 } else { p.css.style(p.children.all[i].node).zoom } }
 
-fn Page.has_picture_of(p: Page, id: u32, width: u32, height: u32) -> bool { p.node_of_child(id) is .Some(n) && p.images.nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (width, height) && b.order == 0 }
+fn Page.has_picture_of(p: Page, id: u32, width: u32, height: u32) -> bool { p.node_of_child(id) is .Some(n) && p.images[0].nodes.get_view(n.i) is .Some(b) && (b.width, b.height) == (width, height) && b.order == 0 }
 
 /// The picture of a frame that lives here, for that to paint on: `Page.picture_around`.
-fn Page.lend_picture(mut p: Page, id: u32) -> Option<paint.Bitmap> { p.images.nodes.remove(p.node_of_child(id)?.i) }
+fn Page.lend_picture(mut p: Page, id: u32) -> Option<paint.Bitmap> { p.images[0].nodes.remove(p.node_of_child(id)?.i) }
 
 /// Takes it back. These parts are new.
 fn Page.keep_picture(mut p: Page, id: u32, move b: paint.Bitmap, parts: Vec<paint.Area>) {
@@ -552,7 +552,7 @@ fn Page.keep_picture(mut p: Page, id: u32, move b: paint.Bitmap, parts: Vec<pain
     b.left = p.children.all[i].left
     b.top = p.children.all[i].top
     p.look_through(i, mut b, parts)
-    p.images.nodes.insert(p.children.all[i].node.i, move b)
+    p.images[0].nodes.insert(p.children.all[i].node.i, move b)
     for a in parts { p.note_patch(id, a.rect()) }
 }
 
@@ -563,7 +563,7 @@ fn Page.child_shift(mut p: Page, id: u32, x: i32, y: i32, but: Vec<Patch>, pane:
     let (left, top) = pane ?? was
     p.children.all[i].left = left
     p.children.all[i].top = top
-    let b = p.images.nodes.remove(n.i) ?? return
+    let b = p.images[0].nodes.remove(n.i) ?? return
     b.left = left
     b.top = top
     if pane.is_some() && (x, y) == (0, 0) {
@@ -572,14 +572,14 @@ fn Page.child_shift(mut p: Page, id: u32, x: i32, y: i32, but: Vec<Patch>, pane:
     }
     b.shift(x, y, [a.area() for a in but])
     let (width, height) = (b.width.to_f32(), b.height.to_f32())
-    p.images.nodes.insert(n.i, move b)
+    p.images[0].nodes.insert(n.i, move b)
     // All of it is where it was on the screen, if the frame didn't scroll.
     if pane.is_some() && (x, y) != (0, 0) && (x.to_i64() + left.to_i64(), y.to_i64() + top.to_i64()) == (was.0.to_i64(), was.1.to_i64()) { return }
     // What this page hasn't painted yet of what was new before would have to move, too.
-    if pane.is_none() && p.screen.parts.slid.is_none() && !p.screen.parts.frames.any({ f => f.0 == id }) {
-        p.screen.parts.slid = .Some(FrameSlid { id, x, y, but: [Patch { x: a.x + left, y: a.y + top, ..a } for a in but] })
+    if pane.is_none() && p.screen[0].parts.slid.is_none() && !p.screen[0].parts.frames.any({ f => f.0 == id }) {
+        p.screen[0].parts.slid = .Some(FrameSlid { id, x, y, but: [Patch { x: a.x + left, y: a.y + top, ..a } for a in but] })
     } else {
-        if p.screen.parts.slid is .Some(s) && s.id == id { p.screen.parts.slid = .None }
+        if p.screen[0].parts.slid is .Some(s) && s.id == id { p.screen[0].parts.slid = .None }
         p.note_patch(id, paint.Rect { x: 0.0, y: 0.0, w: width, h: height })
     }
 }
@@ -588,7 +588,7 @@ fn Page.child_shift(mut p: Page, id: u32, x: i32, y: i32, but: Vec<Patch>, pane:
 fn Page.child_drawn(mut p: Page, id: u32, width: f32, height: f32, ratio: f32) {
     let n = p.node_of_child(id) ?? return
     if ratio < 0.0 { return p.forget_size(n) }
-    p.images.frames.insert(n.i, layout.Natural { width: side(width), height: side(height), ratio: side(ratio) })
+    p.images[0].frames.insert(n.i, layout.Natural { width: side(width), height: side(height), ratio: side(ratio) })
     p.dom.touch_boxes(n)
     p.show_again()
 }
@@ -596,17 +596,17 @@ fn Page.child_drawn(mut p: Page, id: u32, width: f32, height: f32, ratio: f32) {
 /// Tells the page around this frame how large all that is in here is, if the document lets it know, so that the element can be as large. If not, it takes
 /// back what the last document there said.
 pub fn Page.tell_size(mut p: Page) {
-    if p.view.gone || p.awaits_fonts() || !std.mem.replace(mut p.loader.tells_size, false) { return }
+    if p.view.gone || p.awaits_fonts() || !std.mem.replace(mut p.loader[0].tells_size, false) { return }
     if p.view.fills && layout.svg_page_size(p.dom).is_some() { return }
-    if !p.loader.shares_size {
+    if !p.loader[0].shares_size {
         if p.view.follows_width || p.view.follows_height { p.out.push(.Drawn { width: 0.0, height: 0.0, ratio: -1.0 }) }
         return
     }
     p.update_layout()
     let (room, size) = (p.phone.room, p.tree.own)
-    if p.loader.first_room == (0.0, 0.0) { p.loader.first_room = room }
+    if p.loader[0].first_room == (0.0, 0.0) { p.loader[0].first_room = room }
     // Where the window follows the page, this goes by how large it was at first. A `100vh` in there would never get smaller again.
-    let own = (if p.view.follows_width { p.loader.first_room.0 } else { room.0 }, if p.view.follows_height { p.loader.first_room.1 } else { room.1 })
+    let own = (if p.view.follows_width { p.loader[0].first_room.0 } else { room.0 }, if p.view.follows_height { p.loader[0].first_room.1 } else { room.1 })
     if own != room {
         p.take_room(own)
         p.update_layout()
@@ -626,9 +626,9 @@ priv fn Page.take_room(mut p: Page, room: (f32, f32)) {
 /// Whether the page around this frame may know how large it is, by the `content` of a `<meta name=responsive-embedded-sizing>`. That is a list as in
 /// `frame-ancestors`.
 fn Page.shares_with(p: Page, content: str) -> bool {
-    if !content.starts_with("allow-origins=") || p.opening.kind != .Frame || p.opening.ancestors.is_empty() { return false }
+    if !content.starts_with("allow-origins=") || p.opening[0].kind != .Frame || p.opening[0].ancestors.is_empty() { return false }
     let rule = SourceRule { origin: web.page_origin(p), sources: content[14..].split_whitespace() }
-    rule.sources.contains("*") || (try url.parse(p.opening.ancestors[0], .None)) is .Ok(u) && rule.allows(u)
+    rule.sources.contains("*") || (try url.parse(p.opening[0].ancestors[0], .None)) is .Ok(u) && rule.allows(u)
 }
 
 /// Another process may say anything, even what isn't a number.
@@ -636,7 +636,7 @@ priv fn side(x: f32) -> f32 { if x > 0.0 { x.min(100000.0) } else { 0.0 } }
 
 /// The drawing in it is gone, or another document comes.
 priv fn Page.forget_size(mut p: Page, n: dom.NodeId) {
-    if p.images.frames.remove(n.i).is_none() { return }
+    if p.images[0].frames.remove(n.i).is_none() { return }
     p.dom.touch_boxes(n)
     p.show_again()
 }
@@ -647,7 +647,7 @@ fn Page.is_embedded(p: Page, n: dom.NodeId) -> bool { p.dom.is_tag(n, .Object) |
 fn Page.turn_out(mut p: Page, n: dom.NodeId, to: dom.Embedded) {
     p.dom.turned_out.insert(n.i, to)
     if p.frame_in(n) is .Some(id) { p.end_child(id) }
-    let _ = p.loader.shown.remove(n.i)
+    let _ = p.loader[0].shown.remove(n.i)
     p.dom.touch_boxes(n)
     p.show_again()
     if to == .Document { return p.took_frame(n, p.dom.is_frame(n)) }
@@ -676,7 +676,7 @@ pub fn Page.holds_around(mut p: Page) -> bool {
 pub fn Page.loads_around(mut p: Page, fires: bool) {
     let (home, id) = p.around ?? return
     if p.is_stopgap() || !p.near.seats[home].held { return }
-    let (own, is_missing) = (p.realm, p.loader.is_missing)
+    let (own, is_missing) = (p.realm, p.loader[0].is_missing)
     js.turn(mut p, home)
     p.child_loaded(id, fires, is_missing)
     js.turn(mut p, own)
@@ -693,8 +693,8 @@ fn Page.child_loaded(mut p: Page, id: u32, fires: bool = true, is_missing: bool 
     if p.dom.focus == p.children.all[i].node && p.focused { p.out.push(.ChildInput { id, input: In.packed(.Focused(true)) }) }
     // So was the mouse.
     p.children.all[i].mouse = .None
-    let (over, x, y) = (p.dom.hover, p.web.input.x, p.web.input.y)
-    if p.web.input.inside && over == p.children.all[i].node { web.rest_in_frame(mut p, over, x, y) }
+    let (over, x, y) = (p.dom.hover, p.web.input[0].x, p.web.input[0].y)
+    if p.web.input[0].inside && over == p.children.all[i].node { web.rest_in_frame(mut p, over, x, y) }
     if fires && !(is_missing && p.is_embedded(p.children.all[i].node)) { p.tell_first(p.children.all[i].node, "load") }
 }
 

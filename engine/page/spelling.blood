@@ -32,7 +32,7 @@ fn Page.note_typing(mut p: Page, m: In) {
     }
     p.spelling.is_typing = true
     let n = web.spelled_field(p)
-    if p.screen.picture == .None || n.is_none() || p.spelling.fields.contains(n) { return }
+    if p.screen[0].picture == .None || n.is_none() || p.spelling.fields.contains(n) { return }
     if p.spelling.fields.len() >= MOST_FIELDS { let _ = p.spelling.fields.try_remove(0) }
     p.spelling.fields.push(n)
 }
@@ -41,7 +41,7 @@ fn Page.note_typing(mut p: Page, m: In) {
 fn Page.hear_spelled(mut p: Page, words: [(str, bool)]) {
     for (word, right) in words { p.spelling.known.insert(word.clone(), .Some(right)) }
     p.spelling.version += 1
-    p.screen.changed = true
+    p.screen[0].changed = true
 }
 
 /// Finds what is wrong in these fields, and asks about what nobody knows yet. The layout has to be up to date.

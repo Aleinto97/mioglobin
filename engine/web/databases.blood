@@ -31,7 +31,7 @@ priv fn db_help(mut p: page.Page, f: DbHelper, a: js.Args) -> js.Value fails { j
             return key_value(mut p, units)
         }
         .DbTake => {
-            p.web.api.awaited += 1
+            p.web.api[0].awaited += 1
             let seen = js.to_number(mut p, p.vm.arg(a, 1))?
             p.out.push(.DbTake { name: whole_arg(mut p, a, 0)?, seen: seen.to_u64() })
         }
@@ -54,7 +54,7 @@ priv fn db_help(mut p: page.Page, f: DbHelper, a: js.Args) -> js.Value fails { j
         }
         .DbOpened => p.out.push(.DbOpened { name: whole_arg(mut p, a, 0)?, on: p.vm.to_bool(p.vm.arg(a, 1)) })
         .DbList => {
-            p.web.api.awaited += 1
+            p.web.api[0].awaited += 1
             let id = p.take_id()
             p.out.push(.DbList(id))
             return js.Value.int(id.to_u64())
@@ -78,7 +78,7 @@ priv fn hear_database(mut p: page.Page, m: page.In) -> Option<js.Outcome> {
             ("records", name.clone())
         }
         .DbYours { name, count, version, schema, room, shared } => {
-            p.web.api.awaited = p.web.api.awaited.saturating_sub(1)
+            p.web.api[0].awaited = p.web.api[0].awaited.saturating_sub(1)
             let shape = if schema is .Some(bytes) { new_bytes(mut p, bytes.clone()) } else { js.UNDEFINED }
             all = [js.Value.num(count.to_f64()), js.Value.num(version.to_f64()), shape, js.Value.num(room.to_f64()), js.Value.bool(shared)]
             ("yours", name.clone())
@@ -93,7 +93,7 @@ priv fn hear_database(mut p: page.Page, m: page.In) -> Option<js.Outcome> {
             ("cleared", name.clone())
         }
         .DbNames { id, all: names, used } => {
-            p.web.api.awaited = p.web.api.awaited.saturating_sub(1)
+            p.web.api[0].awaited = p.web.api[0].awaited.saturating_sub(1)
             let list: Vec<js.Value> = []
             for (name, version) in names {
                 list.push(whole_value(mut p, name.clone()))

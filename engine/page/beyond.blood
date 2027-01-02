@@ -224,11 +224,11 @@ fn Page.spare(p: Page) -> u32 { if p.realm == 0 { p.near.spare } else { 0 } }
 /// copies of all that memory, so there is no such room before that, and none after it, and one for no more than another view until the first turn.
 priv fn Page.wanted_spare(p: Page) -> u32 {
     let ms = if p.near.wants_spare > 0 { LETS_GO } else { GOES_ON }
-    if p.realm != 0 || p.opening.kind != .Page || p.screen.picture != .Frames || p.is_unseen() { return 0 }
+    if p.realm != 0 || p.opening[0].kind != .Page || p.screen[0].picture != .Frames || p.is_unseen() { return 0 }
     if p.has_film_below() { return p.near.wants_spare }
     if !web.rolls_page(p, ms) && !web.may_roll(p, ms) { return 0 }
-    let most = std.num.min(MOST_BEYOND, (MOST_SPARE / std.num.max(p.screen.prints.width, 1).to_u64()).to_u32())
-    if p.near.lies_below && !web.rolls_page(p, LETS_GO) { std.num.min(most, p.screen.prints.height) } else { most }
+    let most = std.num.min(MOST_BEYOND, (MOST_SPARE / std.num.max(p.screen[0].prints.width, 1).to_u64()).to_u32())
+    if p.near.lies_below && !web.rolls_page(p, LETS_GO) { std.num.min(most, p.screen[0].prints.height) } else { most }
 }
 
 /// Whether a film shows below the page that would lose pictures while the desktop copies the memory with another room, and nobody scrolls over it: that stays as it is then.
@@ -242,7 +242,7 @@ pub fn most_beyond(v: View) -> u64 {
 
 /// So many rows of pixels all parts that stay need for `Under`, for both ways.
 priv fn Page.needed_under(p: Page) -> u32 {
-    let ((stays, soft), across, high, all) = (p.staying() ?? ([], []), std.num.max(p.screen.prints.width, 1).to_u64(), p.screen.prints.height, 0u64)
+    let ((stays, soft), across, high, all) = (p.staying() ?? ([], []), std.num.max(p.screen[0].prints.width, 1).to_u64(), p.screen[0].prints.height, 0u64)
     // One with a shadow is in there twice, and needs one of them.
     stays.retain({ a => !soft.any({ x => x.area().meet(a.area()) == a.area() }) })
     stays.append_copy(soft)
@@ -255,21 +255,21 @@ priv fn Page.needed_under(p: Page) -> u32 {
 
 /// When it can ask for another room, if it wants one, or never.
 priv fn Page.room_due(p: Page) -> f64 {
-    let lacks_under = p.near.wants_spare > 0 && p.screen.needs > p.near.wants_under && p.belt.node.is_none()
-    if p.realm != 0 || p.screen.waits || p.wanted_spare() == p.near.wants_spare && !lacks_under { return std.f64.INFINITY }
+    let lacks_under = p.near.wants_spare > 0 && p.screen[0].needs > p.near.wants_under && p.belt.node.is_none()
+    if p.realm != 0 || p.screen[0].waits || p.wanted_spare() == p.near.wants_spare && !lacks_under { return std.f64.INFINITY }
     // Where the window reads the memory itself, another room is no more than a copy of the picture beside itself. GNOME takes 50 ms for its own copies of a new one of 5120 x 2160.
     // Behind another tab nobody copies it, and a glide stands still there until somebody comes back.
-    if !p.near.lies_below || p.has_few() || p.is_unseen() { p.now } else if p.web.glides.move_on() { std.f64.INFINITY } else { p.screen.went + STILL }
+    if !p.near.lies_below || p.has_few() || p.is_unseen() { p.now } else if p.web.glides.move_on() { std.f64.INFINITY } else { p.screen[0].went + STILL }
 }
 
 /// Asks for that room, or lets it go, with the picture that comes now. Whoever runs the page says how much of it there is then: `Near.spare`.
 priv fn Page.ask_room(mut p: Page, rows: u32) {
     p.near.wants_spare = rows
-    if rows > 0 && (p.screen.stays.is_none() || !web.rolls_page(p, LETS_GO)) { p.screen.stays = p.would_stay() }
-    if rows == 0 { p.screen.marks = Marks {} }
-    p.screen.needs = p.needed_under()
+    if rows > 0 && (p.screen[0].stays.is_none() || !web.rolls_page(p, LETS_GO)) { p.screen[0].stays = p.would_stay() }
+    if rows == 0 { p.screen[0].marks = Marks {} }
+    p.screen[0].needs = p.needed_under()
     // Twice as many if that is little: the next ones are painted while the browser still reads the last. And some more, so that a head which gets a little larger is no reason for another room.
-    let more = if p.screen.needs * 2 <= p.screen.prints.height { p.screen.needs * 2 } else { p.screen.needs }
+    let more = if p.screen[0].needs * 2 <= p.screen[0].prints.height { p.screen[0].needs * 2 } else { p.screen[0].needs }
     p.near.wants_under = if rows == 0 { 0 } else { std.num.max(rows / 4, more / STRIP * STRIP + STRIP) }
     p.drop_rows()
     p.out.push(.Shift { x: 0, y: 0, but: [], pane: .None })
@@ -277,43 +277,43 @@ priv fn Page.ask_room(mut p: Page, rows: u32) {
 
 /// Nothing is painted ahead any more. Where somebody goes is as it was.
 fn Page.drop_rows(mut p: Page) {
-    p.screen.beyond = Beyond { is_down: p.screen.beyond.is_down }
-    p.screen.under = []
-    p.screen.gone = []
+    p.screen[0].beyond = Beyond { is_down: p.screen[0].beyond.is_down }
+    p.screen[0].under = []
+    p.screen[0].gone = []
 }
 
 /// Whether the page is wider than its view, so that there is a bar at the lower edge.
-priv fn Page.has_low_bar(p: Page) -> bool { p.screen.parts.page.0 > p.shows().w }
+priv fn Page.has_low_bar(p: Page) -> bool { p.screen[0].parts.page.0 > p.shows().w }
 
 /// Whether something that stayed in the last picture, or its bar, is in the rows that leave the view when that moves so far down, or up below 0.
 fn Page.leaves_trace(p: Page, down: i32) -> bool {
-    let (n, high, k) = (down.abs(), p.screen.prints.height.to_i32(), p.view.scale)
+    let (n, high, k) = (down.abs(), p.screen[0].prints.height.to_i32(), p.view.scale)
     let (from, end) = if down < 0 { (0i32, n) } else { (high - n, high) }
-    down > 0 && p.has_low_bar() || p.screen.parts.loose.any({ o => (o.area.top * k).max(-1.0e6).to_i32() < end && (o.area.bottom * k).min(1.0e6).to_i32() > from })
+    down > 0 && p.has_low_bar() || p.screen[0].parts.loose.any({ o => (o.area.top * k).max(-1.0e6).to_i32() < end && (o.area.bottom * k).min(1.0e6).to_i32() > from })
 }
 
 /// The picture moved so far, and all that is painted ahead goes along. With a `trace` the rows that left the view are of no use.
 fn Page.move_rows(mut p: Page, down: i32, trace: bool) {
-    p.screen.beyond.go(down, p.screen.prints.height, p.spare())
-    p.screen.leap = if web.rolls_page(p, web.ROLLING) { std.num.max(p.screen.leap - p.screen.leap / 128, down.abs().to_u32()) } else { 0 }
-    if !p.screen.is_answered { p.screen.beyond.held = 0 }
-    for x in mut p.screen.under { x.0.y += down }
+    p.screen[0].beyond.go(down, p.screen[0].prints.height, p.spare())
+    p.screen[0].leap = if web.rolls_page(p, web.ROLLING) { std.num.max(p.screen[0].leap - p.screen[0].leap / 128, down.abs().to_u32()) } else { 0 }
+    if !p.screen[0].is_answered { p.screen[0].beyond.held = 0 }
+    for x in mut p.screen[0].under { x.0.y += down }
     if !trace { return }
     if down < 0 {
-        p.screen.beyond.above = 0
-        p.screen.beyond.good_above = 0
+        p.screen[0].beyond.above = 0
+        p.screen[0].beyond.good_above = 0
     } else {
-        p.screen.beyond.below = 0
-        p.screen.beyond.good_below = 0
+        p.screen[0].beyond.below = 0
+        p.screen[0].beyond.good_below = 0
     }
 }
 
 /// Something looks different in these rows, which count from the upper edge of the view.
 fn Page.spoil_rows(mut p: Page, y0: i32, y1: i32) {
-    p.screen.beyond.spoil(y0, y1, p.screen.prints.height.to_i32(), p.now)
-    for x in mut p.screen.under { if x.1 && y0 < x.0.y + x.0.height.to_i32() && y1 > x.0.y {
+    p.screen[0].beyond.spoil(y0, y1, p.screen[0].prints.height.to_i32(), p.now)
+    for x in mut p.screen[0].under { if x.1 && y0 < x.0.y + x.0.height.to_i32() && y1 > x.0.y {
         x.1 = false
-        p.screen.beyond.spoilt = p.now
+        p.screen[0].beyond.spoilt = p.now
     } }
 }
 
@@ -321,21 +321,21 @@ fn Page.spoil_rows(mut p: Page, y0: i32, y1: i32) {
 /// another room, and in a window of `FEW` pixels any is.
 fn Page.roll_on(mut p: Page) {
     let rows = p.wanted_spare()
-    if rows > p.near.wants_spare && (p.has_few() || p.screen.stood > STOOD && (p.screen.stood < GOES_ON || web.scrolls_by_hand(p))) { p.ask_room(rows) }
+    if rows > p.near.wants_spare && (p.has_few() || p.screen[0].stood > STOOD && (p.screen[0].stood < GOES_ON || web.scrolls_by_hand(p))) { p.ask_room(rows) }
 }
 
 /// Whether the desktop has copied all of the picture before anybody sees that.
-priv fn Page.has_few(p: Page) -> bool { p.screen.prints.width.to_u64() * p.screen.prints.height.to_u64() <= FEW }
+priv fn Page.has_few(p: Page) -> bool { p.screen[0].prints.width.to_u64() * p.screen[0].prints.height.to_u64() <= FEW }
 
 /// Where a layout moved more than a little since the last time, as rows of the page, as far as rows are painted there. Beside those of a new picture they would show things twice,
 /// or leave some out.
 fn Page.moved_rows(mut p: Page) -> Vec<(i32, i32)> {
     if p.spare() == 0 { return [] }
-    let (at, high, spare) = (p.screen.at.1, p.screen.prints.height.to_i32(), p.spare().to_i32())
-    if !p.screen.marks.lacks(at - spare, at + high + spare) { return [] }
-    let was = std.mem.replace(mut p.screen.marks, Marks {})
+    let (at, high, spare) = (p.screen[0].at.1, p.screen[0].prints.height.to_i32(), p.spare().to_i32())
+    if !p.screen[0].marks.lacks(at - spare, at + high + spare) { return [] }
+    let was = std.mem.replace(mut p.screen[0].marks, Marks {})
     let (now, rows) = p.rows_since(was, at - spare - MORE_KNOWN, at + high + spare + MORE_KNOWN, .None)
-    p.screen.marks = move now
+    p.screen[0].marks = move now
     // Whatever only looks different `spoil_rows` hears of.
     [(from, end) for (from, end, is_much) in rows if is_much]
 }
@@ -354,42 +354,42 @@ fn Page.rows_since(mut p: Page, was: Marks, from: i32, end: i32, belt: Option<la
 
 /// What is painted ahead in these rows of the page is of no use any more. Answers whether there was something.
 fn Page.forget_rows(mut p: Page, rows: [(i32, i32)]) -> bool {
-    let (above, below, n) = (p.screen.beyond.above, p.screen.beyond.below, p.screen.under.len())
+    let (above, below, n) = (p.screen[0].beyond.above, p.screen[0].beyond.below, p.screen[0].under.len())
     for (from, end) in rows {
-        let (y0, y1) = (from - p.screen.at.1, end - p.screen.at.1)
-        p.screen.beyond.forget(y0, y1, p.screen.prints.height.to_i32())
-        p.screen.under.retain({ x => std.num.max(y0, x.0.y) >= std.num.min(y1, x.0.y + x.0.height.to_i32()) })
+        let (y0, y1) = (from - p.screen[0].at.1, end - p.screen[0].at.1)
+        p.screen[0].beyond.forget(y0, y1, p.screen[0].prints.height.to_i32())
+        p.screen[0].under.retain({ x => std.num.max(y0, x.0.y) >= std.num.min(y1, x.0.y + x.0.height.to_i32()) })
     }
-    (above, below, n) != (p.screen.beyond.above, p.screen.beyond.below, p.screen.under.len())
+    (above, below, n) != (p.screen[0].beyond.above, p.screen[0].beyond.below, p.screen[0].under.len())
 }
 
 /// The browser has all of the picture now, and hears how that goes on.
 fn Page.say_painted(mut p: Page) {
-    if p.near.wants_spare > 0 && !web.rolls_page(p, LETS_GO) { p.screen.stays = p.would_stay() }
-    p.screen.needs = p.needed_under()
+    if p.near.wants_spare > 0 && !web.rolls_page(p, LETS_GO) { p.screen[0].stays = p.would_stay() }
+    p.screen[0].needs = p.needed_under()
     let c = p.coast()
-    p.screen.kept = if c is .Some(x) { x.traces() } else { [] }
-    p.screen.gone = []
+    p.screen[0].kept = if c is .Some(x) { x.traces() } else { [] }
+    p.screen[0].gone = []
     if move c is .Some(x) { p.out.push(.Coast(move x)) }
     p.out.push(.Painted)
-    p.near.aside = p.near.aside || p.realm == 0 && p.screen.owed > 0
-    p.screen.waits = p.screen.is_answered
-    if p.screen.waits { p.screen.owed += 1 }
+    p.near.aside = p.near.aside || p.realm == 0 && p.screen[0].owed > 0
+    p.screen[0].waits = p.screen[0].is_answered
+    if p.screen[0].waits { p.screen[0].owed += 1 }
     // The screen has begun with another picture by then, and whoever takes this one is late. A page that never went on before that would only be ahead of the screen.
     let every = 1000.0 / p.view.rate.to_f64()
-    p.screen.late = p.step_at(p.screen.began ?? p.now) + every * 1.125
+    p.screen[0].late = p.step_at(p.screen[0].began ?? p.now) + every * 1.125
 }
 
 /// When there are rows to paint ahead, or room for them to get or to let go, or never.
 fn Page.rows_due(p: Page) -> f64 {
-    if p.is_unseen() { return if (p.near.wants_spare > 0 || p.belt.node.is_some()) && !p.screen.waits { p.hidden_at + BEHIND } else { std.f64.INFINITY } }
+    if p.is_unseen() { return if (p.near.wants_spare > 0 || p.belt.node.is_some()) && !p.screen[0].waits { p.hidden_at + BEHIND } else { std.f64.INFINITY } }
     // It can do this while the screen takes the last picture, which these rows are no part of, but not as long as something changed that no picture shows yet.
-    if p.screen.ordered || !p.is_laid_out() || p.looks_different() || p.holds_picture().is_some() || p.web.cast.holds || p.awaits_fonts() { return std.f64.INFINITY }
+    if p.screen[0].ordered || !p.is_laid_out() || p.looks_different() || p.holds_picture().is_some() || p.web.cast.holds || p.awaits_fonts() { return std.f64.INFINITY }
     p.rest_due().min(p.belt_due()).min(p.strips_due())
 }
 
 /// When the page looks what the wheel would do where the mouse rests, which it says with its next picture, or never.
-priv fn Page.rest_due(p: Page) -> f64 { if p.realm != 0 || p.opening.kind != .Page || p.screen.waits || p.is_unseen() { std.f64.INFINITY } else { web.rest_due(p) } }
+priv fn Page.rest_due(p: Page) -> f64 { if p.realm != 0 || p.opening[0].kind != .Page || p.screen[0].waits || p.is_unseen() { std.f64.INFINITY } else { web.rest_due(p) } }
 
 /// The same without that look.
 priv fn Page.strips_due(p: Page) -> f64 {
@@ -398,18 +398,18 @@ priv fn Page.strips_due(p: Page) -> f64 {
     if p.spare() == 0 || room <= p.now { return room }
     let over = room.min(if p.has_film_below() { std.f64.INFINITY } else { web.last_roll(p).max(web.last_rest(p)) + LETS_GO })
     if !web.rolls_page(p, GOES_ON) && !web.may_roll(p, GOES_ON) { return over }
-    if p.next_under(false).is_some() || p.next_rows(false).is_some() { p.now } else if p.next_under(true).is_some() || p.next_rows(true).is_some() { p.screen.beyond.spoilt + CALMS } else if p.now < p.screen.went + STILL { p.screen.went + STILL } else { over }
+    if p.next_under(false).is_some() || p.next_rows(false).is_some() { p.now } else if p.next_under(true).is_some() || p.next_rows(true).is_some() { p.screen[0].beyond.spoilt + CALMS } else if p.now < p.screen[0].went + STILL { p.screen[0].went + STILL } else { over }
 }
 
 /// Whether nothing scrolls for now.
-priv fn Page.is_still(p: Page) -> bool { p.now >= p.screen.went + STILL && !p.web.glides.move_on() }
+priv fn Page.is_still(p: Page) -> bool { p.now >= p.screen[0].went + STILL && !p.web.glides.move_on() }
 
 /// Whether somebody turns the wheel, and less than one more view is painted where that goes, or something that stays would leave a trace.
 fn Page.lacks_rows(mut p: Page) -> bool {
     if p.belt.node.is_some() { return p.lacks_on_belt() }
     if !web.rolls_page(p, web.ROLLING) || p.spare() == 0 { return false }
-    p.screen.beyond.lead(p.way_ahead())
-    p.screen.beyond.ahead() < std.num.min(p.screen.prints.height, p.spare()) || p.next_under(false).is_some()
+    p.screen[0].beyond.lead(p.way_ahead())
+    p.screen[0].beyond.ahead() < std.num.min(p.screen[0].prints.height, p.spare()) || p.next_under(false).is_some()
 }
 
 /// How far the wheel leads from here, also by turns that the page has yet to come to: the browser goes by those already, and shows the rows there. And how far it goes up and down
@@ -439,9 +439,9 @@ fn Beyond.lead(mut b: Beyond, way: (f32, f32, f32)) {
 /// goes, and once it is still also where it came from. What the way there needs is first: there may not be room for all. As long as the page moves, one that has to go
 /// over the last one comes `with_picture`: said by itself it would take the next picture its turn on the screen. Any other comes so only once it is needed.
 fn Page.next_under(p: Page, is_calm: bool, with_picture: bool = false) -> Option<paint.Area> {
-    let (is_down, is_still, film, all) = (p.screen.beyond.is_down, p.is_still(), film_rows(p.films.below.hole, 0), 0u64)
-    for is_first in [true, false] { for a in p.screen.kept {
-        let (part, down, up) = (a.area(), a.y > 0 && (is_down || is_still), a.y + a.height < p.screen.prints.height && (!is_down || is_still))
+    let (is_down, is_still, film, all) = (p.screen[0].beyond.is_down, p.is_still(), film_rows(p.films.below.hole, 0), 0u64)
+    for is_first in [true, false] { for a in p.screen[0].kept {
+        let (part, down, up) = (a.area(), a.y > 0 && (is_down || is_still), a.y + a.height < p.screen[0].prints.height && (!is_down || is_still))
         if !down && !up || (if is_down { down } else { up }) != is_first { continue }
         if down { part.y1 += STRIP.to_i32() }
         if up { part.y0 -= STRIP.to_i32() }
@@ -450,27 +450,27 @@ fn Page.next_under(p: Page, is_calm: bool, with_picture: bool = false) -> Option
         all += pixels_in(part)
         let early = if with_picture && p.plan_under(part, false).is_some() { 0u32 } else { RENEWS }
         let (more, y) = (if down { early } else { 0u32 }, if up { early } else { 0u32 })
-        if !p.screen.under.any({ x => x.0.holds(a.x, a.y.to_i32() - y.to_i32(), a.width, y + a.height + more) && (x.1 || !is_calm) }) && p.plan_under(part, !p.screen.waits && (is_still || with_picture)).is_some() { return .Some(part) }
+        if !p.screen[0].under.any({ x => x.0.holds(a.x, a.y.to_i32() - y.to_i32(), a.width, y + a.height + more) && (x.1 || !is_calm) }) && p.plan_under(part, !p.screen[0].waits && (is_still || with_picture)).is_some() { return .Some(part) }
     } }
     .None
 }
 
 /// Whether the browser couldn't go on over all that stays in the picture that comes now, also over what only begins to.
 fn Page.lacks_under(mut p: Page) -> bool {
-    if p.coast() is .Some(c) { p.screen.kept = c.traces() }
+    if p.coast() is .Some(c) { p.screen[0].kept = c.traces() }
     p.next_under(false, true).is_some()
 }
 
 /// Where that goes, with those that something still needs then, and those that nothing does. Until the browser has the next picture it may show these, so there may be
 /// no place yet: only a picture comes `over` them, as nobody reads them while that is written.
 priv fn Page.plan_under(p: Page, a: paint.Area, over: bool) -> Option<(Vec<(Under, bool)>, Vec<Under>, u64)> {
-    let (all, gone, new): (Vec<(Under, bool)>, Vec<Under>, Under) = ([], p.screen.gone.clone(), Under { x: a.x0.to_u32(), y: a.y0, width: a.width().to_u32(), height: a.height().to_u32(), at: 0 })
+    let (all, gone, new): (Vec<(Under, bool)>, Vec<Under>, Under) = ([], p.screen[0].gone.clone(), Under { x: a.x0.to_u32(), y: a.y0, width: a.width().to_u32(), height: a.height().to_u32(), at: 0 })
     // Of those that lie below the same thing the last one is enough. It may have been painted for another thing beside it.
-    let every = [x.0 for x in p.screen.under]
+    let every = [x.0 for x in p.screen[0].under]
     every.push(new)
-    for i in 0..p.screen.under.len() {
+    for i in 0..p.screen[0].under.len() {
         let later = every.view_of()[i + 1..]
-        if p.screen.kept.any({ s => every[i].holds(s.x, s.y.to_i32(), s.width, s.height) && !later.any({ u => u.holds(s.x, s.y.to_i32(), s.width, s.height) }) }) { all.push(p.screen.under[i]) } else { gone.push(every[i]) }
+        if p.screen[0].kept.any({ s => every[i].holds(s.x, s.y.to_i32(), s.width, s.height) && !later.any({ u => u.holds(s.x, s.y.to_i32(), s.width, s.height) }) }) { all.push(p.screen[0].under[i]) } else { gone.push(every[i]) }
     }
     let taken = [x.0 for x in all]
     taken.append_copy(gone)
@@ -485,38 +485,38 @@ priv fn Page.plan_under(p: Page, a: paint.Area, over: bool) -> Option<(Vec<(Unde
 
 priv fn Page.paint_under(mut p: Page, a: paint.Area, over: bool) -> bool {
     let (all, gone, at) = p.plan_under(a, over) ?? return false
-    let ((left, top), k, stays) = (p.corner(), p.view.scale, p.screen.stays.clone() ?? [])
+    let ((left, top), k, stays) = (p.corner(), p.view.scale, p.screen[0].stays.clone() ?? [])
     let without = p.tree.staying(p.dom, p.css)
-    for o in p.screen.parts.loose { if stays.contains(o.who) && !without.contains(o.b) { without.push(o.b) } }
+    for o in p.screen[0].parts.loose { if stays.contains(o.who) && !without.contains(o.b) { without.push(o.b) } }
     let strip = paint.Canvas.new(a.width().to_u32(), a.height().to_u32())
     p.draw(mut strip, left + a.x0.to_f32() / k, top + a.y0.to_f32() / k, k, false, false, without)
     p.tint(mut strip)
     p.near.strips.push(std.mem.replace(mut strip.bitmap, paint.Bitmap { width: 0, height: 0, pixels: [], opaque: true }))
     all.push((Under { x: a.x0.to_u32(), y: a.y0, width: a.width().to_u32(), height: a.height().to_u32(), at }, true))
     p.out.push(.Under([x.0 for x in all]))
-    p.screen.under = move all
-    p.screen.gone = move gone
+    p.screen[0].under = move all
+    p.screen[0].gone = move gone
     true
 }
 
 priv fn Page.next_rows(p: Page, is_calm: bool, at_once: u32 = 0) -> Option<(i32, u32)> {
-    let (high, at) = (p.screen.prints.height, p.screen.at.1)
-    if p.belt.node.is_some() || p.screen.prints.width == 0 || (p.screen.prints.width, high) != pixels_of(p.phone.glass) { return .None }
+    let (high, at) = (p.screen[0].prints.height, p.screen[0].at.1)
+    if p.belt.node.is_some() || p.screen[0].prints.width == 0 || (p.screen[0].prints.width, high) != pixels_of(p.phone.glass) { return .None }
     let all = (p.tree.height * p.view.scale).round().to_i32()
     // Before the first turn one more view is enough.
     let far = if web.rolls_page(p, LETS_GO) { p.spare() } else { std.num.min(p.spare(), high) }
     let (below, above) = p.rows_there(std.num.min(std.num.max(all - high.to_i32() - at, 0).to_u32(), far), std.num.min(std.num.max(at, 0).to_u32(), far))
     let (least, most) = if at_once > 0 { (1u32, at_once) } else if p.web.glides.move_on() { (STRIP, STRIP) } else { (1u32, STRIP) }
     // What stays would be in those that just left the view (`move_rows`), and with every step again. Until then those that are there are for somebody who turns back.
-    let (near, back) = (p.spare() / 8, if p.screen.beyond.is_down { p.screen.beyond.above } else { p.screen.beyond.below })
-    if !(p.screen.parts.loose.is_empty() && !p.has_low_bar() || p.is_still()) { near = std.num.min(near, back) }
-    p.screen.beyond.next(high, below, above, p.spare(), near, least, is_calm, most)
+    let (near, back) = (p.spare() / 8, if p.screen[0].beyond.is_down { p.screen[0].beyond.above } else { p.screen[0].beyond.below })
+    if !(p.screen[0].parts.loose.is_empty() && !p.has_low_bar() || p.is_still()) { near = std.num.min(near, back) }
+    p.screen[0].beyond.next(high, below, above, p.spare(), near, least, is_calm, most)
 }
 
 /// How many of so many rows below the view and above it can be painted. Of a large frame there is only a part so far, and nothing where that ends.
 priv fn Page.rows_there(p: Page, move below: u32, move above: u32) -> (u32, u32) {
     let ((_, top), k) = (p.corner(), p.view.scale)
-    let (from, high) = (top - above.to_f32() / k, (above + p.screen.prints.height + below).to_f32() / k)
+    let (from, high) = (top - above.to_f32() / k, (above + p.screen[0].prints.height + below).to_f32() / k)
     for c in p.children.all {
         let pane = c.view.pane ?? continue
         let r = web.part_in(p, c.node, paint.Rect { x: 0.0, y: from, w: p.view.width, h: high })
@@ -530,7 +530,7 @@ priv fn Page.rows_there(p: Page, move below: u32, move above: u32) -> (u32, u32)
 /// Paints some of them, or changes the room for them, if nothing else is to do. Answers whether it did.
 fn Page.paint_beyond(mut p: Page) -> bool {
     if p.rows_due() > p.now { return false }
-    p.screen.beyond.had_time = true
+    p.screen[0].beyond.had_time = true
     if p.rest_due() > p.now && p.tend_belt() { return true }
     if p.rest_due() <= p.now {
         if web.look_at_rest(mut p) && (p.spare() > 0 || p.belt.node.is_some()) { p.say_painted() }
@@ -541,17 +541,17 @@ fn Page.paint_beyond(mut p: Page) -> bool {
         p.say_painted()
         return true
     }
-    p.screen.beyond.lead(p.way_ahead())
+    p.screen[0].beyond.lead(p.way_ahead())
     let moved = p.moved_rows()
     if p.forget_rows(moved) {
         p.make_up()
         p.say_painted()
         return true
     }
-    let is_calm = p.now >= p.screen.beyond.spoilt + CALMS
+    let is_calm = p.now >= p.screen[0].beyond.spoilt + CALMS
     if p.next_under(is_calm) is .Some(a) {
         if p.paint_under(a, false) { return true }
-        if p.paint_under(a, !p.screen.waits) {
+        if p.paint_under(a, !p.screen[0].waits) {
             p.say_painted()
             return true
         }
@@ -561,21 +561,21 @@ fn Page.paint_beyond(mut p: Page) -> bool {
 
 /// A script that always has something to do leaves no moment to paint some. Then each picture brings a few more, or there would be none once it takes long.
 fn Page.bring_rows(mut p: Page) {
-    let had_time = std.mem.replace(mut p.screen.beyond.had_time, false)
+    let had_time = std.mem.replace(mut p.screen[0].beyond.had_time, false)
     if p.belt.node.is_some() || !web.rolls_page(p, web.ROLLING) { return }
     let way = p.way_ahead()
-    p.screen.beyond.lead(way)
-    let lacks = p.rows_wanted(way.0).saturating_sub(p.screen.beyond.ahead())
+    p.screen[0].beyond.lead(way)
+    let lacks = p.rows_wanted(way.0).saturating_sub(p.screen[0].beyond.ahead())
     if lacks > STRIP { let _ = p.paint_rows(false, lacks) } else if !had_time { let _ = p.paint_rows(false) }
 }
 
 /// So many rows there have to be with a picture from which the wheel still leads so far: a page that stood still for long a moment ago does so again, mostly as soon as it shows something new. So
 /// that is as far as somebody got ahead of it then, and some more.
 priv fn Page.rows_wanted(mut p: Page, way: f32) -> u32 {
-    p.screen.leap = std.num.max(p.screen.leap, way.abs().min(MOST_BEYOND.to_f32()).to_u32())
-    let least = p.screen.leap / 4 * 5
-    if least <= STRIP || p.now < p.screen.brought + BRINGS { return STRIP }
-    p.screen.brought = p.now
+    p.screen[0].leap = std.num.max(p.screen[0].leap, way.abs().min(MOST_BEYOND.to_f32()).to_u32())
+    let least = p.screen[0].leap / 4 * 5
+    if least <= STRIP || p.now < p.screen[0].brought + BRINGS { return STRIP }
+    p.screen[0].brought = p.now
     std.num.min(least, p.spare())
 }
 
@@ -587,29 +587,29 @@ fn Beyond.ahead(b: Beyond) -> u32 { if b.is_down { b.below } else { b.above } }
 fn Page.make_up(mut p: Page) {
     if p.belt.node.is_some() { return }
     let (c, (way, least, most)) = (p.coast() ?? return, p.way_ahead())
-    p.screen.beyond.lead((way, least, most))
-    p.screen.kept = c.traces()
-    for _ in 0..MOST_KEPT { if !(p.next_under(false, true) is .Some(a) && p.paint_under(a, !p.screen.waits)) { break } }
-    let lacks = std.num.max(p.rows_wanted(way), way.abs().min(MOST_BEYOND.to_f32()).to_u32()).saturating_sub(p.screen.beyond.ahead())
+    p.screen[0].beyond.lead((way, least, most))
+    p.screen[0].kept = c.traces()
+    for _ in 0..MOST_KEPT { if !(p.next_under(false, true) is .Some(a) && p.paint_under(a, !p.screen[0].waits)) { break } }
+    let lacks = std.num.max(p.rows_wanted(way), way.abs().min(MOST_BEYOND.to_f32()).to_u32()).saturating_sub(p.screen[0].beyond.ahead())
     if lacks > 0 { let _ = p.paint_rows(false, lacks) }
 }
 
 /// A part of the page that comes into the view, or shows below what leaves, gets the colours that lie over all of that. An opaque one is below: `PaintState.floor`.
 priv fn Page.tint(p: Page, mut strip: paint.Canvas) {
-    for rgba in p.screen.parts.tints { if rgba & 255 != 255 { strip.fill_rect(paint.Rect { x: 0.0, y: 0.0, w: strip.bitmap.width.to_f32(), h: strip.bitmap.height.to_f32() }, .Color(css.Color { rgba })) } }
+    for rgba in p.screen[0].parts.tints { if rgba & 255 != 255 { strip.fill_rect(paint.Rect { x: 0.0, y: 0.0, w: strip.bitmap.width.to_f32(), h: strip.bitmap.height.to_f32() }, .Color(css.Color { rgba })) } }
 }
 
 /// Paints the next of them, if there are any: `STRIP` at a time, or so many at once. A head that went out of the view waits right above it, but is in no row of the page.
 fn Page.paint_rows(mut p: Page, is_calm: bool, at_once: u32 = 0) -> bool {
     let (y, n) = p.next_rows(is_calm, at_once) ?? return false
     let ((left, top), k) = (p.corner(), p.view.scale)
-    let strip = paint.Canvas.new(p.screen.prints.width, n)
+    let strip = paint.Canvas.new(p.screen[0].prints.width, n)
     let without = p.tree.staying(p.dom, p.css)
     p.draw(mut strip, left, top + y.to_f32() / k, k, false, false, without)
     p.tint(mut strip)
     p.near.strips.push(std.mem.replace(mut strip.bitmap, paint.Bitmap { width: 0, height: 0, pixels: [], opaque: true }))
-    p.screen.beyond.take(y, n, p.screen.prints.height, p.spare())
-    p.out.push(.Beyond { y, rows: n, above: p.screen.beyond.above, below: p.screen.beyond.below })
+    p.screen[0].beyond.take(y, n, p.screen[0].prints.height, p.spare())
+    p.out.push(.Beyond { y, rows: n, above: p.screen[0].beyond.above, below: p.screen[0].beyond.below })
     true
 }
 
@@ -620,22 +620,22 @@ pub fn Page.has_turns(p: Page) -> bool {
 }
 
 /// How far down somebody could scroll the page as the picture showed it that was there at that time, unless it got longer twice since then.
-pub fn Page.shown_end(p: Page, at: f64) -> f32 { ((if at < p.screen.grew { p.screen.was_long } else { p.screen.parts.page.1 }) - p.view.height).max(0.0) }
+pub fn Page.shown_end(p: Page, at: f64) -> f32 { ((if at < p.screen[0].grew { p.screen[0].was_long } else { p.screen[0].parts.page.1 }) - p.view.height).max(0.0) }
 
 /// How the picture that was just painted would go on, if the wheel is with the page and all in it either goes along or stays.
 fn Page.coast(p: Page) -> Option<Coast> {
     if p.belt.node.is_some() { return p.coast_of_belt() }
     let (stays, soft) = p.staying()?
-    .Some(Coast { above: p.screen.beyond.above, below: p.screen.beyond.below, stays, soft, under: [x.0 for x in p.screen.under], ..p.coast_from(web.page_scroller(p.dom), p.screen.at.1)? })
+    .Some(Coast { above: p.screen[0].beyond.above, below: p.screen[0].beyond.below, stays, soft, under: [x.0 for x in p.screen[0].under], ..p.coast_from(web.page_scroller(p.dom), p.screen[0].at.1)? })
 }
 
 /// The parts of the view that stay where they are then, or nothing if the picture can't go on because of one of them, or if nobody knows them yet. And `Coast.soft`.
 priv fn Page.staying(p: Page) -> Option<(Vec<Patch>, Vec<Patch>)> {
-    let stays: view Vec<(dom.NodeId, css.Pseudo)> = p.screen.stays?
-    let (k, all, seen, wide) = (p.view.scale, p.screen.prints.area(), p.shows(), layout.BARS / p.phone.near)
+    let stays: view Vec<(dom.NodeId, css.Pseudo)> = p.screen[0].stays?
+    let (k, all, seen, wide) = (p.view.scale, p.screen[0].prints.area(), p.shows(), layout.BARS / p.phone.near)
     let (out, soft): (Vec<Patch>, Vec<Patch>) = ([], [])
     let film = if p.films.below.hole.is_none() { dom.NONE } else if p.films.below.frame.is_some() { p.films.below.frame } else { p.shows_below() }
-    for o in p.screen.parts.loose {
+    for o in p.screen[0].parts.loose {
         if !stays.contains(o.who) { continue }
         // shortcut: the browser would have to show it over the rest of the page, let it do that once somebody reads below such a film for long
         if film.is_some() && p.dom.is_around(o.who.0, film) { return .None }
@@ -659,7 +659,7 @@ priv fn Page.staying(p: Page) -> Option<(Vec<Patch>, Vec<Patch>)> {
 fn Page.coast_from(p: Page, n: dom.NodeId, at: i32) -> Option<Coast> {
     let k = p.view.scale
     let ((roll, moves, trail), (up, down)) = (web.page_goes(p, n, at.to_f32() / k)?, web.ends_of(p, n))
-    .Some(Coast { roll: roll.times(k), moves: [web.Move { x: m.x * k, y: m.y * k, ..m } for m in moves], trail, at: p.screen.time, at_once: web.goes_at_once(p), up: up * k, down: down * k, heard: web.last_turn(p), spot: web.wheel_spot(p, n) })
+    .Some(Coast { roll: roll.times(k), moves: [web.Move { x: m.x * k, y: m.y * k, ..m } for m in moves], trail, at: p.screen[0].time, at_once: web.goes_at_once(p), up: up * k, down: down * k, heard: web.last_turn(p), spot: web.wheel_spot(p, n) })
 }
 
 test "rows beyond the view go round with the picture, new ones are painted first, and then those that changed" {

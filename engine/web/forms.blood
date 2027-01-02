@@ -95,8 +95,8 @@ priv fn form_help(mut p: page.Page, f: FormHelper, a: js.Args) -> js.Value fails
             p.tell_timings()
             refill(mut p)
             // Before the page around hears of it, the frame itself has.
-            if p.opening.kind == .Frame && !std.mem.replace(mut p.loader.is_known, true) {
-                p.loader.tells_size = true
+            if p.opening[0].kind == .Frame && !std.mem.replace(mut p.loader[0].is_known, true) {
+                p.loader[0].tells_size = true
                 p.tell_size()
                 p.out.push(.Reached(.Loaded))
                 p.loads_around(true)
@@ -156,7 +156,7 @@ priv fn form_help(mut p: page.Page, f: FormHelper, a: js.Args) -> js.Value fails
         .Complain => {
             let problem = problem_text(p, n, validity(mut p, n))
             complain(mut p, node_of(p, p.vm.arg(a, 1)), problem)
-            p.web.input.note = "The form wasn't sent, because of ${describe(p, n)}: $problem"
+            p.web.input[0].note = "The form wasn't sent, because of ${describe(p, n)}: $problem"
             js.UNDEFINED
         }
         .JudgeForm => {
@@ -180,7 +180,7 @@ priv fn form_help(mut p: page.Page, f: FormHelper, a: js.Args) -> js.Value fails
 
 /// Says below an element what is wrong with it.
 pub fn complain(mut p: page.Page, n: dom.NodeId, text: str) {
-    p.web.input.note = text.clone()
+    p.web.input[0].note = text.clone()
     p.update_layout()
     let r = place_on_glass(mut p, n)
     p.out.push(.Complaint { text: text.clone(), x: r.x, y: r.y, height: r.h })
@@ -359,7 +359,7 @@ priv fn link_target(mut p: page.Page, n: dom.NodeId, e: js.Object) -> js.Value {
     let wants_file = !behind && !shift && event_member(mut p, e, "altKey") == js.TRUE && to.starts_with("http")
     let name = if is_own && p.dom.has_attr(n, "download") { text_value(mut p, p.dom.attr_or_empty(n, "download")) } else if wants_file { text_value(mut p, "") } else { js.UNDEFINED }
     // It leads only to another place in this document or in the one that is there, or to a script.
-    let there = if target != "" && window_named(mut p, target) is .Some(id) && p.near_child(id) is .Some(realm) { p.of_realm(realm).opening.url.clone() } else { "" }
+    let there = if target != "" && window_named(mut p, target) is .Some(id) && p.near_child(id) is .Some(realm) { p.of_realm(realm).opening[0].url.clone() } else { "" }
     let bare = to.split("#")[0].clone()
     let stays = to.starts_with("javascript:") || to.contains("#") && (page_address(p).split("#")[0] == bare || there.split("#")[0] == bare)
     let to_target = text_value(mut p, target)
@@ -381,7 +381,7 @@ priv fn follow(mut p: page.Page, to: str, how: js.Object) -> js.Value {
     let method = part_of_record(mut p, how, "method")
     let is_form = !method.is_undefined() || part_of_record(mut p, how, "isForm") == js.TRUE
     let .Some(u) = parse_url(if is_form { p.upgraded(to) } else { to.clone() }) else {
-        p.web.input.note = "The address isn't valid: $to"
+        p.web.input[0].note = "The address isn't valid: $to"
         return js.UNDEFINED
     }
     let ask = page.PolicyAsk { directive: "form-action", address: u.text() }
@@ -390,7 +390,7 @@ priv fn follow(mut p: page.Page, to: str, how: js.Object) -> js.Value {
     let name = part_of_record(mut p, how, "download")
     let form = part_of_record(mut p, how, "entries")
     let (source, by_user) = (part_of_record(mut p, how, "source"), part_of_record(mut p, how, "trusted") == js.TRUE)
-    p.web.api.cause = Cause { source: if source.is_undefined() { js.NULL } else { source }, by_user, form: if form.is_undefined() { js.NULL } else { form } }
+    p.web.api[0].cause = Cause { source: if source.is_undefined() { js.NULL } else { source }, by_user, form: if form.is_undefined() { js.NULL } else { form } }
     if name.is_str() && !is_script {
         save(mut p, u, p.vm.text(name.as_str()))
         return js.UNDEFINED
@@ -430,7 +430,7 @@ priv fn follow(mut p: page.Page, to: str, how: js.Object) -> js.Value {
         behind: part_of_record(mut p, how, "behind") == js.TRUE, by_hand: by_user, by_user: user_is_active(p),
         referrer, policy, target: goal.target.clone(), window: goal.window, rules: if is_form { p.rules_for(ask) } else { [] },
     })
-    p.web.api.cause = Cause {}
+    p.web.api[0].cause = Cause {}
     js.UNDEFINED
 }
 
@@ -498,7 +498,7 @@ pub fn scroll_to_fragment(mut p: page.Page, fragment: str, stays: bool) {
         p.dom.start_gone = false
         return
     }
-    let pace = if p.loader.stage == .Loaded { Pace.Styled } else { Pace.Now }
+    let pace = if p.loader[0].stage == .Loaded { Pace.Styled } else { Pace.Now }
     if n.is_some() {
         if (try reveal_around(mut p, n)) is .Err(e) { report_soon(mut p, e.value) }
         // If it can't have the focus, nobody does, and Tab goes on from here. That comes first: a link that skips to the content often has room only as long
@@ -724,7 +724,7 @@ priv fn in_datalist(d: dom.Dom, n: dom.NodeId) -> bool {
 priv fn clicked_at(p: page.Page, n: dom.NodeId) -> (i64, i64) {
     let r = box_bounds(p, n)
     let (left, top) = scroll_of(p.dom, p.dom.html())
-    let (x, y) = (p.web.input.x + left - r.x, p.web.input.y + top - r.y)
+    let (x, y) = (p.web.input[0].x + left - r.x, p.web.input[0].y + top - r.y)
     if x < 0.0 || y < 0.0 || x >= r.w || y >= r.h { (0, 0) } else { (x.to_i64(), y.to_i64()) }
 }
 
@@ -800,14 +800,14 @@ pub fn fields_for_restart(d: dom.Dom, ask: u32, take: bool) -> page.Out {
 
 /// Gives the fields what they held before, but for those that the user changed since. Those of a PDF file come a little later.
 pub fn refill(mut p: page.Page) {
-    if p.opening.typed.is_empty() || p.awaits_fields() { return }
-    let restart = p.opening.restart_at != ""
-    if restart && (p.opening.url != p.opening.restart_at || p.opening.kind != .Page || p.opening.came != .Again || p.sheets.is_some()) {
-        p.opening.typed = []
+    if p.opening[0].typed.is_empty() || p.awaits_fields() { return }
+    let restart = p.opening[0].restart_at != ""
+    if restart && (p.opening[0].url != p.opening[0].restart_at || p.opening[0].kind != .Page || p.opening[0].came != .Again || p.sheets.is_some()) {
+        p.opening[0].typed = []
         return
     }
     let kept: Map<str, str> = Map.new()
-    for (key, value) in move std.mem.take(mut p.opening.typed) { kept.insert(key, value) }
+    for (key, value) in move std.mem.take(mut p.opening[0].typed) { kept.insert(key, value) }
     for (n, key) in named_fields(p.dom) {
         let by_hand = kept.get_cloned("$key${page.BY_HAND}")
         if restart && (by_hand.is_none() || !p.dom.can_keep_text(n) || p.dom.controls[p.dom.nodes[n.i].control].claimed) { continue }

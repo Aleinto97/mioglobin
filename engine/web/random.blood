@@ -11,7 +11,7 @@ pub fn Random.new() -> Random { Random { key: [0; 32], count: 0 } }
 
 /// Starts the page's random numbers. The page does this before any script runs.
 pub fn seed(mut p: page.Page, seed: [u8]) {
-    p.web.api.random = Random { key: std.crypto.sha256(seed), count: 0 }
+    p.web.api[0].random = Random { key: std.crypto.sha256(seed), count: 0 }
     p.css.chance = random_bytes(mut p, 8).fold(0u64, { x, b => x << 8 | b.to_u64() })
 }
 
@@ -20,10 +20,10 @@ pub fn random_bytes(mut p: page.Page, n: u64) -> Vec<u8> {
     let nonce: [u8; 12] = [0; 12]
     while out.len() < n {
         let block: [u8; 64] = [0; 64]
-        std.crypto.chacha20_block(p.web.api.random.key, p.web.api.random.count, nonce, mut block)
-        p.web.api.random.count += 1
+        std.crypto.chacha20_block(p.web.api[0].random.key, p.web.api[0].random.count, nonce, mut block)
+        p.web.api[0].random.count += 1
         // Long before the numbers could repeat, they start over from a key of their own making.
-        if p.web.api.random.count == std.u32.MAX { p.web.api.random = Random { key: std.crypto.sha256(block), count: 0 } }
+        if p.web.api[0].random.count == std.u32.MAX { p.web.api[0].random = Random { key: std.crypto.sha256(block), count: 0 } }
         out.push_bytes(block)
     }
     out.truncate(n)

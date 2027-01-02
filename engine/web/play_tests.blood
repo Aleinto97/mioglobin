@@ -50,7 +50,7 @@ priv fn play(scene: str) -> str {
     p.css.still = true
     p.view.mac = false
     p.view.windows = false
-    p.opening.url = "https://shop.example/a?x#y"
+    p.opening[0].url = "https://shop.example/a?x#y"
     tell_changes(mut p)
     let hand = Hand { x: 0.0, y: 0.0, held: 0, buttons: [1, 4, 2] }
     let last = ran(mut p, STAGE)

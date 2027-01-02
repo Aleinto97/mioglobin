@@ -85,23 +85,23 @@ priv fn coder_help(mut p: page.Page, f: CoderHelper, a: js.Args) -> js.Value fai
             let has_marks = id == 0 && track.setup.is_empty()
             if (try media.FilmReader.new(track)) is .Err(_) { return js.UNDEFINED }
             let (coder, number, round) = new_coder(mut p)
-            p.web.api.coders.readers.push(FilmReader { id: number, round, track: .Some(move track), has_marks })
+            p.web.api[0].coders.readers.push(FilmReader { id: number, round, track: .Some(move track), has_marks })
             return p.vm.new_array([coder, js.Value.int(round.to_u64())]).value()
         }
         .ReadFilm => {
             let (serial, bytes) = (js.to_number(mut p, p.vm.arg(a, 1))?, need_bytes(mut p, p.vm.arg(a, 2))?)
-            let i = p.web.api.coders.readers.find_index({ r => r.id == id }) ?? return js.UNDEFINED
-            let track = std.mem.replace(mut p.web.api.coders.readers[i].track, .None)
-            if p.web.api.coders.readers[i].has_marks {
+            let i = p.web.api[0].coders.readers.find_index({ r => r.id == id }) ?? return js.UNDEFINED
+            let track = std.mem.replace(mut p.web.api[0].coders.readers[i].track, .None)
+            if p.web.api[0].coders.readers[i].has_marks {
                 // Without a picture in it, it is broken, like a unit that isn't as long as it says.
                 bytes = if rtc.marked_units(bytes).any({ u => bytes[u.0] & 31 is 1 | 5 }) { rtc.with_lengths(bytes) } else { [0, 0, 0, 1] }
             }
-            p.unpack_one(p.web.api.coders.readers[i].round, move track, serial, move bytes)
+            p.unpack_one(p.web.api[0].coders.readers[i].round, move track, serial, move bytes)
         }
         .LastOnes => {
-            let i = p.web.api.coders.readers.find_index({ r => r.id == id }) ?? return js.UNDEFINED
-            let rest = std.mem.take(mut p.web.api.coders.readers[i].held)
-            p.web.api.coders.readers[i].last = BEFORE_ALL
+            let i = p.web.api[0].coders.readers.find_index({ r => r.id == id }) ?? return js.UNDEFINED
+            let rest = std.mem.take(mut p.web.api[0].coders.readers[i].held)
+            p.web.api[0].coders.readers[i].last = BEFORE_ALL
             return pictures_value(mut p, move rest)
         }
         .IsKeySample => {
@@ -117,19 +117,19 @@ priv fn coder_help(mut p: page.Page, f: CoderHelper, a: js.Args) -> js.Value fai
                 v.voice.push(move voice)
             }
             let (coder, number, _) = new_coder(mut p)
-            p.web.api.coders.voices.push((number, move v))
+            p.web.api[0].coders.voices.push((number, move v))
             return coder
         }
         .ReadVoice => {
             let bytes = need_bytes(mut p, p.vm.arg(a, 1))?
-            let i = p.web.api.coders.voices.find_index({ v => v.0 == id }) ?? return js.UNDEFINED
-            let .Some((numbers, channels, rate)) = p.web.api.coders.voices[i].1.read(bytes, p.vm.to_bool(p.vm.arg(a, 2))) else { return js.UNDEFINED }
+            let i = p.web.api[0].coders.voices.find_index({ v => v.0 == id }) ?? return js.UNDEFINED
+            let .Some((numbers, channels, rate)) = p.web.api[0].coders.voices[i].1.read(bytes, p.vm.to_bool(p.vm.arg(a, 2))) else { return js.UNDEFINED }
             return p.vm.new_array([buffer_of(mut p, numbers), js.Value.int(channels.to_u64()), js.Value.int(rate.to_u64())]).value()
         }
         .MakeWriter => {
             let (level, layers) = (js.to_uint32(mut p, p.vm.arg(a, 1))?, js.to_uint32(mut p, p.vm.arg(a, 2))?)
             let (coder, number, _) = new_coder(mut p)
-            p.web.api.coders.writers.push(number)
+            p.web.api[0].coders.writers.push(number)
             p.tape(number, .Packs { profile: id, level, layers })
             return p.vm.new_array([coder, js.Value.int(number.to_u64())]).value()
         }
@@ -142,15 +142,15 @@ priv fn coder_help(mut p: page.Page, f: CoderHelper, a: js.Args) -> js.Value fai
         }
         .MakeSpeaker => {
             let (coder, number, _) = new_coder(mut p)
-            p.web.api.coders.speakers.push((number, rtc.SoundOut.new(.Opus, id, 0)))
+            p.web.api[0].coders.speakers.push((number, rtc.SoundOut.new(.Opus, id, 0)))
             let head = buffer_of(mut p, media.opus_head(id))
             return p.vm.new_array([coder, head]).value()
         }
         .WriteSound => {
             let (some, rate, bits) = (floats_in(p, p.vm.arg(a, 1)), js.to_uint32(mut p, p.vm.arg(a, 2))?, js.to_uint32(mut p, p.vm.arg(a, 3))?)
             let per = js.to_uint32(mut p, p.vm.arg(a, 4))?.to_u64()
-            let i = p.web.api.coders.speakers.find_index({ s => s.0 == id }) ?? return js.UNDEFINED
-            let (made, all) = (if p.vm.arg(a, 1).is_undefined() { p.web.api.coders.speakers[i].1.finish(bits.to_u64(), per) } else { p.web.api.coders.speakers[i].1.push(some, std.num.clamp(rate, 3000, 768_000), bits.to_u64()) }, Vec<js.Value>.new())
+            let i = p.web.api[0].coders.speakers.find_index({ s => s.0 == id }) ?? return js.UNDEFINED
+            let (made, all) = (if p.vm.arg(a, 1).is_undefined() { p.web.api[0].coders.speakers[i].1.finish(bits.to_u64(), per) } else { p.web.api[0].coders.speakers[i].1.push(some, std.num.clamp(rate, 3000, 768_000), bits.to_u64()) }, Vec<js.Value>.new())
             for (_, data) in move made { all.push(buffer_of(mut p, move data)) }
             return p.vm.new_array(move all).value()
         }
@@ -169,13 +169,13 @@ priv fn coder_help(mut p: page.Page, f: CoderHelper, a: js.Args) -> js.Value fai
             if !p.vm.to_bool(p.vm.arg(a, 1)) && (file[0] != 'G' || file[file.len() - 1] != 0) { times.truncate(times.len() - 1) }
             let all = p.vm.new_array([js.Value.num(x) for x in times]).value()
             let (coder, number, _) = new_coder(mut p)
-            p.web.api.coders.books.push((number, ImageBook { file: move file, book: move book, at: 0 }))
+            p.web.api[0].coders.books.push((number, ImageBook { file: move file, book: move book, at: 0 }))
             return p.vm.new_array([coder, all, js.Value.num(again)]).value()
         }
         .OpenPage => {
             let wanted = js.to_uint32(mut p, p.vm.arg(a, 1))?.to_u64()
-            let i = p.web.api.coders.books.find_index({ b => b.0 == id }) ?? return js.UNDEFINED
-            let (width, height, is_opaque, bytes) = p.web.api.coders.books[i].1.open(wanted) ?? return js.UNDEFINED
+            let i = p.web.api[0].coders.books.find_index({ b => b.0 == id }) ?? return js.UNDEFINED
+            let (width, height, is_opaque, bytes) = p.web.api[0].coders.books[i].1.open(wanted) ?? return js.UNDEFINED
             return p.vm.new_array([buffer_of(mut p, bytes), js.Value.int(width.to_u64()), js.Value.int(height.to_u64()), js.Value.bool(is_opaque)]).value()
         }
         .DropCoder => drop_coder(mut p, id)
@@ -192,14 +192,14 @@ priv fn new_coder(mut p: page.Page) -> (js.Value, u32, u32) {
 
 /// Nobody needs it any more, or has it.
 fn drop_coder(mut p: page.Page, id: u32) {
-    if p.web.api.coders.readers.find_index({ r => r.id == id }) is .Some(i) && p.web.api.coders.readers.try_remove(i) is .Some(r) { p.forget_film(r.round) }
-    p.web.api.coders.voices.retain { v => v.0 != id }
-    if p.web.api.coders.writers.contains(id) {
-        p.web.api.coders.writers.retain { w => w != id }
+    if p.web.api[0].coders.readers.find_index({ r => r.id == id }) is .Some(i) && p.web.api[0].coders.readers.try_remove(i) is .Some(r) { p.forget_film(r.round) }
+    p.web.api[0].coders.voices.retain { v => v.0 != id }
+    if p.web.api[0].coders.writers.contains(id) {
+        p.web.api[0].coders.writers.retain { w => w != id }
         p.near.drop_tape(id)
     }
-    p.web.api.coders.speakers.retain { s => s.0 != id }
-    p.web.api.coders.books.retain { b => b.0 != id }
+    p.web.api[0].coders.speakers.retain { s => s.0 != id }
+    p.web.api[0].coders.books.retain { b => b.0 != id }
 }
 
 /// One of the pictures of a file: its width and height, whether nothing shows through it, and its colours. Those of a file that moves are made one after the other, so
@@ -272,15 +272,15 @@ priv fn VoiceReader.read(mut v: VoiceReader, bytes: [u8], is_planar: bool) -> Op
 }
 
 /// Whether a VideoDecoder of this page has that number.
-pub fn has_reader(p: page.Page, round: u32) -> bool { p.web.api.coders.readers.any({ r => r.round == round }) }
+pub fn has_reader(p: page.Page, round: u32) -> bool { p.web.api[0].coders.readers.any({ r => r.round == round }) }
 
 /// The numbers of all of them.
-pub fn reader_rounds(p: page.Page) -> Vec<u32> { [r.round for r in p.web.api.coders.readers] }
+pub fn reader_rounds(p: page.Page) -> Vec<u32> { [r.round for r in p.web.api[0].coders.readers] }
 
 /// What became of the sample with this serial.
 pub fn film_was_read(mut p: page.Page, round: u32, serial: f64, move made: Option<media.Picture>, is_broken: bool) {
-    let i = p.web.api.coders.readers.find_index({ r => r.round == round }) ?? return
-    let ready: Vec<media.Picture> = if move made is .Some(x) { p.web.api.coders.readers[i].sort(move x) } else { [] }
+    let i = p.web.api[0].coders.readers.find_index({ r => r.round == round }) ?? return
+    let ready: Vec<media.Picture> = if move made is .Some(x) { p.web.api[0].coders.readers[i].sort(move x) } else { [] }
     let all = pictures_value(mut p, move ready)
     tell_hook(mut p, .Read, [js.Value.int(round.to_u64()), js.Value.num(serial), js.Value.bool(is_broken), all])
 }

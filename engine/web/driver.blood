@@ -348,7 +348,7 @@ priv fn window_name(mut p: page.Page, v: js.Value, here: str, number: u32) -> js
     for n in frames_of(p.dom) { if p.frame_in(n).is_none() && p.near.is_shared() { let _ = p.frame_for(n) } }
     for id in ids { if p.near_child(id) is .Some(r) && v == p.vm.global_of(r).value() { return window_pair(mut p, true, "f$number-$id") } }
     let found: Option<u32> = .None
-    p.web.api.windows_known.for_each { id, x => if x.0.value() == v { found = .Some(id) } }
+    p.web.api[0].windows_known.for_each { id, x => if x.0.value() == v { found = .Some(id) } }
     let id = found ?? return js.UNDEFINED
     if ids.contains(id) { return window_pair(mut p, true, "f$number-$id") }
     window_pair(mut p, false, "?$id")
