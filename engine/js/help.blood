@@ -111,12 +111,8 @@ priv fn help_quickly(mut p: page.Page, commons: Option<view Commons>, what: u64)
     p.vm.exec.counts[1757] += 1
     let at = what & 0xFFFF_FFFF
     let f = p.vm.objs[p.vm.exec.stack[at].obj_or_none().id].quick
-<<<<<<< HEAD
     p.vm.exec.counts[896 + (ALL_QUICK[..].find_index({ q => q == f }) ?? 99)] += 1
-    if f is .None | .Script | .Call | .Special { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
-=======
     if f is .None | .Script || f.is_led() { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
->>>>>>> try/next
 }
 const ALL_QUICK: [Quick; 64] = [
     .None, .Script, .Call, .Special, .CharAt, .CharCodeAt, .FromCharCode, .Abs, .Ceil, .Floor, .Imul, .Max, .Min, .Round, .Sqrt, .Trunc, .Is, .IsNaN, .IsFinite, .IsArray, .ToNumber, .ToText, .ToObject, .Random, .Pop, .Push,
@@ -172,14 +168,11 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
 /// There is a free cell again, slots of this class, and room on the list for what is new. These two change nothing that machine code knows.
 @inline(never)
 priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64 {
-<<<<<<< HEAD
     p.vm.exec.counts[1760] += 1
-=======
     if class >= jit.ROOMS_FROM {
         p.vm.stock_rooms(class - jit.ROOMS_FROM)
         return 0
     }
->>>>>>> try/next
     if p.vm.fresh.on && p.vm.fresh.made[0].len() == p.vm.fresh.made[0].cap() { p.vm.fresh.made[0].reserve(256) }
     if p.vm.free_objs.is_empty() { p.vm.stock_cells() }
     if class != 0 && p.vm.free_slots[class].is_empty() { p.vm.stock_slots(class.to_u8()) }
@@ -219,14 +212,9 @@ priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     let f = p.vm.exec.stack[first]
     if f.is_obj() {
         let (quick, next) = (p.vm.objs[f.index()].quick, at + if w.op & WITH != 0 { 2 } else { 1 })
-<<<<<<< HEAD
         p.vm.exec.counts[768 + (ALL_QUICK[..].find_index({ q => q == quick }) ?? 99)] += 1
-        if !(quick is .None | .Script | .Special) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
-        if !(quick is .Special | .Call) && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
-=======
         if !(quick is .None | .Script) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
         if !quick.is_led() && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
->>>>>>> try/next
             p.vm.exec.pc = next.to_u32()
             p.vm.exec.fuel -= 1
             let r: Result<bool, Throw> = try {

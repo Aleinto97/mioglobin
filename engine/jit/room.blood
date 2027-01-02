@@ -263,12 +263,9 @@ struct InVm {
     made: u32 = 0
     /// `Vm.added`
     added: u32 = 0
-<<<<<<< HEAD
     counts: u32 = 0
-=======
     /// `Vm.spare`: three lists of empty lists with room, one behind the other.
     spare: u32 = 0
->>>>>>> try/next
     /// `Machine.globals`
     globals: u32 = 0
     realm: u32 = 0
@@ -704,21 +701,17 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     let (of_values, of_words, of_lookups, of_numbers, of_places, of_vm, of_page) = (d.values, d.words, d.lookups, d.numbers, d.places, d.vm, d.page)
     let of_rooms = d.rooms
     let (of_cells, of_texts, of_shapes, of_frames, of_codes, of_sites, of_buffers, of_ids, of_lists, of_added) = (d.cells, d.texts, d.shapes, d.frames, d.codes, d.sites, d.buffers, d.ids, d.lists, d.added)
-    let found: [Option<u32>; 37] = [
+    let found: [Option<u32>; 38] = [
         find64(bytes, of_cells(p.vm.objs)), find64(bytes, of_values(p.vm.slots)), find64(bytes, of_texts(p.vm.strs)), find64(bytes, of_shapes(p.vm.shapes)), find64(bytes, of_lookups(p.vm.lookups)),
         find64(bytes, of_numbers(p.vm.kept.changed.words)), find64(bytes, of_values(p.vm.exec.stack)), find64(bytes, of_frames(p.vm.exec.frames)), find64(bytes, of_words(p.vm.exec.code)),
         find64(bytes, of_codes(p.vm.exec.codes)), find64(bytes, of_sites(p.vm.exec.sites)), find64(bytes, of_places(p.vm.exec.machine.places)),
         find32(bytes, 0x1617_1801), find32(bytes, 0x1617_1802), find32(bytes, 0x1617_1803), find32(bytes, 0x1617_1804), find64(bytes, 0x1617_1805_1617_1806), find64(bytes, 0x1617_1807_1617_1808),
         find64(bytes, 0x1617_1809_1617_180A), find64(bytes, 0x1617_180B_1617_180C), find64(bytes, 0x1617_180D_1617_180E), find64(bytes, of_buffers(p.vm.buffers.cells)),
         find32(bytes, 0x1617_180F), find32(bytes, 0x1617_1810), find32(bytes, 0x1617_1811), find32(bytes, 0x1617_1812), find64(bytes, 0x1617_1813_1617_1814), find64(bytes, of_numbers(p.vm.exec.machine.left)), find32(bytes, 0x1617_1815),
-<<<<<<< HEAD
-        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_numbers(p.vm.exec.counts)),
-=======
-        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_rooms(p.vm.spare[0])),
->>>>>>> try/next
+        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_numbers(p.vm.exec.counts)), find64(bytes, of_rooms(p.vm.spare[0])),
     ]
     // Three lists, and of the lists in there how long each is, and how long it can be, stands behind its address.
-    let (rooms, look, are_there) = (found[36] ?? 0, d.peek, found[36].is_some())
+    let (rooms, look, are_there) = (found[37] ?? 0, d.peek, found[37].is_some())
     for k in 0..3u64 {
         let first = of_rooms(p.vm.spare[k])
         are_there = are_there && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k) == first && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k + 8) == p.vm.spare[k].len()
@@ -739,7 +732,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
         objs: at[0], slots: at[1], strs: at[2], shapes: at[3], lookups: at[4], kept: at[5], stack: at[6], frames: at[7], words: at[8], codes: at[9], sites: at[10], places: at[11],
         pc: at[12], base: at[13], top: at[14], epoch: at[15], depth: at[16], fuel: at[17], debt: at[18], limit: at[19], globals: at[20], buffers: at[21], bare_proto: at[22], bare_epoch: at[23],
         silent_proto: at[24], silent_epoch: at[25], new_target: at[26], left: at[27], leaving: at[28],
-        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35], spare: at[36],
+        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35], spare: at[37],
         code_len: at[8] + 8,
         counts: at[36],
         itself: (of_vm(p.vm) - of_page(p)).to_u32(),
