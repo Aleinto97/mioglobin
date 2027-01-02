@@ -1,0 +1,1 @@
+blood check --all-errors 2>&1 | tail -5; blood test engine/js engine/web engine/layout engine/dom engine/font engine/css 2>&1 | grep -v "^  pass\|^[a-z]*\.[a-z]" | tail -40; blood test --seeds 1:30000 "layout.the lines of plain words end where those do that nobody hurries through" 2>&1 | tail -6
