@@ -2066,10 +2066,10 @@ priv fn builtin(mut a: Asm, lay: Layout, no: Label, late: Label) {
     a.ret()
 }
 
-/// `a + b` for two texts that are long together: what comes of them only says which two these are, as in `js.Vm.concat`. In: both in 9 and 10. Out: 0, as the bits of a fraction. Goes to `other` if one is no
+/// `a + b` for two texts: what comes of long ones only says which two these are, as in `js.Vm.concat`, and short ones, whose letters are all in their cells, are put together at once. In: both in 9 and 10. Out: 0, as the bits of a fraction. Goes to `other` if one is no
 /// text. Uses 8 and 11 to 17.
 priv fn join(mut a: Asm, lay: Layout, other: Label) {
-    let (no, ready, noted, x) = (a.label(), a.label(), a.label(), lay.of_vm)
+    let (no, long, ready, noted, rope, spelt, named, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.set(16, js.STRING >> 48)
     for r in [9u32, 10] {
         a.right(8, r, 48)
@@ -2083,9 +2083,18 @@ priv fn join(mut a: Asm, lay: Layout, other: Label) {
     a.cbz32(13, no)
     a.cbz32(14, no)
     a.add32(13, 13, 14)
-    // Shorter ones are put together at once.
     a.cmp32_n(13, 24)
-    a.b_if(.Lower, no)
+    a.b_if(.NotLower, long)
+    // Eight letters at a time: the last of them can reach into what stands behind these in a cell, which comes after that.
+    if lay.text_len != lay.letters + 24 || lay.text_key != lay.letters + 28 || lay.text < lay.letters + 32 { a.b(no) }
+    for t in [11u32, 12] {
+        a.load8(8, t, lay.chars)
+        a.cmp32_n(8, lay.ascii)
+        a.b_if(.NotEqual, no)
+        a.load8(8, t, lay.letters + 23)
+        a.tbz(8, 7, no)
+    }
+    a.place(long)
     a.set(8, js.MAX_STR_LEN)
     a.cmp32(13, 8)
     a.b_if(.Higher, no)
@@ -2129,9 +2138,38 @@ priv fn join(mut a: Asm, lay: Layout, other: Label) {
     a.set(8, js.STRING)
     a.or(17, 8, 16)
     a.text(11, 17, lay)
+    a.cmp32_n(13, 24)
+    a.b_if(.NotLower, rope)
+    a.set(8, lay.ascii.to_u64())
+    a.store8(8, 11, lay.chars)
+    a.text(14, 9, lay)
+    a.text(15, 10, lay)
+    a.load32(12, 14, lay.text_len)
+    a.load32(16, 15, lay.text_len)
+    a.load_two(8, 9, 14, lay.letters)
+    a.store_two(8, 9, 11, lay.letters)
+    a.load(8, 14, lay.letters + 16)
+    a.store(8, 11, lay.letters + 16)
+    a.add(12, 11, 12)
+    a.load(8, 15, lay.letters)
+    a.store(8, 12, lay.letters)
+    a.cmp32_n(16, 8)
+    a.b_if(.LowerOrSame, spelt)
+    a.load(8, 15, lay.letters + 8)
+    a.store(8, 12, lay.letters + 8)
+    a.cmp32_n(16, 16)
+    a.b_if(.LowerOrSame, spelt)
+    a.load(8, 15, lay.letters + 16)
+    a.store(8, 12, lay.letters + 16)
+    a.place(spelt)
+    a.add32_n(8, 13, 0x80)
+    a.store8(8, 11, lay.letters + 23)
+    a.b(named)
+    a.place(rope)
     a.set(8, lay.rope.to_u64())
     a.store8(8, 11, lay.chars)
     a.store32_two(9, 10, 11, lay.letters)
+    a.place(named)
     a.store32(13, 11, lay.text_len)
     a.set(8, js.NO_KEY.bits.to_u64())
     a.store32(8, 11, lay.text_key)

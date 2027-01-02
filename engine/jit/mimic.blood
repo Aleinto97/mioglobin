@@ -79,6 +79,9 @@ priv struct Chip {
     zero: bool = false
     carry: bool = false
     over: bool = false
+    /// The text whose letters come one after the other, counted from 1, and these, as they will be in its cell.
+    spells: u64 = 0
+    spelt: [u8; 48] = [0; 48]
     /// What is on the stack.
     own: [u64; 64] = [0; 64]
     /// Whose elements or bytes the last addresses of some are.
@@ -492,7 +495,7 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (36, 4) => s.key.bits.to_u64()
                 _ => match s.chars {
                     .Ascii(t) if short && size == 1 && k >= 8 && k - 8 < count => t.byte(k - 8).to_u64()
-                    .Ascii(t) if short && size == 8 && k >= 8 && k < count + 1 => eight_letters(t, k - 8)
+                    .Ascii(t) if short && size == 8 && k >= 8 && k <= 24 => short_letters(t, k - 8)
                     _ => nothing_there(at)
                 }
             }
@@ -584,6 +587,16 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
 }
 
 /// The number of that element, if they have the size that somebody looks for.
+/// The same of a text whose letters are in its cell: zeros come behind them, and last how many there are.
+priv fn short_letters(t: str, from: u64) -> u64 {
+    let out = 0u64
+    for k in 0..8u64 {
+        let at = from + k
+        out |= (if at < t.len() { t.byte(at).to_u64() } else if at == 23 { 0x80 + t.len() } else { 0 }) << (8 * k)
+    }
+    out
+}
+
 /// Eight letters of a text as one number.
 priv fn eight_letters(t: str, from: u64) -> u64 {
     let out = 0u64
@@ -726,11 +739,21 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
             if c.taker == 0 || k != p.vm.objs[c.taker].items.len() || k >= p.vm.objs[c.taker].items.cap() { wrong("it writes to", at) }
             p.vm.objs[c.taker].items.push(js.Value { bits: v })
         }
-        // A new text, which says of which two it is. What it is at all comes first.
+        // A new text, which says of which two it is, or gets its letters. What it is at all comes first.
         IN_STRS => {
-            let i = place_in(at, size, p.vm.strs.len() * 48)
+            let i = at & 0xFFFF_FFFF_FFFF
             let (s, n) = (i / 48, v.to_u32())
+            if size == 8 && c.spells == s + 1 && i % 48 >= 8 && i % 48 <= 30 {
+                for k in 0..8u64 { c.spelt[i % 48 + k] = (v >> (8 * k) & 0xFF).to_u8() }
+                return
+            }
+            let _ = place_in(at, size, p.vm.strs.len() * 48)
             match (i % 48, size) {
+                (31, 1) if c.spells == s + 1 && v >= 0x80 && v < 0x98 => {
+                    p.vm.strs[s].chars = .Ascii(std.bytes.to_str_ascii(c.spelt[8..8 + (v & 0x7F)].to_vec()) ?? "not ASCII")
+                    c.spells = 0
+                }
+                (0, 1) if v & 0xFF == 1 && p.vm.strs[s].chars is .Free => { c.spells = s + 1 }
                 (0, 1) => {
                     if !(p.vm.strs[s].chars is .Free) || v & 0xFF != 3 { wrong("it changes a text:", at) }
                     p.vm.strs[s].chars = .Rope { left: js.NO_STR, right: js.NO_STR }

@@ -5,9 +5,24 @@ namespace js
 @inline(never)
 fn Vm.add_texts(mut vm: Vm, x: Value, y: Value, to: u64) -> bool {
     if !x.is_str() && !y.is_str() { return false }
+    if x.is_num() || y.is_num() { if vm.add_number(x, y, to) { return true } }
     let (.Some(a), .Some(b)) = (vm.easy_text(x), vm.easy_text(y)) else { return false }
     if vm.str_len(a) + vm.str_len(b) > MAX_STR_LEN { return false }
     vm.exec.stack[to] = vm.concat(a, b).value()
+    true
+}
+
+/// The same for a short text and a number, which needs no text of its own for that if what comes of them is short, too.
+priv fn Vm.add_number(mut vm: Vm, x: Value, y: Value, to: u64) -> bool {
+    let (s, is_first) = if x.is_str() { (x.as_str(), false) } else { (y.as_str(), true) }
+    let has = vm.str_len(s)
+    if has == 0 || has > 22 || !(vm.strs[s.id].chars is .Ascii(_)) { return false }
+    let text = number_text(if is_first { x.as_num() } else { y.as_num() })
+    if has + text.len() > 23 { return false }
+    if is_first { vm.glue.push_bytes(text) }
+    vm.glue_on(s)
+    if !is_first { vm.glue.push_bytes(text) }
+    vm.exec.stack[to] = vm.glued().value()
     true
 }
 
