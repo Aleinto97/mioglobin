@@ -146,7 +146,28 @@ pub fn step_builtin(mut p: page.Page, id: u32) -> Option<Value> fails { Throw } 
     v
 }
 
+/// What `step_builtin` gives where that runs no script, whatever anybody did: for Maps, Sets, and arrays with everything in place. `None` if it isn't one of these.
+fn Vm.peek_step(mut vm: Vm, id: u32) -> Option<Option<Value>> {
+    let (source, at, gives) = (vm.iters.cells[id].source, vm.iters.cells[id].at, vm.iters.cells[id].gives)
+    if source.is_undefined() { return .Some(.None) }
+    let v: Option<Value> = match vm.iters.cells[id].kind {
+        .Map | .Set => vm.table_step(id)
+        .Array if vm.objs[source.index()].kind is .Array => {
+            let there = if at < vm.objs[source.index()].items.len() { vm.objs[source.index()].items[at] } else { UNDEFINED }
+            if there == EMPTY { return .None }
+            if at >= vm.objs[source.index()].items.len() { .None } else {
+                vm.iters.cells[id].at = at + 1
+                .Some(match gives { .Keys => Value.int(at), .Values => there, .Entries => vm.new_array([Value.int(at), there]).value() })
+            }
+        }
+        _ => { return .None }
+    }
+    if v.is_none() { vm.iters.cells[id].source = UNDEFINED }
+    .Some(v)
+}
+
 priv fn array_step(mut p: page.Page, id: u32) -> Option<Value> fails { Throw } {
+
     let o = p.vm.iters.cells[id].source.as_obj()
     // Asking for the length may run a script that uses this iterator, so the position comes first.
     let i = p.vm.iters.cells[id].at

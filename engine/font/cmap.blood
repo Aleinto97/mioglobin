@@ -48,7 +48,7 @@ pub fn Font.glyph(f: Font, c: u32) -> u32 {
 
 /// The same without one that stands in for it.
 fn Font.own_glyph(f: Font, c: u32) -> u32 {
-    let g = if f.strokes.is_empty() { find_char(f.table(CMAP), f.chars, f.symbols, c) } else { built_in_glyph(f.strokes, c) }
+    let g = if c.to_u64() < f.plain.len() { f.plain[c].to_u32() } else if f.strokes.is_empty() { find_char(f.table(CMAP), f.chars, f.symbols, c) } else { built_in_glyph(f.strokes, c) }
     if g < f.glyphs { g } else { 0 }
 }
 

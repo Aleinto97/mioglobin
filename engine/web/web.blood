@@ -757,14 +757,14 @@ priv fn keys_here(mut p: page.Page, o: js.Object, mut indexes: Vec<js.Key>, mut 
 
 /// Marks every script value the page itself holds on to. The objects of nodes in the document
 /// stay, as a script may have hung something on them.
-pub fn trace(p: page.Page, mut m: js.Marker) {
+pub fn trace(vm: js.Vm, p: page.Page, mut m: js.Marker) {
     m.values(p.web.hooks)
     p.web.events.trace(mut m)
     p.web.input.trace(mut m)
     p.web.custom.trace(mut m)
     p.web.glides.trace(mut m)
     p.web.api.trace(mut m)
-    trace_wasm(p, mut m)
+    trace_wasm(vm, p, mut m)
     for o in p.web.protos { m.object(o) }
     for s in p.web.tag_names { m.str(s) }
     for s in p.web.own_names.values_view() { m.str(s) }
@@ -781,8 +781,10 @@ pub fn trace(p: page.Page, mut m: js.Marker) {
     for i in 0..p.answers.len() { if p.answers.get(i) is .Some(t) { t.trace(mut m) } }
     p.requests.for_each { _, x => m.value(x.f) }
     // One after the other, and not from parent to child: this is for every collection, and there may be a hundred thousand.
-    for i in 1..p.dom.wrappers.len() {
-        if p.dom.wrappers[i] != 0 && p.dom.is_connected(dom.NodeId { i: i.to_u32() }) { m.object(js.Object { id: p.dom.wrappers[i] }) }
+    let i = p.dom.next_wrapped(1)
+    while i < p.dom.wrappers.len() {
+        if p.dom.is_connected(dom.NodeId { i: i.to_u32() }) { m.object(js.Object { id: p.dom.wrappers[i] }) }
+        i = p.dom.next_wrapped(i + 1)
     }
     for n in p.dom.templates { if p.dom.nodes[n.i].content.is_some() && p.dom.is_connected(n) { mark_tree(p, p.dom.nodes[n.i].content, mut m) } }
     p.trace(mut m)
@@ -811,19 +813,21 @@ priv fn mark_tree(p: page.Page, root: dom.NodeId, mut m: js.Marker) {
 
 /// Called after a first round of marking: a script that holds one node of a detached tree can walk
 /// to all the others. Marks those trees, and what WebAssembly has for whatever is in use, and answers whether that was news.
-pub fn trace_detached(p: page.Page, mut done: Set<u32>, mut m: js.Marker) -> bool {
-    trace_machines(p, mut m)
-    trace_heard(p, mut m)
-    for w in p.web.watchers { w.trace(p, mut m) }
+pub fn trace_detached(vm: js.Vm, p: page.Page, mut done: Set<u32>, mut m: js.Marker) -> bool {
+    trace_machines(vm, p, mut m)
+    trace_heard(vm, p, mut m)
+    for w in p.web.watchers { w.trace(vm, p, mut m) }
     // Each WebGL object knows its context. Don't let the context's own list keep the whole canvas.
     for s in p.web.api.drawing.scenes.cells {
         if s.is_empty() || !m.has(s[0].context) { continue }
-        s[0].things.for_each { key, o => if p.vm.exec.nesting > 0 || !m.has(o) && s[0].gl.keeps(key.0, key.1) { m.object(o) } }
+        s[0].things.for_each { key, o => if vm.exec.nesting > 0 || !m.has(o) && s[0].gl.keeps(key.0, key.1) { m.object(o) } }
     }
     let news = m.has_more()
-    for i in 1..p.dom.wrappers.len() {
-        let (n, w) = (dom.NodeId { i: i.to_u32() }, p.dom.wrappers[i])
-        if w == 0 || p.dom.is_connected(n) || !m.has(js.Object { id: w }) { continue }
+    let next = p.dom.next_wrapped(1)
+    while next < p.dom.wrappers.len() {
+        let (n, w) = (dom.NodeId { i: next.to_u32() }, p.dom.wrappers[next])
+        next = p.dom.next_wrapped(next + 1)
+        if p.dom.is_connected(n) || !m.has(js.Object { id: w }) { continue }
         let top = p.dom.outer_root(n)
         if top == dom.DOCUMENT || !done.insert(top.i) { continue }
         mark_tree(p, top, mut m)
@@ -865,6 +869,9 @@ priv fn release_own(mut p: page.Page, class: u16, id: u32) {
     }
 }
 
+/// Whether a page that isn't at work has nothing that a collection could take from it but what `release` takes: no trees outside of its document, no WebGL and no WebAssembly.
+pub fn has_nothing_to_free(p: page.Page) -> bool { p.dom.loose.is_empty() && p.web.api.drawing.scenes.cells.is_empty() && p.web.api.wasm.objects.is_empty() && p.web.api.wasm.modules.is_empty() && p.web.api.wasm.store.instances.is_empty() }
+
 /// Frees the nodes nobody can reach: trees outside the document without a script object.
 pub fn free_nodes(mut p: page.Page) {
     let used = p.held_nodes()
@@ -876,7 +883,11 @@ pub fn free_nodes(mut p: page.Page) {
         used.push(r.to.node)
     }
     for c in p.dom.live.cursors.cells { used.push(c.at) }
-    for i in 1..p.dom.wrappers.len() { if p.dom.wrappers[i] != 0 { used.push(dom.NodeId { i: i.to_u32() }) } }
+    let next = p.dom.next_wrapped(1)
+    while next < p.dom.wrappers.len() {
+        used.push(dom.NodeId { i: next.to_u32() })
+        next = p.dom.next_wrapped(next + 1)
+    }
     let keep: Set<u32> = Set.new()
     let _ = keep.insert(dom.DOCUMENT.i)
     let _ = keep.insert(p.dom.inert.i)

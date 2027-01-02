@@ -63,3 +63,12 @@ test "a host name has joiners only where letters join, and keeps to one way" {
     // Beside one that runs back no part can begin with a digit.
     assert makes_host(["1a", "example"]) && !makes_host(["א", "1a"])
 }
+
+test "text that runs from right to left is found wherever it begins, and nothing else is taken for it" {
+    for n in 0..40u64 {
+        for before in ["a", "é", "語", "€", "🙂"] {
+            let text = std.text.repeat(before, n)
+            assert !runs_back("é$text") && !runs_back("${text}é") && runs_back("é${text}א") && runs_back("${text}عa") && runs_back("א$text") && runs_back("$text\u{202E}$text")
+        }
+    }
+}

@@ -25,6 +25,8 @@ pub struct Vm {
     pub recent_steps: Vec<(u32, Step)>
     pub lookups: Vec<Lookup>
     added: Vec<Added>
+    /// What `Object.assign` made of empty objects: `Vm.copy_twin`.
+    twins: Vec<Twin>
     /// Property values and captured variables, in blocks of `slot_room` slots.
     pub slots: Vec<Value>
     /// Free blocks by size class.
@@ -237,6 +239,7 @@ pub fn Vm.new(stack: u64 = STACK_SIZE) -> Vm {
         recent_steps: Vec.filled(1024, (0u32, Step { key: NO_KEY, flags: 0, shape: 0 })),
         lookups: Vec.filled<Lookup>(LOOKUPS, Lookup { shape: 0, key: NO_KEY, slot: NO_SLOT, calls: 0 }),
         added: Vec.filled<Added>(1 << ADDED_BITS.to_u64(), Added { shape: 0, key: NO_KEY, next: 0, epoch: 0, slot: 0 }),
+        twins: Vec.filled<Twin>(TWINS, Twin {}),
         slots: [],
         free_slots: [],
         tables: Pool.new(),

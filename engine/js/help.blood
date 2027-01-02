@@ -157,6 +157,22 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
                 p.vm.exec.stack[to + 2] = ZERO
                 return at + 1
             }
+            if w.c.to_u32() & (ITERATE_ASYNC | ITERATE_ALL) == 0 && p.vm.own_iteration(x) is .Some((it, _)) {
+                p.vm.exec.stack[to] = it.iterator
+                p.vm.exec.stack[to + 1] = it.next
+                p.vm.exec.stack[to + 2] = ZERO
+                return at + 1
+            }
+        }
+        // The next one of a Map, a Set or an array with an iterator of its own, which runs no script.
+        .Step => {
+            let from = base + w.b.to_u64()
+            let id = p.vm.steps_itself(Iteration { iterator: p.vm.exec.stack[from], next: p.vm.exec.stack[from + 1] }) ?? return help(mut p, commons, at)
+            let found = p.vm.peek_step(id) ?? return help(mut p, commons, at)
+            p.vm.exec.stack[to] = found ?? UNDEFINED
+            if found.is_some() { return at + 2 }
+            p.vm.exec.stack[from] = UNDEFINED
+            return p.vm.exec.code[at + 1].high().to_u64()
         }
         _ => {}
     }

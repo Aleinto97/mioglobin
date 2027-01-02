@@ -45,7 +45,10 @@ const PUSH: u32 = 33
 const JOIN: u32 = 34
 /// There are lists with room for new arrays again, of the size in 16.
 const ROOMS: u32 = 35
-const STUBS: u64 = 36
+/// `x[k]` and `x[k] = v` where an array has nothing.
+const GAP: u32 = 36
+const FILL: u32 = 37
+const STUBS: u64 = 38
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -366,6 +369,10 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     letter(mut a, lay)
     a.place(labels[POKE])
     poke(mut a, lay)
+    a.place(labels[GAP])
+    gap(mut a, lay)
+    a.place(labels[FILL])
+    fill(mut a, lay)
     a.place(labels[APPEND])
     append(mut a, lay)
     a.place(labels[MAKE])
@@ -1075,10 +1082,26 @@ priv fn put_named(mut a: Asm, lay: Layout) {
 
 /// Goes to `no` unless the array in the cell takes one more element: there is room, nobody forbade it, and nothing that it inherits minds. Its elements are in 12 and how many it has in 13. Uses 8, 14, 16 and 17.
 priv fn takes_more(mut a: Asm, lay: Layout, cell: u32, no: Label) {
-    let x = lay.of_vm
+    may_get(mut a, lay, cell, no)
+    a.load_two(12, 13, cell, lay.items)
+    a.load(8, cell, lay.items + 16)
+    a.cmp(13, 8)
+    a.b_if(.NotLower, no)
+    a.right(8, 13, js.MAX_ELEMENTS.trailing_zeros().to_u32())
+    a.cbnz(8, no)
+}
+
+/// Goes to `no` unless nobody forbade that the array in the cell gets elements, and nothing that it inherits minds. Uses 8 and 17.
+priv fn may_get(mut a: Asm, lay: Layout, cell: u32, no: Label) {
     a.load8(8, cell, lay.flags)
     a.tbz(8, js.EXTENSIBLE.trailing_zeros().to_u32(), no)
     a.tbnz(8, js.USED_AS_PROTO.trailing_zeros().to_u32(), no)
+    nothing_above(mut a, lay, cell, no)
+}
+
+/// Goes to `no` unless there is no element in anything that the array in the cell inherits from: `Vm.bare_proto`. Uses 8 and 17.
+priv fn nothing_above(mut a: Asm, lay: Layout, cell: u32, no: Label) {
+    let x = lay.of_vm
     a.load32(8, cell, lay.shape)
     a.set(17, lay.form.to_u64())
     a.mul32(8, 8, 17)
@@ -1092,12 +1115,30 @@ priv fn takes_more(mut a: Asm, lay: Layout, cell: u32, no: Label) {
     a.load32(17, VM, x.epoch)
     a.cmp32(8, 17)
     a.b_if(.NotEqual, no)
-    a.load_two(12, 13, cell, lay.items)
-    a.load(8, cell, lay.items + 16)
-    a.cmp(13, 8)
-    a.b_if(.NotLower, no)
-    a.right(8, 13, js.MAX_ELEMENTS.trailing_zeros().to_u32())
+}
+
+/// `x[k]` where the array whose cell is in 11 has nothing at `k`, a whole number of 64 bits in 10: `undefined`, in 9, if it knows that.
+priv fn gap(mut a: Asm, lay: Layout) {
+    let no = a.label()
+    a.right(8, 10, 31)
     a.cbnz(8, no)
+    nothing_above(mut a, lay, 11, no)
+    a.sub_n(9, YES, 3)
+    a.knows()
+    a.place(no)
+    a.knows_not()
+}
+
+/// `x[k] = v` where the array in 9, whose cell is in 11, has nothing at `k`, in 10, but something behind that. `v` is in 15. Says whether it did that.
+priv fn fill(mut a: Asm, lay: Layout) {
+    let no = a.label()
+    may_get(mut a, lay, 11, no)
+    a.load(12, 11, lay.items)
+    a.store_at(15, 12, 10)
+    a.note(lay)
+    a.knows()
+    a.place(no)
+    a.knows_not()
 }
 
 /// `x[k] = v` for the first place behind the elements of an array. In: that in 9, its cell in 11, `k` in 10 and `v` in 15. Says whether it did that.

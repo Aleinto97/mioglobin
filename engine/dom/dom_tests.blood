@@ -740,3 +740,33 @@ test "a tree that goes takes all that is in it along, once, and nothing else" {
         }
     }
 }
+
+test "nodes that a script knows are found wherever they are, and the room that free ones keep goes when the page rests" {
+    for n in [1u64, 2, 15, 16, 17, 40, 200] {
+        let lists: Vec<Vec<u64>> = [[], [1], [n], [1, n / 2 + 1, n], [3, 4, 20, 36, 37, 199]]
+        for known in lists {
+            let d = Dom.new()
+            d.wrappers = Vec.filled(n + 1, 0u32)
+            let want = [i for i in 1..=n if known.contains(i)]
+            for i in want { d.wrappers[i] = 7 }
+            let (found, i): (Vec<u64>, u64) = ([], d.next_wrapped(1))
+            while i < d.wrappers.len() {
+                found.push(i)
+                i = d.next_wrapped(i + 1)
+            }
+            assert found == want && i == n + 1
+        }
+    }
+    let d = Dom.new()
+    let top = d.new_element("div")
+    for _ in 0..50 {
+        let b = d.new_element("b")
+        d.set_attr(b, "class", "x y")
+        d.append(top, b)
+    }
+    d.free_tree(top)
+    let free = d.free_count()
+    assert d.roomy.len() > 40
+    d.rest()
+    assert d.roomy.is_empty() && d.free_count() == free && d.nodes.all({ x => x.kind != .Free || x.attrs.cap() == 0 && x.classes.cap() == 0 })
+}
