@@ -708,7 +708,7 @@ const MAX_ICON: u64 = 256 * 1024
 /// Pictures don't get larger than this, in device pixels.
 const MAX_SIDE: u32 = 16384
 
-pub const VERSION: str = "0.10.3"
+pub const VERSION: str = "0.10.4"
 
 /// Many sites serve only names they know: fonts.googleapis.com its good fonts, others anything at all. So this is the string of the
 /// browser that most know, as in all others, with our own name in the first brackets: at the end WhatsApp takes none that it doesn't know.
@@ -775,11 +775,12 @@ pub fn with_browser(move options: Options, body: (mut Browser) -> ()) -> Restart
             scope {
                 let hands: std.tasks.Task<(), std.tasks.NoError> = fork { network.run() }
                 let finder: std.tasks.Task<(), std.tasks.NoError> = fork {
-                    let chosen = if std.os.linux() { chosen_fonts(settings, "/etc/fonts") } else { [] }
+                    let named = if std.os.linux() { chosen_fonts(settings, "/etc/fonts") } else { [] }
                     let all = installed_fonts(folders, list, { some, is_all =>
-                        let _ = installed.try_send((some.clone(), chosen.clone(), is_all))
+                        let _ = installed.try_send((some.clone(), with_letters(named, some), is_all))
                         bell.wake()
                     })
+                    let chosen = with_letters(named, all)
                     let _ = installed.try_send((all, chosen, true))
                     bell.wake()
                 }
@@ -2343,7 +2344,7 @@ fn Browser.arrive(mut b: Browser, number: u32, move m: page.In) needs { Machine 
                 b.pages[i].coop = opener_policy(h)
                 b.pages[i].embedder = net.Embedder.of(h.url, h.headers)
                 b.pages[i].is_isolated = keeps_apart(h) && !b.is_opaque(number)
-                b.pages[i].is_secret = h.headers.any({ x => x.0 == "cache-control" && std.text.lower(x.1).contains("no-store") })
+                b.pages[i].is_secret = forbids_keeping(h)
                 b.net.set_embedder(number, b.pages[i].embedder)
             }
             if b.shuns_opener(id, number, h) { let _ = b.forget_opener(id) }
@@ -2729,6 +2730,7 @@ priv fn Browser.commit(mut b: Browser, id: u32, number: u32, address: str, statu
         let keeps = b.tabs[t].page == old && b.pages[o].has_picture()
         if b.does_rest(old) { b.put_to_rest(id, old, words) } else if keeps { b.end_process(o) } else { b.drop_page(old) }
     }
+    b.end_strange_rests()
     // The small window of the old one went with it, and that was a tab as well.
     t = b.tab(id) ?? return
     if b.page(b.tabs[t].page).is_none() { b.tabs[t].page = number }

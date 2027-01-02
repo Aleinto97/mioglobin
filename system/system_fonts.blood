@@ -483,6 +483,19 @@ fn chosen_fonts(folder: str, system: str) -> Vec<(str, str)> needs { std.sys.Fs 
     out
 }
 
+/// Of these the first one for each name that is installed and has Latin letters: nobody asks for another. Fedora names the font for Arabic for `monospace` before the one that
+/// code is in. Fontconfig itself goes by the language first: px-mono.html in .work/exp/site
+fn with_letters(chosen: Vec<(str, str)>, files: Vec<FontFile>) -> Vec<(str, str)> needs { std.os.Libc } {
+    let out: Vec<(str, str)> = []
+    for (generic, name) in chosen {
+        if out.any({ x => x.0 == generic }) { continue }
+        let i = files.find_index({ x => x.faces.any({ y => y.family == name || y.old_family == name }) }) ?? continue
+        // One of a single width has them, and isn't opened.
+        if files[i].faces[0].monospace || files[i].chars_around(files[i].faces[0].index, 'a').contains('a') { out.push((generic.clone(), name.clone())) }
+    }
+    out
+}
+
 /// The files with settings in a folder, in their order.
 priv fn files_in(folder: str) -> Vec<str> needs { std.sys.Fs } {
     let names = [e.name.clone() for e in std.sys.Fs.list(folder) ?? [] if e.name.ends_with(".conf")]
