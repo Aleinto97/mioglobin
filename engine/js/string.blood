@@ -123,7 +123,20 @@ priv fn narrow(mut to: [u8], units: [u16]) { for i in 0..std.num.min(to.len(), u
 
 /// Writes ASCII as units.
 @inline(always)
-priv fn widen(mut to: [u16], text: [u8]) { for i in 0..std.num.min(to.len(), text.len()) { to[i] = text[i].to_u16() } }
+priv fn widen(mut to: [u16], text: [u8]) {
+    let n = std.num.min(to.len(), text.len())
+    if n >= 16 { widen_rows(mut to, text, n) } else { for i in 0..n { to[i] = text[i].to_u16() } }
+}
+
+/// Rows of 16, of which the last one can go over letters again.
+priv fn widen_rows(mut to: [u16], text: [u8], n: u64) {
+    let i: u64 = 0
+    while i < n {
+        let row = std.num.min(i, n - 16)
+        std.simd.u16x16.store_slice(std.simd.u16x16.from_u8_bits(std.simd.i16x16.to_u8_bits(std.simd.i16x16.widen_u8(std.simd.u8x16.load_slice(text, row)))), mut to, row)
+        i = row + 16
+    }
+}
 
 /// Fills `to` with units of `c`, which is in one piece, from `from` on.
 fn put_units(mut to: [u16], c: Chars, from: u64) {
@@ -213,6 +226,12 @@ priv fn utf16_text(units: [u16], is_whole: bool) -> str {
     let some: [u8; 256] = [0; 256]
     let i: u64 = 0
     while i < units.len() {
+        // As many at a time as the processor likes.
+        while i + 32 <= units.len() && std.simd.boolx16.all((std.simd.u16x16.load_slice(units, i) | std.simd.u16x16.load_slice(units, i + 16)) < std.simd.u16x16.splat(128)) {
+            narrow(mut some[0..32], units[i..i + 32])
+            out.push_bytes(some[0..32])
+            i += 32
+        }
         let (all, end, k) = (0u16, std.num.min(i + 32, units.len()), 0u64)
         for u in units[i..end] { all |= u }
         if all < 128 {
@@ -283,49 +302,39 @@ priv fn Vm.flat_in(vm: Vm, s: Str) -> (Str, u64) { if vm.strs[s.id].chars is .Pa
 
 @inline(never)
 priv fn Vm.flatten_rope(mut vm: Vm, s: Str) {
-    let parts: Vec<Str> = []
-    let work: Vec<Str> = [s]
-    let ascii = true
-    while work.try_pop() is .Some(x) {
+    // From the last letter to the first, since most have got one piece after the other behind them.
+    let (n, work): (u64, Vec<Str>) = (vm.str_len(s), [])
+    let (x, end) = (s, n)
+    let (ascii, wide, is_wide): (std.bytes.Bytes, Vec<u16>, bool) = (std.bytes.Bytes.new(), [], false)
+    ascii.resize(n, 0)
+    loop {
         if vm.strs[x.id].chars is .Rope { left, right } {
-            work.push(right)
             work.push(left)
+            x = right
             continue
         }
-        if vm.strs[vm.flat_in(x).0.id].chars is .Wide(_) { ascii = false }
-        parts.push(x)
-    }
-    let n = vm.str_len(s)
-    if ascii {
-        let out = std.bytes.Bytes.with_capacity(n)
-        for x in parts {
-            let (t, from) = vm.flat_in(x)
-            if vm.strs[t.id].chars is .Ascii(text) { out.push_str(text[from..from + vm.str_len(x)]) }
-        }
-        vm.strs[s.id].chars = .Ascii(out.into_str() ?? "")
-        vm.debt += n
-        return
-    }
-    let (out, at) = (Vec.filled<u16>(n, 0), 0u64)
-    for x in parts {
         let (t, from) = vm.flat_in(x)
-        let len = vm.str_len(x)
-        let to = out.slice_mut(at, at + len)
+        let (len, at) = (vm.str_len(x), end - vm.str_len(x))
         match vm.strs[t.id].chars {
             .Ascii(text) => {
                 let bytes: [u8] = text
-                widen(mut to, bytes[from..from + len])
+                if is_wide { widen(mut wide.slice_mut(at, end), bytes[from..from + len]) } else { let _ = std.slice.copy_from(mut ascii.slice_mut(at, end), bytes[from..from + len]) }
             }
             .Wide(units) => {
-                let some = units.view_of()[from..from + len]
-                for i in 0..std.num.min(to.len(), some.len()) { to[i] = some[i] }
+                if !is_wide {
+                    is_wide = true
+                    wide = Vec.filled(n, 0)
+                    widen(mut wide.slice_mut(end, n), ascii.view_of()[end..n])
+                }
+                let _ = std.slice.copy_from(mut wide.slice_mut(at, end), units.view_of()[from..from + len])
             }
             _ => {}
         }
-        at += len
+        end = at
+        x = work.try_pop() ?? break
     }
-    vm.strs[s.id].chars = packed_units(move out)
-    vm.debt += 2 * n
+    vm.strs[s.id].chars = if is_wide { packed_units(move wide) } else { .Ascii(ascii.into_str() ?? "") }
+    vm.debt += if is_wide { 2 * n } else { n }
 }
 
 /// How many bytes a string takes, with its cell. What a rope joins counts by itself, and what a part is of.

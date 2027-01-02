@@ -1102,13 +1102,17 @@ priv fn Dom.has_name(d: Dom, n: NodeId, word: Word) -> bool { d.nodes[n.i].space
 
 /// The same for a class. Nothing if more than `most` have it, or had it lately.
 pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLASS) -> Option<Vec<NodeId>> {
-    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
-    let .Some(few) = d.few_of.get_view(class.id) else { return .Some(out) }
+    let .Some(few) = d.few_of.get_view(class.id) else { return .Some([]) }
     if few.most == 0 || few.nodes.len() > most { return .None }
+    d.arrange([n for n in few.nodes if d.has_class(n, class)], root)
+}
+
+/// Those of `found` that are inside `root`, each once and in document order. Nothing if that takes longer than to go through all of the tree.
+priv fn Dom.arrange(d: Dom, found: [NodeId], root: NodeId) -> Option<Vec<NodeId>> {
+    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
     // Most came one after the other, and it only takes a look at the ways up from both to see that.
     let (in_order, steps) = (true, 0u64)
-    for n in few.nodes {
-        if !d.has_class(n, class) { continue }
+    for n in found {
         way.clear()
         let at = n
         while at.is_some() && at != root {
@@ -1124,7 +1128,6 @@ pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLA
         // Some are there more than once.
         out.sort_by { a, b => a.i.cmp(b.i) }
         out.dedup()
-        // Whoever goes through all of the tree has them as soon.
         if out.len() > MOST_SORTED { return .None }
         out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } }
     }
@@ -1154,54 +1157,80 @@ priv struct Few { nodes: Vec<NodeId> = [], most: u64 = 128 }
 /// For `Dom.having`: the elements with an attribute.
 priv struct Having {
     name: str
-    /// Each with `mark_of` the value that it had then. If it got another one, it is here once more.
-    nodes: Vec<(NodeId, u64)>
+    /// Each with the hash of the value that it had then. If it got another one, it is here once more.
+    nodes: Vec<(NodeId, u64)> = []
     /// Once there are so many it is time to look which of them are gone, or there more than once.
     most: u64
+    /// For the last bits of a hash the last of `nodes` that has these, and for each of `nodes` the one before it with the same. They are counted from 1, and 0 is none.
+    last: Vec<u32>
+    before: Vec<u32> = []
 }
 
-/// So many attributes are kept, the last ones that somebody looked for, and so many elements are few.
-const ATTRS_KEPT: u64 = 4
-const MOST_HAVING: u64 = 64
+priv fn Having.new(move name: str, nodes: [(NodeId, u64)]) -> Having {
+    let most = nodes.len * 2 + 64
+    let h = Having { name: move name, most, last: Vec.filled(1u64 << (64 - most.leading_zeros()), 0) }
+    for x in nodes { h.add(x) }
+    h
+}
 
-/// The elements inside `root` with this attribute, and with this value if there is one, in document order. Only the first time all elements have to be looked at. Nothing if they
-/// are many: whoever goes through all of the tree has them as soon, and in order.
-pub fn Dom.with_attr(mut d: Dom, name: str, value: Option<str>, root: NodeId) -> Option<Vec<NodeId>> {
-    let i = d.having.find_index({ h => h.name == name }) ?? {
-        if d.having.len() == ATTRS_KEPT { let _ = d.having.try_remove(0) }
-        let bit = attr_bit(name)
-        let nodes: Vec<(NodeId, u64)> = []
-        for k in 0..d.nodes.len() {
-            let n = NodeId { i: k.to_u32() }
-            if d.nodes[k].named & bit != 0 && d.attr(n, name) is .Some(v) { nodes.push((n, v.hash())) }
-        }
-        d.having.push(Having { name: name.clone(), most: nodes.len() * 2 + 64, nodes })
-        d.having.len() - 1
+priv fn Having.add(mut h: Having, x: (NodeId, u64)) {
+    let at = x.1 & (h.last.len() - 1)
+    h.nodes.push(x)
+    h.before.push(h.last[at])
+    h.last[at] = h.nodes.len().to_u32()
+}
+
+/// So many attributes are kept, the last ones that somebody looked for.
+const ATTRS_KEPT: u64 = 4
+
+/// The place of an attribute in `having`. Only the first time all elements have to be looked at.
+priv fn Dom.look_for(mut d: Dom, name: str) -> u64 {
+    if d.having.find_index({ h => h.name == name }) is .Some(i) { return i }
+    if d.having.len() == ATTRS_KEPT { let _ = d.having.try_remove(0) }
+    let bit = attr_bit(name)
+    let nodes: Vec<(NodeId, u64)> = []
+    for k in 0..d.nodes.len() {
+        let n = NodeId { i: k.to_u32() }
+        if d.nodes[k].named & bit != 0 && d.attr(n, name) is .Some(v) { nodes.push((n, v.hash())) }
     }
-    let (out, wanted): (Vec<NodeId>, u64) = ([], if value is .Some(want) { want.hash() } else { 0 })
-    for k in 0..d.having[i].nodes.len() {
-        let (n, mark) = d.having[i].nodes[k]
-        if value.is_some() && mark != wanted { continue }
-        let .Some(v) = d.attr(n, name) else { continue }
-        if value is .Some(want) && v != want || !d.is_inside(n, root) || out.contains(n) { continue }
-        if out.len() == MOST_HAVING { return .None }
-        out.push(n)
+    d.having.push(Having.new(name.clone(), nodes))
+    d.having.len() - 1
+}
+
+/// The elements inside `root` with this attribute, in document order. Nothing if they are many, and came in another one: whoever goes through all of the tree has them as soon.
+pub fn Dom.with_attr(mut d: Dom, name: str, root: NodeId) -> Option<Vec<NodeId>> {
+    let i = d.look_for(name)
+    if d.having[i].nodes.len() > 2 * MOST_OF_CLASS { return .None }
+    d.arrange([x.0 for x in d.having[i].nodes if d.attr(x.0, name).is_some()], root)
+}
+
+/// The same for those with this value.
+pub fn Dom.with_value(mut d: Dom, name: str, value: str, root: NodeId) -> Option<Vec<NodeId>> {
+    let i = d.look_for(name)
+    let h: view Having = d.having[i]
+    let (found, hash): (Vec<NodeId>, u64) = ([], value.hash())
+    let k = h.last[hash & (h.last.len() - 1)]
+    while k != 0 {
+        let (n, own) = h.nodes[k - 1]
+        k = h.before[k - 1]
+        if own != hash || !(d.attr(n, name) is .Some(v) && v == value) { continue }
+        if found.len() == MOST_OF_CLASS { return .None }
+        found.push(n)
     }
-    if out.len() > 1 { out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } } }
-    .Some(out)
+    found.reverse()
+    d.arrange(found, root)
 }
 
 /// Makes `with_attr` find `n` by an attribute that it has now.
 priv fn Dom.note_having(mut d: Dom, n: NodeId, name: str) {
     let i = d.having.find_index({ h => h.name == name }) ?? return
-    let mark = if d.attr(n, name) is .Some(v) { v.hash() } else { return }
-    d.having[i].nodes.push((n, mark))
+    let hash = if d.attr(n, name) is .Some(v) { v.hash() } else { return }
+    d.having[i].add((n, hash))
     if d.having[i].nodes.len() < d.having[i].most { return }
     let kept = [x for x in d.having[i].nodes if d.attr(x.0, name) is .Some(v) && v.hash() == x.1]
     kept.sort_by { a, b => a.0.i.cmp(b.0.i) }
     kept.dedup()
-    d.having[i].most = kept.len() * 2 + 64
-    d.having[i].nodes = move kept
+    d.having[i] = Having.new(name.clone(), kept)
 }
 
 /// The same for a copy, with all that it has.
@@ -1745,7 +1774,7 @@ pub fn Dom.set_attr_in(mut d: Dom, n: NodeId, space: Word, name: str, move value
 /// Gives a node one more attribute, when nobody has to know of it.
 pub fn Dom.add_attr(mut d: Dom, n: NodeId, move a: Attr) {
     d.nodes[n.i].named |= attr_bit(a.name)
-    let name = if d.having.is_empty() { "" } else { a.name.clone() }
+    let name = if d.having.any({ h => h.name == a.name }) { a.name.clone() } else { "" }
     // By itself a list begins with room for four, 256 bytes, and most elements have one.
     d.nodes[n.i].attrs.reserve(1)
     d.nodes[n.i].attrs.push(move a)

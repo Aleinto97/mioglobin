@@ -169,3 +169,33 @@ test "UTF-8 and UTF-16 with runs of ASCII between other letters" {
     assert from_utf16([0x61u16, 0xD800, 0x62, 0xDC00, 0xD83D]) == "a\u{FFFD}b\u{FFFD}\u{FFFD}"
     assert eval_text(mut p, "const long = 'a'.repeat(255) + 'é' + 'b'.repeat(300); [long.indexOf('é'), long.slice(256).length, long.replace('é', '').length].join()") == "255,300,555"
 }
+
+test "texts that are joined and cut in any order are what their letters say" (seed: u64) {
+    let (r, vm) = (std.rand.seeded(seed), Vm.new())
+    // Each with its units by themselves.
+    let all: Vec<(Str, Vec<u16>)> = []
+    for i in 0..12 {
+        let units: Vec<u16> = [if r.below(3) == 0 && i % 3 == 0 { [0xE9u16, 0x6771, 0xD83D, 0x80][r.below(4)] } else { (97 + r.below(26)).to_u16() } for _ in 0..[0u64, 1, 15, 16, 17, 33, 70, 1400][r.below(8)]]
+        all.push((vm.new_wide(units.clone()), units))
+    }
+    for _ in 0..60 {
+        let (i, k) = (r.below(all.len()), r.below(all.len()))
+        let (a, b) = (all[i].0, all[k].0)
+        let made = if r.below(3) == 0 {
+            let from = r.below(all[i].1.len() + 1)
+            let to = from + r.below(all[i].1.len() + 1 - from)
+            (vm.slice(a, from, to), all[i].1.slice(from, to))
+        } else if all[i].1.len() + all[k].1.len() > 20_000 { continue } else {
+            let units = all[i].1.clone()
+            units.append_copy(all[k].1)
+            (vm.concat(a, b), units)
+        }
+        all.push(move made)
+        if r.below(4) != 0 { continue }
+        let (s, units) = (all[all.len() - 1].0, all[all.len() - 1].1.clone())
+        let (t, at) = vm.flat_of(s)
+        assert vm.str_len(s) == units.len()
+        for j in 0..units.len() { assert vm.strs[t.id].chars.at(at + j) == units[j] }
+        assert !(vm.strs[s.id].chars is .Wide(_)) || units.any({ u => u >= 128 })
+    }
+}

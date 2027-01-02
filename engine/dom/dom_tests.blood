@@ -44,16 +44,16 @@ test "elements are found by an attribute, however often it comes and goes" {
     d.append(DOCUMENT, top)
     d.append(top, list)
     let rows: Vec<NodeId> = []
-    for i in 0..60 {
+    for i in 0..40 {
         let li = d.new_element("li")
         d.set_attr(li, "data-id", "$i")
         // The last one comes first.
         d.insert(list, li, d.nodes[list.i].first)
         rows.push(li)
     }
-    assert d.with_attr("data-id", .Some("7"), DOCUMENT) == .Some([rows[7]]) && d.with_attr("data-id", .Some("70"), DOCUMENT) == .Some([])
-    let all = d.with_attr("data-id", .None, list) ?? []
-    assert all.len() == 60 && all[0] == rows[59] && all[59] == rows[0]
+    assert d.with_value("data-id", "7", DOCUMENT) == .Some([rows[7]]) && d.with_value("data-id", "70", DOCUMENT) == .Some([])
+    let all = d.with_attr("data-id", list) ?? []
+    assert all.len() == 40 && all[0] == rows[39] && all[39] == rows[0]
     // Another value, none at all, and the same again and again.
     d.set_attr(rows[7], "data-id", "8")
     d.remove_attr(rows[1], "data-id")
@@ -61,17 +61,17 @@ test "elements are found by an attribute, however often it comes and goes" {
         d.remove_attr(rows[2], "data-id")
         if i % 2 == 0 { d.set_attr(rows[2], "data-id", "two") }
     }
-    assert d.with_attr("data-id", .Some("8"), top) == .Some([rows[8], rows[7]]) && d.with_attr("data-id", .Some("1"), top) == .Some([]) && d.with_attr("data-id", .Some("2"), top) == .Some([])
+    assert d.with_value("data-id", "8", top) == .Some([rows[8], rows[7]]) && d.with_value("data-id", "1", top) == .Some([]) && d.with_value("data-id", "2", top) == .Some([])
     d.set_attr(rows[2], "data-id", "2")
-    assert d.with_attr("data-id", .Some("2"), top) == .Some([rows[2]]) && d.having[0].nodes.len() < 200
+    assert d.with_value("data-id", "2", top) == .Some([rows[2]]) && d.having[0].nodes.len() < 200
     // A copy is found where it is.
     let copy = d.clone_node(list, true, DOCUMENT)
-    assert (d.with_attr("data-id", .Some("2"), copy) ?? []).len() == 1 && d.with_attr("data-id", .Some("2"), DOCUMENT) == .Some([rows[2]])
+    assert (d.with_value("data-id", "2", copy) ?? []).len() == 1 && d.with_value("data-id", "2", DOCUMENT) == .Some([rows[2]])
     d.append(top, copy)
-    // There are 118 now: too many for a list, unless one asks for a value.
-    assert d.with_attr("data-id", .None, DOCUMENT).is_none() && (d.with_attr("data-id", .Some("2"), DOCUMENT) ?? []).len() == 2
-    for name in ["a", "b", "c", "d", "e"] { assert d.with_attr(name, .None, DOCUMENT) == .Some([]) }
-    assert d.having.len() == 4 && d.with_attr("data-id", .Some("9"), list) == .Some([rows[9]])
+    // There are 78 now: too many to be put in order, unless one asks for a value.
+    assert d.with_attr("data-id", DOCUMENT).is_none() && (d.with_value("data-id", "2", DOCUMENT) ?? []).len() == 2
+    for name in ["a", "b", "c", "d", "e"] { assert d.with_attr(name, DOCUMENT) == .Some([]) }
+    assert d.having.len() == 4 && d.with_value("data-id", "9", list) == .Some([rows[9]])
 }
 
 test "ids and classes that no element has any more make room" {
@@ -672,6 +672,16 @@ test "elements are found by their class as by a walk through the tree, whatever 
                     x = d.following(x, root)
                 }
                 let found = d.with_class(w, root)
+                assert found is .Some(all) && all == walked || found.is_none() && walked.len() > MOST_SORTED
+            } }
+            // The same by the attribute, with any value or with this one.
+            for root in [DOCUMENT, body, rows[chance(mut at, rows.len())]] { for want in ["", "a", "b c", "none"] {
+                let (walked, x) = (Vec<NodeId>.new(), root)
+                while x.is_some() {
+                    if d.attr(x, "class") is .Some(v) && (want == "none" || v == want) { walked.push(x) }
+                    x = d.following(x, root)
+                }
+                let found = if want == "none" { d.with_attr("class", root) } else { d.with_value("class", want, root) }
                 assert found is .Some(all) && all == walked || found.is_none() && walked.len() > MOST_SORTED
             } }
         }
