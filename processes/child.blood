@@ -258,32 +258,11 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
                 if number == 0 { p.note_haste(mut haste) }
                 if !(status is .Busy) || !p.goes_on() { is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen) }
                 hand_on_orders(mut p, ordered, drawn)
-                if p.near.take_tidied() {
-                    give_back(mut p.vm)
-                    if is_first {
-                        give_back_commons(p.vm.commons, crew.commons, page_time(ahead))
-                        sheet.settle()
-                        rest_heap(heap, true, crew.members.len_linear() + hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() == 0)
-                        rests = true
-                    }
-                } else if p.near.take_aired() {
-                    give_back(mut p.vm)
-                    if is_first {
-                        give_back_commons(p.vm.commons, crew.commons, page_time(ahead))
-                        rest_heap(heap, true, false)
-                        rests = true
-                    }
-                } else if rests && p.near.will_tidy() {
-                    rest_heap(heap, false, false)
-                    rests = false
-                }
+                let alone = crew.members.len_linear() + hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() == 0
+                rest_after(mut p, crew.commons, mut sheet, heap, ahead, is_first, alone, mut rests)
                 if !is_heard || !(status is .Busy) || std.sys.Clock.now() >= until { break }
             }
-            // shortcut: only on Linux, ask the C library elsewhere once a page there comes to its end that way
-            if std.os.target() is .Linux && is_first && Jail.sbrk(0) - heap > full {
-                full = Jail.sbrk(0) - heap + MUCH / 4
-                p.vm.look_at_all()
-            }
+            if is_first { look_when_full(mut p, heap, mut full) }
             if std.mem.replace(mut p.near.film_aim, .None) is .Some(a) {
                 put_aim(aim, a)
                 if hands.len_linear() > 0 { let _ = packed.try_send(.Changed) }
@@ -385,16 +364,53 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
     glimpses.release()
     seats.release()
     idle.release()
-    if p.near.easel != 0 { gl.drop_easel(p.near.easel) }
-    if p.near.card != 0 { let _ = gl.drop_door(p.near.card) }
+    drop_doors(p)
     way.release()
-    if p.near.reader != 0 { page.drop_reader(p.near.reader) }
-    if p.near.studio != 0 { page.drop_studio(p.near.studio) }
     asks.release()
     planes.release()
     waiting.close_drain({ move s => s.release() })
     painted.close_drain({ move s => s.release() })
     if move bell is .Some(b) { b.release() }
+}
+
+/// Gives back what the page has let go, if it says so. `alone`: no other thread of this process is at work.
+priv fn rest_after(mut p: page.Page, commons: u64, mut sheet: Sheet, heap: u64, ahead: i64, is_first: bool, alone: bool, mut rests: bool) needs { Jail, Win32, Paper, std.os.Libc, std.sys.Clock } {
+    if p.near.take_tidied() {
+        give_back(mut p.vm)
+        if is_first {
+            give_back_commons(p.vm.commons, commons, page_time(ahead))
+            sheet.settle()
+            rest_heap(heap, true, alone)
+            rests = true
+        }
+    } else if p.near.take_aired() {
+        give_back(mut p.vm)
+        if is_first {
+            give_back_commons(p.vm.commons, commons, page_time(ahead))
+            rest_heap(heap, true, false)
+            rests = true
+        }
+    } else if rests && p.near.will_tidy() {
+        rest_heap(heap, false, false)
+        rests = false
+    }
+}
+
+/// When the memory has become much larger, the collector looks at everything.
+// shortcut: only on Linux, ask the C library elsewhere once a page there comes to its end that way
+priv fn look_when_full(mut p: page.Page, heap: u64, mut full: u64) needs { Jail } {
+    if std.os.target() is .Linux && Jail.sbrk(0) - heap > full {
+        full = Jail.sbrk(0) - heap + MUCH / 4
+        p.vm.look_at_all()
+    }
+}
+
+/// Lets go of what other threads had from `page` and `gl`.
+priv fn drop_doors(p: page.Page) {
+    if p.near.easel != 0 { gl.drop_easel(p.near.easel) }
+    if p.near.card != 0 { let _ = gl.drop_door(p.near.card) }
+    if p.near.reader != 0 { page.drop_reader(p.near.reader) }
+    if p.near.studio != 0 { page.drop_studio(p.near.studio) }
 }
 
 /// Before the page works on what came in. Answers whether the browser is still there.
