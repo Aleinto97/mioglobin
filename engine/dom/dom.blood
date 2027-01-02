@@ -629,50 +629,81 @@ priv const MOST_EMPTY: u64 = 2000
 
 /// Frees `n` and everything inside. It must have no parent, and no script may know its nodes.
 pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
+    // Nothing of this comes up in here, and most documents have none of it.
+    let noted = !(d.kept_sizes.is_empty() && d.near.is_empty() && d.owners.is_empty() && d.past_names.is_empty() && d.by_hand.is_empty() && d.nonces.is_empty() && d.vouched.is_empty() && d.is_names.is_empty()
+        && d.registries.is_empty() && d.defined_in.is_empty() && d.sized_by.is_empty() && d.turned_out.is_empty() && d.states.is_empty() && d.columns.is_empty())
     let work: Vec<NodeId> = [n]
     while work.try_pop() is .Some(x) {
         if x.is_none() || d.nodes[x.i].kind == .Free { continue }
-        let c = d.nodes[x.i].first
-        while c.is_some() {
-            work.push(c)
-            c = d.nodes[c.i].next
-        }
-        if d.nodes[x.i].kind == .Element {
-            if d.nodes[x.i].content.is_some() { work.push(d.nodes[x.i].content) }
-            if d.nodes[x.i].shadow.is_some() { work.push(d.nodes[x.i].shadow) }
-            for i in 0..d.nodes[x.i].attrs.len() { if d.nodes[x.i].attrs[i].node.is_some() { work.push(d.nodes[x.i].attrs[i].node) } }
-        }
-        let control = d.nodes[x.i].control
+        if noted { work.push(d.forget_notes(x)) }
+        // Whoever shows a list anew has as many nodes again right away, and they have as many attributes.
+        let keeps = d.free.len() < MOST_EMPTY
+        let control = d.nodes[x.i].empty(keeps, mut work)
         if control != 0 {
             d.controls[control] = Control.new()
             d.free_controls.push(control)
         }
-        if !d.kept_sizes.is_empty() { let _ = d.kept_sizes.remove(x.i) }
-        if !d.near.is_empty() { let _ = d.near.remove(x.i) }
-        if !d.owners.is_empty() {
-            let _ = d.owners.remove(x.i)
-            if d.is_tag(x, .Form) { d.owners.retain { _, form => form != x } }
-        }
-        if !d.past_names.is_empty() && d.is_tag(x, .Form) { d.past_names.retain { at, _ => at.0 != x } }
-        if !d.by_hand.is_empty() { d.by_hand.retain { pair => pair.0 != x && pair.1 != x } }
-        if !d.nonces.is_empty() { let _ = d.nonces.remove(x.i) }
-        if !d.vouched.is_empty() { let _ = d.vouched.remove(x.i) }
-        if !d.is_names.is_empty() { let _ = d.is_names.remove(x.i) }
-        if !d.registries.is_empty() { let _ = d.registries.remove(x.i) }
-        if !d.defined_in.is_empty() { let _ = d.defined_in.remove(x.i) }
-        if !d.sized_by.is_empty() { let _ = d.sized_by.remove(x.i) }
-        if !d.turned_out.is_empty() { let _ = d.turned_out.remove(x.i) }
-        if !d.states.is_empty() { let _ = d.states.remove(x.i) }
-        if !d.columns.is_empty() { work.push(d.columns.remove(x.i) ?? NONE) }
-        let (attrs, classes): (Vec<Attr>, Vec<Word>) = ([], [])
-        // Whoever shows a list anew has as many nodes again right away, and they have as many attributes.
-        if d.free.len() < MOST_EMPTY {
-            if d.nodes[x.i].attrs.cap() <= 8 { attrs = std.mem.take(mut d.nodes[x.i].attrs); attrs.clear() }
-            if d.nodes[x.i].classes.cap() <= 8 { classes = std.mem.take(mut d.nodes[x.i].classes); classes.clear() }
-        }
-        d.nodes[x.i] = Node { turn: d.nodes[x.i].turn.wrapping_add(1), attrs: move attrs, classes: move classes, ..blank(.Free) }
         d.free.push(x.i)
     }
+}
+
+/// The node is a free one from now on, and what hangs on it goes onto `work`: the one behind it, the first one in it, and what else there is. `keeps`: it still has the room for a few attributes.
+/// Answers its `control`.
+priv fn Node.empty(mut x: Node, keeps: bool, mut work: Vec<NodeId>) -> u32 {
+    // The top of a tree has nobody behind it that goes with it.
+    if x.parent.is_some() && x.next.is_some() { work.push(x.next) }
+    if x.first.is_some() { work.push(x.first) }
+    if x.kind == .Element {
+        if x.content.is_some() { work.push(x.content) }
+        if x.shadow.is_some() { work.push(x.shadow) }
+        for i in 0..x.attrs.len() { if x.attrs[i].node.is_some() { work.push(x.attrs[i].node) } }
+    }
+    let control = x.control
+    if keeps && x.attrs.cap() <= 8 { if x.attrs.len() != 0 { x.attrs.clear() } } else { x.attrs = [] }
+    if keeps && x.classes.cap() <= 8 { x.classes.clear() } else { x.classes = [] }
+    x.kind = .Free
+    x.flags = 0
+    x.doc = DOCUMENT
+    x.parent = NONE
+    x.first = NONE
+    x.last = NONE
+    x.prev = NONE
+    x.next = NONE
+    x.tag = .Other
+    x.space = .Html
+    x.name = NO_WORD
+    x.named = 0
+    x.id = NO_WORD
+    x.content = NONE
+    x.shadow = NONE
+    x.host = NONE
+    if x.text != "" { x.text = "" }
+    x.dirty = .All
+    x.control = 0
+    x.turn = x.turn.wrapping_add(1)
+    control
+}
+
+/// Forgets what only some nodes have. Answers the one that goes with it, if there is one.
+@cold
+priv fn Dom.forget_notes(mut d: Dom, x: NodeId) -> NodeId {
+    if !d.kept_sizes.is_empty() { let _ = d.kept_sizes.remove(x.i) }
+    if !d.near.is_empty() { let _ = d.near.remove(x.i) }
+    if !d.owners.is_empty() {
+        let _ = d.owners.remove(x.i)
+        if d.is_tag(x, .Form) { d.owners.retain { _, form => form != x } }
+    }
+    if !d.past_names.is_empty() && d.is_tag(x, .Form) { d.past_names.retain { at, _ => at.0 != x } }
+    if !d.by_hand.is_empty() { d.by_hand.retain { pair => pair.0 != x && pair.1 != x } }
+    if !d.nonces.is_empty() { let _ = d.nonces.remove(x.i) }
+    if !d.vouched.is_empty() { let _ = d.vouched.remove(x.i) }
+    if !d.is_names.is_empty() { let _ = d.is_names.remove(x.i) }
+    if !d.registries.is_empty() { let _ = d.registries.remove(x.i) }
+    if !d.defined_in.is_empty() { let _ = d.defined_in.remove(x.i) }
+    if !d.sized_by.is_empty() { let _ = d.sized_by.remove(x.i) }
+    if !d.turned_out.is_empty() { let _ = d.turned_out.remove(x.i) }
+    if !d.states.is_empty() { let _ = d.states.remove(x.i) }
+    if d.columns.is_empty() { NONE } else { d.columns.remove(x.i) ?? NONE }
 }
 
 // --- Reading ------------------------------------------------------------------------------------
@@ -1630,6 +1661,14 @@ fn Tag.is_quiet(t: Tag) -> bool {
     !(t is .Input | .Script | .Style | .Link | .Img | .Iframe | .Frame | .Video | .Audio | .Source | .Track | .Object | .Embed | .Base | .Meta | .Marquee | .Progress | .Details | .Selectedcontent | .Option | .Other)
 }
 
+/// The same for `mark_connected`, if the node is one that nothing there is about. Answers its shadow root, its first child, and the one behind it.
+@inline(always)
+priv fn Node.joins_quickly(mut x: Node, on: bool, autofocus: u64) -> Option<(NodeId, NodeId, NodeId)> {
+    if x.control != 0 || !(x.kind is .Text | .Comment || x.kind == .Element && x.space == .Html && x.tag.is_quiet() && x.named & autofocus == 0) { return .None }
+    if on { x.flags |= CONNECTED } else { x.flags &= ~CONNECTED }
+    .Some((x.shadow, x.first, x.next))
+}
+
 /// Notes that `n` and everything inside came into a document or left it.
 pub fn Dom.mark_connected(mut d: Dom, n: NodeId, on: bool) {
     let inputs: Vec<NodeId> = []
@@ -1638,10 +1677,8 @@ pub fn Dom.mark_connected(mut d: Dom, n: NodeId, on: bool) {
     let quick = !d.moving && d.animators.is_empty() && d.registries.is_empty() && !d.hides_nonces && !d.guards_styles && d.is_names.is_empty()
     let autofocus = attr_bit("autofocus")
     while at.is_some() {
-        let x: view Node = d.nodes[at.i]
-        if quick && x.control == 0 && (x.kind is .Text | .Comment || x.kind == .Element && x.space == .Html && x.tag.is_quiet() && x.named & autofocus == 0) {
-            if on { d.nodes[at.i].flags |= CONNECTED } else { d.nodes[at.i].flags &= ~CONNECTED }
-            at = d.following_deep(at, n)
+        if quick && d.nodes[at.i].joins_quickly(on, autofocus) is .Some((shadow, first, next)) {
+            at = if shadow.is_some() { shadow } else if first.is_some() { first } else if next.is_some() && at != n { next } else { d.following_deep(at, n) }
             continue
         }
         if d.nodes[at.i].tag == .Input {
