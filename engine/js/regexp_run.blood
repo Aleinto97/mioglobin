@@ -43,6 +43,7 @@ impl MatchText for AsciiText {
     fn splits(s: Self, i: u64) -> bool { false }
     fn seek(s: Self, g: Program, from: u64) -> u64 {
         let n = s.bytes.len()
+        if !g.heads.is_empty() { return seek_heads(s.bytes, g.heads, from) }
         if !g.prefix.is_empty() {
             let at = std.bytes.find(s.bytes, from, n, g.prefix)
             return if at < n { at } else { NO_PLACE }
@@ -84,6 +85,37 @@ impl MatchText for PointText {
         i > 0 && i < s.units.len() && is_trail(s.units[i].to_u32()) && is_lead(s.units[i - 1].to_u32())
     }
     fn seek(s: Self, g: Program, from: u64) -> u64 { regexp_seek(g, s, from) }
+}
+
+/// The first place from `from` on where all of the first letters may be: see `Program.heads`.
+priv fn seek_heads(bytes: [u8], heads: [[u8; 16]], from: u64) -> u64 {
+    if from + heads.len() > bytes.len() { return NO_PLACE }
+    let (i, end) = (from, bytes.len() - heads.len() + 1)
+    if end - from >= 16 {
+        let (half, none) = (std.simd.u8x16.splat(15), std.simd.u8x16.splat(0))
+        let bits = std.simd.u8x16.from_array([1, 2, 4, 8, 16, 32, 64, 128, 0, 0, 0, 0, 0, 0, 0, 0])
+        while i < end {
+            let row = std.num.min(i, end - 16)
+            let fits = std.simd.boolx16.splat(true)
+            for k in 0..heads.len() {
+                let x = std.simd.u8x16.load_slice(bytes, row + k)
+                let upper = std.simd.u8x16.swizzle(std.simd.u8x16.from_array(heads[k]), x & half)
+                fits = fits & ((upper & std.simd.u8x16.swizzle(bits, x >> std.simd.u8x16.splat(4))) != none)
+            }
+            // The last row starts before what is left.
+            let found = std.simd.boolx16.bitmask(fits) >> (i - row).to_u32()
+            if found != 0 { return i + found.trailing_zeros().to_u64() }
+            i = row + 16
+        }
+        return NO_PLACE
+    }
+    while i < end {
+        let k: u64 = 0
+        while k < heads.len() && (heads[k][bytes[i + k] & 15] >> (bytes[i + k] >> 4)) & 1 != 0 { k += 1 }
+        if k == heads.len() { return i }
+        i += 1
+    }
+    NO_PLACE
 }
 
 /// `MatchText.seek` by the program's hint.
