@@ -1502,8 +1502,7 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
     a.sub(8, 10, stack)
     a.right(8, 8, 3)
     a.add32(15, 8, 15)
-    a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
-    a.cmp32(15, 8)
+    a.cmp32_to(15, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
     a.b_if(.Higher, no)
     a.load32(8, 12, 16)
     for flag in [js.CODE_CLASS, js.CODE_UNUSED, js.CODE_READER, js.CODE_TABLE] { a.tbnz(8, flag.trailing_zeros(), no) }

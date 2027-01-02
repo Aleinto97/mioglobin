@@ -1238,8 +1238,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
     m.a.sub(12, REGS, 8)
     m.a.right(12, 12, 3)
     m.a.add_far(13, 12, first + c.registers)
-    m.a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
-    m.a.cmp32(13, 8)
+    m.a.cmp32_to(13, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
     m.a.b_if(.Higher, out)
     // From here on it is under way.
     if kind == m.lay.construct { m.a.store(f, VM, x.new_target) }
@@ -1272,6 +1271,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
             }
         }
     }
+    if vm.exec.machine.gates.get_cloned(c.start) is .Some(gate) { return m.a.ask_at(gate) }
     m.a.set(13, c.start.to_u64())
     m.a.ask(ENTERED)
 }
@@ -1883,8 +1883,7 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
     } else { note_keen(mut vm.exec, code) }
     if !c.is_native || to <= c.start || to - c.start > MOST_KEEN || c.flags & (js.CODE_ASYNC | js.CODE_GENERATOR) != 0 { return }
     if i is .Some(i) {
-        for (pc, first) in vm.exec.machine.keens[i].places { vm.exec.machine.places[pc].store(first, .Relaxed) }
-        let _ = try vm.exec.machine.keens.swap_remove(i)
+        if (try vm.exec.machine.keens.swap_remove(i)) is .Ok(k) { vm.exec.machine.close(k) }
     }
     let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
     // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
@@ -1923,6 +1922,10 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
             let door: [u32; 1] = [0x1400_0000 | (at + place - d) & 0x03FF_FFFF]
             m.put_words(d, door)
         }
+        if m.gates.get_cloned(pc) is .Some(g) {
+            let gate: [u32; 1] = [0x1400_0000 | (at + place - g) & 0x03FF_FFFF]
+            m.put_words(g, gate)
+        }
     }
     m.keens.push(move k)
     true
@@ -1945,8 +1948,16 @@ pub fn Machine.forget_keen(mut m: Machine, mut codes: Vec<js.Code>) {
 
 priv fn Machine.drop_keen(mut m: Machine, mut codes: Vec<js.Code>, k: Keen) {
     codes[k.code].heat = std.num.max(m.warm, 1)
-    for (pc, first) in k.places { m.places[pc].store(first, .Relaxed) }
+    m.close(k)
+}
+
+/// Nobody gets to this code any more.
+priv fn Machine.close(mut m: Machine, k: Keen) {
     let closed: [u32; 1] = [NOTHING]
+    for (pc, first) in k.places {
+        m.places[pc].store(first, .Relaxed)
+        if m.gates.get_cloned(pc) is .Some(g) { m.put_words(g, closed) }
+    }
     for pc in k.heads { if m.doors.get_cloned(pc) is .Some(d) { m.put_words(d, closed) } }
 }
 

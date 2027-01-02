@@ -69,6 +69,8 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
         m.out = .None
         m.who = ANY
         m.starts.push((pc, m.a.len()))
+        // The first one begins with room for a jump as well: `Machine.gates`.
+        if pc == from && m.counts { m.a.nothing() }
         if pc == from { m.count(pc) }
         let l = m.label_of(pc)
         m.a.place(l)

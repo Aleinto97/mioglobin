@@ -302,6 +302,8 @@ pub struct Machine {
     held: js.Bits = js.Bits { words: [] }
     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
     doors: Map<u32, u32> = Map.new()
+    /// The same at the beginning of each function, by its first instruction. Second code that knows whom it calls comes in here: nobody has to look for the place.
+    gates: Map<u32, u32> = Map.new()
     /// How often such code was wrong about what comes to an instruction.
     strikes: Map<u32, u8> = Map.new()
     pub keen_made: u64 = 0
@@ -367,6 +369,7 @@ pub fn Machine.forget(mut m: Machine, mut codes: Vec<js.Code>) {
     m.keens.clear()
     m.held.words.clear()
     m.doors = Map.new()
+    m.gates = Map.new()
     for (from, to) in m.ranges { for i in from..to { m.places[i].store(0, .Relaxed) } }
     m.ranges.clear()
     m.used = m.first
@@ -404,6 +407,7 @@ pub fn Machine.forget_from(mut m: Machine, mut codes: Vec<js.Code>, pc: u64) {
     for (from, to) in m.ranges { if to.to_u64() > pc { for i in from..to { m.places[i].store(0, .Relaxed) } } }
     m.ranges.retain({ r => r.1.to_u64() <= pc })
     m.doors.retain { at, _ => at.to_u64() < pc }
+    m.gates.retain { at, _ => at.to_u64() < pc }
 }
 
 priv fn lies_in(at: u64, from: u64, to: u64) -> bool { at >= from && at < to }
@@ -419,10 +423,14 @@ pub fn Machine.forget_between(mut m: Machine, mut codes: Vec<js.Code>, from: u64
     for (a, b) in m.ranges { if lies_in(a.to_u64(), from, to) { for i in a..b { m.places[i].store(0, .Relaxed) } } }
     m.ranges.retain({ r => !lies_in(r.0.to_u64(), from, to) })
     m.doors.retain { at, _ => !lies_in(at.to_u64(), from, to) }
+    m.gates.retain { at, _ => !lies_in(at.to_u64(), from, to) }
 }
 
 /// Where the first machine code of an instruction begins, behind a door.
-fn Machine.first_place(m: Machine, pc: u32) -> u32 { if m.doors.get_cloned(pc) is .Some(d) { d + 1 } else { m.place(pc.to_u64()) } }
+fn Machine.first_place(m: Machine, pc: u32) -> u32 {
+    for all in [m.doors.get_cloned(pc), m.gates.get_cloned(pc)] { if all is .Some(d) { return d + 1 } }
+    m.place(pc.to_u64())
+}
 
 /// Makes room in `places` for that many instructions.
 priv fn Machine.reach(mut m: Machine, to: u64) {
@@ -527,6 +535,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         x.machine.reach(to.to_u64())
         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
+        if maker.counts { x.machine.gates.insert(from, x.machine.used + maker.starts[0].1) }
         x.machine.ranges.push((from, to))
         x.machine.used += n
         x.machine.made += 1
