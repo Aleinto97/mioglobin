@@ -666,28 +666,17 @@ priv fn Node.empty(mut x: Node, keeps: bool, mut work: Vec<NodeId>) -> u32 {
         for i in 0..x.attrs.len() { if x.attrs[i].node.is_some() { work.push(x.attrs[i].node) } }
     }
     let control = x.control
-    if keeps && x.attrs.cap() <= 8 { if x.attrs.len() != 0 { x.attrs.clear() } } else { x.attrs = [] }
-    if keeps && x.classes.cap() <= 8 { x.classes.clear() } else { x.classes = [] }
-    x.kind = .Free
-    x.flags = 0
-    x.doc = DOCUMENT
-    x.parent = NONE
-    x.first = NONE
-    x.last = NONE
-    x.prev = NONE
-    x.next = NONE
-    x.tag = .Other
-    x.space = .Html
-    x.name = NO_WORD
-    x.named = 0
-    x.id = NO_WORD
-    x.content = NONE
-    x.shadow = NONE
-    x.host = NONE
-    if x.text != "" { x.text = "" }
-    x.dirty = .All
-    x.control = 0
-    x.turn = x.turn.wrapping_add(1)
+    let (attrs, classes): (Vec<Attr>, Vec<Word>) = ([], [])
+    if keeps && x.attrs.cap() != 0 && x.attrs.cap() <= 8 {
+        attrs = std.mem.take(mut x.attrs)
+        attrs.clear()
+    }
+    if keeps && x.classes.cap() != 0 && x.classes.cap() <= 8 {
+        classes = std.mem.take(mut x.classes)
+        classes.clear()
+    }
+    // All at once: the compiler gives up on `js.nested` when scripts can reach too many things that change one by one.
+    x = Node { turn: x.turn.wrapping_add(1), attrs: move attrs, classes: move classes, ..blank(.Free) }
     control
 }
 
