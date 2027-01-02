@@ -1227,8 +1227,9 @@ priv fn gen_chain(mut vm: Vm, mut c: Compiler, a: Ast, id: NodeId, to: u32, call
     let alone = c.spine.len() == from
     let called = if alone { callee } else { is_call(a, c.spine[c.spine.len() - 1]) }
     let little = called && !alone && c.takes(a, c.spine[c.spine.len() - 1])
+    let late = c.late != 0 && !alone && c.refs[at.i] == c.late && a.node(at) is .Ident(_) && reads_late(a, c.spine.view_of()[from..], callee)
     match a.node(at) {
-        .Ident(_) if c.late != 0 && c.refs[at.i] == c.late && !alone && reads_late(a, c.spine.view_of()[from..], callee) => {
+        .Ident(_) if late => {
             let n = c.spine.pop() ?? NO_NODE
             x = if c.spine.len() == from && !callee { to } else { this }
             let list = c.variables[c.late].place
