@@ -704,3 +704,39 @@ test "elements are found by their class as by a walk through the tree, whatever 
         }
     }
 }
+
+test "a tree that goes takes all that is in it along, once, and nothing else" {
+    for seed in 0..40u64 {
+        let (d, at, all) = (Dom.new(), seed * 7919 + 3, Vec<NodeId>.new())
+        let body = d.new_element("body")
+        d.append(DOCUMENT, body)
+        for _ in 0..8 {
+            for _ in 0..60u64 {
+                let around = if all.is_empty() || chance(mut at, 4) == 0 { body } else { all[chance(mut at, all.len())] }
+                if d.kind(around) == .Text { continue }
+                let n = match chance(mut at, 6) { 0 | 1 => d.new_text("a text that is longer than what fits into a cell by itself"[0..chance(mut at, 50)].clone()), 2 => d.new_element("template"), 3 => d.new_element("input"), _ => d.new_element("div") }
+                if d.is_element(n) {
+                    for name in ["class", "id", "title", "data-a", "data-b"] { if chance(mut at, 2) == 0 { d.set_attr(n, name, "v${chance(mut at, 9)}") } }
+                    if d.nodes[n.i].attrs.len() > 0 && chance(mut at, 4) == 0 { all.push(d.attr_node(n, 0)) }
+                }
+                if d.kind(around) == .Attr { d.append(body, n) } else { d.append(around, n) }
+                all.push(n)
+            }
+            // One of them goes with what is in it.
+            let top = all[chance(mut at, all.len())]
+            if d.kind(top) == .Attr { continue }
+            let inside = [x for x in all if (if d.kind(x) == .Attr { d.nodes[x.i].host.is_some() && d.is_inside(d.nodes[x.i].host, top) } else { d.is_inside(x, top) })]
+            let (before, count) = (d.free_count(), d.nodes.len())
+            let turns = [d.nodes[x.i].turn for x in inside]
+            d.remove(top)
+            d.free_tree(top)
+            for i in 0..inside.len() { assert d.kind(inside[i]) == .Free && d.nodes[inside[i].i].turn == turns[i] + 1 && d.nodes[inside[i].i].attrs.is_empty() && d.nodes[inside[i].i].text == "" }
+            assert d.nodes.len() == count && d.free_count() >= before + inside.len()
+            all = [x for x in all if !inside.contains(x)]
+            for x in all { assert d.kind(x) != .Free }
+            let (free, seen) = (d.free.clone(), Set<u32>.new())
+            free.append_copy(d.roomy)
+            for i in free { assert seen.insert(i) && d.nodes[i].kind == .Free && d.nodes[i].parent.is_none() && d.nodes[i].first.is_none() && d.nodes[i].next.is_none() && d.nodes[i].named == 0 && d.nodes[i].classes.is_empty() }
+        }
+    }
+}

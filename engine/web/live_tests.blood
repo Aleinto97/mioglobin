@@ -406,13 +406,13 @@ test "a page that shows new lists all day doesn't pile up nodes, and loses none 
         for (let i = 0; i < 5; i++) { room.append(held); held.remove() }
         let mine = [held, host, attr, other]"##)
     js.collect(mut d.p)
-    let before = d.p.dom.nodes.len() - d.p.dom.free.len()
+    let before = d.p.dom.nodes.len() - d.p.dom.free_count()
     let _ = d.run("for (let i = 0; i < 300; i++) room.innerHTML = '<p>x</p>'.repeat(500)")
     // Of 300,000.
     assert d.p.dom.nodes.len() < 100_000
     let _ = d.run("room.textContent = ''")
     for _ in 0..2u32 { js.collect(mut d.p) }
-    assert d.p.dom.nodes.len() - d.p.dom.free.len() == before
+    assert d.p.dom.nodes.len() - d.p.dom.free_count() == before
     assert d.run("[mine[0].firstChild.textContent, item.parentNode === mine[0], document.getElementById('t').content.firstChild.textContent, mine[1].shadowRoot.firstChild.textContent, mine[2].value, mine[3].title].join()") == "held,true,in a template,shadow,an attribute,other"
 }
 

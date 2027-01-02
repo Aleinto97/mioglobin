@@ -472,7 +472,7 @@ priv fn collect_from(mut p: page.Page, whole: bool) {
         // Such a builtin may have nodes in its hands too.
         if waits { continue }
         web.free_nodes(mut p)
-        p.vm.node_bytes += (p.dom.nodes.len() - p.dom.free.len()) * dom.NODE_SIZE
+        p.vm.node_bytes += (p.dom.nodes.len() - p.dom.free_count()) * dom.NODE_SIZE
     }
     web.free_modules(mut p)
     if p.vm.realm != home { turn(mut p, home) }
