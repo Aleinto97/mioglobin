@@ -128,6 +128,10 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
 /// There is a free cell again, slots of this class, and room on the list for what is new. These two change nothing that machine code knows.
 @inline(never)
 priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64 {
+    if class >= jit.ROOMS_FROM {
+        p.vm.stock_rooms(class - jit.ROOMS_FROM)
+        return 0
+    }
     if p.vm.fresh.on && p.vm.fresh.made[0].len() == p.vm.fresh.made[0].cap() { p.vm.fresh.made[0].reserve(256) }
     if p.vm.free_objs.is_empty() { p.vm.stock_cells() }
     if class != 0 && p.vm.free_slots[class].is_empty() { p.vm.stock_slots(class.to_u8()) }
