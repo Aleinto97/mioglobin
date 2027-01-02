@@ -1,0 +1,132 @@
+diff --git a/engine/web/audio.blood b/engine/web/audio.blood
+index c35fce552..57c6ae5a8 100644
+--- a/engine/web/audio.blood
++++ b/engine/web/audio.blood
+@@ -510,7 +510,7 @@ priv fn release_sound(mut p: page.Page, class: u16, id: u32) {
+     match class {
+         GRAPH => {
+             // Its nodes had to go before it. What they used goes with them.
+-            for n in p.web.api[0].sounds.graphs.cells[id].graph.nodes { if n.clip is .Some(c) { drop_clip(mut p, c) } }
++            for clip in [n.clip for n in p.web.api[0].sounds.graphs.cells[id].graph.nodes] { if clip is .Some(c) { drop_clip(mut p, c) } }
+             p.web.api[0].sounds.graphs.remove(id)
+             p.web.api[0].sounds.films.retain({ _, at => at.0 != id })
+         }
+diff --git a/engine/web/canvas.blood b/engine/web/canvas.blood
+index b862d04d6..39172fcc2 100644
+--- a/engine/web/canvas.blood
++++ b/engine/web/canvas.blood
+@@ -1601,7 +1601,7 @@ priv fn Board.fill_pattern(mut b: Board, p: page.Page, o: js.Object, path: paint
+     let place = b.pen.matrix.after(paint.Matrix { a: v[0], b: v[1], c: v[2], d: v[3], e: v[4], f: v[5] })
+     let picture = p.vm.objs[o.id].items[0].as_obj()
+     let .Host { id, .. } = p.vm.objs[picture.id].kind else { return }
+-    let tile: view paint.Bitmap = drawing_of(p, picture).bitmaps.cells[id]
++    let tile: view paint.Bitmap = api_of(p, picture).drawing.bitmaps.cells[id]
+     let (across, down) = (p.vm.objs[o.id].items[1] == js.TRUE, p.vm.objs[o.id].items[2] == js.TRUE)
+     let (kx, ky) = (place.a.hypot(place.b), place.c.hypot(place.d))
+     if kx.min(ky) < 0.5 {
+@@ -2203,7 +2203,10 @@ priv fn canvas_help(mut p: page.Page, f: CanvasHelper, a: js.Args) -> js.Value f
+ }
+ 
+ /// Where the number of an ImageBitmap leads to its pixels: with the page that made it.
+-priv fn drawing_of(p: page.Page, o: js.Object) -> view Drawing from { p } { p.of_realm(p.vm.objs[o.id].realm).web.api[0].drawing }
++priv fn api_of(p: page.Page, o: js.Object) -> view Api from { p } {
++    let q: view page.Page = p.of_realm(p.vm.objs[o.id].realm)
++    q.web.api[0]
++}
+ 
+ /// Lets go of the pixels of an ImageBitmap, if `o` is one.
+ priv fn close_bitmap(mut p: page.Page, o: js.Object) {
+diff --git a/engine/web/clone.blood b/engine/web/clone.blood
+index 6c58b58c8..bb7b793c2 100644
+--- a/engine/web/clone.blood
++++ b/engine/web/clone.blood
+@@ -156,7 +156,7 @@ pub fn pack(mut p: page.Page, v: js.Value, transfer: [js.Value], kept: bool) ->
+     }
+     for x in transfer {
+         if p.vm.objs[x.obj_or_none().id].kind is .Buffer(id) && p.vm.buffers.cells[id].detached { fail dom_error(mut p, "DataCloneError", "An ArrayBuffer is detached and could not be cloned.") }
+-        if p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && drawing_of(p, x.as_obj()).bitmaps.cells[id].width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
++        if p.vm.objs[x.obj_or_none().id].kind is .Host { class: BITMAP, id } && api_of(p, x.as_obj()).drawing.bitmaps.cells[id].width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
+     }
+     for x in transfer {
+         detach(mut p, x)
+@@ -372,15 +372,15 @@ priv fn pack_object(
+             work.push(.Values { all: [items[1], items.get_cloned(2) ?? js.UNDEFINED, items.get_cloned(3) ?? js.UNDEFINED], at: 0 })
+         }
+         .Host { class: BITMAP, id } => {
+-            let drawing: view Drawing = drawing_of(p, o)
+-            let b: view paint.Bitmap = drawing.bitmaps.cells[id]
++            let api: view Api = api_of(p, o)
++            let b: view paint.Bitmap = api.drawing.bitmaps.cells[id]
+             if b.width == 0 { fail dom_error(mut p, "DataCloneError", "An ImageBitmap is detached and could not be cloned.") }
+             if b.secret { fail dom_error(mut p, "DataCloneError", "Non-origin-clean ImageBitmap cannot be cloned.") }
+             out.bytes.push(C_BITMAP)
+             out.bytes.push_u32_le(b.width)
+             out.bytes.push_u32_le(b.height)
+             // 2 is one whose colours have no alpha in them.
+-            let plain = drawing.plain.get_view(id)
++            let plain = api.drawing.plain.get_view(id)
+             out.bytes.push(if plain is .Some(_) { 2 } else if b.opaque { 1 } else { 0 })
+             out.bytes.push_bytes(color_bytes(if plain is .Some(all) { all.view_of() } else { b.pixels.view_of() }))
+         }
+diff --git a/engine/web/feeds.blood b/engine/web/feeds.blood
+index cc749ae3c..89380f234 100644
+--- a/engine/web/feeds.blood
++++ b/engine/web/feeds.blood
+@@ -145,7 +145,7 @@ priv fn feed_help(mut p: page.Page, f: FeedHelper, a: js.Args) -> js.Value fails
+         }
+         .RecordSeen => {
+             let (id, time, feed) = (js.to_uint32(mut p, x)?, js.to_number(mut p, p.vm.arg(a, 1))?, js.to_uint32(mut p, p.vm.arg(a, 2))?)
+-            let picture = if feed_picture(p, feed) is .Some(last) { if p.vm.to_bool(p.vm.arg(a, 3)) { last.darkened() } else { last.to_owned() } } else { return js.Value.bool(false) }
++            let picture = feed_picture(p, feed, p.vm.to_bool(p.vm.arg(a, 3))) ?? return js.Value.bool(false)
+             p.tape(id, .Seen(time, move picture))
+             return js.Value.bool(true)
+         }
+@@ -193,9 +193,10 @@ pub fn show_feed(mut p: page.Page, id: u32, move picture: media.Picture) {
+     if p.web.api[0].feeds.all[i].is_watched { tell_live(mut p, "fed", id, []) }
+ }
+ 
+-/// The last picture of a source.
+-pub fn feed_picture(p: page.Page, id: u32) -> Option<view media.Picture> from { p } {
+-    if p.web.api[0].feeds.all[p.web.api[0].feeds.place(id)?].picture is .Some(x) { .Some(x) } else { .None }
++/// The last picture of a source, or a dark one as large.
++pub fn feed_picture(p: page.Page, id: u32, is_dark: bool) -> Option<media.Picture> {
++    let feeds: view Feeds = p.web.api[0].feeds
++    if feeds.all[feeds.place(id)?].picture is .Some(x) { .Some(if is_dark { x.darkened() } else { x.clone() }) } else { .None }
+ }
+ 
+ /// The script that ran is over: takes the next picture of a canvas that it changed. `false` if there is none.
+@@ -206,7 +207,7 @@ pub fn film_canvases(mut p: page.Page) -> bool {
+         if !f.asks && (f.due > p.now || !changed && f.after == 0) { continue }
+         for g in mut p.web.api[0].feeds.films { if changed && g.canvas == f.canvas { g.after = f.id } }
+         p.web.api[0].feeds.films[i] = Filmed { due: p.now + f.pace, asks: false, after: 0, ..f }
+-        let next: Option<media.Picture> = if changed { film(mut p, f.canvas) } else if feed_picture(p, f.after) is .Some(x) { .Some(x.to_owned()) } else { .None }
++        let next: Option<media.Picture> = if changed { film(mut p, f.canvas) } else { feed_picture(p, f.after, false) }
+         if move next is .Some(picture) { show_feed(mut p, f.id, picture) }
+         return true
+     }
+diff --git a/engine/web/frames.blood b/engine/web/frames.blood
+index 1dca348f3..385a86aed 100644
+--- a/engine/web/frames.blood
++++ b/engine/web/frames.blood
+@@ -48,7 +48,7 @@ priv fn frame_help(mut p: page.Page, f: FrameHelper, a: js.Args) -> js.Value fai
+         .FeedFrame => {
+             let is_dark = p.vm.to_bool(p.vm.arg(a, 1))
+             let id = js.to_uint32(mut p, x)?
+-            let made: Option<media.Picture> = if feed_picture(p, id) is .Some(last) { .Some(if is_dark { last.darkened() } else { last.to_owned() }) } else { .None }
++            let made = feed_picture(p, id, is_dark)
+             return if move made is .Some(one) { planes_value(mut p, one) } else { js.UNDEFINED }
+         }
+         .ShowFrame => {
+diff --git a/engine/web/rtc.blood b/engine/web/rtc.blood
+index 17bcc8e25..639cbcc85 100644
+--- a/engine/web/rtc.blood
++++ b/engine/web/rtc.blood
+@@ -167,7 +167,7 @@ priv fn rtc_help(mut p: page.Page, f: RtcHelper, a: js.Args) -> js.Value fails {
+             let (section, feed) = (js.to_uint32(mut p, x)?.to_u64(), js.to_uint32(mut p, p.vm.arg(a, 2))?)
+             let is_dark = p.vm.to_bool(p.vm.arg(a, 3))
+             let some: Vec<media.Picture> = []
+-            if feed_picture(p, feed) is .Some(last) { some.push(if is_dark { last.darkened() } else { last.to_owned() }) }
++            if feed_picture(p, feed, is_dark) is .Some(last) { some.push(last) }
+             .Show(section, some.try_pop() ?? return js.UNDEFINED)
+         }
+         .RtcLimit => {
