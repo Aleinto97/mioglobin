@@ -230,6 +230,13 @@ test "a copy for painters takes over the files of the last one, but none that on
     assert std.perf.heap_bytes() - before < f.fonts[1].data.len() && second.fonts[1].data == f.fonts[1].data && second.stage() == f.stage()
     let third = g.for_painters(second.only_files())
     assert third.fonts[1].data == g.fonts[1].data && third.fonts[1].data != f.fonts[1].data
+    // The next page begins without it, and gets it in a moment.
+    let bare = Fonts.new()
+    let waits = bare.for_painters(f.for_painters(Fonts.nothing()).only_files())
+    assert waits.fonts.len() == 1
+    let held = std.perf.heap_bytes()
+    let last = f.for_painters(waits.only_files())
+    assert std.perf.heap_bytes() - held < f.fonts[1].data.len() && last.fonts[1].data == f.fonts[1].data && last.others.is_empty()
 }
 
 test "a letter that can't be had stays away, and one that never came is asked for again" {

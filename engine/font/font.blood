@@ -75,6 +75,8 @@ pub struct Fonts {
     priv masks: Masks
     priv stamps: Stamps
     priv raster: paint.Raster
+    /// In a copy for painters: files that the page doesn't have by now, each with its print. The next page of a site begins without those that the last one had, and gets them soon.
+    priv others: Vec<(u64, Vec<u8>)> = []
 }
 
 /// All fonts of a page together, unpacked. The largest ones, for Chinese and its neighbours, take 20 MB.
@@ -272,11 +274,18 @@ pub fn Fonts.for_painters(mut f: Fonts, move last: Fonts, waits: bool = true) ->
     let (words, masks, stamps) = (std.mem.replace(mut f.words, Words.new()), std.mem.replace(mut f.masks, Masks.new()), std.mem.replace(mut f.stamps, Stamps.new()))
     // The files are the most of it, and never change.
     let (files, had) = (f.take_files(), last.take_files())
+    had.append_move(std.mem.take(mut last.others))
     let out = f.clone()
     for i in 0..files.len() {
         let same = had.find_index({ x => x.0 == files[i].0 && x.1.len() == files[i].1.len() })
         out.fonts[i].data = if same is .Some(k) { std.mem.take(mut had[k].1) } else { files[i].1.clone() }
         f.fonts[i].data = std.mem.take(mut files[i].1)
+    }
+    let room = MOST_OTHERS
+    for x in move had {
+        if x.1.is_empty() || x.1.len() > room { continue }
+        room -= x.1.len()
+        out.others.push(move x)
     }
     if last.version == f.version && !last.masks.list.is_empty() {
         let Fonts { words: shaped, masks: drawn, stamps: stamped, .. } = move last
@@ -299,13 +308,15 @@ priv fn Fonts.take_files(mut f: Fonts) -> Vec<(u64, Vec<u8>)> {
 
 /// What `for_painters` can use of a copy for another page: the files.
 pub fn Fonts.only_files(move f: Fonts) -> Fonts {
-    let Fonts { fonts, .. } = move f
-    Fonts { fonts: move fonts, ..Fonts.nothing() }
+    let Fonts { fonts, others, .. } = move f
+    Fonts { fonts: move fonts, others: move others, ..Fonts.nothing() }
 }
 
 /// So many bytes are copied quicker than drawn again, and so many if the page doesn't wait for who draws them.
 priv const FEW_MASKS: u64 = 4_000_000
 priv const LITTLE: u64 = 300_000
+/// So many bytes of `others` stay.
+priv const MOST_OTHERS: u64 = 4_000_000
 
 /// How many bytes the files have together.
 pub fn Fonts.weight(f: Fonts) -> u64 {
