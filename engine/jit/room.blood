@@ -286,7 +286,8 @@ pub struct Machine {
     stubs: Vec<u32> = []
     /// `Exec.lexical.len()`, whenever machine code runs.
     globals: u64 = 0
-    maker: Maker = Maker {}
+    /// What makes it, alone in a list: that goes to and fro by its address, and not with all it has.
+    makers: Vec<Maker> = []
     /// A function that is worth it by now, by its number in `Exec.codes`, plus 1.
     pub wanted: u32 = 0
     /// What the script threw, right after `THREW`.
@@ -551,9 +552,10 @@ pub fn compile(mut vm: js.Vm, code: u32) {
         return
     }
     have_shapes(mut vm, from, to)
-    let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
-    maker.make(vm, code, from, to)
-    install_first(mut vm.exec, move maker, code, from, to)
+    let makers = vm.exec.machine.take_makers()
+    makers[0].make(vm, code, from, to)
+    install_first(mut vm.exec, mut makers[0], code, from, to)
+    vm.exec.machine.makers = move makers
 }
 
 /// Has the shapes ready of all that these instructions make, as machine code has their numbers in it.
@@ -574,11 +576,17 @@ priv fn have_shapes(mut vm: js.Vm, from: u32, to: u32) {
     }
 }
 
+/// Whoever takes them puts them back.
+fn Machine.take_makers(mut m: Machine) -> Vec<Maker> {
+    let out = std.mem.take(mut m.makers)
+    if out.is_empty() { out.push(Maker {}) }
+    out
+}
+
 /// Puts that where it runs.
-priv fn install_first(mut x: js.Exec, move maker: Maker, code: u32, from: u32, to: u32) {
+priv fn install_first(mut x: js.Exec, mut maker: Maker, code: u32, from: u32, to: u32) {
     if maker.fails || !maker.a.finish() {
         x.machine.refused += 1
-        x.machine.maker = move maker
         return
     }
     let n = maker.a.words.len().to_u32()
@@ -586,7 +594,6 @@ priv fn install_first(mut x: js.Exec, move maker: Maker, code: u32, from: u32, t
         // While a builtin waits for this script, whoever called it goes on in what is there. So it stays, and this function asks again later.
         if x.nesting > 0 {
             x.machine.refused += 1
-            x.machine.maker = move maker
             x.codes[code].heat = 0
             return
         }
@@ -609,7 +616,6 @@ priv fn install_first(mut x: js.Exec, move maker: Maker, code: u32, from: u32, t
         x.codes[code].heat = if x.machine.known.contains(code) { std.num.clamp(x.machine.warm, 1, WARM_AGAIN) } else { std.num.max(x.machine.warm, 1) }
         note_worth(mut x, code)
     }
-    x.machine.maker = move maker
 }
 
 /// Puts words into the room, to run from there.

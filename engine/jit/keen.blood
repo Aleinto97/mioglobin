@@ -2149,13 +2149,13 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
     if i is .Some(i) {
         if (try vm.exec.machine.keens.swap_remove(i)) is .Ok(k) { vm.exec.machine.close(k) }
     }
-    let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
+    let makers = vm.exec.machine.take_makers()
     // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
     let base = (if code == vm.exec.called().code { vm.exec.base } else { vm.exec.frames[vm.exec.depth - 1].base }).to_u64()
     let count = if pc == c.start { std.num.min(js.FIRST_PARAMETER + c.params, 20) } else { std.num.min(c.registers, 200) }
-    maker.make_keen(vm, code, c.start, to, vm.exec.stack.view_of()[base..base + count.to_u64()], vm.exec.machine.strikes)
-    if !vm.exec.machine.install(mut maker, code, to, times + 1, leaves) { vm.exec.machine.refused += 1 }
-    vm.exec.machine.maker = move maker
+    makers[0].make_keen(vm, code, c.start, to, vm.exec.stack.view_of()[base..base + count.to_u64()], vm.exec.machine.strikes)
+    if !vm.exec.machine.install(mut makers[0], code, to, times + 1, leaves) { vm.exec.machine.refused += 1 }
+    vm.exec.machine.makers = move makers
 }
 
 /// Puts that where it runs, and has everybody go there.
