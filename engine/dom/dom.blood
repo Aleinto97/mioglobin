@@ -624,6 +624,9 @@ pub fn Dom.new_doctype(mut d: Dom, name: str, public: str, system: str) -> NodeI
     n
 }
 
+/// So many nodes that are free keep the room for their attributes, half a megabyte at the most.
+priv const MOST_EMPTY: u64 = 2000
+
 /// Frees `n` and everything inside. It must have no parent, and no script may know its nodes.
 pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
     let work: Vec<NodeId> = [n]
@@ -661,7 +664,13 @@ pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
         if !d.turned_out.is_empty() { let _ = d.turned_out.remove(x.i) }
         if !d.states.is_empty() { let _ = d.states.remove(x.i) }
         if !d.columns.is_empty() { work.push(d.columns.remove(x.i) ?? NONE) }
-        d.nodes[x.i] = Node { turn: d.nodes[x.i].turn.wrapping_add(1), ..blank(.Free) }
+        let (attrs, classes): (Vec<Attr>, Vec<Word>) = ([], [])
+        // Whoever shows a list anew has as many nodes again right away, and they have as many attributes.
+        if d.free.len() < MOST_EMPTY {
+            if d.nodes[x.i].attrs.cap() <= 8 { attrs = std.mem.take(mut d.nodes[x.i].attrs); attrs.clear() }
+            if d.nodes[x.i].classes.cap() <= 8 { classes = std.mem.take(mut d.nodes[x.i].classes); classes.clear() }
+        }
+        d.nodes[x.i] = Node { turn: d.nodes[x.i].turn.wrapping_add(1), attrs: move attrs, classes: move classes, ..blank(.Free) }
         d.free.push(x.i)
     }
 }
@@ -1743,13 +1752,24 @@ pub fn Dom.add_attr(mut d: Dom, n: NodeId, move a: Attr) {
     if name != "" { d.note_having(n, name) }
 }
 
+/// Room for so many attributes, which come one after the other.
+pub fn Dom.expect_attrs(mut d: Dom, n: NodeId, count: u64) { d.nodes[n.i].attrs.reserve(count) }
+
 /// Gives an element that is new, and that nobody knows yet, one of its attributes. What it means for others is up to where the element goes.
 pub fn Dom.give_attr(mut d: Dom, n: NodeId, move a: Attr) {
     let is_html = d.nodes[n.i].space == .Html
     if is_html && a.name == "class" {
-        for part in a.value.split_whitespace() {
-            let word = d.words.loose_word(part)
+        // Most have one.
+        let bytes: [u8] = a.value
+        if a.value != "" && !bytes.any({ b => b <= 32 || b >= 128 }) {
+            let word = d.words.loose_word(a.value)
+            d.nodes[n.i].classes.reserve(1)
             d.nodes[n.i].classes.push(word)
+        } else {
+            for part in a.value.split_whitespace() {
+                let word = d.words.loose_word(part)
+                d.nodes[n.i].classes.push(word)
+            }
         }
         d.add_attr(n, move a)
         d.index_classes(n)
