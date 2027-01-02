@@ -180,6 +180,8 @@ pub struct Cascade {
     priv effect: Effect
     /// Changes from one style to another that it knows about already: `Cascade.note`.
     priv noted: [(u32, u32); 64]
+    /// The last end of a change that `find_way` worked out: between which styles and of which property, while `Css.restarts` is the same. A list has a hundred of the same.
+    priv last_end: Option<(u32, u32, Prop, u32, u32)> = .None
     /// Something can be under a mouse that rests now, or not any more, though no box has another place. Whoever looks there puts it back.
     pub finds_other: bool = false
     /// Something shows now that nobody could see in its place. Put back by the same.

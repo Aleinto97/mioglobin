@@ -26,9 +26,10 @@ pub fn Tree.watch_motion(mut t: Tree, d: dom.Dom, mut c: css.Css, mut fonts: fon
     }
     // Where the others get to takes all that styles know, and one after the other each would have to get hold of that.
     c.find_ways(d, mut fonts, unsure)
+    let known = Ways {}
     for k in 0..all.len() {
         let ((i, n, pseudo), (b, shows)) = (all[k], places[k])
-        let is_seen = if b.is_some() { shows || t.is_seen(g, d, mut c, mut fonts, i, n, pseudo, b) } else if d.nodes[n.i].space == .Svg { t.is_drawing_seen(g, d, c, n) } else { true }
+        let is_seen = if b.is_some() { shows || t.is_seen(g, d, mut c, mut fonts, i, n, pseudo, b, mut known) } else if d.nodes[n.i].space == .Svg { t.is_drawing_seen(g, d, c, n) } else { true }
         news = c.overlook(i, !is_seen) || news
     }
     let unseen: Set<u32> = Set.new()
@@ -47,17 +48,29 @@ priv fn Tree.shows_now(t: Tree, g: Stage, d: dom.Dom, c: css.Css, n: dom.NodeId,
 }
 
 /// Whether somebody may see one that doesn't show now.
-priv fn Tree.is_seen(t: Tree, g: Stage, d: dom.Dom, mut c: css.Css, mut fonts: font.Fonts, i: u64, n: dom.NodeId, pseudo: css.Pseudo, b: BoxId) -> bool {
+priv fn Tree.is_seen(t: Tree, g: Stage, d: dom.Dom, mut c: css.Css, mut fonts: font.Fonts, i: u64, n: dom.NodeId, pseudo: css.Pseudo, b: BoxId, mut known: Ways) -> bool {
     let (s, dark) = (c.styles[t.boxes[b.i].style], is_dark(d, c, if pseudo == .None { css.flat_parent(d, n) } else { n }))
     let pieces = t.pieces(b)
     let (ends, far) = c.ways_of(d, mut fonts, i)
-    let first = only_moved(c.styles[ends[0]])
-    let stays = ends.all({ e => css.looks_only(first, only_moved(c.styles[e])) })
+    let (stays, glows) = known.tell(c, ends)
     // It may push what is around it.
     if !stays && !(s.position is .Absolute | .Fixed) { return true }
     if dark || ends.all({ e => c.styles[e].opacity == 0.0 }) || ends.all({ e => c.styles[e].visibility != .Visible }) && !pieces.any({ x => t.has_visible(c, x) }) { return false }
-    let glows = !ends.all({ e => css.same_order(first, only_moved(c.styles[e])) && c.styles[e].box_shadow == first.box_shadow })
     pieces.any({ x => g.may_come(t, c, x, ends, far || !stays, if glows { GLOW } else { 0.0 }) })
+}
+
+/// What the styles that something goes by on its way say of where it may be. Often it is the same way for a hundred things, as in a list.
+priv struct Ways { ends: Vec<u32> = [], stays: bool = false, glows: bool = false }
+
+/// Whether nothing moves but by transforms, and whether something may shine farther out on its way than where it is now.
+priv fn Ways.tell(mut w: Ways, c: css.Css, ends: Vec<u32>) -> (bool, bool) {
+    if w.ends != ends {
+        let first = only_moved(c.styles[ends[0]])
+        w.stays = ends.all({ e => css.looks_only(first, only_moved(c.styles[e])) })
+        w.glows = !ends.all({ e => css.same_order(first, only_moved(c.styles[e])) && c.styles[e].box_shadow == first.box_shadow })
+        w.ends = ends.clone()
+    }
+    (w.stays, w.glows)
 }
 
 /// A style with the same transform and opacity as all others.

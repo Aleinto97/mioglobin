@@ -318,9 +318,8 @@ priv fn Cascade.find_way(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: font
     }
     for j in 0..k.movers[i].changes.len() {
         let y = k.movers[i].changes[j]
-        let s = c.styles[y.to]
-        if y.prop == .Custom { far = true } else { copy_prop(y.prop, c.styles[y.from], mut s) }
-        all.push(k.number(mut c, s))
+        far = far || y.prop == .Custom
+        all.push(k.begin_of(mut c, y.from, y.to, y.prop))
         all.push(y.to)
         if c.is_turned(all[all.len() - 2], y.to) { turners += 1 }
     }
@@ -330,6 +329,16 @@ priv fn Cascade.find_way(mut k: Cascade, mut c: Css, d: dom.Dom, mut fonts: font
     }
     k.movers[i].ways = move all
     k.movers[i].goes_far = far || turners > 1
+}
+
+/// The style `to` with the value of one property that `from` has, as where a change to it begins.
+priv fn Cascade.begin_of(mut k: Cascade, mut c: Css, from: u32, to: u32, p: Prop) -> u32 {
+    if k.last_end is .Some(x) && (x.0, x.1, x.2, x.3) == (from, to, p, c.restarts) { return x.4 }
+    let s = c.styles[to]
+    if p != .Custom { copy_prop(p, c.styles[from], mut s) }
+    let out = k.number(mut c, s)
+    k.last_end = .Some((from, to, p, c.restarts, out))
+    out
 }
 
 priv fn Css.is_turned(c: Css, a: u32, b: u32) -> bool { (c.styles[a].transform, c.styles[a].offset) != (c.styles[b].transform, c.styles[b].offset) }
