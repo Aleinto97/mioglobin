@@ -238,52 +238,9 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
             }
             while handed.try_recv() is .Ok(x) { p.hear_tapes([move x], page_time(ahead)) }
             if trays.room > 0 { p.hear_left_out(trays.word(page.DONE_AT + page.TRAYS)) }
-            let until = std.sys.Clock.now() + TURN
-            loop {
-                status = p.work(page_time(ahead))
-                let bands = p.take_bands()
-                if !bands.is_empty() {
-                    std.tasks.par_for_chunks_mut(mut bands, 1, { _, one =>
-                        let from = std.sys.Clock.now()
-                        p.paint_band(mut one[0])
-                        one[0].took = (std.sys.Clock.now() - from).to_f64() / 1.0e6
-                    })
-                    p.join_bands(move bands)
-                }
-                if needs_sheet(p) {
-                    is_heard = await_sheet(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, bell, door, seats, mut inbox, ahead, pen, has_reader, pace)
-                    // A thread may have rung meanwhile.
-                    status = .Busy
-                }
-                if number == 0 { p.note_haste(mut haste) }
-                if !(status is .Busy) || !p.goes_on() { is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen) }
-                hand_on_orders(mut p, ordered, drawn)
-                if p.near.take_tidied() {
-                    give_back(mut p.vm)
-                    if is_first {
-                        give_back_commons(p.vm.commons, crew.commons, page_time(ahead))
-                        sheet.settle()
-                        rest_heap(heap, true, crew.members.len_linear() + hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() == 0)
-                        rests = true
-                    }
-                } else if p.near.take_aired() {
-                    give_back(mut p.vm)
-                    if is_first {
-                        give_back_commons(p.vm.commons, crew.commons, page_time(ahead))
-                        rest_heap(heap, true, false)
-                        rests = true
-                    }
-                } else if rests && p.near.will_tidy() {
-                    rest_heap(heap, false, false)
-                    rests = false
-                }
-                if !is_heard || !(status is .Busy) || std.sys.Clock.now() >= until { break }
-            }
-            // shortcut: only on Linux, ask the C library elsewhere once a page there comes to its end that way
-            if std.os.target() is .Linux && is_first && Jail.sbrk(0) - heap > full {
-                full = Jail.sbrk(0) - heap + MUCH / 4
-                p.vm.look_at_all()
-            }
+            let others_work = hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() > 0
+            is_heard = work_for_a_turn(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, mut inbox, mut haste, mut status, mut rests, bell, door, seats, ordered, drawn, ahead, pen, has_reader, pace, number, heap, others_work)
+            if is_first { look_when_full(mut p, heap, mut full) }
             if std.mem.replace(mut p.near.film_aim, .None) is .Some(a) {
                 put_aim(aim, a)
                 if hands.len_linear() > 0 { let _ = packed.try_send(.Changed) }
@@ -295,16 +252,25 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
                 let task: std.tasks.Task<(), std.tasks.NoError> = fork { unpack_films(packed, unpacked, desk, bell, door, ahead, aim, pace) }
                 hands.push_linear(Hand { task: move task })
             }
-            if p.near.reader == 0 && p.near.chips is .Some(all) && !all.is_empty() {
-                // Films that only the chip unpacks never start the thread above.
-                aim[7].store(trays.address, .Release)
-                p.near.reader = page.new_reader(asks, planes)
-                let task: std.tasks.Task<(), std.tasks.NoError> = fork { read_trays(asks, planes, aim) }
-                others.push_linear(Hand { task: move task })
-            }
-            if (p.near.captures || !p.near.deeds.is_empty()) && !has_calls {
-                has_calls = true
-                let task: std.tasks.Task<(), std.tasks.NoError> = fork { keep_calls(deeds, said, glimpses, sights, pen, bell, door, ahead, pace) }
+            // shortcut: one `fork` for these three, as a release build with Blood 0.0.30 refuses this function if there are more of them in it. Try again with the next version.
+            for k in 0..3 {
+                match k {
+                    0 => {
+                        // Films that only the chip unpacks never start the thread above.
+                        if p.near.reader != 0 || !(p.near.chips is .Some(all) && !all.is_empty()) { continue }
+                        aim[7].store(trays.address, .Release)
+                        p.near.reader = page.new_reader(asks, planes)
+                    }
+                    1 => {
+                        if has_calls || !p.near.captures && p.near.deeds.is_empty() { continue }
+                        has_calls = true
+                    }
+                    _ => {
+                        if has_tapes || p.near.tape.is_empty() { continue }
+                        has_tapes = true
+                    }
+                }
+                let task: std.tasks.Task<(), std.tasks.NoError> = fork { match k { 0 => read_trays(asks, planes, aim), 1 => keep_calls(deeds, said, glimpses, sights, pen, bell, door, ahead, pace), _ => keep_recordings(tape, handed, bell, door) } }
                 others.push_linear(Hand { task: move task })
             }
             // Sound of a call and what is for a Worker don't wait for the page. On Windows nothing does.
@@ -324,14 +290,9 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
             for x in move std.mem.take(mut p.near.sleepers) { let _ = asleep.try_send(move x) }
             let (paints, wakes) = (drawers.len_linear() == 0 && ordered.len() > 0, wakers.len_linear() == 0 && asleep.len() > 0)
             if paints || wakes {
-                // shortcut: one `fork` for both, as a release build with Blood 0.0.28 refuses this function if there is another one in it. Try again with the next version.
+                // One `fork` for both, too.
                 let task: std.tasks.Task<(), std.tasks.NoError> = fork { if paints { paint_beside(ordered, drawn, bell, door) } else { wake_pictures(asleep, woken, bell, door) } }
                 if paints { drawers.push_linear(Hand { task: move task }) } else { wakers.push_linear(Hand { task: move task }) }
-            }
-            if !p.near.tape.is_empty() && !has_tapes {
-                has_tapes = true
-                let task: std.tasks.Task<(), std.tasks.NoError> = fork { keep_recordings(tape, handed, bell, door) }
-                others.push_linear(Hand { task: move task })
             }
             for x in move std.mem.take(mut p.near.tape) { let _ = tape.try_send(move x) }
             if idle.try_recv().is_ok() { if move (try painters.pop_linear()).ok() is .Some(h) { h.join() } }
@@ -385,16 +346,80 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
     glimpses.release()
     seats.release()
     idle.release()
-    if p.near.easel != 0 { gl.drop_easel(p.near.easel) }
-    if p.near.card != 0 { let _ = gl.drop_door(p.near.card) }
+    drop_doors(p)
     way.release()
-    if p.near.reader != 0 { page.drop_reader(p.near.reader) }
-    if p.near.studio != 0 { page.drop_studio(p.near.studio) }
     asks.release()
     planes.release()
     waiting.close_drain({ move s => s.release() })
     painted.close_drain({ move s => s.release() })
     if move bell is .Some(b) { b.release() }
+}
+
+/// Lets the page work until it waits for something, or for as long as the browser can wait. Answers whether that is still there. `others_work`: other threads do something for the page.
+priv fn work_for_a_turn(mut p: page.Page, mut crew: Crew, mut sheet: Sheet, mut trays: Sheet, mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, mut ticks: Ticks, mut inbox: std.bytes.Bytes, mut haste: Haste, mut status: page.Status, mut rests: bool, bell: Option<std.sys.Waker>, door: std.sync.Channel<Vec<u8>>, seats: std.sync.Channel<Seat>, ordered: std.sync.Channel<Vec<page.Order>>, drawn: std.sync.Channel<Option<Vec<page.Order>>>, ahead: i64, pen: std.sync.Shared<std.sync.Mutex<u32>>, has_reader: bool, pace: std.sync.Channel<Pace>, number: u32, heap: u64, others_work: bool) -> bool needs { Jail, Win32, Paper, std.os.Libc, std.sys.Clock, std.sys.Stdio, std.sys.Poll, std.sys.Process, std.tasks.Tasks } {
+    let (until, is_heard) = (std.sys.Clock.now() + TURN, true)
+    loop {
+        status = p.work(page_time(ahead))
+        let bands = p.take_bands()
+        if !bands.is_empty() {
+            std.tasks.par_for_chunks_mut(mut bands, 1, { _, one =>
+                let from = std.sys.Clock.now()
+                p.paint_band(mut one[0])
+                one[0].took = (std.sys.Clock.now() - from).to_f64() / 1.0e6
+            })
+            p.join_bands(move bands)
+        }
+        if needs_sheet(p) {
+            is_heard = await_sheet(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, bell, door, seats, mut inbox, ahead, pen, has_reader, pace)
+            // A thread may have rung meanwhile.
+            status = .Busy
+        }
+        if number == 0 { p.note_haste(mut haste) }
+        if !(status is .Busy) || !p.goes_on() { is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen) }
+        hand_on_orders(mut p, ordered, drawn)
+        rest_after(mut p, crew.commons, mut sheet, heap, ahead, number == 0, !others_work && crew.members.len_linear() == 0, mut rests)
+        if !is_heard || !(status is .Busy) || std.sys.Clock.now() >= until { return is_heard }
+    }
+}
+
+/// Gives back what the page has let go, if it says so. `alone`: no other thread of this process is at work.
+priv fn rest_after(mut p: page.Page, commons: u64, mut sheet: Sheet, heap: u64, ahead: i64, is_first: bool, alone: bool, mut rests: bool) needs { Jail, Win32, Paper, std.os.Libc, std.sys.Clock } {
+    if p.near.take_tidied() {
+        give_back(mut p.vm)
+        if is_first {
+            give_back_commons(p.vm.commons, commons, page_time(ahead))
+            sheet.settle()
+            rest_heap(heap, true, alone)
+            rests = true
+        }
+    } else if p.near.take_aired() {
+        give_back(mut p.vm)
+        if is_first {
+            give_back_commons(p.vm.commons, commons, page_time(ahead))
+            rest_heap(heap, true, false)
+            rests = true
+        }
+    } else if rests && p.near.will_tidy() {
+        rest_heap(heap, false, false)
+        rests = false
+    }
+}
+
+/// When the memory has become much larger, the collector looks at everything.
+// shortcut: only on Linux, ask the C library elsewhere once a page there comes to its end that way
+priv fn look_when_full(mut p: page.Page, heap: u64, mut full: u64) needs { Jail } {
+    if std.os.target() is .Linux && Jail.sbrk(0) - heap > full {
+        full = Jail.sbrk(0) - heap + MUCH / 4
+        p.vm.look_at_all()
+    }
+}
+
+/// Lets go of what other threads had from `page` and `gl`.
+priv fn drop_doors(p: page.Page) {
+    if p.near.easel != 0 { gl.drop_easel(p.near.easel) }
+    if p.near.card != 0 { let _ = gl.drop_door(p.near.card) }
+    if p.near.reader != 0 { page.drop_reader(p.near.reader) }
+    if p.near.studio != 0 { page.drop_studio(p.near.studio) }
 }
 
 /// Before the page works on what came in. Answers whether the browser is still there.
