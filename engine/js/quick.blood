@@ -34,12 +34,15 @@ pub enum Quick {
     Test, Exec, DatePart, Concat, Create
     /// `shift()` of an array, `delete` of a Map and of a Set, and `toString.call(x)`, by which libraries tell what something is
     Shift, MapDelete, SetDelete, ObjectText
+    /// `f.apply(x, list)`, which machine code begins itself where it can
+    Apply
 }
 
 fn Quick.of(f: Native) -> Quick {
     match f {
         .Run(.Method(.Call)) => .Call
-        .Run(.Method(.Apply)) | .Run(.Resume(_)) | .Run(.ResumeAsync(_)) | .Run(.GoOn) | .Core(.Reflect(.Apply)) | .Core(.Reflect(.Construct)) => .Special
+        .Run(.Method(.Apply)) => .Apply
+        .Run(.Resume(_)) | .Run(.ResumeAsync(_)) | .Run(.GoOn) | .Core(.Reflect(.Apply)) | .Core(.Reflect(.Construct)) => .Special
         .Text(.Method(.CharAt)) => .CharAt
         .Text(.Method(.CharCodeAt)) => .CharCodeAt
         .Text(.Static(.FromCharCode)) => .FromCharCode
@@ -104,6 +107,10 @@ fn Quick.of(f: Native) -> Quick {
     }
 }
 
+/// Whether it only leads to another call: `begin_other`.
+@inline(always)
+fn Quick.is_led(f: Quick) -> bool { f is .Special | .Call | .Apply }
+
 /// Whether nothing but the arguments counts, as `quick_value` takes them.
 @inline(always)
 fn Quick.is_of_values(f: Quick) -> bool { f is .Abs | .Ceil | .Floor | .Imul | .Max | .Min | .Round | .Sqrt | .Trunc | .Is | .IsNaN | .IsFinite | .IsArray | .ToNumber | .ToText | .ToObject }
@@ -146,7 +153,7 @@ priv fn quick_value(objs: [ObjCell], f: Quick, count: u64, x: Value, y: Value) -
 
 /// `quick_call` for the loop, which wants the answer in `stack[to]`. Answers whether there was one.
 fn Vm.call_quick(mut vm: Vm, f: Quick, at: u64, count: u64, to: u64) -> bool {
-    if f is .None | .Special | .Call { return false }
+    if f == .None || f.is_led() { return false }
     let v = quick_call(mut vm, f, at, count)
     if v != EMPTY { vm.exec.stack[to] = v }
     v != EMPTY

@@ -78,7 +78,7 @@ priv fn Op.is_never_quick(op: Op) -> bool { op is .New | .CallBuiltin | .Each | 
 priv fn help_quickly(mut p: page.Page, commons: Option<view Commons>, what: u64) -> u64 {
     let at = what & 0xFFFF_FFFF
     let f = p.vm.objs[p.vm.exec.stack[at].obj_or_none().id].quick
-    if f is .None | .Script | .Call | .Special { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
+    if f is .None | .Script || f.is_led() { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
 }
 
 /// Some that are frequent, without a look at all the others.
@@ -164,8 +164,8 @@ priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     let f = p.vm.exec.stack[first]
     if f.is_obj() {
         let (quick, next) = (p.vm.objs[f.index()].quick, at + if w.op & WITH != 0 { 2 } else { 1 })
-        if !(quick is .None | .Script | .Special) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
-        if !(quick is .Special | .Call) && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
+        if !(quick is .None | .Script) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
+        if !quick.is_led() && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
             p.vm.exec.pc = next.to_u32()
             p.vm.exec.fuel -= 1
             let r: Result<bool, Throw> = try {

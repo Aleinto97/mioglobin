@@ -36,3 +36,22 @@ test "arguments that are made late are the same as ever" {
     assert eval_text(mut p, "[bound, viaReflect, proxied, late, inherited].join(' ') == '3:1|2|3 2:1|2 2:1|2 227 upundefined up1 up1 up1 41 41 41 upundefined up1 upa up7'") == "true"
     assert eval_text(mut p, "[thrown, nobody].join(' ')") == "TypeError TypeError"
 }
+
+test "apply gives each function what the list has, whatever the function and the list are" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const say = function () { return [typeof this === 'object' && this !== null ? this.t ?? 'o' : String(this), arguments.length, ...arguments].map(String).join('|') }, two = function (a, b) { 'use strict'; return [this, a, b, arguments.length].map(String).join('|') }
+        class K { constructor() {} static s(a) { return this === K ? a : String(this) } } const bound = two.bind('B', 1), arrow = (...a) => a.length + String(a[1]), gen = function* (a) { yield a }
+        const fs = { say, two, arrow, bound, max: Math.max, K, s: K.s, gen: function (a) { return gen.apply(this, arguments).next().value }, proxy: new Proxy(two, {}), slice: [].slice, push: [].push, odd: { apply: (x, l) => 'own' + l?.length }, none: {}, twice: two.apply, has: Object.prototype.hasOwnProperty }
+        const n = k => Array.from({ length: k }, (_, i) => i), lists = { none: undefined, nothing: null, zero: [], one: [1], three: [1, 'b', null], holes: [1, , 3], undef: [undefined, undefined], many: n(16), more: n(17), lots: n(300), like: { length: 2, 0: 'x', 1: 'y' }, text: 'ab', number: 5, typed: new Uint8Array([7, 8]), args: (function () { return arguments })(5, 6), sub: new (class extends Array {})(3).fill(4), nested: [[1], [2]], getter: Object.defineProperty([1, 2], 1, { get: () => 'got' }) }
+        const run = (f, x, l) => { try { const r = f.apply(x, l); return typeof r + String(r) } catch (e) { return e.name } }, short = (f, x) => { try { return String(f.apply(x)) } catch (e) { return e.name } }, hand = function (f, x) { return (function () { try { return String(f.apply(x, arguments)) } catch (e) { return e.name } })(1, 'z') }
+        const all = () => { const out = []; for (const f in fs) { for (const l in lists) for (const x of [undefined, { t: 'T' }]) out.push(f + ' ' + l + '=' + run(fs[f], x, lists[l])); out.push(short(fs[f], 'S'), hand(fs[f], [9])) } return out.join('\n') }
+        const first = all(); let last; for (let i = 0; i < 60; i++) last = all()
+        let depth = 0; const down = function () { depth++; return down.apply(this, arguments) }, over = (() => { try { down(1, 2) } catch (e) { return e.name } })()
+        Function.prototype.apply.own = 1; const mine = function () { return 'm' }; mine.apply = function (x, l) { return 'mine' + l.length }; const replaced = (function () { let s; for (let i = 0; i < 90; i++) s = mine.apply(0, arguments); return s })(1, 2, 3)
+        const was = Function.prototype.apply; Function.prototype.apply = function (x, l) { return 'all ' + l.length + typeof l }; const changed = (function () { return say.apply(0, arguments) })(4, 5); Function.prototype.apply = was
+    "##)
+    assert eval_text(mut p, "first === last && first.length") == "15586"
+    assert eval_text(mut p, "[...first].reduce((h, c) => (h * 31 + c.charCodeAt()) | 0, 7)") == "-540281640"
+    assert eval_text(mut p, "[over, depth > 500, replaced, changed].join(' ')") == "RangeError true mine3 all 2object"
+}

@@ -1714,7 +1714,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         .GetByGetter if strikes == 0 && m.look.inner.is_none() => { if !m.keen_getter(vm, w, more, all_strikes) { m.plainly(vm, w, more) } }
         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
-        .CollectLate | .Collected | .CountArguments | .GetArgument if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
+        .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
             let puts = w.kind() is .SetItem | .SetItemStrict

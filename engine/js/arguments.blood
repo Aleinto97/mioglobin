@@ -69,7 +69,7 @@ fn read_argument(mut p: page.Page, list: u32, k: Value, to: u32) fails { Throw }
 
 /// Whether a function is `apply`, which `begin_other` has take its arguments from the registers.
 @inline(always)
-fn is_apply(objs: [ObjCell], f: Value) -> bool { f.is_obj() && objs[f.index()].quick == .Special && objs[f.index()].kind is .Native(g) && g.call is .Run(.Method(.Apply)) }
+fn is_apply(objs: [ObjCell], f: Value) -> bool { f.is_obj() && objs[f.index()].quick == .Apply }
 
 /// Whether `o` is `arguments` that nobody has touched: `items` has all of them, and none is a parameter.
 @inline(always)

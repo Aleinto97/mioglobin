@@ -1084,7 +1084,23 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.set(14, m.pc.to_u64())
             m.a.go(GIVE)
         }
-        .In | .InstanceOf | .Collect | .HandOn | .Concat | .Iterate => m.help(OFTEN)
+        .HandOn => {
+            m.who = OFTEN
+            let out = m.out()
+            m.get(9, w.b)
+            m.a.add_n(8, YES, 1)
+            m.a.cmp(9, 8)
+            m.a.b_if(.NotEqual, out)
+            m.get(9, w.c)
+            m.a.cmp(9, TAG)
+            m.a.b_if(.Lower, out)
+            m.a.cell(11, 9)
+            m.a.load8(10, 11, m.lay.quick)
+            m.a.cmp32_n(10, APPLY)
+            m.a.b_if(.NotEqual, out)
+            m.put(8, w.a)
+        }
+        .In | .InstanceOf | .Collect | .Concat | .Iterate => m.help(OFTEN)
         .CollectLate | .Collected | .CountArguments | .GetArgument => {
             m.who = OFTEN
             let out = m.out()

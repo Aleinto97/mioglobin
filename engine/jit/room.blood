@@ -778,10 +778,10 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
 }
 
 /// All that `js.Quick` names, in the same order, or there is no machine code: `look_cells`.
-const QUICKS: [js.Quick; 63] = [
+const QUICKS: [js.Quick; 64] = [
     .None, .Script, .Call, .Special, .CharAt, .CharCodeAt, .FromCharCode, .Abs, .Ceil, .Floor, .Imul, .Max, .Min, .Round, .Sqrt, .Trunc, .Is, .IsNaN, .IsFinite, .IsArray, .ToNumber, .ToText, .ToObject, .Random, .Pop, .Push, .HasOwn,
     .ReflectGet, .ReflectHas, .MapGet, .MapHas, .MapSet, .SetHas, .SetAdd, .WeakMapGet, .WeakMapHas, .WeakMapSet, .TextIndexOf, .TextIncludes, .StartsWith, .EndsWith, .TextSlice, .Substring, .TextReplace, .IndexOf, .Includes, .Slice,
-    .TextItself, .NumberText, .Lower, .Upper, .Trim, .Keys, .Math, .Test, .Exec, .DatePart, .Concat, .Create, .Shift, .MapDelete, .SetDelete, .ObjectText,
+    .TextItself, .NumberText, .Lower, .Upper, .Trim, .Keys, .Math, .Test, .Exec, .DatePart, .Concat, .Create, .Shift, .MapDelete, .SetDelete, .ObjectText, .Apply,
 ]
 
 /// The elements: their number is behind their address, and only the second of these cells has any, 77 times `true`.
