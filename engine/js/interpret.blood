@@ -1536,7 +1536,11 @@ priv fn interpret_more(mut p: page.Page, w: Word) -> bool fails { Throw } {
             if rb == 0 { write_global(mut p, p.vm.exec.stack[a], w.op & STRICT != 0)? } else { write_held(mut p, p.vm.exec.stack[b], p.vm.exec.stack[a])? }
         }
         .DeleteGlobal => { p.vm.exec.stack[a] = Value.bool(delete_global(mut p, next_word(mut p))?) }
-        .Declare => declare_shared(mut p, next_word(mut p))?
+        .Declare => {
+            let which = next_word(mut p)
+            ask_for_shared(mut p, which)?
+            declare_shared(mut p, which)?
+        }
         .DeclareIn => { p.vm.exec.stack[a] = declare_in(mut p, next_word(mut p), p.vm.exec.stack[a]) }
         .WithGet | .WithFind | .WithDelete => with_name(mut p, op, a, p.vm.exec.stack[b], rc, next_word(mut p))?
         .Add => { p.vm.exec.stack[a] = add_values(mut p, p.vm.exec.stack[b], p.vm.exec.stack[c])? }
