@@ -68,11 +68,17 @@ priv fn note_thing(mut p: page.Page, at: u64) {
             let key = if k.is_str() { if p.vm.strs[k.as_str().id].key == NO_KEY { "text" } else { "name" } } else if k.is_num() { if x.is_obj() && k.as_num() >= p.vm.objs[x.index()].items.len().to_f64() { "beyond" } else { "index" } } else { "odd" }
             "${Op.name(Op.index(w.kind()))} ${sort_of(p, x)} $key"
         }
-        .GetIndex | .GetLength | .GetProp | .GetPropTest | .GetTwo => "${Op.name(Op.index(w.kind()))} ${sort_of(p, b)}"
+        .GetIndex | .GetLength | .GetProp | .GetPropTest | .GetTwo => {
+            let was = p.vm.exec.pc
+            p.vm.exec.pc = at.to_u32() + 2
+            let key = if w.kind() == .GetIndex { "index" } else { p.vm.key_text(p.vm.exec.name_here()) }
+            p.vm.exec.pc = was
+            "${Op.name(Op.index(w.kind()))} ${sort_of(p, b)} $key"
+        }
         .SetProp | .SetItem | .SetItemStrict => "${Op.name(Op.index(w.kind()))} ${sort_of(p, p.vm.exec.stack[base + w.a.to_u64()])} ${sort_of(p, b)}"
         .Call => {
             let f = b
-            "Call ${sort_of(p, f)} ${if f.is_obj() && p.vm.objs[f.index()].kind is .Function(g) { "flags${p.vm.exec.codes[g.code].flags}" } else { "" }}"
+            "Call ${sort_of(p, f)} ${if f.is_obj() && p.vm.objs[f.index()].kind is .Function(g) { "flags${p.vm.exec.codes[g.code].flags}" } else if f.is_obj() { function_name(mut p, f) } else { "" }}"
         }
         .Add | .Plus | .Sub | .Inc | .GreaterEq | .JumpLess | .JumpGreater | .JumpGreaterInt => "${Op.name(Op.index(w.kind()))} ${sort_of(p, b)} ${sort_of(p, c)} ${sort_of(p, p.vm.exec.stack[base + w.a.to_u64()])}"
         _ => return
