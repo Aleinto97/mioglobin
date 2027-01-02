@@ -14,7 +14,7 @@ pub struct Maker {
     exits: Vec<Exit> = []
     /// Pieces that hardly ever run, and so stand behind the others.
     asides: Vec<Aside> = []
-    marks: Vec<(u32, u32)> = []
+    marks: Vec<(u32, u32, u32, u32)> = []
     /// Where loops begin, and a place in the code of each for a jump to somewhere else.
     heads: Vec<u32> = []
     doors: Vec<(u32, u32)> = []
@@ -71,7 +71,7 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
         m.out = .None
         m.who = ANY
         m.starts.push((pc, m.a.len()))
-        m.marks.push((m.a.len(), (x.code[pc].op & 0xFF).to_u32()))
+        m.marks.push((m.a.len(), (x.code[pc].op & 0xFF).to_u32(), code, pc - from))
         // The first one begins with room for a jump as well: `Machine.gates`.
         if pc == from && m.counts { m.a.nothing() }
         if pc == from { m.count(pc) }
@@ -95,7 +95,7 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
 
 /// Makes what stands behind the others.
 fn Maker.finish_pieces(mut m: Maker, of: Machine) {
-    m.marks.push((m.a.len(), if m.keen { 1001 } else { 1000 }))
+    m.marks.push((m.a.len(), if m.keen { 1001 } else { 1000 }, 0xFFFF_FFFF, 0))
     for s in m.asides {
         m.a.place(s.at)
         for w in [s.with, s.also] { if w is .Some((to, r)) { m.a.load(to, REGS, r.to_u32() * 8) } }

@@ -306,7 +306,7 @@ pub struct Machine {
     keens: Vec<Keen> = []
     /// All functions that one of them knows by its number: `let_go`.
     held: js.Bits = js.Bits { words: [] }
-    marks: Vec<(u32, u32)> = []
+    marks: Vec<(u32, u32, u32, u32)> = []
     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
     doors: Map<u32, u32> = Map.new()
     /// The same at the beginning of each function, by its first instruction. Second code that knows whom it calls comes in here: nobody has to look for the place.
@@ -540,7 +540,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         maker.a.link(x.machine.used, x.machine.stubs)
         x.machine.put_words(x.machine.used, maker.a.words)
         x.machine.reach(to.to_u64())
-        for (place, op) in maker.marks { x.machine.marks.push((x.machine.used + place, op)) }
+        for (place, op, which, at) in maker.marks { x.machine.marks.push((x.machine.used + place, op, which, at)) }
         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
         if maker.counts { x.machine.gates.insert(from, x.machine.used + maker.starts[0].1) }
@@ -557,13 +557,20 @@ pub fn compile(mut x: js.Exec, code: u32) {
 /// Puts words into the room, to run from there.
 fn Machine.put_words(mut m: Machine, at: u32, words: [u32]) { if m.mimics { m.write(at, words) } else { let _ = put(at.to_u64(), words) } }
 /// Where the machine code of each instruction and of what all share begins: how far behind the one before, and the instruction, or 256 and more for the shared ones.
-pub fn map_text(x: js.Exec) -> str {
-    let all: Vec<(u32, u32)> = x.machine.marks.clone()
-    for i in 0..x.machine.stubs.len() { all.push((x.machine.stubs[i], 256 + i.to_u32())) }
+pub fn map_text(mut vm: js.Vm) -> str {
+    let all: Vec<(u32, u32, u32, u32)> = vm.exec.machine.marks.clone()
+    for i in 0..vm.exec.machine.stubs.len() { all.push((vm.exec.machine.stubs[i], 256 + i.to_u32(), 0xFFFF_FFFF, 0)) }
     all.sort()
-    let (out, was) = ("", 0u32)
-    for (at, op) in all {
-        out.push("${at - was}.${op}_")
+    let (out, was, named): (str, u32, Set<u32>) = ("", 0, Set.new())
+    for (at, op, which, place) in all {
+        if which == 0xFFFF_FFFF { out.push("${at - was}.${op}_") } else {
+            out.push("${at - was}.${op}:$which:${place}_")
+            if named.insert(which) {
+                let c = vm.exec.codes[which]
+                let name = std.text.join(vm.key_text(c.name).split("_"), "")
+                out.push("=$which~$name#${c.from}-${c.start}_")
+            }
+        }
         was = at
     }
     out
