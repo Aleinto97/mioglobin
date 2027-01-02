@@ -629,7 +629,7 @@ pub fn map_text(mut vm: js.Vm) -> str {
             if named.insert(which) {
                 let c = vm.exec.codes[which]
                 let name = std.text.join(vm.key_text(c.name).split("_"), "")
-                out.push("=$which~$name#${c.from}-${c.start}_")
+                out.push("=$which~$name@${c.from}-${c.start}_")
             }
         }
         was = at
