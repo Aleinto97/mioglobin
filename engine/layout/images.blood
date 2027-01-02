@@ -85,6 +85,8 @@ pub struct Drawing {
     on_dark: Vec<Drawing> = []
     /// As in `paint.Bitmap`.
     pub secret: bool = false
+    /// It looks the same in every page, and another one here may take it once this one is gone: `Near.take_drawings`.
+    pub is_alike: bool = false
     /// Since when it moves, or 0 before somebody saw it, and whether nobody sees it now.
     pub start: f64 = 0.0
     pub sleeps: bool = false
@@ -412,16 +414,15 @@ pub fn Drawing.next_move(x: Drawing) -> Option<f64> {
 pub fn Drawing.stands_still(x: Drawing) -> bool { !x.html && x.next_move().is_none() }
 
 /// For pages with other fonts, if there is no text in it.
-pub fn Drawing.for_others(x: Drawing) -> Drawing {
-    let out = x.clone()
-    for s in mut out.c.styles {
+pub fn Drawing.for_others(move x: Drawing) -> Drawing {
+    for s in mut x.c.styles {
         s.font_family = 0
         s.feature_set = 0
         s.axis_set = 0
         s.palette_set = 0
     }
-    out.on_dark = [d.for_others() for d in x.on_dark]
-    out
+    x.on_dark = [d.for_others() for d in move std.mem.take(mut x.on_dark)]
+    x
 }
 
 /// Brings what moves in it to a time, in milliseconds since it began. Answers whether anything looks different.

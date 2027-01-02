@@ -1007,6 +1007,7 @@ priv fn Page.drop_views(mut p: Page) {
         if p.near.seats[realm].held { continue }
         if p.realm == realm {
             p.near.take_files(std.mem.take(mut p.screen.lent))
+            p.near.take_drawings(mut p.images)
             p.drop_view()
             continue
         }
@@ -1015,6 +1016,9 @@ priv fn Page.drop_views(mut p: Page) {
         if p.near.away[i].fonts.use_for_others() > most { p.near.left = .Some(std.mem.replace(mut p.near.away[i].fonts, font.Fonts.new())) }
         let lent = std.mem.take(mut p.near.away[i].screen.lent)
         p.near.take_files(move lent)
+        let images = std.mem.replace(mut p.near.away[i].images, layout.Images.new())
+        p.near.take_drawings(mut images)
+        p.near.away[i].images = move images
         p.near.away[i].drop_view()
     }
 }
@@ -1024,6 +1028,21 @@ priv fn Near.take_files(mut n: Near, move lent: Vec<(font.Fonts, [u64; 10], f64)
     if lent.is_empty() { return }
     n.handed = [f.only_files() for (f, _, _) in move lent]
 }
+
+/// Keeps the drawings that only styles of a page name which is gone, for the next one that shows them. What an element shows somebody may still paint on a canvas.
+priv fn Near.take_drawings(mut n: Near, mut images: layout.Images) {
+    let all = [url.clone() for url in images.drawings.keys_view() if (images.drawings.get_view(url) is .Some(d) && d.is_alike) && !n.drawings.contains(url)]
+    for url in all {
+        if n.drawings.len() >= MOST_DRAWINGS { return }
+        let is_shown = false
+        for x in images.drawn.values_view() { is_shown = is_shown || x == url }
+        if is_shown { continue }
+        if images.drawings.remove(url) is .Some(d) { n.drawings.insert(url.clone(), d.for_others()) }
+    }
+}
+
+/// So many drawings are there for other pages at most.
+const MOST_DRAWINGS: u64 = 64
 
 /// Lets go of what layout, shaping and pictures made; the next look at a page makes them again.
 priv fn Page.drop_view(mut p: Page) {

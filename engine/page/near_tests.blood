@@ -2087,6 +2087,22 @@ test "a drawing that its address holds whole is read once for all pages here tha
     assert l.p.near.drawings.len() == 1
 }
 
+test "a drawing that only styles name goes from a page that is gone to the next one, and looks the same there" {
+    let image = "data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2710%27%20height=%2710%27%3E%3Crect%20width=%2710%27%20height=%2710%27%20fill=%27lime%27/%3E%3C/svg%3E"
+    let l = lab("<body style='margin: 0'></body>")
+    l.is_near = true
+    for round in 0..5u64 {
+        let _ = l.eval("document.querySelector('iframe')?.remove(); var e = document.createElement('iframe'); e.style = 'border: 0; display: block'; e.srcdoc = `<body style='background: url(\"$image\")'>`; document.body.append(e)")
+        l.run(500.0)
+        assert l.picture.pixels[20 * 800 + 20] & 0xFF_FFFF == 0x00_FF00
+        // The second one read it for the third as well, and that gives it on.
+        assert l.p.near.drawings.len() == if round == 1 { 1u64 } else { 0 }
+    }
+    let _ = l.eval("e.remove()")
+    l.run(50.0)
+    assert l.p.near.drawings.len() == 1
+}
+
 test "a test suite gets a node in a frame of the same origin, and may hand it to the page around" {
     let l = lab("<iframe id=f srcdoc='<p id=p class=a><b>in</b>'></iframe>")
     l.is_near = true

@@ -447,13 +447,15 @@ priv fn Page.want_picture(mut p: Page, url: str, how: Manner, holds: bool) -> Pi
     p.loader.pictures.get_cloned(url) ?? .Loading
 }
 
-/// What another page here has read of a drawing that its address holds whole.
-priv fn Page.known_drawing(p: Page, address: str) -> Option<layout.Drawing> { if p.css.still || !address.starts_with("data:") { .None } else { p.near.drawings.get_cloned(address) } }
+/// What another page here has read of a drawing that its address holds whole. This one has it from here on, and gives it back in the end.
+priv fn Page.known_drawing(mut p: Page, address: str) -> Option<layout.Drawing> { if p.css.still || !address.starts_with("data:") { .None } else { p.near.drawings.remove(address) } }
 
-/// Keeps it for the next page that shows it, if this isn't the first one and it looks the same in each.
-priv fn Page.keep_drawing(mut p: Page, address: str, d: layout.Drawing, has_text: bool) {
+/// Keeps one that had to be read for the next page that shows it, if this isn't the first one and it looks the same in each.
+priv fn Page.keep_drawing(mut p: Page, address: str, mut d: layout.Drawing, has_text: bool) {
     if p.css.still || !address.starts_with("data:") || p.near.wanted_drawings.insert(address.hash()) { return }
-    if !has_text && d.stands_still() && p.near.drawings.len() < 64 && address.len() < 65_536 { p.near.drawings.insert(address.clone(), d.for_others()) }
+    if has_text || !d.stands_still() || p.near.drawings.len() >= MOST_DRAWINGS || address.len() >= 65_536 { return }
+    d.is_alike = true
+    p.near.drawings.insert(address.clone(), d.clone().for_others())
 }
 
 fn Page.picture_came(mut p: Page, address: str, l: Load) {
@@ -469,7 +471,8 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
             let from = bare.find("#") ?? bare.len()
             let part = if from < bare.len() { bare[from + 1..].clone() } else { "" }
             let read = p.known_drawing(address)
-            if read.is_none() {
+            let is_new = read.is_none()
+            if is_new {
                 p.near.begin_ground()
                 let source = htm.decode(l.data, charset_in(l.type()))
                 read = p.images.other_part(bare[..from], source, part)
@@ -483,7 +486,7 @@ fn Page.picture_came(mut p: Page, address: str, l: Load) {
                     p.loader.loads.push(Load { id: l.id, what: .Picture(address.clone()), asked: l.asked.clone(), url: l.url.clone(), head: l.head.clone(), data: l.data.clone(), problem: .None, holds: l.holds, lacks_letters: true })
                     return
                 }
-                p.keep_drawing(address, d, has_text)
+                if is_new { p.keep_drawing(address, mut d, has_text) }
                 d.secret = secret
                 p.images.drawings.insert(address.clone(), d)
                 ok = true
