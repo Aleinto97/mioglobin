@@ -141,6 +141,9 @@ pub struct Stack {
     priv handed: Set<u32> = Set.new()
     /// By box, whether one of `glass` is in its element. Empty if there is none.
     priv glazed: Vec<bool> = []
+    /// What `manner_of` said of each style, and nobody is to go by that: for tests.
+    priv manners: Vec<u8> = []
+    priv slowly: bool = false
     /// `note_grounds`
     priv grounds: Vec<Under> = []
     /// `Seam`, and before which step it is. Not in a layer, but before the outermost one that is open.
@@ -233,6 +236,12 @@ const MAX_PARTED: u32 = 40
 
 // --- Areas --------------------------------------------------------------------------------------
 
+/// Like `min` and `max` in a fifth of the instructions: which zero it is doesn't matter here. Something that is no number is never taken from `b`.
+@inline
+fn lesser(a: f32, b: f32) -> f32 { if b < a { b } else { a } }
+@inline
+fn larger(a: f32, b: f32) -> f32 { if b > a { b } else { a } }
+
 pub fn area_of(r: paint.Rect) -> Area { Area { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h } }
 
 pub fn Area.rect(a: Area) -> paint.Rect {
@@ -241,12 +250,12 @@ pub fn Area.rect(a: Area) -> paint.Rect {
 
 /// The smallest area around both.
 pub fn Area.join(a: Area, b: Area) -> Area {
-    Area { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) }
+    Area { left: lesser(a.left, b.left), top: lesser(a.top, b.top), right: larger(a.right, b.right), bottom: larger(a.bottom, b.bottom) }
 }
 
 /// What both share.
 pub fn Area.meet(a: Area, b: Area) -> Area {
-    let out = Area { left: a.left.max(b.left), top: a.top.max(b.top), right: a.right.min(b.right), bottom: a.bottom.min(b.bottom) }
+    let out = Area { left: larger(a.left, b.left), top: larger(a.top, b.top), right: lesser(a.right, b.right), bottom: lesser(a.bottom, b.bottom) }
     if out.left <= out.right && out.top <= out.bottom { out } else { NO_AREA }
 }
 
@@ -1131,10 +1140,10 @@ fn Stack.leave_stage(move s: Stack, scroll: u64) -> Stage {
     Stage { panes, seats, marks, contexts, loose, glass, round, scroll, still, unseen, own, above }
 }
 
-/// Goes over all boxes, and makes no steps yet.
-fn Stack.arranged(t: Tree, d: dom.Dom, c: css.Css) -> Stack {
+/// Goes over all boxes, and makes no steps yet. `slowly`: each in the way for all kinds of them.
+fn Stack.arranged(t: Tree, d: dom.Dom, c: css.Css, slowly: bool = false) -> Stack {
     let n = t.boxes.len()
-    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], above: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [] }
+    let s = Stack { t, d, c, panes: [], seats: [], steps: [], apart: [], marks: [], contexts: [], loose: [], glass: [], round: 0, own: [], above: [], still: .None, unseen: t.unseen_mark(d, c), looks: false, outlined: [], scrollers: [], slowly }
     if n <= PAGE.i { return s }
     s.panes.push(view_pane(t, NO_AREA))
     s.seats = Vec.filled<Seat>(n, NO_SEAT)
@@ -1163,7 +1172,11 @@ fn Stack.visit(mut s: Stack, first: BoxId) {
         let b = top
         while b.is_some() {
             let next = NO_BOX
-            if put_off <= waiting.len() && s.must_wait(b) {
+            if s.enter_plainly(b) {
+                next = s.t.boxes[b.i].first
+                put_off = 0
+                if next.is_none() { s.leave(b) }
+            } else if put_off <= waiting.len() && s.must_wait(b) {
                 waiting.push_back(b)
                 put_off += 1
             } else {
@@ -1270,6 +1283,90 @@ priv fn lined_by(d: dom.Dom, s: css.Style, x: Box, b: BoxId, around: BoxId) -> B
     if s.text_decoration != 0 { b } else if stands_alone(d, s, x) && x.node.is_some() { NO_BOX } else { around }
 }
 
+// What nearly all boxes are: in the flow or in a line, and nothing about them moves, cuts off or lifts anything. All of that is asked once for each style.
+
+/// Somebody has asked.
+priv const ASKED: u8 = 1
+/// Such a style.
+priv const PLAIN: u8 = 2
+/// What is in the box isn't in space with it, and it has no eye.
+priv const CALM: u8 = 4
+/// Like `Mark.items`.
+priv const WITH_ITEMS: u8 = 8
+/// It stands in a line, whatever kind of box it makes.
+priv const IN_LINES: u8 = 16
+
+/// The bits above for style `i`.
+priv fn Stack.manner(mut s: Stack, i: u32) -> u8 {
+    if s.manners.is_empty() { s.manners = Vec.filled<u8>(s.c.styles.len(), 0) }
+    if s.manners[i] == 0 { s.manners[i] = manner_of(s.c.styles[i]) }
+    s.manners[i]
+}
+
+priv fn manner_of(s: css.Style) -> u8 {
+    let (out, t) = (ASKED, traits_of(s, .Block))
+    if !keeps_depth(s) && s.perspective.is_none() { out |= CALM }
+    if t.items { out |= WITH_ITEMS }
+    if s.display.is_inline() { out |= IN_LINES }
+    let lies = !(t.placed || t.gone || t.context || t.z.is_some() || t.floats || t.outline || t.may_order || t.order != 0 || t.loose || t.glass || t.mixes)
+    let turns = s.transform != 0 || s.perspective.is_some() || s.keeps_depth || s.hides_back || s.offset != 0
+    let cuts = s.overflow_x != .Visible || s.overflow_y != .Visible || s.clip != 0 || kept_in(s) & css.CONTAIN_PAINT != 0
+    let adorns = s.filter != 0 || s.shape != 0 || s.text_decoration != 0 || s.text_shadow != 0 || s.box_shadow != 0 || s.border_image != 0 || has_line(s)
+    if lies && !turns && !cuts && !adorns { out |= PLAIN }
+    out
+}
+
+/// Does what `seat_in` and `enter` do for a box with nothing special about it nor about the one around it. `false`: it has, and nothing is done.
+priv fn Stack.enter_plainly(mut s: Stack, b: BoxId) -> bool {
+    let (kind, node, style, parent, x, y) = (s.t.boxes[b.i].kind, s.t.boxes[b.i].node, s.t.boxes[b.i].style, s.t.boxes[b.i].parent, s.t.boxes[b.i].x, s.t.boxes[b.i].y)
+    if s.slowly || !(kind is .Block | .Inline) || s.t.boxes[b.i].pseudo != .None || s.t.boxes[b.i].gone || parent.i <= PAGE.i || style == 0 && node.is_some() { return false }
+    let manner = s.manner(style)
+    if manner & PLAIN == 0 || kind != .Inline && manner & IN_LINES != 0 { return false }
+    let (up, around) = (s.seats[parent.i], s.marks[parent.i])
+    if !(s.t.boxes[parent.i].kind is .Block | .Inline) || up.linked || up.drift != NO_WAY || !s.t.anchored.is_empty() || node.is_some() && s.d.is_tag(node, .Legend) { return false }
+    if s.manner(s.t.boxes[outer_of(s.t, b).0.i].style) & CALM == 0 { return false }
+    let (left, top) = (up.left + x, up.top + y)
+    s.seats[b.i] = Seat { x: left, y: top, left, top, pane: up.inner, inner: up.inner }
+    let role = if kind == .Inline { Role.Inline } else if around.items { Role.Atom } else { Role.Flow }
+    let m = s.marks[b.i]
+    m.known = true
+    m.role = role
+    m.whole = if role == .Atom { b } else { around.whole }
+    m.context = around.context
+    m.lined = around.lined
+    m.has_outline = false
+    m.items = manner & WITH_ITEMS != 0
+    s.marks[b.i] = m
+    if role == .Flow { s.hold_blocks(parent) }
+    true
+}
+
+/// Whether `reach_plainly` does for a box: it has such a style, no lines of a table around it or of gaps in it, and no drawing shows out of it. All that `enter` leaves to others counts, too.
+priv fn Stack.is_plain(s: Stack, b: BoxId) -> bool {
+    let (x, seat): (view Box, Seat) = (s.t.boxes[b.i], s.seats[b.i])
+    !s.slowly && !s.manners.is_empty() && s.manners[x.style] & PLAIN != 0 && x.kind is .Block | .Inline && b != PAGE && seat.inner == seat.pane && (x.style != 0 || x.node.is_none()) && x.rules.is_none() && s.t.gaps.is_empty()
+        && (s.t.drawn is .Some(all) && all.is_empty())
+}
+
+/// How far such a box reaches, as `reach` says: with all in it, without anything around it.
+priv fn Stack.reach_plainly(s: Stack, b: BoxId) -> Area {
+    let (x, seat, out): (view Box, Seat, Area) = (s.t.boxes[b.i], s.seats[b.i], s.marks[b.i].reach)
+    for i in x.lines.from..x.lines.from + x.lines.len {
+        let runs = s.t.lines[i].runs
+        for run in runs.from..runs.from + runs.len { out = out.join(s.ink(seat, i, run)) }
+    }
+    out = out.join(Area { left: seat.x, top: seat.y, right: seat.x + x.width, bottom: seat.y + x.height })
+    if x.kind == .Inline { out.grow(larger(s.room_for_lines(b), s.c.styles[x.style].font_size * 0.25)) } else { out }
+}
+
+/// A block is in this one. If that is a piece of a line, it is as wide as the block, and so are those around it in the same line.
+priv fn Stack.hold_blocks(mut s: Stack, move up: BoxId) {
+    while s.t.boxes[up.i].kind == .Inline && !s.marks[up.i].has_blocks {
+        s.marks[up.i].has_blocks = true
+        up = s.t.boxes[up.i].parent
+    }
+}
+
 /// Whether a box belongs to one that nobody has looked at yet.
 priv fn Stack.must_wait(s: Stack, b: BoxId) -> bool {
     let style: view css.Style = s.c.styles[style_number(s.t, s.c, b)]
@@ -1353,11 +1450,7 @@ priv fn Stack.enter(mut s: Stack, b: BoxId) {
         s.contexts.push(b)
         s.above.push(outer)
     }
-    if m.role != .Flow { return }
-    while s.t.boxes[up.i].kind == .Inline && !s.marks[up.i].has_blocks {
-        s.marks[up.i].has_blocks = true
-        up = s.t.boxes[up.i].parent
-    }
+    if m.role == .Flow { s.hold_blocks(up) }
 }
 
 /// Whether a box is a drawing. The boxes in one are HTML, which it paints itself where it comes to it: `draw_html`.
@@ -1400,7 +1493,7 @@ priv fn holder(t: Tree, d: dom.Dom, b: BoxId) -> BoxId {
 
 /// What can be told once everything inside a box has been seen.
 priv fn Stack.leave(mut s: Stack, b: BoxId) {
-    let reach = s.reach(b)
+    let reach = if s.is_plain(b) { s.reach_plainly(b) } else { s.reach(b) }
     let m = s.marks[b.i]
     s.marks[b.i].reach = reach
     let up = s.t.boxes[b.i].parent

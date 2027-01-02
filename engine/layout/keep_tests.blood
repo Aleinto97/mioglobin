@@ -321,7 +321,7 @@ priv fn Trial.look(mut t: Trial) -> str {
     if found != "" { return found }
     // The order of painting stays as well, for as long as it can.
     let g = t.t.take_stage(t.d, t.c)
-    let out = g.difference(Stack.arranged(t.t, t.d, t.c))
+    let out = g.difference(Stack.arranged(t.t, t.d, t.c, true))
     t.t.stage = .Some(move g)
     if out != "" { return out }
     for b in t.t.of_node { if b.is_some() && !same_rect(t.t.place_of(t.d, t.c, b), t.t.rect_of(t.d, t.c, b)) { return "Box ${b.i} has another place" } }
@@ -363,7 +363,7 @@ priv fn Stage.difference(a: Stage, b: Stack) -> str {
     }
     for i in 1..a.seats.len() {
         let (x, y, s, z) = (a.marks[i], b.marks[i], a.seats[i], b.seats[i])
-        if !near(s.x, z.x) || !near(s.y, z.y) || !near(s.left, z.left) || !near(s.top, z.top) { return "Box $i is somewhere else" }
+        if !near(s.x, z.x) || !near(s.y, z.y) || !near(s.left, z.left) || !near(s.top, z.top) || s.linked != z.linked || s.drift != z.drift { return "Box $i is somewhere else" }
         if x.roof is .Some(p) && y.roof is .Some(q) { if same[p] != q { return "Box $i shows in another pane" } } else if x.roof != y.roof { return "Only one box $i sticks out" }
         if !same_area(x.reach, y.reach) { return "Box $i reaches ${x.reach.left} ${x.reach.top} ${x.reach.right} ${x.reach.bottom}, not ${y.reach.left} ${y.reach.top} ${y.reach.right} ${y.reach.bottom}" }
         if [x.context, x.whole, x.lined] != [y.context, y.whole, y.lined] || lifted_by(a.marks, BoxId { i: i.to_u32() }) != lifted_by(b.marks, BoxId { i: i.to_u32() }) { return "Box $i belongs to others" }
@@ -1139,7 +1139,7 @@ test "after a small change only what it is about is looked at again before paint
     t.d.replace_children_with_text(t.d.by_id("b", dom.DOCUMENT), "2")
     t.c.update(mut t.d, mut t.fonts, PAGE_VIEW)
     t.t.update(mut t.m, mut t.d, t.c, mut t.fonts, t.images, PAGE_VIEW)
-    assert t.t.stage is .Some(g) && g.difference(Stack.arranged(t.t, t.d, t.c)) == ""
+    assert t.t.stage is .Some(g) && g.difference(Stack.arranged(t.t, t.d, t.c, true)) == ""
 }
 
 test "what shows only as long as its anchor does comes and goes with that" {
@@ -1224,7 +1224,7 @@ test "a shadow that grows, a filter and what moves in a drawing leave everything
         assert t.c.update(mut t.d, mut t.fonts, PAGE_VIEW) == .Paint
         let _ = t.t.restyle(mut t.m, t.d, t.c, true)
         t.c.catch_up()
-        assert t.t.stage is .Some(g) && g.difference(Stack.arranged(t.t, t.d, t.c)) == ""
+        assert t.t.stage is .Some(g) && g.difference(Stack.arranged(t.t, t.d, t.c, true)) == ""
     }
 }
 
