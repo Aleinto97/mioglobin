@@ -1209,7 +1209,46 @@ fn Work.fill_line(
                 }
                 // Whether what comes behind a word without room makes some for it. That is the same for each word of an item, so only the first asks.
                 let pulled: Option<bool> = .None
-                for k in first..count {
+                // What most words are: they have room, a line may end before them, and there are more behind them.
+                let plain = text && goal == .Room && tight == 0 && p.rubies.is_empty()
+                let next = first
+                while next < count {
+                    let k = next
+                    next += 1
+                    if plain && any && !hyphen && k > first + 1 {
+                        let (begin, n) = (p.words[item.words.from + k - 1].end, 0u32)
+                        // The place before the last of them, where a line may end, and where that one begins.
+                        let (was_x, was_free, was_hang, was_trim, last_x, last_begin) = (0.0f32, 0.0f32, 0.0f32, 0u32, 0.0f32, 0u32)
+                        while k + n + 1 < count {
+                            let word = p.words[item.words.from + k + n]
+                            if !word.before || word.tied || !(word.width > 0.0) || word.space <= begin || !(x + word.width <= room + slack) || !(solid + mark_free <= room + slack) { break }
+                            was_x = mark_x
+                            was_free = mark_free
+                            was_hang = hang
+                            was_trim = trim
+                            last_x = x
+                            last_begin = begin
+                            hang = word.gap
+                            trim = if word.gap == 0.0 { NOWHERE } else { word.trim }
+                            x += word.width + word.gap
+                            solid = x - hang
+                            mark_x = x.max(piece_solid + hang)
+                            mark_free = word.free
+                            begin = word.end
+                            n += 1
+                        }
+                        if n > 0 {
+                            let at = Spot { item: i, word: k + n - 1, glyph: 0 }
+                            best = .Some(Stop { to: at, width: w.ended(was_x + was_free, was_hang, was_trim, room) + tail, trim: was_trim, hyphen: false, forced: false, narrow: false, late: NOWHERE })
+                            latest = .Some((at, last_begin, p.words[item.words.from + k + n - 1].space, last_x))
+                            begins = w.t.glyphs[last_begin].at
+                            spilt = false
+                            begun = false
+                            mark = Spot { item: i, word: k + n, glyph: 0 }
+                            next = k + n
+                            continue
+                        }
+                    }
                     let word = if text { p.words[item.words.from + k] } else { w.lone_word(item, goal, space) }
                     let begin = if text { p.glyph_at(Spot { item: i, word: k, glyph: if i == from.item && k == first { from.glyph } else { 0 } }) } else { 0 }
                     let width = if text && i == from.item && k == first && from.glyph > 0 {
@@ -1225,10 +1264,12 @@ fn Work.fill_line(
                         // Text that may be cut anywhere gets as narrow as without it.
                         let extra = if hyphen && !(goal == .Least && w.breaks_anywhere(item.style, space, goal)) { w.hyphen_width(sign) } else { 0.0 }
                         // As in Chrome, letters that are one glyph across the mark stay that here, without a hyphen.
-                        let g = p.glyph_from(mark)
-                        if goal == .Least && w.double_at(g).is_some() {
-                            extra = 0.0
-                            mark_free = w.t.glyphs[g.to_u64()].advance
+                        if goal == .Least && !w.doubles.is_empty() {
+                            let g = p.glyph_from(mark)
+                            if w.double_at(g).is_some() {
+                                extra = 0.0
+                                mark_free = w.t.glyphs[g.to_u64()].advance
+                            }
                         }
                         let fits = solid + mark_free + extra <= room + slack
                         if fits { best = .Some(Stop { to: mark, width: w.ended(mark_x + mark_free, hang, trim, room) + mark_tail + extra, trim, hyphen, forced: false, narrow: false, late: NOWHERE }) }

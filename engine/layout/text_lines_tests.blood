@@ -154,3 +154,44 @@ test "marks stand over letters or under them, and not at spaces and commas" {
 test "the first letters break lines as the table for all of them says" {
     for c in 0..192u32 { assert "$c ${line_bits(c)}" == "$c ${LINE_CLASSES[LINE_CLASSES.partition_point({ x => x >> 8 <= c }) - 1] & 0xFF}" }
 }
+
+/// A text whose words have all kinds of things between them and in them.
+priv fn some_text(mut r: std.rand.Rng) -> str {
+    let words = ["a", "bb", "ccc", "dddd", "ee-ff", "gg&shy;hhh", "(i)", "jj,", "kkkkkkkkkkkkkkkkkkkkkkkk", "漢字かな", "ll&nbsp;m", "n&#8203;oo", "「ppp」", "q/r", "s\u{301}t", "ww."]
+    let ties = [" ", " ", " ", " ", " ", " ", "  ", "\n", "\t", "", "<b>", "</b>", "<i style='padding: 0 3px'>", "</i>", "<br>", "<i style='float: left; width: 30px; height: 30px'></i>", "<i style='display: inline-block; width: 12px'></i>", "<wbr>", "&#12288;", "&ensp;"]
+    let parts: Vec<str> = []
+    for _ in 0..2 + r.below(40) {
+        parts.push(words[r.below(words.len())].clone())
+        parts.push(if r.below(3) == 0 { ties[r.below(ties.len())].clone() } else { " " })
+    }
+    std.text.join(parts, "")
+}
+
+/// The lines of a block of text with something behind it, each with what is on it and where.
+priv fn lines_before(mut fonts: font.Fonts, how: str, text: str, end: str) -> Vec<str> {
+    let (_, _, t) = page_in(mut fonts, "", "<div style='font-family: Half$how'>$text<br>$end</div>", PAGE_VIEW)
+    let all: Vec<str> = []
+    for l in t.lines { all.push("${shown(l.x)} ${shown(l.y)} ${shown(l.width)}: ${std.text.join(["${shown(x.x)} ${shown(x.width)} ${x.text}" for x in t.runs[l.runs.from.to_u64()..(l.runs.from + l.runs.len).to_u64()]], "|")}") }
+    all
+}
+
+// Whether there is a reading in it, or only behind it, has nothing to do with where the lines of a text end. But with one in there every word is looked at from all sides, and without one most are not.
+test "the lines of plain words end where those do that nobody hurries through" (seed: u64) {
+    let (r, fonts) = (std.rand.seeded(seed), even_fonts())
+    for _ in 0..12 {
+        let how = ""
+        for (name, values) in [
+            ("width", "40px 77.3px 150px 233.37px 400px max-content min-content"), ("white-space", "normal normal normal pre-wrap pre-line break-spaces nowrap"), ("letter-spacing", "0 0 1.3px -1px"),
+            ("word-spacing", "0 0 3.7px -4px"), ("overflow-wrap", "normal anywhere break-word"), ("word-break", "normal normal break-all keep-all"), ("text-align", "left right center justify"),
+            ("text-indent", "0 0 20px -10px"), ("text-decoration", "none none underline"), ("font-size", "20px 13.3px 7px"),
+        ] { if r.below(3) == 0 { how = "$how; $name: ${values.split(" ")[r.below(values.split(" ").len())]}" } }
+        let text = some_text(mut r)
+        let (quick, slow) = (lines_before(mut fonts, how, text, "x"), lines_before(mut fonts, how, text, "<ruby>x<rt>y</rt></ruby>"))
+        assert quick.len() > 1
+        for i in 0..std.num.min(quick.len(), slow.len()) - 1 {
+            if slow[i].contains("|0 0 y") || slow[i].ends_with(" y") { break }
+            if quick[i] != slow[i] { dbg("$how / $text / $i") }
+            assert "$i ${quick[i]}" == "$i ${slow[i]}"
+        }
+    }
+}
