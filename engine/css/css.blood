@@ -657,6 +657,9 @@ pub fn Css.source_size(mut c: Css, sizes: str, view: Viewport, auto: Option<f32>
     out
 }
 
+/// So many nodes are few: `Css.select`.
+priv const FEW_INSIDE: u64 = 48
+
 /// The elements under `root` that match a selector, in document order. `first` stops at one.
 pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, first: bool) -> Vec<dom.NodeId>
     fails { BadSelector } {
@@ -675,10 +678,26 @@ pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, f
             if !d.is_inside(top, root) { return [] }
         }
     }
+    let is_simple = c.glance(list).is_some()
+    // Most elements lack the name or the attribute that a selector asks for first, which is seen at a glance.
+    let (names, own) = c.queries.wants(parts)
+    let (out, at): (Vec<dom.NodeId>, dom.NodeId) = ([], d.following(top, top))
+    // Inside an element there is often so little that a look at all of it takes less than to ask who else has that class or that attribute.
+    if is_simple && known.is_none() && d.is_element(top) {
+        for _ in 0..FEW_INSIDE {
+            if at.is_none() { return out }
+            if d.is_element(at) && c.queries.has_wanted(d, at, names, own) && c.queries.could_fit(d, parts, at) {
+                out.push(at)
+                if first { return out }
+            }
+            at = d.following(at, top)
+        }
+        if at.is_none() { return out }
+    }
     if known.is_none() { known = c.known_for(mut d, parts, top, first) }
-    if c.glance(list).is_none() { return c.select_slowly(d, list, parts, root, top, known, first) }
-    let out: Vec<dom.NodeId> = []
+    if !is_simple { return c.select_slowly(d, list, parts, root, top, known, first) }
     if known is .Some(few) {
+        out.clear()
         for n in few {
             if n == top || !c.queries.could_fit(d, parts, n) { continue }
             out.push(n)
@@ -686,9 +705,7 @@ pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, f
         }
         return out
     }
-    // Most elements lack the name or the attribute that a selector asks for first, which is seen at a glance.
-    let (names, own) = c.queries.wants(parts)
-    let at = d.following(top, top)
+    // It goes on where it was.
     while at.is_some() {
         if d.is_element(at) && c.queries.has_wanted(d, at, names, own) && c.queries.could_fit(d, parts, at) {
             out.push(at)
