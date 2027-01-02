@@ -566,7 +566,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         .GetSlot | .GetSlotProp | .GetSlotCall | .GetSlotPropCall => {
             let at = m.slot(w.b, w.c)
             m.a.load(9, 11, at)
-            m.not_empty()
+            if w.op & js.THERE == 0 { m.not_empty() }
             m.put(9, w.a)
         }
         .PeekSlot => {
@@ -576,7 +576,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
         .SetSlot | .InitSlot => {
             let at = m.slot(w.b, w.c)
-            if w.kind() == .SetSlot {
+            if w.kind() == .SetSlot && w.op & js.THERE == 0 {
                 let out = m.out()
                 m.a.load(10, 11, at)
                 m.a.add_n(8, YES, 1)
@@ -601,7 +601,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.cell(11, 9)
             let at = m.slot_of(w.c)
             m.a.load(9, 11, at)
-            m.not_empty()
+            if w.op & js.THERE == 0 { m.not_empty() }
             m.put(9, w.a)
         }
         .SetOuter => {
@@ -617,10 +617,12 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             }
             m.a.cell(11, 9)
             let at = m.slot_of(w.c)
-            m.a.load(10, 11, at)
-            m.a.add_n(8, YES, 1)
-            m.a.cmp(10, 8)
-            m.a.b_if(.Equal, out)
+            if w.op & js.THERE == 0 {
+                m.a.load(10, 11, at)
+                m.a.add_n(8, YES, 1)
+                m.a.cmp(10, 8)
+                m.a.b_if(.Equal, out)
+            }
             m.get(10, w.a)
             m.a.store(10, 11, at)
             m.a.note(m.lay)

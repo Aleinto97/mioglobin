@@ -240,6 +240,44 @@ test "arrays are made in machine code as everywhere else, however many there are
     }
 }
 
+test "variables of functions outside are empty in machine code just as long as they are" {
+    let script = """
+        (() => {
+            const out = [], tried = f => { try { return String(f()) } catch (e) { return e.name } }
+            const all = (name, seen) => { let last, n = 0; const runs = []; for (const s of seen) { if (s !== last) { if (n) runs.push(n + 'x' + last); last = s; n = 0 } n++ } runs.push(n + 'x' + last); out.push(name + ':' + runs.join(' ')) }
+            const often = (seen, f, n = 70) => { for (let i = 0; i < n; i++) seen.push(tried(f)) }
+            all('let', (() => { const s = [], read = () => x, far = () => (() => x + 1)(), add = () => { x++; return 'added' }, put = () => { x = 3; return 'put' }; for (const f of [read, far, add, put]) often(s, f); let x = 5; for (const f of [read, far, add, read, put, read]) often(s, f, 9); return s })())
+            all('const', (() => { const s = [], read = () => x, put = () => { x = 3 }; often(s, read); often(s, put); const x = s.length; often(s, read); often(s, put); return s })())
+            all('class', (() => { const s = [], make = () => new A().v, early = () => class extends A { }; often(s, make); often(s, early); class A { v = 7; static s = tried(() => A.name) } often(s, make); s.push(A.s); return s })())
+            all('beside', (() => { const s = []; often(s, read); often(s, more); let x = 1; often(s, read); often(s, more); return s; function read() { return x } function more() { return x += 2, 'more' } })())
+            all('var', (() => { const s = [], read = () => x, put = v => { x = v; return v }; often(s, read); var x = 2; often(s, read); often(s, () => put(8)); often(s, read); return s })())
+            all('switch', (() => { const s = []; for (let k = 0; k < 60; k++) { let f; switch (k % 3) { case 0: const a = k; f = () => a; break; case 1: f = () => a; break; case 2: f = () => { b = 1; return b }; let b = k } s.push(typeof +tried(f) + (tried(f) === 'ReferenceError')) } return s })())
+            all('loop', (() => { const s = []; for (let i = 0; i < 90; i++) { const f = () => x + i; if (i % 4 === 0) { s.push(tried(f)); continue } let x = -i; i % 4 === 1 && (x = 1 - i); s.push(tried(f)) } return s })())
+            all('copies', (() => { const s = [], fs = []; for (let i = 0, j = () => i; i < 80; i++) { fs.push(() => i, j, () => i += 100) } for (const f of fs) s.push(tried(f) % 3); return s })())
+            all('defaults', (() => { const s = [], a = (p = () => q, q = p) => p === q, b = (p = q, q = 1) => p, c = (p = () => q, x = tried(p), q = 4) => x + p(); often(s, a); often(s, b); often(s, () => b(1)); often(s, c); often(s, () => c(() => 9)); return s })())
+            all('eval', (() => { const s = [], f = function (p = () => eval('q'), x = tried(p), q = 4) { return x + eval('p() + q') + eval('q = 5, (() => q)()') }; often(s, f); const g = () => { const t = tried(() => eval('z')); eval('var w = 2'); let z = 1; return t + eval('(() => z + w)()') }; often(s, g); return s })())
+            all('this', (() => { const s = []; class A { constructor(f) { this.a = f ? tried(f) : 'none' } } class B extends A { constructor(how) { const me = () => this.a; if (how) super(me); else { const t = tried(me); super(); this.t = t } this.b = me() + this.t } } for (let i = 0; i < 80; i++) s.push(new B(i % 2).b); return s })())
+            all('steps', (() => { const s = []; function* g() { yield () => r; yield () => r; let r = 2; yield () => r++ } for (let i = 0; i < 60; i++) { const it = g(), [a, b] = [it.next().value, it.next().value]; s.push(tried(a) + tried(b)); const c = it.next().value; s.push(c() + a() + b()) } return s })())
+            all('own', (() => { const s = [], f = function me(n) { const put = () => { me = 1; return typeof me }; return put() }, g = function me() { 'use strict'; const put = () => { me = 1 }; return put() }; often(s, f); often(s, g); return s })())
+            all('caught', (() => { const s = []; for (let i = 0; i < 60; i++) { let f; try { if (i % 2) throw i; f = () => q } catch (e) { f = () => e + (e = 1) } s.push(tried(f)); const q = 3; s.push(tried(f)) } return s })())
+            // What only a slot far outside refers to stays when the collector runs.
+            const holds = (() => { let a, b, c = 0; return { put: v => { a = { v, next: b && b.v }; return (() => { b = [v, a]; c += 1; return (() => { c = c + 1; return a })() })() }, see: () => [a.v, b[0], b[1] === a, a.next, c].join('/') } })()
+            let sum = 0; for (let i = 0; i < 40000; i++) { const made = holds.put({ i, text: 't' + i }); sum += [i, made].length; if (i % 8000 === 0) out.push(holds.see().length) }
+            out.push(sum, tried(() => holds.see()), tried(() => holds.put(7).v + holds.see()))
+            return out.join('|')
+        })()
+        """
+    for warm in [0u16, 5, 40] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+        assert want.len() == got.len() && want.len() > 20 && (warm == 0 || quick.vm.exec.machine.keen_made > 5)
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "what functions have and lack is the same in machine code, before and after somebody asked for their own properties" {
     let script = """
         (() => {

@@ -358,6 +358,8 @@ pub const STRICT: u16 = 0x100
 pub const UNLESS: u16 = 0x100
 /// Of `JumpBits`: where that has how far b is shifted.
 const SHIFTED: u16 = 11
+/// Of what reads or writes a slot: something is in it already, so nobody has to look whether it is empty.
+pub const THERE: u16 = 0x1000
 /// b is a constant, as in `Special` or as in `Int`.
 pub const OF_SPECIAL: u16 = 0x400
 pub const OF_INT: u16 = 0x800

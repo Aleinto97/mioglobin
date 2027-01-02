@@ -238,30 +238,8 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
             }
             while handed.try_recv() is .Ok(x) { p.hear_tapes([move x], page_time(ahead)) }
             if trays.room > 0 { p.hear_left_out(trays.word(page.DONE_AT + page.TRAYS)) }
-            let until = std.sys.Clock.now() + TURN
-            loop {
-                status = p.work(page_time(ahead))
-                let bands = p.take_bands()
-                if !bands.is_empty() {
-                    std.tasks.par_for_chunks_mut(mut bands, 1, { _, one =>
-                        let from = std.sys.Clock.now()
-                        p.paint_band(mut one[0])
-                        one[0].took = (std.sys.Clock.now() - from).to_f64() / 1.0e6
-                    })
-                    p.join_bands(move bands)
-                }
-                if needs_sheet(p) {
-                    is_heard = await_sheet(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, bell, door, seats, mut inbox, ahead, pen, has_reader, pace)
-                    // A thread may have rung meanwhile.
-                    status = .Busy
-                }
-                if number == 0 { p.note_haste(mut haste) }
-                if !(status is .Busy) || !p.goes_on() { is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen) }
-                hand_on_orders(mut p, ordered, drawn)
-                let alone = crew.members.len_linear() + hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() == 0
-                rest_after(mut p, crew.commons, mut sheet, heap, ahead, is_first, alone, mut rests)
-                if !is_heard || !(status is .Busy) || std.sys.Clock.now() >= until { break }
-            }
+            let others_work = hands.len_linear() + painters.len_linear() + others.len_linear() + wakers.len_linear() + readers.len_linear() + drawers.len_linear() > 0
+            is_heard = work_for_a_turn(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, mut inbox, mut haste, mut status, mut rests, bell, door, seats, ordered, drawn, ahead, pen, has_reader, pace, number, heap, others_work)
             if is_first { look_when_full(mut p, heap, mut full) }
             if std.mem.replace(mut p.near.film_aim, .None) is .Some(a) {
                 put_aim(aim, a)
@@ -371,6 +349,33 @@ priv fn live(mut p: page.Page, mut poll: std.sys.Poller, move bell: Option<std.s
     waiting.close_drain({ move s => s.release() })
     painted.close_drain({ move s => s.release() })
     if move bell is .Some(b) { b.release() }
+}
+
+/// Lets the page work until it waits for something, or for as long as the browser can wait. Answers whether that is still there. `others_work`: other threads do something for the page.
+priv fn work_for_a_turn(mut p: page.Page, mut crew: Crew, mut sheet: Sheet, mut trays: Sheet, mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, mut ticks: Ticks, mut inbox: std.bytes.Bytes, mut haste: Haste, mut status: page.Status, mut rests: bool, bell: Option<std.sys.Waker>, door: std.sync.Channel<Vec<u8>>, seats: std.sync.Channel<Seat>, ordered: std.sync.Channel<Vec<page.Order>>, drawn: std.sync.Channel<Option<Vec<page.Order>>>, ahead: i64, pen: std.sync.Shared<std.sync.Mutex<u32>>, has_reader: bool, pace: std.sync.Channel<Pace>, number: u32, heap: u64, others_work: bool) -> bool needs { Jail, Win32, Paper, std.os.Libc, std.sys.Clock, std.sys.Stdio, std.sys.Poll, std.sys.Process, std.tasks.Tasks } {
+    let (until, is_heard) = (std.sys.Clock.now() + TURN, true)
+    loop {
+        status = p.work(page_time(ahead))
+        let bands = p.take_bands()
+        if !bands.is_empty() {
+            std.tasks.par_for_chunks_mut(mut bands, 1, { _, one =>
+                let from = std.sys.Clock.now()
+                p.paint_band(mut one[0])
+                one[0].took = (std.sys.Clock.now() - from).to_f64() / 1.0e6
+            })
+            p.join_bands(move bands)
+        }
+        if needs_sheet(p) {
+            is_heard = await_sheet(mut p, mut crew, mut sheet, mut trays, mut poll, mut events, mut ticks, bell, door, seats, mut inbox, ahead, pen, has_reader, pace)
+            // A thread may have rung meanwhile.
+            status = .Busy
+        }
+        if number == 0 { p.note_haste(mut haste) }
+        if !(status is .Busy) || !p.goes_on() { is_heard = is_heard && tell_browser(mut p, mut sheet, number, ahead, pen) }
+        hand_on_orders(mut p, ordered, drawn)
+        rest_after(mut p, crew.commons, mut sheet, heap, ahead, number == 0, !others_work && crew.members.len_linear() == 0, mut rests)
+        if !is_heard || !(status is .Busy) || std.sys.Clock.now() >= until { return is_heard }
+    }
 }
 
 /// Gives back what the page has let go, if it says so. `alone`: no other thread of this process is at work.

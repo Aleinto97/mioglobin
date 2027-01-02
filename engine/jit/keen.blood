@@ -1072,6 +1072,22 @@ priv fn Maker.outer_slots(mut m: Maker, steps: u32) -> u32 {
     m.own_slots(name)
 }
 
+/// Notes for the collector that this scope has something else now, if it doesn't know.
+priv fn Maker.note_outer(mut m: Maker, steps: u32) {
+    if steps == 0 {
+        let x = m.value(m.look.shift)
+        return m.keen_note(m.look.shift, x)
+    }
+    let name = OUTER + (m.look.shift << 5) + steps
+    if m.look.now.find(name) is .Some(i) && m.look.now.rows[i].noted { return }
+    let x = m.value(m.look.shift)
+    for k in 0..steps {
+        m.a.cell(11, if k == 0 { x } else { 9 })
+        m.a.load32(9, 11, m.lay.parent)
+    }
+    m.keen_note(name, 9)
+}
+
 /// What that variable has now.
 priv fn outer_value(vm: js.Vm, scope: js.Value, steps: u32, slot: u32) -> js.Value {
     if !scope.is_obj() { return js.Value { bits: 0 } }
@@ -1097,6 +1113,15 @@ priv fn Maker.keen_slot(mut m: Maker, to: u32, slots: u32, slot: u32, may_be_emp
     }
     m.give(to, x)
     m.guess_is(to, guess.bits)
+}
+
+/// Leaves if one of these slots is empty.
+priv fn Maker.must_be_filled(mut m: Maker, slots: u32, slot: u32) {
+    let out = m.out()
+    m.a.load(9, slots, slot * 8)
+    m.a.add_n(8, YES, 1)
+    m.a.cmp(9, 8)
+    m.a.b_if(.Equal, out)
 }
 
 /// a = the global variable with that name
@@ -1650,24 +1675,24 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         // --- Variables
         .GetSlot | .GetSlotProp | .GetSlotCall | .GetSlotPropCall | .PeekSlot if nc < 4096 && strikes == 0 => {
             let b = m.scope_slots(rb)
-            m.keen_slot(ra, b, nc, w.kind() == .PeekSlot, outer_value(vm, m.guess(rb), 0, nc))
+            m.keen_slot(ra, b, nc, w.kind() == .PeekSlot || w.op & js.THERE != 0, outer_value(vm, m.guess(rb), 0, nc))
         }
         .GetOuter if nc < 4096 && nb <= 16 && strikes == 0 => {
             let b = m.outer_slots(nb)
-            m.keen_slot(ra, b, nc, false, outer_value(vm, m.guess(m.look.shift), nb, nc))
+            m.keen_slot(ra, b, nc, w.op & js.THERE != 0, outer_value(vm, m.guess(m.look.shift), nb, nc))
         }
         .SetSlot | .InitSlot if nc < 4096 && strikes == 0 => {
             let (b, v) = (m.scope_slots(rb), m.value(ra))
-            if w.kind() == .SetSlot {
-                let out = m.out()
-                m.a.load(9, b, nc * 8)
-                m.a.add_n(8, YES, 1)
-                m.a.cmp(9, 8)
-                m.a.b_if(.Equal, out)
-            }
+            if w.kind() == .SetSlot && w.op & js.THERE == 0 { m.must_be_filled(b, nc) }
             m.a.store(v, b, nc * 8)
             let o = m.value(rb)
             m.keen_note(rb, o)
+        }
+        .SetOuter if nc < 4096 && nb <= 16 && strikes == 0 => {
+            let (b, v) = (m.outer_slots(nb), m.value(ra))
+            if w.op & js.THERE == 0 { m.must_be_filled(b, nc) }
+            m.a.store(v, b, nc * 8)
+            m.note_outer(nb)
         }
         .GetGlobal | .PeekGlobal | .GetGlobalPropCall => { if strikes != 0 { m.plainly(vm, w, more) } else if !m.keen_global(vm, w, more) { m.one(vm.exec, w, more) } }
 
@@ -1753,7 +1778,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         .GetMethod | .GetMethodCall if strikes < 2 => m.keen_prop(vm, w, more, true, strikes)
         .GetByGetter if strikes == 0 && m.look.inner.is_none() => { if !m.keen_getter(vm, w, more, all_strikes) { m.plainly(vm, w, more) } }
         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
-        .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
+        .TypeOf | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {

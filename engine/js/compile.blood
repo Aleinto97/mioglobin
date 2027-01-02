@@ -441,6 +441,13 @@ pub enum Access {
     Init
 }
 
+/// Whether nobody can find the slot of a variable empty: it starts as `undefined`, or whoever is in a function inside comes after its declaration. What an `eval` finds around it
+/// could be anything.
+fn Compiler.is_filled(c: Compiler, v: u32, own: bool) -> bool {
+    let x = c.variables[v]
+    c.scopes[x.scope].kind != .Outer && (!x.empty && x.kind is .Var | .Own || !own && x.there && x.is_sure())
+}
+
 /// Reads or writes a slot: `r` gets the value or has it.
 pub fn Compiler.reach(mut c: Compiler, v: u32, how: Access, r: u32) {
     let x = c.variables[v]
@@ -456,6 +463,7 @@ pub fn Compiler.reach(mut c: Compiler, v: u32, how: Access, r: u32) {
     } else {
         c.emit(if how == .Get { .GetOuter } else { .SetOuter }, r, steps, x.place)
     }
+    if how != .Init && x.place <= 0xFFFF && c.is_filled(v, own) { c.code[c.last].op |= THERE }
 }
 
 /// Reads a variable nothing hides.
