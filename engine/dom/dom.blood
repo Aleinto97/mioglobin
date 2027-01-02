@@ -629,8 +629,8 @@ pub fn Dom.new_doctype(mut d: Dom, name: str, public: str, system: str) -> NodeI
     n
 }
 
-/// So many nodes that are free keep the room for their attributes, half a megabyte at the most.
-priv const MOST_EMPTY: u64 = 2000
+/// So many nodes that are free keep the room for their attributes, two megabytes at the most, until the page comes to rest: `Dom.rest`.
+priv const MOST_EMPTY: u64 = 8000
 
 /// Frees `n` and everything inside. It must have no parent, and no script may know its nodes.
 pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
@@ -649,6 +649,25 @@ pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
         }
         if d.nodes[x.i].attrs.cap() != 0 { d.roomy.push(x.i) } else { d.free.push(x.i) }
     }
+}
+
+/// Gives back the room that free nodes keep for the next ones.
+pub fn Dom.rest(mut d: Dom) {
+    for i in std.mem.take(mut d.roomy) {
+        d.nodes[i].attrs = []
+        d.nodes[i].classes = []
+        d.free.push(i)
+    }
+}
+
+/// The first node from number `from` on that a script knows, or the number of all. Most have none of those around them.
+pub fn Dom.next_wrapped(d: Dom, from: u64) -> u64 {
+    let (i, n) = (from, d.wrappers.len())
+    while i < n && d.wrappers[i] == 0 {
+        i += 1
+        while i + 16 <= n && std.simd.boolx16.all(std.simd.u32x16.load_slice(d.wrappers, i) == std.simd.u32x16.splat(0)) { i += 16 }
+    }
+    i
 }
 
 /// How many nodes are free.

@@ -970,6 +970,8 @@ priv fn Page.tidy(mut p: Page, status: Status, now: f64) -> Status {
     p.near.tidies_by = p.near.tidies + TIDY_EVERY
     p.loader.parser.let_go()
     for q in mut p.near.away { q.loader.parser.let_go() }
+    p.dom.rest()
+    for q in mut p.near.away { q.dom.rest() }
     if p.loader.parsing == .Over { p.loader.scout.let_go() }
     for q in mut p.near.away { if q.loader.parsing == .Over { q.loader.scout.let_go() } }
     // A tab nobody looks at collects its heap, and builds its boxes, shaped words and picture pixels again when it shows.
