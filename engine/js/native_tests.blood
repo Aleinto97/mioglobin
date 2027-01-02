@@ -671,6 +671,34 @@ test "texts of any length and kind are joined in machine code as without it, als
     }
 }
 
+test "what has a shape of its own is read, and builtins are called by way of `call`, in machine code as without it" {
+    let script = """
+        (() => {
+            const out = [], own = Object.prototype.hasOwnProperty, text = Object.prototype.toString, lost = (n, k) => { const o = { a: 1, b: 2, c: 3, d: n }; delete o[k]; return o }
+            const read = o => o.b, has = (o, k) => o.hasOwnProperty(k), gone = o => o.missing, above = o => o.toString, called = (o, k) => own.call(o, k), none = f => f.call(), two = (f, a, b, c) => f.call(a, b, c)
+            class Odd { get b() { return 'getter' } hasOwnProperty() { return 'own one' } }
+            const bare = Object.create(null); bare.b = 'bare'; delete bare.b; bare.x = 1; bare.b = 'again'
+            const all = () => [lost(1, 'a'), lost(2, 'b'), lost(3, 'c'), { b: 4 }, new Odd, Object.assign(lost(5, 'd'), { hasOwnProperty: () => 'mine' }), [1, 2], bare, Object.create(lost(6, 'a')), (() => { const o = new Odd; o.q = 1; delete o.q; return o })()]
+            const ask = (f, ...a) => { try { const v = f(...a); out.push(typeof v === 'function' ? v.name : String(v)) } catch (e) { out.push(e.name + e.message) } }
+            for (let round = 0; round < 12; round++) for (const o of all()) for (const k of ['a', 'b', 'x']) { ask(read, o); ask(has, o, k); ask(gone, o); ask(above, o); ask(called, o, k); ask(two, text, o); ask(two, String.prototype.slice, 'abcdef', round % 4, 5) }
+            for (let round = 0; round < 12; round++) {
+                for (const f of [text, Array.isArray, Math.max, Date.now.call ? Number : 0, parseInt, Array, RegExp, Symbol, Function.prototype.call, x => x, Map, String.prototype.trim]) { ask(none, f); ask(two, f, [3, 1], 2, 3); ask(two, f, ' 7 ', 1); ask(two, f, undefined, null) }
+                const l = []; two(Array.prototype.push, l, round, 2); two(Array.prototype.unshift, l, 'first'); ask(two, Array.prototype.join, l, '-'); ask(two, Array.prototype.map, l, x => x + 1); ask(two, Array.prototype.sort, [3, 1, 2], (a, b) => a - b)
+            }
+            return out.join('\\n')
+        })()
+        """
+    for (hot, warm) in [(2u16, 60_000u16), (2, 6)] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = hot
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split("\n"), eval_all(mut quick, script).split("\n"))
+        assert want.len() == got.len() && want.len() > 2000 && quick.vm.exec.machine.made > 5
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "texts of one length are told apart in machine code by their letters, and getters are found again once a prototype is another one" {
     let script = """
         (() => {

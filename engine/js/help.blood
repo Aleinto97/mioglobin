@@ -193,6 +193,22 @@ priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     if f.is_obj() {
         let (quick, next) = (p.vm.objs[f.index()].quick, at + if w.op & WITH != 0 { 2 } else { 1 })
         if !(quick is .None | .Script) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
+        if quick == .Call && !is_late(p.vm) {
+            // `f.call(x, ..)` for a builtin: what that needs is in place already, one further.
+            let (own, count) = (p.vm.exec.stack[first + 1], w.c.to_u64())
+            if own.is_obj() && p.vm.objs[own.index()].kind is .Native(g) && !p.vm.objs[own.index()].quick.is_led() {
+                if count == 0 { p.vm.exec.stack[first + 2] = UNDEFINED } else { count -= 1 }
+                let quick = p.vm.objs[own.index()].quick
+                if quick != .None && p.vm.call_quick(quick, first + 1, count, base + w.a.to_u64()) { return next }
+                p.vm.exec.pc = next.to_u32()
+                p.vm.exec.fuel -= 1
+                let r: Result<bool, Throw> = try {
+                    call_builtin(mut p, own, g.call, g.data, first.to_u32() + 1, count.to_u32(), w.a.to_u32())?
+                    false
+                }
+                return went(mut p, r)
+            }
+        }
         if !quick.is_led() && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
             p.vm.exec.pc = next.to_u32()
             p.vm.exec.fuel -= 1
@@ -270,6 +286,14 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
                     p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
                     return at + 2
                 }
+            }
+        }
+        // Nothing is ever remembered of an object with a shape of its own, as one has that lost a property.
+        if get == EMPTY && w.kind() == .GetProp && p.vm.shapes[p.vm.objs[x.index()].shape].owned {
+            let v = p.vm.look(x.as_obj(), p.vm.exec.name_here(), false)
+            if v != EMPTY {
+                p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
+                return at + 2
             }
         }
         if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) { return take_getter(mut p, x, get, g, w.a.to_u32()) }
