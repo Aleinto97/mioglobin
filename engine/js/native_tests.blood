@@ -638,6 +638,67 @@ test "names that a script puts together are written in machine code as they are 
     }
 }
 
+test "machine code makes no objects of shapes that are gone, when others have their numbers" {
+    let first = """
+        const names = i => [0, 1, 2, 3].slice(0, 1 + i % 4).map(k => 'n' + i + '_' + k)
+        var makers = [], out = [], show = o => JSON.stringify(o) + Object.keys(o) + (Object.getPrototypeOf(o) === Object.prototype)
+        for (let i = 0; i < 40; i++) makers.push(new Function('v', 'const o = {' + names(i).map((n, k) => n + ': v + ' + k) + '}; const l = [o, v], f = () => l[1] + ' + i + ', e = {}; e.x' + i + ' = f; return { o, l: l.length, f: f(), e: e.x' + i + '(), m: { w: v } }'))
+        var others = (i, v) => { const o = {}; for (let k = 0; k < 6; k++) o['z' + i + '_' + k] = v + k; return o }
+        1
+        """
+    for (hot, warm) in [(2u16, 60_000u16), (1, 4)] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = hot
+        quick.vm.exec.machine.warm = warm
+        quick.vm.kept.is_doubted = true
+        assert eval_all(mut quick, first) == "1" && eval_all(mut slow, first) == "1"
+        for round in 0..5 {
+            // While a builtin waits for it, and without one.
+            for script in [
+                "out = []; for (let k = 0; k < 4; k++) for (const m of makers) out.push(show(m(k).o), m(k).f, m(k).e, show(m(k).m)); out.join()",
+                "out = ['a-b'.replace(/-/, () => { let s = ''; for (const m of makers) s += show(m($round)) ; return s })]; out.join()",
+            ] { assert eval_all(mut quick, script) == eval_all(mut slow, script) }
+            let made = quick.vm.exec.machine.made
+            for script in ["out = null; 0", "var keep$round = []; for (let i = 0; i < 300; i++) keep$round.push(others(i + $round * 1000, i)); show(keep$round[7])"] {
+                assert eval_all(mut quick, script) == eval_all(mut slow, script)
+                collect(mut quick)
+                collect(mut slow)
+            }
+            assert eval_all(mut quick, "out = []; for (const m of makers) out.push(show(m(1).o)); out.join()") == eval_all(mut slow, "out = []; for (const m of makers) out.push(show(m(1).o)); out.join()")
+            // What made objects of those got other code.
+            assert quick.vm.exec.machine.made > made && quick.vm.kept.wrong == ""
+        }
+    }
+}
+
+test "the room for machine code may be full at any time, also while a builtin waits for a script that gets some" {
+    let first = """
+        const make = (from, n) => Array.from({ length: n }, (_, i) => new Function('x', 'let s = ' + (from + i) + '; for (let k = 0; k < 4; k++) s = s * 3 + x - k * ' + i + '; return s % 1000'))
+        var fresh = 0, calls = 0
+        const inside = n => { let t = calls++; for (const f of make(fresh++, n)) t += f(t) + f(1); return t }
+        const ask = (v, n) => {
+            const o = { v }, was = 'a-b'.replace(/-/, () => inside(n)), l = [3, 1, 2].sort((a, b) => a - b + 0 * inside(n >> 1))
+            // These wait for what the object says, in the middle of what they do.
+            const wide = 'x'.padStart({ valueOf() { inside(n); return v % 5 } }, '-'), date = new Date({ valueOf: () => inside(n) }).getTime(), said = JSON.parse('[1, 2]', (k, x) => typeof x === 'number' ? x + inside(n) : x)
+            o.w = l[0] + v
+            return [was, o.w, l, wide, date, said, o.v === v].join()
+        }
+        1
+        """
+    for spare in [1500u32, 4000, 9000, 20_000] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick, spare)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = 3
+        assert eval_all(mut quick, first) == "1" && eval_all(mut slow, first) == "1"
+        for script in ["let a = ''; for (let i = 0; i < 12; i++) a += ask(i, 1); a", "let b = ''; for (let i = 0; i < 12; i++) b += ask(i, 30); b", "let c = ''; for (let i = 0; i < 6; i++) c += ask(i, i * 9); c"] {
+            assert eval_all(mut quick, script) == eval_all(mut slow, script)
+        }
+        assert quick.vm.exec.machine.made > 20 && quick.vm.exec.machine.emptied + quick.vm.exec.machine.refused > 0
+    }
+}
+
 test "machine code that knows a function by its number doesn't take another one for it, also when that gets the number" {
     let (quick, slow) = (page.Page.new(), page.Page.new())
     jit.open_mimic(mut quick)

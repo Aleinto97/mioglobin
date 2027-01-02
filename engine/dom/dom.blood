@@ -1155,19 +1155,24 @@ pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLA
 
 /// Those of `found` that are inside `root`, each once and in document order. Nothing if that takes longer than to go through all of the tree.
 priv fn Dom.arrange(d: Dom, found: [NodeId], root: NodeId) -> Option<Vec<NodeId>> {
-    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
+    let (out, last, way, before): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>, NodeId) = ([], [], [], NONE)
     // Most came one after the other, and it only takes a look at the ways up from both to see that.
     let (in_order, steps) = (true, 0u64)
     for n in found {
-        way.clear()
-        let at = n
-        while at.is_some() && at != root {
-            way.push(at)
-            at = d.nodes[at.i].parent
+        // In a list they are in the same place of one row after another.
+        if before.is_some() && d.is_in_next_row(before, n, root) {
+            out.push(n)
+            before = n
+            last.clear()
+            continue
         }
-        if at.is_none() { continue }
-        in_order = in_order && (out.is_empty() || d.goes_on(last, way, mut steps))
+        if !d.way_up(n, root, mut way) { continue }
+        if before.is_some() && in_order {
+            if last.is_empty() { let _ = d.way_up(before, root, mut last) }
+            in_order = d.goes_on(last, way, mut steps)
+        }
         out.push(n)
+        before = n
         std.mem.swap(mut last, mut way)
     }
     if !in_order {
@@ -1178,6 +1183,38 @@ priv fn Dom.arrange(d: Dom, found: [NodeId], root: NodeId) -> Option<Vec<NodeId>
         out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } }
     }
     .Some(out)
+}
+
+/// Puts `n` and all around it into `way`, up to `root` and without that. Answers whether it is in there.
+priv fn Dom.way_up(d: Dom, n: NodeId, root: NodeId, mut way: Vec<NodeId>) -> bool {
+    way.clear()
+    let at = n
+    while at.is_some() && at != root {
+        way.push(at)
+        at = d.nodes[at.i].parent
+    }
+    at.is_some()
+}
+
+/// Whether `n` comes after `before`, which is inside `root`, as deep in one of the next few siblings of what that is in. Then it is inside `root`, too. Otherwise nobody knows yet.
+priv fn Dom.is_in_next_row(d: Dom, before: NodeId, n: NodeId, root: NodeId) -> bool {
+    let (x, y) = (before, n)
+    for _ in 0..6 {
+        if x == root || y == root { return false }
+        let (a, b) = (d.nodes[x.i].parent, d.nodes[y.i].parent)
+        if a.is_none() || b.is_none() { return false }
+        if a == b {
+            let at = x
+            for _ in 0..3 {
+                at = d.nodes[at.i].next
+                if at.is_none() || at == y { break }
+            }
+            return at == y
+        }
+        x = a
+        y = b
+    }
+    false
 }
 
 /// Whether a node comes after another one in the document, by the ways up from both to the same root, without that. `steps` counts those over siblings: there may be many.

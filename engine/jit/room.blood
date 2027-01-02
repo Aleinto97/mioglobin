@@ -309,6 +309,8 @@ pub struct Machine {
     doors: Map<u32, u32> = Map.new()
     /// The same at the beginning of each function, by its first instruction. Second code that knows whom it calls comes in here: nobody has to look for the place.
     gates: Map<u32, u32> = Map.new()
+    /// Which first code has the number of which shape in it: `forget_shaped`.
+    shaped: Vec<Shaped> = []
     /// How often such code was wrong about what comes to an instruction.
     strikes: Map<u32, u8> = Map.new()
     pub keen_made: u64 = 0
@@ -368,13 +370,15 @@ pub fn open(mut p: page.Page, door: Door, size: u32, converts: bool) {
     p.vm.exec.machine = move m
 }
 
-/// Lets go of all machine code: instructions went away or lie somewhere else. No call of it goes on, since there is never one while Blood code runs.
+/// Lets go of all machine code: instructions went away or lie somewhere else, or there is no more room. None of it may wait for Blood then, as it would go on in whatever is there afterwards: for no
+/// builtin that waits for a script, `Exec.nesting` is 0.
 pub fn Machine.forget(mut m: Machine, mut codes: Vec<js.Code>) {
     if m.ranges.is_empty() { return }
     m.keens.clear()
     m.held.words.clear()
     m.doors = Map.new()
     m.gates = Map.new()
+    m.shaped.clear()
     for (from, to) in m.ranges { for i in from..to { m.places[i].store(0, .Relaxed) } }
     m.ranges.clear()
     m.used = m.first
@@ -413,6 +417,7 @@ pub fn Machine.forget_from(mut m: Machine, mut codes: Vec<js.Code>, pc: u64) {
     m.ranges.retain({ r => r.1.to_u64() <= pc })
     m.doors.retain { at, _ => at.to_u64() < pc }
     m.gates.retain { at, _ => at.to_u64() < pc }
+    m.shaped.retain({ s => s.from.to_u64() < pc })
 }
 
 priv fn lies_in(at: u64, from: u64, to: u64) -> bool { at >= from && at < to }
@@ -429,6 +434,31 @@ pub fn Machine.forget_between(mut m: Machine, mut codes: Vec<js.Code>, from: u64
     m.ranges.retain({ r => !lies_in(r.0.to_u64(), from, to) })
     m.doors.retain { at, _ => !lies_in(at.to_u64(), from, to) }
     m.gates.retain { at, _ => !lies_in(at.to_u64(), from, to) }
+    m.shaped.retain({ s => !lies_in(s.from.to_u64(), from, to) })
+}
+
+/// The first code of `code`, which begins with the instruction `from`, makes objects of this shape.
+@derive(Copy)
+priv struct Shaped { from: u32, code: u32, shape: u32 }
+
+/// Shapes that `seen` lacks are gone, and others will get their numbers. So the code goes that makes objects of one, and the function gets some again at its next call. Nobody is in the middle of it:
+/// while a builtin waits, no shape goes that was there before.
+pub fn Machine.forget_shaped(mut m: Machine, mut codes: Vec<js.Code>, seen: js.Bits) {
+    let gone: Vec<(u32, u32)> = []
+    for s in m.shaped {
+        if seen.has(s.shape) || !codes[s.code].is_native { continue }
+        let .Some(i) = m.ranges.find_index({ r => r.0 == s.from }) else { continue }
+        gone.push(m.ranges[i])
+        codes[s.code].is_native = false
+        codes[s.code].heat = std.num.max(m.hot, 1) - 1
+    }
+    for (from, to) in gone {
+        for i in from..to { m.places[i].store(0, .Relaxed) }
+        m.ranges.retain({ r => r.0 != from })
+        m.doors.retain { at, _ => !(at >= from && at < to) }
+        let _ = m.gates.remove(from)
+        m.shaped.retain({ s => s.from != from })
+    }
 }
 
 /// Where the first machine code of an instruction begins, behind a door.
@@ -514,15 +544,38 @@ const MOST_WORDS: u32 = 20_000
 
 /// Makes machine code for a function, if that can be.
 @inline(never)
-pub fn compile(mut x: js.Exec, code: u32) {
-    let from = x.codes[code].start
-    let to = if code.to_u64() + 1 < x.codes.len() { x.codes[code + 1].start } else { x.code.len().to_u32() }
-    if to <= from || to - from > MOST_WORDS || x.codes[code].is_native {
-        x.machine.refused += 1
+pub fn compile(mut vm: js.Vm, code: u32) {
+    let (from, to) = (vm.exec.codes[code].start, end_of(vm.exec, code))
+    if to <= from || to - from > MOST_WORDS || vm.exec.codes[code].is_native {
+        vm.exec.machine.refused += 1
         return
     }
-    let maker = std.mem.replace(mut x.machine.maker, Maker {})
-    maker.make(x, code, from, to)
+    have_shapes(mut vm, from, to)
+    let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
+    maker.make(vm, code, from, to)
+    install_first(mut vm.exec, move maker, code, from, to)
+}
+
+/// Has the shapes ready of all that these instructions make, as machine code has their numbers in it.
+priv fn have_shapes(mut vm: js.Vm, from: u32, to: u32) {
+    let pc = from
+    while pc < to {
+        let w = vm.exec.code[pc]
+        let size = if w.has_second() { 2u32 } else { 1 }
+        match w.kind() {
+            .MakeObject if pc + 1 < to => { let _ = vm.literal_shape(vm.exec.code[pc + 1].bits()) }
+            .NewObject => { let _ = vm.root_shape(vm.proto(.Object)) }
+            .MakeArray => { let _ = vm.root_shape(vm.proto(.Array)) }
+            .Closure => { let _ = vm.root_shape(vm.proto(.Function)) }
+            .NewScope => { let _ = vm.root_shape(js.NO_OBJECT) }
+            _ => {}
+        }
+        pc += size
+    }
+}
+
+/// Puts that where it runs.
+priv fn install_first(mut x: js.Exec, move maker: Maker, code: u32, from: u32, to: u32) {
     if maker.fails || !maker.a.finish() {
         x.machine.refused += 1
         x.machine.maker = move maker
@@ -530,6 +583,13 @@ pub fn compile(mut x: js.Exec, code: u32) {
     }
     let n = maker.a.words.len().to_u32()
     if x.machine.used + n > x.machine.size {
+        // While a builtin waits for this script, whoever called it goes on in what is there. So it stays, and this function asks again later.
+        if x.nesting > 0 {
+            x.machine.refused += 1
+            x.machine.maker = move maker
+            x.codes[code].heat = 0
+            return
+        }
         x.machine.emptied += 1
         x.machine.forget(mut x.codes)
     }
@@ -542,6 +602,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
         if maker.counts { x.machine.gates.insert(from, x.machine.used + maker.starts[0].1) }
         x.machine.ranges.push((from, to))
+        for shape in maker.shapes { x.machine.shaped.push(Shaped { from, code, shape }) }
         x.machine.used += n
         x.machine.made += 1
         x.codes[code].is_native = true

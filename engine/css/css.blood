@@ -698,8 +698,10 @@ pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, f
     if !is_simple { return c.select_slowly(d, list, parts, root, top, known, first) }
     if known is .Some(few) {
         out.clear()
+        // A class alone is all that was asked of these.
+        let is_sure = parts.to == parts.from + 1 && c.queries.parts[parts.from] is .Class(_)
         for n in few {
-            if n == top || !c.queries.could_fit(d, parts, n) { continue }
+            if n == top || !is_sure && !c.queries.could_fit(d, parts, n) { continue }
             out.push(n)
             if first { break }
         }

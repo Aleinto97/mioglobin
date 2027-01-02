@@ -979,6 +979,7 @@ priv fn sweep_shapes(mut vm: Vm, seen: Bits) {
     vm.regexp.forget_shapes()
     for r in mut vm.realms { r.regexp_shape = 0 }
     vm.exec.forget_shapes()
+    vm.exec.machine.forget_shaped(mut vm.exec.codes, seen)
 }
 
 priv fn sweep_atoms(mut vm: Vm, seen: Bits) {

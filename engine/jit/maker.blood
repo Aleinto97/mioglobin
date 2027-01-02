@@ -14,6 +14,8 @@ pub struct Maker {
     exits: Vec<Exit> = []
     /// Pieces that hardly ever run, and so stand behind the others.
     asides: Vec<Aside> = []
+    /// The shapes that the first code has in it: see `Machine.shaped`.
+    shapes: Vec<u32> = []
     /// Where loops begin, and a place in the code of each for a jump to somewhere else.
     heads: Vec<u32> = []
     doors: Vec<(u32, u32)> = []
@@ -48,6 +50,7 @@ fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.starts.clear()
     m.exits.clear()
     m.asides.clear()
+    m.shapes.clear()
     m.labels.clear()
     m.heads.clear()
     m.doors.clear()
@@ -60,7 +63,8 @@ fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.counts = x.machine.warm > 0
 }
 
-fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
+fn Maker.make(mut m: Maker, vm: js.Vm, code: u32, from: u32, to: u32) {
+    let x: view js.Exec = vm.exec
     m.begin(x, code, from, to)
     m.find_heads(x)
     let pc = from
@@ -82,7 +86,7 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
         let w = x.code[pc]
         m.size = if w.has_second() { 2u32 } else { 1 }
         if pc + m.size > to { break }
-        m.one(x, w, if m.size == 2 { x.code[pc + 1] } else { js.Word.of(0) })
+        m.one(vm, w, if m.size == 2 { x.code[pc + 1] } else { js.Word.of(0) })
         pc += m.size
     }
     // What comes after the last one is another function.
@@ -536,7 +540,8 @@ priv fn Maker.elements(mut m: Maker, other: Label) {
 // --- One after the other ------------------------------------------------------------------------
 
 /// Makes the machine code for one instruction. One that does two things is two here: the second one stands behind it as if there were nothing before.
-fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
+fn Maker.one(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) {
+    let x: view js.Exec = vm.exec
     match w.kind() {
         .Load => {
             m.a.set(9, more.bits())
@@ -1236,11 +1241,10 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
 
         // --- What makes something
-        .Closure => m.help(CLOSES)
-        .MakeObject => m.help(MAKES)
-        .NewScope => m.help(SCOPES)
-        .MakeArray => m.help(LISTS)
-        .NewObject => m.help(EMPTIES)
+        .Closure | .MakeObject | .NewScope | .MakeArray | .NewObject => {
+            m.who = match w.kind() { .Closure => CLOSES, .MakeObject => MAKES, .NewScope => SCOPES, .MakeArray => LISTS, _ => EMPTIES }
+            if !m.keen_new(vm, w, more) { m.help(m.who) }
+        }
         _ => m.stop()
     }
 }
