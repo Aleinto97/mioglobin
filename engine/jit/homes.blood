@@ -269,6 +269,8 @@ fn Maker.settle(mut m: Maker, round: u32) {
 
 /// Leaves unless a register of the script is that.
 priv fn Maker.hold(mut m: Maker, h: Known) {
+    // One after the other: nobody needs them later.
+    let pins = (m.look.pins, m.look.pins_f)
     if h.sort == .Number {
         let _ = if h.whole { m.only_whole(h.r) } else { m.sure_number(h.r) }
     } else {
@@ -294,6 +296,8 @@ priv fn Maker.hold(mut m: Maker, h: Known) {
     }
     let i = m.look.now.row(h.r)
     m.look.now.rows[i].held = true
+    m.look.pins = pins.0
+    m.look.pins_f = pins.1
 }
 
 /// Each round begins with that and no more, whoever comes.
