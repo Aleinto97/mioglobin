@@ -404,7 +404,8 @@ priv fn Maker.give_whole(mut m: Maker, x: u32, r: u16) {
     if m.keeps() {
         let f = m.room_f(m.reg(r))
         m.a.f_from_whole32(f, x)
-        return m.give_f(m.reg(r), f)
+        m.give_f(m.reg(r), f)
+        return m.whole_is(m.reg(r))
     }
     m.a.f_from_whole32(0, x)
     m.put_f(0, r)
