@@ -237,26 +237,29 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
                 }
             }
         }
-        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
-            if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
-                let v = web.peek_node(p, f, g.data, x)
-                if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
-                if v != EMPTY {
-                    p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
-                    return at + 2
-                }
-            }
-            let top = p.vm.exec.top
-            p.vm.exec.stack[top] = get
-            p.vm.exec.stack[top + 1] = x
-            let r: Result<bool, Throw> = try {
-                call_builtin(mut p, get, g.call, g.data, top, 0, w.a.to_u32())?
-                false
-            }
-            return went(mut p, r)
-        }
+        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) { return take_getter(mut p, x, get, g, w.a.to_u32()) }
     }
     help(mut p, commons, at)
+}
+
+/// Puts what a getter of the browser says of `x` into the register `to`. The next instruction is at `pc`.
+priv fn take_getter(mut p: page.Page, x: Value, get: Value, g: NativeFunc, to: u32) -> u64 {
+    if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
+        let v = web.peek_node(p, f, g.data, x)
+        if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
+        if v != EMPTY {
+            p.vm.exec.stack[p.vm.exec.base + to] = v
+            return p.vm.exec.pc.to_u64()
+        }
+    }
+    let top = p.vm.exec.top
+    p.vm.exec.stack[top] = get
+    p.vm.exec.stack[top + 1] = x
+    let r: Result<bool, Throw> = try {
+        call_builtin(mut p, get, g.call, g.data, top, 0, to)?
+        false
+    }
+    went(mut p, r)
 }
 
 @inline(never)
@@ -306,6 +309,15 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     } else if x.is_num() && easy_name(k) is .Some(name) { v = p.vm.look(p.vm.proto(.Number), name.key(), false) } else {
         let u = unit_at(p.vm.strs, x, k)
         if u < 128 { v = p.vm.ascii_strs[u].value() }
+    }
+    // `event[name]` and `node[name]`, as React goes through all that an event has.
+    if v == EMPTY && x.is_obj() && k.is_str() && !is_late(p.vm) {
+        let key = p.vm.strs[k.as_str().id].key
+        let get = if key == NO_KEY { EMPTY } else { seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, key, true) }
+        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
+            p.vm.exec.pc = at.to_u32() + 1
+            return take_getter(mut p, x, get, g, w.a.to_u32())
+        }
     }
     if v == EMPTY { return help(mut p, commons, at) }
     p.vm.exec.stack[base + w.a.to_u64()] = v

@@ -63,3 +63,21 @@ test "shift, delete, super and computed names do the same again and again" {
     assert eval_text(mut p, "supers == 'A0B1undefined,A1B3undefined,A2B5undefined,A3B7undefined,A4B9undefined,A5B11undefined,A6B13undefined,A7B15undefined,A8B17undefined'") == "true" && eval_text(mut p, "after") == "changedB"
     assert eval_text(mut p, "made == 'a=7&z=1&a1=2,a=7&z=1&a1=2,5=7&6=2&z=1,z=1&z1=2,__proto__=7&z=1&__proto__1=2,Symbol(Symbol.iterator)=1,1=2&null=7&z=1'") == "true" && eval_text(mut p, "own") == "q,z,q1"
 }
+
+test "texts with undefined and its kin, and push with many" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const all = ['', 'a', 'é', undefined, null, true, false, 0, -0, 1.5, NaN, {}, [], [1, 2], () => 1, 10n], out = [], add = (a, b) => a + b, both = (a, b) => { a += b; return a }
+        for (let round = 0; round < 3; round++) for (const a of all) for (const b of all) {
+            const want = typeof a == 'string' || typeof b == 'string' || typeof a == 'object' && a !== null || typeof b == 'object' && b !== null || typeof a == 'function' || typeof b == 'function'
+            if (!want) continue
+            const text = (v => String(v))(a).concat(String(b)); if (add(a, b) !== text || both(a, b) !== text) out.push([String(a), String(b)].join())
+        }
+        const push = (a, ...v) => a.push(...v), direct = a => a.push(1, 'b', undefined, null, a), pushed = []
+        for (let i = 0; i < 5; i++) { const a = [0], n = direct(a); pushed.push(n + a.slice(0, 5).map(String).join('|') + (a[5] === a), push([], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)) }
+        const frozen = (() => { try { Object.freeze([1]).push(1, 2) } catch (e) { return e.name } })(), like = (() => { const o = { length: 2 }; [].push.call(o, 'x', 'y'); return o[2] + o[3] + o.length })()
+        let set = 0; Object.defineProperty(Array.prototype, 2, { set(v) { set += v }, configurable: true }); const a = [1, 2]; a.push(5, 6); const guarded = set + ':' + a.length + Object.keys(a); delete Array.prototype[2]
+    "##)
+    assert eval_text(mut p, "out.join(';')") == "" && eval_text(mut p, "new Set(pushed).size + ' ' + pushed[0] + pushed[1]") == "2 60|1|b|undefined|nulltrue10"
+    assert eval_text(mut p, "[frozen, like, guarded].join(' ')") == "TypeError xy4 5:40,1,3"
+}

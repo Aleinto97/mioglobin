@@ -210,7 +210,12 @@ priv fn quick_call(mut vm: Vm, f: Quick, at: u64, count: u64) -> Value {
         .Create => if count == 1 && (x.is_obj() || x == NULL) { vm.add_obj(x.obj_or_none(), .Plain, EXTENSIBLE).value() } else { EMPTY }
         .Random => Value.num(vm.random())
         .Pop => if this.is_obj() { vm.take_last(this.as_obj()) ?? EMPTY } else { EMPTY }
-        .Push => if count == 1 && this.is_obj() && vm.append(this.as_obj(), x) { Value.int(vm.array_length(this.as_obj())) } else { EMPTY }
+        .Push => {
+            if count == 0 || count > 8 || !this.is_obj() || vm.objs[this.index()].items.len() + 8 > MAX_ELEMENTS || !vm.append(this.as_obj(), x) { return EMPTY }
+            // Whoever takes one takes more.
+            for i in 1..count { let _ = vm.append(this.as_obj(), vm.exec.stack[at + 2 + i]) }
+            Value.int(vm.array_length(this.as_obj()))
+        }
         .Shift => if this.is_obj() { vm.take_first(this.as_obj()) ?? EMPTY } else { EMPTY }
         .ObjectText => {
             if this.is_nullish() { return vm.key_str((if this == NULL { Name.NullText } else { Name.UndefinedText }).key()).value() }
