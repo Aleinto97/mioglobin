@@ -430,7 +430,10 @@ priv fn collect_from(mut p: page.Page, whole: bool) {
     while more {
         drain(p.vm, mut m, std.u64.MAX)
         more = false
-        for i in 0..n {
+        // The page at work first: to go over to another one takes a while.
+        let first = p.vm.realm.to_u64()
+        for k in 0..n {
+            let i = (first + k) % n
             let r = i.to_u8()
             if p.vm.realms[i].free || !waits && !m.reached[i] && !page.is_held(p, r) { continue }
             if r != p.vm.realm { turn(mut p, r) }
@@ -458,7 +461,9 @@ priv fn collect_from(mut p: page.Page, whole: bool) {
     page.forget_code(mut p)
     sweep(mut p, move m, whole)
     if !waits { p.vm.node_bytes = 0 }
-    for i in 0..n {
+    let first = p.vm.realm.to_u64()
+    for k in 0..n {
+        let i = (first + k) % n
         let r = i.to_u8()
         if p.vm.realms[i].free { continue }
         if !kept[i] {
