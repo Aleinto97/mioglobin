@@ -492,7 +492,8 @@ priv fn delete_global(mut p: page.Page, more: u64) -> bool fails { Throw } {
 priv fn ask_for_shared(mut p: page.Page, which: u64) fails { Throw } {
     let names = p.vm.exec.shared[which].functions.clone()
     names.append_copy(p.vm.exec.shared[which].vars)
-    for k in names { let _ = has_own(mut p, p.vm.global, k)? }
+    let global = p.vm.global
+    for k in names { let _ = has_own(mut p, global, k)? }
 }
 
 /// Declares what a script shares with all others, and makes the cell for its `let` and `const`.
