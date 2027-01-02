@@ -48,7 +48,9 @@ const ROOMS: u32 = 35
 /// `x[k]` and `x[k] = v` where an array has nothing.
 const GAP: u32 = 36
 const FILL: u32 = 37
-const STUBS: u64 = 38
+/// What two values count as, for `<` and its kin.
+const ORDER: u32 = 38
+const STUBS: u64 = 39
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -467,6 +469,8 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     a.knows()
     a.place(strange)
     a.knows_not()
+    a.place(labels[ORDER])
+    order(mut a)
     a.place(labels[SET])
     set_prop(mut a, lay)
     a.place(labels[GLOBAL])
@@ -1277,7 +1281,7 @@ fn Asm.text(mut a: Asm, to: u32, v: u32, lay: Layout) {
 
 /// Whether `x === y` where they aren't both numbers. In: the two in 9 and 10. Out: 1 or 0 in 8, or 2 if somebody else has to find out.
 priv fn same(mut a: Asm, lay: Layout) {
-    let (twice, not, unknown, texts) = (a.label(), a.label(), a.label(), a.label())
+    let (twice, not, unknown, texts, letters, eights, ones, is) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label())
     a.cmp(9, 10)
     a.b_if(.Equal, twice)
     a.right(8, 9, 48)
@@ -1307,13 +1311,82 @@ priv fn same(mut a: Asm, lay: Layout) {
     a.cmp32(13, 14)
     a.b_if(.NotEqual, not)
     a.load32(13, 11, lay.text_key)
-    a.load32(14, 12, lay.text_key)
-    a.cbz32(13, unknown)
-    a.cbz32(14, unknown)
-    a.cmp32(13, 14)
+    a.load32(8, 12, lay.text_key)
+    a.cbz32(13, letters)
+    a.cbz32(8, letters)
+    a.cmp32(13, 8)
     a.is(8, .Equal)
     a.ret()
+    // One of them was never a name, so it takes a look at the letters, of which there are as many in 14.
+    a.place(letters)
+    for t in [11u32, 12] {
+        let (long, done) = (a.label(), a.label())
+        a.load8(8, t, lay.chars)
+        a.cmp32_n(8, lay.ascii)
+        a.b_if(.NotEqual, unknown)
+        a.load8(8, t, lay.letters + 23)
+        a.tbz(8, 7, long)
+        a.add_n(t, t, lay.letters)
+        a.b(done)
+        a.place(long)
+        a.load(t, t, lay.letters)
+        a.place(done)
+    }
+    a.place(eights)
+    a.cmp32_n(14, 8)
+    a.b_if(.Lower, ones)
+    a.load(13, 11)
+    a.load(8, 12)
+    a.cmp(13, 8)
+    a.b_if(.NotEqual, not)
+    a.add_n(11, 11, 8)
+    a.add_n(12, 12, 8)
+    a.sub32_n(14, 14, 8)
+    a.b(eights)
+    a.place(ones)
+    a.cbz32(14, is)
+    a.load8(13, 11)
+    a.load8(8, 12)
+    a.cmp32(13, 8)
+    a.b_if(.NotEqual, not)
+    a.add_n(11, 11, 1)
+    a.add_n(12, 12, 1)
+    a.sub32_n(14, 14, 1)
+    a.b(ones)
+    a.place(is)
+    a.set(8, 1)
+    a.ret()
     a.place(unknown)
+    a.set(8, 2)
+    a.ret()
+}
+
+/// The numbers that `x < y` compares, for two values in 9 and 10 that aren't both numbers, or of which one is a NaN. Out: those in 0 and 1 of the fractions, and in 8 a 1 if one of them is a NaN, otherwise
+/// 0, or 2 if one is a text, an object or something else that has to be asked.
+priv fn order(mut a: Asm) {
+    let strange = a.label()
+    for (v, f) in [(9u32, 0u32), (10, 1)] {
+        let (is_number, other) = (a.label(), a.label())
+        a.f_from_bits(f, v)
+        a.sub_n(8, YES, 3)
+        a.cmp(v, 8)
+        a.b_if(.Lower, is_number)
+        a.b_if(.Equal, other)
+        a.cmp(v, YES)
+        a.b_if(.Higher, strange)
+        // `true` is 1, `false` and `null` are 0.
+        a.is(8, .Equal)
+        a.f_from_whole32_unsigned(f, 8)
+        a.b(is_number)
+        a.place(other)
+        a.set(8, js.NAN.bits)
+        a.f_from_bits(f, 8)
+        a.place(is_number)
+    }
+    a.cmp_f(0, 1)
+    a.is(8, .Unordered)
+    a.ret()
+    a.place(strange)
     a.set(8, 2)
     a.ret()
 }
@@ -1578,15 +1651,18 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
 
 /// Calls the getter of a script, as `js.Vm.call_getter` does. In: the object in 9, the second word of the instruction in 10 and its `c` in 11, and the others as for `call`.
 priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
-    let (no, found, many, found_it, lost, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
-    a.set(8, js.HAS_SITE.to_u64())
-    a.cmp32(11, 8)
-    a.b_if(.NotEqual, no)
+    let (no, found, old, many, seeks, found_it, lost, x) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), lay.of_vm)
     a.cmp(9, TAG)
     a.b_if(.Lower, no)
+    a.mov32(17, 11)
     a.cell(11, 9)
     a.load8(8, 11, lay.flags)
     a.tbnz(8, js.EXOTIC.trailing_zeros().to_u32(), no)
+    // Without a place of its own the instruction has the name in its second word: what it found was in the object itself.
+    a.set(8, js.HAS_SITE.to_u64())
+    a.cmp32(17, 8)
+    a.mov32(17, 10)
+    a.b_if(.NotEqual, seeks)
     a.site(16)
     a.load32(15, 11, lay.shape)
     a.set(8, js.GETTER_SHAPE.to_u64())
@@ -1597,13 +1673,19 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.load32(8, 16, BEFORE)
     a.cmp32(8, 15)
     a.b_if(.NotEqual, many)
-    a.add_n(16, 16, BEFORE - LAST)
+    a.load32(8, 16, BEFORE + 12)
+    a.load32(15, VM, x.epoch)
+    a.cmp32(8, 15)
+    a.b_if(.NotEqual, many)
+    a.load32(8, 16, BEFORE + 4)
+    a.b(old)
     a.place(found)
     a.load32(8, 16, LAST + 12)
     a.load32(15, VM, x.epoch)
     a.cmp32(8, 15)
-    a.b_if(.NotEqual, no)
+    a.b_if(.NotEqual, many)
     a.load32(8, 16, LAST + 4)
+    a.place(old)
     a.load_at(8, SLOTS, 8)
     a.cmp(8, TAG)
     a.b_if(.Lower, no)
@@ -1621,16 +1703,18 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
     a.mov(9, 15)
     a.set(11, 0)
     a.b(call)
-    // Of so many kinds of objects that only `Vm.lookups` knows them all.
+    // Of so many kinds of objects, or changed so often, that only `Vm.lookups` knows them all.
     a.place(many)
     a.load32(8, 16, MISSES)
     a.cmp32_n(8, js.MANY)
     a.b_if(.Lower, no)
+    a.load32(17, 16)
+    a.place(seeks)
     a.store_two(9, 10, SP, KEPT)
     a.store_two(12, 13, SP, KEPT + 16)
     a.store(14, SP, KEPT + 32)
     a.load32_two(12, 13, 11, lay.shape)
-    a.load32(14, 16)
+    a.mov32(14, 17)
     seen(mut a, lay, lost, true)
     a.mov(15, 9)
     a.load_two(9, 10, SP, KEPT)

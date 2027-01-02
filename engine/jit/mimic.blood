@@ -490,13 +490,18 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
                 (31, 1) => if short { 0x80 + count } else { 0 }
                 (32, 4) => s.len.to_u64()
                 (36, 4) => s.key.bits.to_u64()
-                _ => match s.chars { .Ascii(t) if short && size == 1 && k >= 8 && k - 8 < count => t.byte(k - 8).to_u64(), _ => nothing_there(at) }
+                _ => match s.chars {
+                    .Ascii(t) if short && size == 1 && k >= 8 && k - 8 < count => t.byte(k - 8).to_u64()
+                    .Ascii(t) if short && size == 8 && k >= 8 && k < count + 1 => eight_letters(t, k - 8)
+                    _ => nothing_there(at)
+                }
             }
         }
         IN_LETTERS => {
             let i = at & 0xFF_FFFF_FFFF
             match p.vm.strs[c.items[at >> 40 & 63]].chars {
                 .Ascii(t) if size == 1 && i < t.len() => t.byte(i).to_u64()
+                .Ascii(t) if size == 8 && i + 8 <= t.len() => eight_letters(t, i)
                 .Wide(units) if size == 2 && i % 2 == 0 && i / 2 < units.len() => units[i / 2].to_u64()
                 _ => nothing_there(at)
             }
@@ -579,6 +584,13 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
 }
 
 /// The number of that element, if they have the size that somebody looks for.
+/// Eight letters of a text as one number.
+priv fn eight_letters(t: str, from: u64) -> u64 {
+    let out = 0u64
+    for k in 0..8u64 { out |= t.byte(from + k).to_u64() << (8 * k) }
+    out
+}
+
 priv fn only(i: u64, size: u64, want: u64, at: u64) -> u64 {
     if size != want { wrong("it looks for a part of", at) }
     i / size

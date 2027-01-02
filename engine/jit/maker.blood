@@ -41,9 +41,10 @@ pub struct Maker {
 priv struct Exit { at: Label, pc: u32, size: u32, who: u32, first: bool, inner: Option<Inner>, counts: bool = true }
 
 /// Asks one of the shared pieces from `at` on, and goes on at `back`, or at `out` if that doesn't know. `with` and `also`: in which register it gets which one of the script, if any, and `number` in which
-/// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another, and `gives` where what it gives in 9 does.
+/// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another, and `gives` where what it gives in 9 does. `again`: for `ORDER`, where a jump goes by
+/// how the two in 0 and 1 compare. At `back` neither is the larger one.
 @derive(Copy)
-priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, what: Option<(u32, u32)> = .None, fraction: u32 = 0, gives: Option<u32> = .None, back: Label, out: Label }
+priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, what: Option<(u32, u32)> = .None, fraction: u32 = 0, gives: Option<u32> = .None, again: Option<Label> = .None, back: Label, out: Label }
 
 fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.a.clear()
@@ -102,6 +103,14 @@ fn Maker.finish_pieces(mut m: Maker, of: Machine) {
         if s.number is .Some((to, n)) { m.a.set(to, n.to_bits()) }
         if s.what is .Some((to, n)) { m.a.set(to, n.to_u64()) }
         m.a.ask(s.asks)
+        if s.again is .Some(l) {
+            m.a.cmp32_n(8, 1)
+            m.a.b_if(.Higher, s.out)
+            m.a.b_if(.Equal, s.back)
+            m.a.cmp_f(0, 1)
+            m.a.b(l)
+            continue
+        }
         m.a.b_if(.NotEqual, s.out)
         if s.fraction != 0 { m.a.mov_f(s.fraction, 0) }
         if s.gives is .Some(x) { m.a.mov(x, 9) }
@@ -322,11 +331,14 @@ fn target(x: js.Exec, pc: u32, w: js.Word) -> u32 {
 /// `y`: the other one, a register or that number.
 fn Maker.go_ordered(mut m: Maker, x: js.Exec, w: js.Word, yes: When, no: When, y: Result<u16, f64>) {
     let (to, unless) = (target(x, m.pc, w), w.op & js.UNLESS != 0)
-    let (at, out) = (m.a.label(), m.out())
+    let (at, out, again) = (m.a.label(), m.out(), m.a.label())
+    m.a.place(again)
     m.a.b_if(.Unordered, at)
     m.go_if(if unless { no } else { yes }, to)
     let back = if unless && to > m.pc { m.label_of(to) } else { m.a.label() }
-    m.asides.push(m.odd(at, w.a, y, back, out))
+    let odd = m.odd(at, w.a, y, back, out)
+    // `null == 0` doesn't hold, but `null >= 0` does.
+    m.asides.push(if w.kind() == .JumpEqInt { odd } else { Aside { asks: ORDER, again: .Some(again), ..odd } })
     if !unless { m.a.place(back) } else if to <= m.pc {
         let on = m.a.label()
         m.a.b(on)
