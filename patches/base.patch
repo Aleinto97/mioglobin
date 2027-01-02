@@ -1,0 +1,17 @@
+diff --git i/engine/page/loader.blood w/engine/page/loader.blood
+index bc80caef0..1588dbacc 100644
+--- i/engine/page/loader.blood
++++ w/engine/page/loader.blood
+@@ -702,8 +702,11 @@ pub fn Page.load_track(mut p: Page, n: dom.NodeId, address: str) -> u32 {
+ }
+ 
+ /// While a script holds up the parser, ask for scripts, sheets, fonts and pictures marked as important. Behind a sheet for all pictures: nothing there has a say in those.
++fn Loader.look(mut l: Loader, waits: bool) -> Vec<htm.Find> { l.scout.look(l.parser, false, waits) }
++
+ fn Page.look_ahead(mut p: Page) {
+-    let found = p.loader.scout.look(p.loader.parser, false, p.dom.is_tag(p.loader.waiting, .Link))
++    let waits = p.dom.is_tag(p.loader.waiting, .Link)
++    let found = p.loader.look(waits)
+     p.ask_ahead(found, true)
+ }
+ 
