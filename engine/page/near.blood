@@ -478,28 +478,24 @@ fn Page.picture_around(p: Page) -> Option<(u8, u32)> {
 fn Page.take_from_around(mut p: Page, width: u32, height: u32) -> Option<paint.Bitmap> {
     let (home, id) = p.picture_around()?
     if !p.of_realm(home).has_picture_of(id, width, height) { return .None }
-    let own = p.realm
-    js.turn(mut p, home)
-    let b = p.lend_picture(id)
-    js.turn(mut p, own)
-    b
+    // To go there and back takes longer than all of this.
+    let k = p.near.page_away(home)?
+    p.near.away[k].lend_picture(id)
 }
 
 /// Gives it back. These parts are new, and the page there shows them in the same frame if it can.
 fn Page.give_around(mut p: Page, home: u8, id: u32, move b: paint.Bitmap, parts: Vec<paint.Area>) {
-    let own = p.realm
-    js.turn(mut p, home)
-    p.keep_picture(id, move b, parts)
-    if p.joins_frame() { p.enter_frame(.Paint, p.vm.now) }
-    js.turn(mut p, own)
+    let k = p.near.page_away(home) ?? return
+    let now = p.now.max(p.near.away[k].now)
+    p.near.away[k].now = now
+    p.near.away[k].keep_picture(id, move b, parts)
+    if p.near.away[k].joins_frame() { p.near.away[k].enter_frame(.Paint, p.vm.now) }
 }
 
 /// Moves it there, all but these parts.
 fn Page.shift_around(mut p: Page, home: u8, id: u32, x: i32, y: i32, but: Vec<Patch>, pane: Option<(u32, u32)>) {
-    let own = p.realm
-    js.turn(mut p, home)
-    p.child_shift(id, x, y, but, pane)
-    js.turn(mut p, own)
+    let k = p.near.page_away(home) ?? return
+    p.near.away[k].child_shift(id, x, y, but, pane)
 }
 
 /// Tells the page there what this one says about a film below it.
