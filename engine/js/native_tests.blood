@@ -638,6 +638,47 @@ test "names that a script puts together are written in machine code as they are 
     }
 }
 
+test "texts of one length are told apart in machine code by their letters, and getters are found again once a prototype is another one" {
+    let script = """
+        (() => {
+            const out = [], cut = (s, n) => (s + '|').slice(0, n)
+            const same = (a, b) => a === b, not = (a, b) => { if (a !== b) return 1; return 2 }, is = a => { if (a === 'twenty-four letters here') return 1; return a === 'short one' ? 2 : 3 }
+            const long = 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(3), odd = ['é', '€', '\\ud83d\\ude00']
+            for (let n = 0; n < 60; n++) for (let k = 0; k < 2; k++) {
+                // One that begins elsewhere, one that differs in a single letter, and one with a letter that isn't ASCII.
+                const a = cut(long, n), b = cut(long + k, n), at = (n * 7) % (n || 1), c = a.slice(0, at) + 'X' + a.slice(at + 1), d = a.slice(0, at) + odd[n % 3] + a.slice(at + odd[n % 3].length)
+                for (const [x, y] of [[a, b], [a, c], [c, a], [a, d], [d, a.slice(0, at) + odd[n % 3] + a.slice(at + odd[n % 3].length)], [c, b.slice(0, at) + 'X' + b.slice(at + 1)], [a, a.slice()], [a, String(n)]])
+                    out.push(same(x, y), not(x, y), is(x))
+            }
+            for (let i = 0; i < 20; i++) out.push(is('twenty-four letters ' + ['here', 'hers', 'Here'][i % 3]), is(['short', 'sHort', 'shorT'][i % 3] + ' one'))
+            class A { #v = 1; get v() { return this.#v } get w() { return 'w' + this.n } }
+            class B extends A { n = 2 }
+            const own = i => ({ i, get v() { return this.i * 2 }, get w() { return 'own' + i } }), read = o => o.v, name = o => { const s = o.w; return s + '.' }
+            const all = [new A, new B, own(3), own(4), { v: 5, w: 6 }, Object.create(new B), Object.create({ get v() { return 7 } }), Object.freeze(own(8))]
+            for (let round = 0; round < 40; round++) {
+                for (const o of all) for (let i = 0; i < 3; i++) { try { out.push(read(o), name(o)) } catch (e) { out.push(e.name) } }
+                for (let i = 0; i < 10; i++) out.push(read(all[0]), name(all[1]), read(own(i)))
+                // Some prototype gets something new, now and then one of these.
+                if (round % 3 === 0) Array.prototype['p' + round] = 1
+                if (round === 20) Object.defineProperty(A.prototype, 'w', { get() { return 'other' + this.n }, configurable: true })
+                if (round === 30) Object.defineProperty(B.prototype, 'v', { value: 'plain', configurable: true })
+                if (round === 35) delete A.prototype.w
+            }
+            for (let i = 0; i < 40; i += 3) delete Array.prototype['p' + i]
+            return out.join()
+        })()
+        """
+    for (hot, warm) in [(2u16, 60_000u16), (2, 6)] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = hot
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 3000 && quick.vm.exec.machine.made > 5
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "machine code makes no objects of shapes that are gone, when others have their numbers" {
     let first = """
         const names = i => [0, 1, 2, 3].slice(0, 1 + i % 4).map(k => 'n' + i + '_' + k)
