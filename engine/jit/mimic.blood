@@ -51,15 +51,16 @@ priv const MIMICKED: Layout = Layout {
     },
 }
 
-/// Has the scripts of this page run in machine code that nobody but `mimic` ever runs.
-pub fn open_mimic(mut p: page.Page) {
+/// Has the scripts of this page run in machine code that nobody but `mimic` ever runs. `spare`: how many words of that have room.
+pub fn open_mimic(mut p: page.Page, spare: u32 = 1_048_576) {
     let lay = Layout { singles: p.vm.ascii_strs[0].id, types: names_of_types(p.vm), ..MIMICKED }
     p.vm.stock_for_machine()
-    let m = Machine { places: Vec.zeroed_atomic_u32(1 << 16), left: Vec.filled(1 << 13, 0u64), lay, size: 1 << 20, mimics: true }
+    let m = Machine { places: Vec.zeroed_atomic_u32(1 << 16), left: Vec.filled(1 << 13, 0u64), lay, mimics: true }
     let (words, stubs) = shared_code(lay, 2)
     m.stubs = move stubs
     m.first = 2 + words.len().to_u32()
     m.used = m.first
+    m.size = m.first + spare
     m.write(2, words)
     p.vm.exec.machine = move m
 }
