@@ -728,6 +728,33 @@ test "what a loop leaves alone is looked at once in machine code, and everything
     }
 }
 
+test "what is assigned to an empty object comes to the same the first time and after that, whatever is above it" {
+    let script = """
+        (() => {
+            'use strict'
+            const out = [], show = o => Reflect.ownKeys(o).map(k => String(k) + '=' + JSON.stringify(Object.getOwnPropertyDescriptor(o, k))).join() + Object.isExtensible(o)
+            const tried = f => { try { return show(f()) } catch (e) { return e.name } }
+            // One after the other, as the standard has it, and never in one go.
+            const slowly = (above, from) => { const o = Object.create(above); for (const k of Reflect.ownKeys(from)) { const d = Reflect.getOwnPropertyDescriptor(from, k); if (d && d.enumerable) o[k] = from[k] } return o }
+            let heard = 0
+            const above = { a: 0, x: 9 }, silent = Object.defineProperty({}, 'b', { set(v) { heard += 1 }, configurable: true }), frozen = Object.freeze({ b: 1 }), later = {}
+            const sources = i => [{ a: i, b: 2, c: 'x' }, { b: i, a: 1 }, {}, { get a() { return i }, b: 1 }, Object.defineProperty({ a: i, b: 3 }, 'b', { enumerable: false }), [i, 2], { [Symbol.iterator]: 1, b: i }, { b: i, c: 1, d: 2, e: 3, f: 4, g: 5, h: 6, i: 7, j: 8 }]
+            for (let i = 0; i < 12; i++) {
+                if (i === 4) Object.defineProperty(later, 'a', { set() { heard += 100 }, get() { return 'got' }, configurable: true })
+                if (i === 8) delete later.a
+                for (const o of [above, silent, frozen, later, Object.prototype, null]) for (const s of sources(i)) {
+                    const more = make => tried(() => { const o = make(); o.more = i; return o })
+                    const [x, y] = [more(() => Object.assign(Object.create(o), s)), more(() => slowly(o, s))]
+                    if (x !== y) out.push(i + ': ' + x + ' instead of ' + y)
+                }
+            }
+            return out.length + out.slice(0, 3).join(' | ') + ' ' + heard % 2
+        })()
+        """
+    let p = page.Page.new()
+    assert eval_all(mut p, script) == "0 0"
+}
+
 test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
     let script = """
         (() => {

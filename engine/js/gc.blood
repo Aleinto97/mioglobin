@@ -952,6 +952,7 @@ priv fn sweep_shapes(mut vm: Vm, seen: Bits) {
     for s in mut vm.recent_roots { s = 0 }
     for x in mut vm.recent_steps { x.0 = 0 }
     for x in mut vm.added { x.key = NO_KEY }
+    for x in mut vm.twins { x.next = 0 }
     let dead = vm.root_shapes.entries()
     for (proto, s) in dead { if !seen.has(s) { let _ = vm.root_shapes.remove(proto) } }
     for i in 1..vm.shapes.len() {
