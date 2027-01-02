@@ -26,20 +26,13 @@ priv const MOST_HELD: u64 = 12
 /// all, leads there.
 fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) {
     if m.heads.is_empty() || vm.exec.codes[code].registers > 400 { return }
-    let (jumps, loops): (Vec<(u32, u32)>, Vec<(u32, u32)>) = ([], [])
-    let pc = m.from
-    while pc < m.to {
-        let (w, more) = (vm.exec.code[pc], if pc + 1 < m.to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
-        let size = if w.has_second() { 2u32 } else { 1 }
-        if pc + size > m.to { break }
-        let way = goes_to(vm.exec, pc, w, more)
-        if way != NOBODY {
-            jumps.push((pc, way))
-            if way <= pc { if loops.find_index({ l => l.0 == way }) is .Some(i) { loops[i].1 = pc + size } else { loops.push((way, pc + size)) } }
-        }
-        if w.kind() == .Switch && more.bits() < vm.exec.switches.len() { for to in vm.exec.switches[more.bits()].values_view() { jumps.push((pc, to)) } }
-        pc += size
+    let (jumps, loops): (Vec<(u32, u32)>, Vec<(u32, u32)>) = (std.mem.take(mut m.look.jumps), [])
+    for (pc, way) in jumps {
+        if way > pc { continue }
+        let end = pc + if vm.exec.code[pc].has_second() { 2 } else { 1 }
+        if loops.find_index({ l => l.0 == way }) is .Some(i) { loops[i].1 = end } else { loops.push((way, end)) }
     }
+    for (pc, more) in m.look.switches { if more.bits() < vm.exec.switches.len() { for to in vm.exec.switches[more.bits()].values_view() { jumps.push((pc, to)) } } }
     loops.sort_by { a, b => (a.1 - a.0).cmp(b.1 - b.0) }
     for (head, end) in loops {
         if jumps.any({ j => j.1 >= head && j.1 < end && (j.0 < head || j.0 >= end) && !(j.1 > head && j.0 + 1 == head && vm.exec.code[j.0].kind() == .Jump) }) { continue }
@@ -241,7 +234,7 @@ fn Maker.room_f(mut m: Maker, r: u32) -> u32 {
 }
 
 /// The home of `r` gets another number, so whoever had the last one from there has it on the stack only.
-fn Maker.claim(mut m: Maker, h: u32, r: u32) { for k in mut m.look.now.rows { if k.r != r && k.f.to_u32() == h { k.f = NO } } }
+fn Maker.claim(mut m: Maker, h: u32, r: u32) { for i in 0..m.look.now.used { if m.look.now.rows[i].r != r && m.look.now.rows[i].f.to_u32() == h { m.look.now.rows[i].f = NO } } }
 
 /// Has a loop ready for another round. Leaves if something is no number.
 fn Maker.settle(mut m: Maker, round: u32) {
@@ -321,7 +314,8 @@ fn Maker.plan(mut m: Maker, vm: js.Vm, round: u32, strikes: Map<u32, u8>) {
     if std.mem.replace(mut m.look.rounds[round].planned, true) { return }
     let (pc, end, uses) = (m.look.rounds[round].head, m.look.rounds[round].end, m.look.rounds[round].uses.clone())
     let wanted: Vec<Known> = []
-    for k in m.look.now.rows {
+    for i in 0..m.look.now.used {
+        let k = m.look.now.rows[i]
         if k.r >= OUTER || !stays(uses, k.r) || k.sort is .Any | .Truth | .Scope { continue }
         wanted.push(Known { r: k.r, sort: k.sort, listed: k.listed, shape: if k.sort == .Object { k.shape } else { js.NO_SHAPE }, whole: k.whole, view: k.view })
     }
