@@ -403,7 +403,7 @@ priv fn run_native(mut p: page.Page, commons: Option<view Commons>, mut pc: u64,
     }
     if p.vm.exec.machine.wanted != 0 {
         let code = std.mem.replace(mut p.vm.exec.machine.wanted, 0) - 1
-        jit.compile(mut p.vm.exec, code)
+        jit.compile(mut p.vm, code)
         is_there = p.vm.exec.machine.place(pc) != 0
     }
     if is_there {

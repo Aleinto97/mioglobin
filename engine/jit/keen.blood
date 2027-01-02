@@ -589,7 +589,7 @@ priv fn Maker.plainly(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) {
     m.look.plainly = true
     let next = m.pc + m.size
     if next < m.to { let _ = m.bare_road(next) }
-    m.one(vm.exec, w, more)
+    m.one(vm, w, more)
 }
 
 /// Where a `Switch` goes for whole numbers and for names.
@@ -986,12 +986,12 @@ priv fn Maker.keen_set_prop(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word, 
 priv fn Maker.same_realm(mut m: Maker, vm: js.Vm) { m.only_realm(vm.realm) }
 
 fn Maker.only_realm(mut m: Maker, realm: u8) {
-    if m.look.now.realm || m.look.home { return }
+    if m.keeps() && (m.look.now.realm || m.look.home) { return }
     let out = m.out()
     m.a.realm(9, m.lay.of_vm)
     m.a.cmp32_n(9, realm.to_u32())
     m.a.b_if(.NotEqual, out)
-    m.look.now.realm = true
+    if m.keeps() { m.look.now.realm = true }
 }
 
 /// The shape of an object with this prototype and nothing else, or 0 if nobody has made one.
@@ -1004,6 +1004,7 @@ priv fn root_of(vm: js.Vm, proto: js.Object) -> u32 {
 priv fn Maker.keen_make(mut m: Maker, vm: js.Vm, shape: u32, count: u32, flags: u32) {
     let class = if count == 0 { 0u32 } else { 1 }
     while class != 0 && count > 2u32 << class { class += 1 }
+    if !m.keen { m.shapes.push(shape) }
     m.same_realm(vm)
     let out = m.out_quietly()
     m.a.set(12, shape.to_u64())
@@ -1016,6 +1017,7 @@ priv fn Maker.keen_make(mut m: Maker, vm: js.Vm, shape: u32, count: u32, flags: 
 
 /// The register gets that object. Nobody has to tell the collector what becomes of a new one.
 priv fn Maker.give_made(mut m: Maker, r: u32, sort: Sort, shape: u32, has_slots: bool) {
+    if !m.keeps() { return m.a.store(9, REGS, r * 8) }
     let x = m.take()
     m.a.mov(x, 9)
     let slots = NO
@@ -1031,15 +1033,42 @@ priv fn Maker.give_made(mut m: Maker, r: u32, sort: Sort, shape: u32, has_slots:
 
 /// Stores what a register of the script has. That is all that the instruction at hand wants of it.
 priv fn Maker.store_value(mut m: Maker, r: u32, at: u32, n: u32) {
+    if !m.keeps() {
+        m.a.load(15, REGS, r * 8)
+        return m.a.store(15, at, n)
+    }
     if m.look.now.find(r) is .Some(i) && m.look.now.rows[i].x == NO && m.look.now.rows[i].f != NO { return m.a.store_f(m.look.now.rows[i].f.to_u32(), at, n) }
     let x = m.value(r)
     m.a.store(x, at, n)
     m.look.pins &= ~(1u32 << x)
 }
 
-/// `{ .. }`, `{}`, a scope or a function, if that can be done here.
-priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bool {
-    let (to, from) = (m.reg(w.a), m.reg(w.b))
+/// Stores the values of so many registers behind each other there.
+priv fn Maker.store_values(mut m: Maker, from: u32, at: u32, count: u32) {
+    let i = 0u32
+    if !m.keeps() {
+        while i + 1 < count && from + i < 60 {
+            m.a.load_two(15, 16, REGS, (from + i) * 8)
+            m.a.store_two(15, 16, at, i * 8)
+            i += 2
+        }
+    }
+    while i < count {
+        m.store_value(from + i, at, i * 8)
+        i += 1
+    }
+}
+
+/// A register of the script to look at, in 15 if that is the first code.
+priv fn Maker.look_at(mut m: Maker, r: u32) -> u32 {
+    if m.keeps() { return m.value(r) }
+    m.a.load(15, REGS, r * 8)
+    15
+}
+
+/// `{ .. }`, `{}`, a scope or a function, if that can be done here: in the first code as well as in the second.
+fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bool {
+    let (to, from) = if m.keeps() { (m.reg(w.a), m.reg(w.b)) } else { (w.a.to_u32(), w.b.to_u32()) }
     match w.kind() {
         .MakeObject => {
             if more.bits() >= vm.exec.literals.len() { return false }
@@ -1049,7 +1078,7 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
             m.keen_make(vm, shape, n.to_u32(), js.EXTENSIBLE.to_u32())
             m.a.set(8, m.lay.plain.to_u64())
             m.a.store8(8, 11, m.lay.kind)
-            for i in 0..n.to_u32() { m.store_value(from + i, 13, i * 8) }
+            m.store_values(from, 13, n.to_u32())
             m.give_made(to, .Object, shape, n > 0)
         }
         .MakeArray => {
@@ -1078,7 +1107,7 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
                 m.a.load(14, 17, 16)
                 m.a.store(8, VM, x.spare + 24 * size + 8)
                 m.a.store(13, 11, m.lay.items)
-                for i in 0..n { m.store_value(from + i, 13, i * 8) }
+                m.store_values(from, 13, n)
                 m.a.set(8, n.to_u64())
                 m.a.store_two(8, 14, 11, m.lay.items + 8)
                 m.a.load(8, VM, x.debt)
@@ -1086,6 +1115,7 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
                 m.a.store(8, VM, x.debt)
             }
             m.give_made(to, .Object, shape, false)
+            if !m.keeps() { return true }
             let i = m.look.now.row(to)
             m.look.now.rows[i].listed = true
             m.look.now.rows[i].open = true
@@ -1105,7 +1135,7 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
             m.keen_make(vm, shape, n, 0)
             m.a.set(8, m.lay.scopes.to_u64())
             m.a.store8(8, 11, m.lay.kind)
-            let parent = m.value(from)
+            let parent = m.look_at(from)
             m.a.store32(parent, 11, m.lay.parent)
             m.a.set(8, names.to_u64())
             m.a.store32(8, 11, m.lay.scope_names)
@@ -1125,10 +1155,10 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
             m.a.store8(8, 11, m.lay.kind)
             m.a.set(8, code.to_u64())
             m.a.store32(8, 11, m.lay.code)
-            let scope = m.value(from)
+            let scope = m.look_at(from)
             m.a.store32(scope, 11, m.lay.scope)
             if w.c == 0 { m.a.set(8, js.NO_OBJECT.id.to_u64()) } else {
-                let home = m.value(m.reg(w.c))
+                let home = m.look_at(if m.keeps() { m.reg(w.c) } else { w.c.to_u32() })
                 m.a.mov32(8, home)
             }
             m.a.store32(8, 11, m.lay.home)
@@ -1842,7 +1872,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             m.look.now.wrote(nc)
             m.note_outer(nb)
         }
-        .GetGlobal | .PeekGlobal | .GetGlobalPropCall => { if strikes != 0 { m.plainly(vm, w, more) } else if !m.keen_global(vm, w, more) { m.one(vm.exec, w, more) } }
+        .GetGlobal | .PeekGlobal | .GetGlobalPropCall => { if strikes != 0 { m.plainly(vm, w, more) } else if !m.keen_global(vm, w, more) { m.one(vm, w, more) } }
 
         // --- Operators
         .Add | .Sub | .Mul | .Div if strikes == 0 => {
@@ -1875,13 +1905,13 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             m.keen_number(ra, f, t.sure, [rb])
             if whole { m.whole_is(ra) }
         }
-        .Mod | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .UShr | .BitAndInt | .BitOrInt | .ShlInt | .ShrInt | .UShrInt | .BitNot if strikes == 0 => m.one(vm.exec, w, more)
+        .Mod | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .UShr | .BitAndInt | .BitOrInt | .ShlInt | .ShrInt | .UShrInt | .BitNot if strikes == 0 => m.one(vm, w, more)
         .Numeric | .Plus | .Not | .IsType | .Eq | .NotEq | .Less | .LessEq | .Greater | .GreaterEq if strikes == 0 => {
             if w.kind() is .Numeric | .Plus && m.sort_of(rb) == .Number {
                 let f = m.value_f(rb)
                 return m.give_f(ra, f)
             }
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
             if w.kind() is .Numeric | .Plus { m.sort_is(ra, .Number) } else { m.sort_is(ra, .Truth) }
         }
         .Same | .NotSame if strikes == 0 => {
@@ -1891,7 +1921,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
                 m.a.is(8, if w.kind() == .Same { .Equal } else { .NotEqual })
                 m.bool_from()
                 m.put(9, w.a)
-            } else { m.one(vm.exec, w, more) }
+            } else { m.one(vm, w, more) }
             m.sort_is(ra, .Truth)
         }
 
@@ -1910,14 +1940,14 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             m.a.cmp(x, YES)
             m.go_if(if w.kind() == .JumpIf { .Equal } else { .NotEqual }, w.high())
         }
-        .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpBits | .JumpSameText | .JumpSpecial | .JumpTypeOf | .JumpSameInt if strikes == 0 => m.one(vm.exec, w, more)
+        .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpBits | .JumpSameText | .JumpSpecial | .JumpTypeOf | .JumpSameInt if strikes == 0 => m.one(vm, w, more)
         .JumpSame if strikes == 0 => {
             if m.sort_of(ra) is .Truth | .Object || m.sort_of(rb) is .Truth | .Object {
                 let (x, y) = (m.value(ra), m.value(rb))
                 m.a.cmp(x, y)
                 return m.go_if(if w.op & js.UNLESS == 0 { .Equal } else { .NotEqual }, target(vm.exec, m.pc, w))
             }
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
         }
         .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq if strikes < 2 => {
             let t = m.two(ra, rb)
@@ -1934,10 +1964,10 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         .GetByGetter if strikes == 0 && m.look.inner.is_none() => { if !m.keen_getter(vm, w, more, all_strikes) { m.plainly(vm, w, more) } }
         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => {
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
             if w.kind() == .SetPrivate { m.look.now.wrote_any() }
         }
-        .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
+        .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes < 2 || strikes == 2 && w.kind() is .SetItem | .SetItemStrict => {
             let puts = w.kind() is .SetItem | .SetItemStrict
@@ -1963,7 +1993,7 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             } else if w.kind() != .GetIndex { let _ = m.value_f(rc) }
             let n = m.asides.len()
             m.look.names = strikes == 1
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
             m.look.names = false
             for i in n..m.asides.len() {
                 if m.asides[i].with is .Some((to, r)) { m.asides[i].with = .Some((to, r + m.look.shift.to_u16())) }
@@ -2057,17 +2087,17 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
             m.back_here()
         }
         .Return => {
-            if m.look.inner is .Some(i) { m.inner_return(i, w) } else { m.one(vm.exec, w, more) }
+            if m.look.inner is .Some(i) { m.inner_return(i, w) } else { m.one(vm, w, more) }
             m.look.is_over = true
         }
         .ReturnThis if strikes == 0 && m.look.inner.is_none() => {
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
             m.look.is_over = true
         }
         .Switch => {
             if strikes == 0 && m.look.ways.find_index({ x => x.0 == m.pc }) is .Some(i) && move std.mem.take(mut m.look.ways[i].1) is .Some(ways) { return m.keen_switch(ra, ways) }
             m.look.plainly = true
-            m.one(vm.exec, w, more)
+            m.one(vm, w, more)
             m.look.is_over = true
         }
         // Blood can't do anything for a function that nobody called.

@@ -713,16 +713,26 @@ priv fn has_private(mut p: page.Page, x: Value, key: Key) -> bool fails { Throw 
 
 // --- Object literals and classes ----------------------------------------------------------------
 
+/// The shape of an object with the names of a literal.
+@inline(always)
+pub fn Vm.literal_shape(mut vm: Vm, literal: u64) -> u32 {
+    let shape = vm.exec.literals[literal].shape
+    // Realms share built-in scripts, but not this prototype.
+    if shape != 0 && vm.shapes[shape].proto == vm.proto(.Object) { shape } else { vm.make_literal_shape(literal) }
+}
+
+@inline(never)
+priv fn Vm.make_literal_shape(mut vm: Vm, literal: u64) -> u32 {
+    let shape = vm.root_shape(vm.proto(.Object))
+    for i in 0..vm.exec.literals[literal].names.len() { shape = vm.step(shape, vm.exec.literals[literal].names[i], OPEN) }
+    vm.exec.literals[literal].shape = shape
+    shape
+}
+
 /// An object with the names of a literal, whose values start at `stack[from]`.
 pub fn Vm.make_object(mut vm: Vm, literal: u64, from: u32) -> Object {
     let n = vm.exec.literals[literal].names.len()
-    let shape = vm.exec.literals[literal].shape
-    // Realms share built-in scripts, but not this prototype.
-    if shape == 0 || vm.shapes[shape].proto != vm.proto(.Object) {
-        shape = vm.root_shape(vm.proto(.Object))
-        for i in 0..n { shape = vm.step(shape, vm.exec.literals[literal].names[i], OPEN) }
-        vm.exec.literals[literal].shape = shape
-    }
+    let shape = vm.literal_shape(literal)
     let o = vm.add_cell(shape, EXTENSIBLE)
     vm.objs[o.id].kind = .Plain
     vm.reserve_slots(o, n)

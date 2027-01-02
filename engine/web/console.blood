@@ -46,7 +46,7 @@ priv fn console_call(mut p: page.Page, f: ConsoleDo, a: js.Args) -> js.Value fai
         let things = [(n, k.clone()) for (k, n) in p.vm.exec.slow_things.entries()]
         things.sort_by { a, b => b.0.cmp(a.0) }
         text.push(":")
-        for i in 0..std.num.min(things.len(), 150) { text.push("${things[i].1}=${things[i].0},") }
+        for i in 0..std.num.min(things.len(), 400) { text.push("${things[i].1}=${things[i].0},") }
         p.vm.exec.slow_things = Map.new()
         for x in mut p.vm.exec.counts { x = 0 }
         return text_value(mut p, move text)

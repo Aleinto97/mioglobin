@@ -72,6 +72,20 @@ priv fn note_thing(mut p: page.Page, at: u64) {
     p.vm.exec.slow_things.insert(name.clone(), (p.vm.exec.slow_things.get_cloned(name) ?? 0) + 1)
 }
 
+priv fn tell(mut p: page.Page, what: str) { p.vm.exec.slow_things.insert(what.clone(), (p.vm.exec.slow_things.get_cloned(what) ?? 0) + 1) }
+
+priv fn kind_word(k: FrameKind) -> str { match k { .Plain => "plain", .Near => "near", .Construct => "new", .Drop => "drop", .Truth => "truth", .Step => "step", .StepResult => "result", .Each => "each", .Asked => "asked" } }
+
+priv fn tell_getter(mut p: page.Page, at: u64) {
+    let x = p.vm.exec.stack[p.vm.exec.base.to_u64() + p.vm.exec.code[at].b.to_u64()]
+    let was = p.vm.exec.pc
+    p.vm.exec.pc = at.to_u32() + 2
+    let (key, got) = (p.vm.exec.name_here(), if x.is_obj() { p.vm.known_getter(x.as_obj()) != EMPTY } else { false })
+    p.vm.exec.pc = was
+    let name = p.vm.key_text(key)
+    tell(mut p, "getter $name ${sort_of(p, x)} ${if got { "known" } else { "" }} ${if x.is_obj() { "flags${p.vm.objs[x.index()].flags}" } else { "" }}")
+}
+
 /// The same for one that isn't quick.
 @inline(never)
 @overflow(wrap)
@@ -126,6 +140,7 @@ const ALL_QUICK: [Quick; 64] = [
 priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
     p.vm.exec.counts[1759] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
+    tell(mut p, "often ${Op.name(Op.index(w.kind()))}")
     let (to, v): (u64, Value) = (base + w.a.to_u64(), EMPTY)
     match w.kind() {
         .In => { v = seen_in(p.vm.objs, p.vm.strs, p.vm.shapes, p.vm.lookups, p.vm.exec.stack[base + w.b.to_u64()], p.vm.exec.stack[base + w.c.to_u64()]) }
@@ -252,6 +267,7 @@ priv fn help_return(mut p: page.Page, _: Option<view Commons>, at: u64) -> u64 {
     let w = p.vm.exec.code[at]
     let (v, n) = (if w.op & OF_SPECIAL == 0 { p.vm.exec.stack[p.vm.exec.base + w.a.to_u32()] } else { constant_of(w) }, p.vm.exec.depth - 1)
     let (kind, to) = (p.vm.exec.frames[n].kind, p.vm.exec.frames[n].to)
+    tell(mut p, "return ${kind_word(kind)} ${if to == NOWHERE { "nowhere" } else { "" }} ${if p.vm.exec.frames[n].realm == p.vm.realm { "" } else { "far" }}")
     if kind == .Each && p.vm.goes_round(v) {
         p.vm.exec.fuel -= 1
         return p.vm.exec.pc.to_u64()
@@ -331,6 +347,7 @@ priv fn take_getter(mut p: page.Page, x: Value, get: Value, g: NativeFunc, to: u
 @inline(never)
 priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u64 {
     p.vm.exec.counts[1743] += 1
+    tell_getter(mut p, at)
     let to = p.vm.call_getter(at, p.vm.exec.base.to_u64())
     if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
 }
@@ -346,6 +363,7 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     p.vm.exec.counts[1749] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, k) = (p.vm.exec.stack[base + w.b.to_u64()], if w.kind() == .GetIndex { Value.int(w.c.to_u64()) } else { p.vm.exec.stack[base + w.c.to_u64()] })
+    tell(mut p, "item ${Op.name(Op.index(w.kind()))} ${sort_of(p, x)} ${if k.is_str() { "text" } else if k.is_num() { "number" } else { "other" }}")
     let v = EMPTY
     if x.is_obj() && p.vm.objs[x.index()].kind is .Proxy { .. } && !is_late(p.vm) {
         let key = if index_of(k) is .Some(i) { Key.from_index(i) } else { item_key(p.vm.strs, k) }
@@ -468,6 +486,7 @@ priv fn help_same(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let has_text = w.kind() == .JumpSameText
     let (x, y) = (p.vm.exec.stack[base + w.a.to_u64()], if has_text { Value { bits: STRING | p.vm.exec.code[at + 1].low().to_u64() } } else { p.vm.exec.stack[base + w.b.to_u64()] })
+    tell(mut p, "same ${Op.name(Op.index(w.kind()))} ${sort_of(p, x)} ${sort_of(p, y)} ${if x.is_str() && y.is_str() { if p.vm.strs[x.as_str().id].len == p.vm.strs[y.as_str().id].len { "long ${std.num.min(p.vm.strs[x.as_str().id].len, 20)}" } else { "others" } } else { "" }}")
     if x.is_str() && y.is_str() && p.vm.strs[x.as_str().id].len == p.vm.strs[y.as_str().id].len && same_text(p.vm.strs, x.as_str().id, y.as_str().id) is .Some(yes) {
         if !goes(w, yes) { return at + if has_text { 2 } else { 1 } }
         let pc = at
@@ -483,6 +502,7 @@ priv fn help_add(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u6
     p.vm.exec.counts[1751] += 1
     let (w, base) = (p.vm.exec.code[at], p.vm.exec.base.to_u64())
     let (x, y) = (p.vm.exec.stack[base + w.b.to_u64()], if w.kind() == .AddInt { Value { bits: signed(w.c).to_bits() } } else { p.vm.exec.stack[base + w.c.to_u64()] })
+    tell(mut p, "add ${sort_of(p, x)} ${sort_of(p, y)}")
     if p.vm.add_texts(x, y, base + w.a.to_u64()) { at + 1 } else { help(mut p, commons, at) }
 }
 
