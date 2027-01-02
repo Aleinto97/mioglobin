@@ -483,6 +483,7 @@ fn note_keen(mut x: js.Exec, code: u32) {
 
 /// Such code was wrong about what comes to an instruction of the function `code`, so much more often.
 fn note_strike(mut x: js.Exec, code: u32, pc: u32, more: u8) {
+    dbg("strikes at $pc ${js.Op.name(js.Op.index(x.code[pc].kind()))}")
     let n = (x.machine.strikes.get_cloned(pc) ?? 0).saturating_add(more)
     x.machine.strikes.insert(pc, n)
     let s: view js.Source = x.sources[x.codes[code].source]

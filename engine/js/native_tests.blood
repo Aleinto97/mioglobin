@@ -788,6 +788,39 @@ test "whoever goes through Maps, Sets and lists sees the same in machine code, w
     }
 }
 
+test "debug loops" {
+    let script = """
+        (() => {
+            const m = Array.from({ length: 60 }, (_, i) => new Float32Array(60 - i).fill(1));
+            function M(m) { this.costMatrix = m }
+            M.prototype.costBetween = function (from, to) { if (from >= this.costMatrix.length || from == to) return 0; return this.costMatrix[from][to - from - 1] };
+            const o = new M(m), cost = Array.from({ length: 60 }, () => new Float32Array(9)), prev = Array.from({ length: 60 }, () => new Array(9));
+            function inner(cost, previousNode, values, costMatrix, segmentCount) {
+              for (var segmentStart = 0; segmentStart < values.length; segmentStart++) {
+                var c = cost[segmentStart];
+                for (var k = 0; k < segmentCount; k++) {
+                  if (previousNode[segmentStart][k] === undefined && segmentStart > 0) continue;
+                  for (var segmentEnd = segmentStart + 1; segmentEnd < values.length; segmentEnd++) {
+                    var a = c[k], b = costMatrix.costBetween(segmentStart, segmentEnd), totalCost = a + b;
+                    if (previousNode[segmentEnd][k + 1] === undefined || totalCost < cost[segmentEnd][k + 1]) { cost[segmentEnd][k + 1] = totalCost; previousNode[segmentEnd][k + 1] = segmentStart }
+                  }
+                }
+              }
+            }
+            for (let i = 0; i < 30; i++) inner(cost, prev, m, o, 8)
+            return 'x'
+        })()
+        """
+    let quick = page.Page.new()
+    jit.open_mimic(mut quick)
+    quick.vm.exec.machine.hot = 2
+    quick.vm.exec.machine.hot_loop = 50
+    quick.vm.exec.machine.warm = 40
+    let _ = eval_all(mut quick, script)
+    dbg("made ${quick.vm.exec.machine.keen_made} rounds ${quick.vm.exec.machine.rounds_made} refused ${quick.vm.exec.machine.refused} inner ${quick.vm.exec.machine.inner_made}")
+    assert false
+}
+
 test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
     let script = """
         (() => {

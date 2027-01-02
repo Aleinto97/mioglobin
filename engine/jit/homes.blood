@@ -42,9 +42,9 @@ fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) 
     }
     loops.sort_by { a, b => (a.1 - a.0).cmp(b.1 - b.0) }
     for (head, end) in loops {
-        if jumps.any({ j => j.1 >= head && j.1 < end && (j.0 < head || j.0 >= end) && !(j.1 > head && j.0 + 1 == head && vm.exec.code[j.0].kind() == .Jump) }) { continue }
+        if jumps.any({ j => j.1 >= head && j.1 < end && (j.0 < head || j.0 >= end) && !(j.1 > head && j.0 + 1 == head && vm.exec.code[j.0].kind() == .Jump) }) { dbg("loop $head..$end: jumped into"); continue }
         let uses = AllUses { of: Vec.filled(vm.exec.codes[code].registers.to_u64(), Uses {}), found: Vec.filled(vm.exec.codes[code].registers.to_u64(), js.Value { bits: 0 }) }
-        if !m.note_uses(vm, head, end, strikes, mut uses) { continue }
+        if !m.note_uses(vm, head, end, strikes, mut uses) { dbg("loop $head..$end: uses"); continue }
         let all = [(uses.of[r].count, r.to_u32()) for r in 0..uses.of.len() if uses.of[r].reads && uses.of[r].count > 0 && !uses.of[r].no_number]
         all.sort_by { a, b => b.0.cmp(a.0) }
         let keeps: Vec<u32> = []
@@ -79,7 +79,7 @@ priv fn Maker.note_uses(m: Maker, vm: js.Vm, from: u32, to: u32, strikes: Map<u3
     while pc < to {
         let w = x.code[pc]
         // Of several shapes, as long as that is all.
-        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp | .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict) { return false }
+        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp | .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict) { dbg("strike $n at $pc ${js.Op.name(js.Op.index(w.kind()))}"); return false }
         let (a, b, c) = (w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
         let found = m.function_found(vm, w, if w.has_second() && pc + 1 < to { x.code[pc + 1] } else { js.Word.of(0) })
         match w.kind() {
@@ -151,7 +151,7 @@ priv fn Maker.note_uses(m: Maker, vm: js.Vm, from: u32, to: u32, strikes: Map<u3
             }
             // Only if it will stand in the middle of this one: whoever is called leaves nothing where it was.
             .Call => {
-                if !m.stays_here(vm, uses.found.get_cloned(b.to_u64()) ?? js.Value { bits: 0 }, c, strikes) { return false }
+                if !m.stays_here(vm, uses.found.get_cloned(b.to_u64()) ?? js.Value { bits: 0 }, c, strikes) { dbg("call at $pc goes away"); return false }
                 if w.op & js.WITH != 0 {
                     let with = x.code[pc + 1]
                     for r in [with.op, with.a, with.b, with.c] { if r != 0 { uses.sees(r.to_u32()) } }
@@ -169,7 +169,7 @@ priv fn Maker.note_uses(m: Maker, vm: js.Vm, from: u32, to: u32, strikes: Map<u3
             }
             .SetOuter | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpSame | .JumpSameInt | .JumpSameText | .JumpSpecial
                 | .JumpTypeOf | .CoerceThis => {}
-            _ => return false
+            _ => { dbg("op ${js.Op.name(js.Op.index(w.kind()))}"); return false }
         }
         if found.bits != 0 && a.to_u64() < uses.found.len() { uses.found[a] = found }
         pc += if w.has_second() { 2 } else { 1 }
@@ -351,6 +351,7 @@ fn Maker.plan(mut m: Maker, vm: js.Vm, round: u32, strikes: Map<u32, u8>) {
         pc += if w.has_second() { 2 } else { 1 }
     }
     wanted.truncate(MOST_HELD)
+    for h in wanted { dbg("round $round at ${m.look.rounds[round].head}: r${h.r} whole ${h.whole} listed ${h.listed} view ${h.view} shape ${h.shape}") }
     m.look.rounds[round].holds = move wanted
 }
 
