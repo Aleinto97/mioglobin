@@ -8,36 +8,36 @@ const HOMES: u32 = 20
 priv const ALL_HOMES: u64 = 12
 priv const MOST_KEPT: u64 = 6
 
-/// A loop: its first instruction, where its last one ends, and the registers of the script whose homes have their numbers whenever a round begins.
-struct Round { head: u32, end: u32, keeps: Vec<u32> }
+/// A loop: its first instruction, where its last one ends, and the registers of the script whose homes have their numbers whenever a round begins. `wholes`: those of them with nothing behind their points.
+///
+/// What a loop leaves alone is the same in each round. So whoever begins one sees to it that the other registers are what their instructions want, and none of these asks again: `holds`, and that `Vm.epoch`
+/// and the realm at work are these. `uses`: see there. All that is clear once the loop is `planned`, right before it begins.
+struct Round { head: u32, end: u32, keeps: Vec<u32>, wholes: Vec<u32> = [], uses: Vec<Uses> = [], holds: Vec<Known> = [], epoch: Option<u32> = .None, realm: Option<u8> = .None, planned: bool = false }
 
-/// What a loop does with a register of the script. `reads`: something reads it before anything writes it.
+/// What a loop does with a register of the script. `reads`: something reads it before anything writes it. `seen`: something reads it. `points`: as the number of an element. `bends`: it may get something
+/// with a fraction, even if it had none.
 @derive(Copy)
-priv struct Uses { count: u32 = 0, reads: bool = false, writes: bool = false, no_number: bool = false }
+struct Uses { count: u32 = 0, reads: bool = false, writes: bool = false, no_number: bool = false, seen: bool = false, points: bool = false, bends: bool = false }
+
+/// A loop keeps so much in mind of what it leaves alone.
+priv const MOST_HELD: u64 = 12
 
 /// Finds the loops of the function that can have this: nobody is called in there and nothing asks Blood, so that those registers stay as they are, and only the instruction right in front of it, or no jump at
 /// all, leads there.
 fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) {
     if m.heads.is_empty() || vm.exec.codes[code].registers > 400 { return }
-    let (jumps, loops): (Vec<(u32, u32)>, Vec<(u32, u32)>) = ([], [])
-    let pc = m.from
-    while pc < m.to {
-        let (w, more) = (vm.exec.code[pc], if pc + 1 < m.to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
-        let size = if w.has_second() { 2u32 } else { 1 }
-        if pc + size > m.to { break }
-        let way = goes_to(vm.exec, pc, w, more)
-        if way != NOBODY {
-            jumps.push((pc, way))
-            if way <= pc { if loops.find_index({ l => l.0 == way }) is .Some(i) { loops[i].1 = pc + size } else { loops.push((way, pc + size)) } }
-        }
-        if w.kind() == .Switch && more.bits() < vm.exec.switches.len() { for to in vm.exec.switches[more.bits()].values_view() { jumps.push((pc, to)) } }
-        pc += size
+    let (jumps, loops): (Vec<(u32, u32)>, Vec<(u32, u32)>) = (std.mem.take(mut m.look.jumps), [])
+    for (pc, way) in jumps {
+        if way > pc { continue }
+        let end = pc + if vm.exec.code[pc].has_second() { 2 } else { 1 }
+        if loops.find_index({ l => l.0 == way }) is .Some(i) { loops[i].1 = end } else { loops.push((way, end)) }
     }
+    for (pc, more) in m.look.switches { if more.bits() < vm.exec.switches.len() { for to in vm.exec.switches[more.bits()].values_view() { jumps.push((pc, to)) } } }
     loops.sort_by { a, b => (a.1 - a.0).cmp(b.1 - b.0) }
     for (head, end) in loops {
         if jumps.any({ j => j.1 >= head && j.1 < end && (j.0 < head || j.0 >= end) && !(j.1 > head && j.0 + 1 == head && vm.exec.code[j.0].kind() == .Jump) }) { continue }
-        let uses = AllUses { of: Vec.filled(vm.exec.codes[code].registers.to_u64(), Uses {}) }
-        if !note_uses(vm.exec, head, end, strikes, mut uses) { continue }
+        let uses = AllUses { of: Vec.filled(vm.exec.codes[code].registers.to_u64(), Uses {}), found: Vec.filled(vm.exec.codes[code].registers.to_u64(), js.Value { bits: 0 }) }
+        if !m.note_uses(vm, head, end, strikes, mut uses) { continue }
         let all = [(uses.of[r].count, r.to_u32()) for r in 0..uses.of.len() if uses.of[r].reads && uses.of[r].count > 0 && !uses.of[r].no_number]
         all.sort_by { a, b => b.0.cmp(a.0) }
         let keeps: Vec<u32> = []
@@ -49,9 +49,11 @@ fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) 
             }
             keeps.push(r)
         }
-        if keeps.is_empty() { continue }
+        // Numbers of elements, as long as each round only counts.
+        let wholes = [r for r in keeps if uses.of[r].points && !uses.of[r].bends]
+        if keeps.is_empty() && !uses.of.any({ u => u.seen && !u.writes }) { continue }
         m.look.roads[(head - m.from).to_u64()] = .Round(m.look.rounds.len().to_u32())
-        m.look.rounds.push(Round { head, end, keeps })
+        m.look.rounds.push(Round { head, end, keeps, wholes, uses: std.mem.take(mut uses.of) })
     }
     // A loop in another one leaves alone what that keeps, as far as there is room to know of it.
     for i in 0..m.look.rounds.len() {
@@ -64,19 +66,25 @@ fn Maker.find_rounds(mut m: Maker, vm: js.Vm, code: u32, strikes: Map<u32, u8>) 
 }
 
 /// Goes through the instructions of a loop. Answers whether they are all of the kind that leaves the homes alone.
-priv fn note_uses(x: js.Exec, from: u32, to: u32, strikes: Map<u32, u8>, mut uses: AllUses) -> bool {
-    let pc = from
+priv fn Maker.note_uses(m: Maker, vm: js.Vm, from: u32, to: u32, strikes: Map<u32, u8>, mut uses: AllUses) -> bool {
+    let (x, pc): (view js.Exec, u32) = (vm.exec, from)
     let moves: Vec<(u32, u32)> = []
     while pc < to {
         let w = x.code[pc]
         // Of several shapes, as long as that is all.
-        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp) { return false }
+        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp | .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict | .GetLength | .GetLengthLess) { return false }
         let (a, b, c) = (w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
+        let found = m.function_found(vm, w, if w.has_second() && pc + 1 < to { x.code[pc + 1] } else { js.Word.of(0) })
         match w.kind() {
             .Add | .Sub | .Mul | .Div | .Mod | .BitAnd | .BitOr | .BitXor | .Shl | .Shr | .UShr => {
                 uses.counts(b)
                 uses.counts(c)
                 uses.gets(a, true)
+            }
+            // One that only counts stays whole if it was.
+            .AddInt | .SubInt | .MulInt | .Inc | .Dec if a == b => {
+                uses.counts(b)
+                uses.gets(a, true, true)
             }
             .AddInt | .SubInt | .MulInt | .Inc | .Dec | .BitAndInt | .BitOrInt | .ShlInt | .ShrInt | .UShrInt | .BitNot | .Numeric | .Plus => {
                 uses.counts(b)
@@ -93,27 +101,70 @@ priv fn note_uses(x: js.Exec, from: u32, to: u32, strikes: Map<u32, u8>, mut use
                 uses.gets(a, false)
             }
             .Load => uses.gets(a, (js.Value { bits: x.code[pc + 1].bits() }).is_num())
-            .Int | .GetLength | .GetLengthLess => uses.gets(a, true)
+            .Int => uses.gets(a, true, true)
+            .GetLength | .GetLengthLess => {
+                uses.sees(b)
+                uses.gets(a, true, true)
+            }
             .Move => {
                 uses.sees(b)
                 moves.push((a, b))
                 uses.gets(a, true)
             }
-            .Text | .Special | .GetSlot | .GetSlotProp | .PeekSlot | .GetOuter | .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .IsType | .Not | .Eq | .NotEq | .Same | .NotSame | .TypeOf => uses.gets(a, false)
-            .GetMethod => {
+            .Text | .Special | .GetOuter | .GetGlobal | .PeekGlobal | .GetGlobalPropCall => uses.gets(a, false)
+            .GetSlot | .GetSlotProp | .GetSlotCall | .GetSlotPropCall | .PeekSlot | .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .IsType | .Not | .TypeOf => {
+                uses.sees(b)
+                uses.gets(a, false)
+            }
+            .Eq | .NotEq | .Same | .NotSame => {
+                uses.sees(b)
+                uses.sees(c)
+                uses.gets(a, false)
+            }
+            .GetMethod | .GetMethodCall => {
+                uses.sees(b)
                 uses.gets(a, false)
                 uses.gets(a + 1, false)
             }
-            .GetItem => {
+            .GetItem | .GetItemCall => {
+                uses.sees(b)
                 uses.counts(c)
+                uses.points(c)
                 uses.gets(a, false)
             }
-            .GetIndex => uses.gets(a, false)
-            .SetItem | .SetItemStrict => uses.counts(b)
-            .SetProp | .SetSlot | .SetOuter | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpSame | .JumpSameInt | .JumpSameText | .JumpSpecial
+            .GetIndex => {
+                uses.sees(b)
+                uses.gets(a, false)
+            }
+            .SetItem | .SetItemStrict => {
+                uses.sees(a)
+                uses.counts(b)
+                uses.points(b)
+                uses.sees(c)
+            }
+            // Only if it will stand in the middle of this one: whoever is called leaves nothing where it was.
+            .Call => {
+                if !m.stays_here(vm, uses.found.get_cloned(b.to_u64()) ?? js.Value { bits: 0 }, c, strikes) { return false }
+                if w.op & js.WITH != 0 {
+                    let with = x.code[pc + 1]
+                    for r in [with.op, with.a, with.b, with.c] { if r != 0 { uses.sees(r.to_u32()) } }
+                }
+                for r in b..uses.of.len().to_u32() { uses.gets(r, false) }
+                uses.gets(a, false)
+            }
+            .SetProp => {
+                uses.sees(a)
+                if w.op & (js.OF_SPECIAL | js.OF_INT) == 0 { uses.sees(b) }
+            }
+            .SetSlot => {
+                uses.sees(a)
+                uses.sees(b)
+            }
+            .SetOuter | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpEq | .JumpSame | .JumpSameInt | .JumpSameText | .JumpSpecial
                 | .JumpTypeOf | .CoerceThis => {}
             _ => return false
         }
+        if found.bits != 0 && a.to_u64() < uses.found.len() { uses.found[a] = found }
         pc += if w.has_second() { 2 } else { 1 }
     }
     // Whatever gets something that is no number has none either.
@@ -128,18 +179,47 @@ priv fn note_uses(x: js.Exec, from: u32, to: u32, strikes: Map<u32, u8>, mut use
     true
 }
 
-/// By their numbers.
-priv struct AllUses { of: Vec<Uses> }
+/// The function that such an instruction found the last time, or what it is most likely going to find.
+priv fn Maker.function_found(m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> js.Value {
+    match w.kind() {
+        .GetMethodCall | .GetMethod | .GetPropCall | .GetProp | .GetSlotPropCall | .GetGlobalPropCall => {
+            let s = seen_by(vm.exec, w, more)
+            if !s.many && s.second.shape == js.NO_SHAPE && s.first.shape != js.NO_SHAPE && holds(vm, s.first) && s.first.holder.is_some() { vm.slots[s.first.slot] } else { js.Value { bits: 0 } }
+        }
+        .GetOuter | .GetSlot | .GetSlotCall if m.look.guesses.len() > 0 => outer_value(vm, m.guess(if w.kind() == .GetOuter { 0 } else { w.b.to_u32() }), if w.kind() == .GetOuter { w.b.to_u32() } else { 0 }, w.c.to_u32())
+        _ => js.Value { bits: 0 }
+    }
+}
+
+/// Whether a call of that function, with so many arguments, will stand in the middle of the one at hand.
+priv fn Maker.stays_here(m: Maker, vm: js.Vm, f: js.Value, count: u32, strikes: Map<u32, u8>) -> bool {
+    if is_quick_here(native_at(vm, f), count) { return true }
+    let Some(code) = callee(vm, f) else { return false }
+    code != m.code && can_be_inner(vm, code, strikes)
+}
+
+/// By their numbers. `found`: the function that each has then, if something found one for it.
+priv struct AllUses { of: Vec<Uses>, found: Vec<js.Value> }
+
+/// Whether a loop reads a register and never gives it anything.
+priv fn stays(uses: Vec<Uses>, r: u32) -> bool { r.to_u64() < uses.len() && uses[r].seen && !uses[r].writes }
 
 /// Somebody calculates with it, reads it, or gives it something.
 priv fn AllUses.counts(mut u: AllUses, r: u32) {
     u.sees(r)
     if r.to_u64() < u.of.len() { u.of[r].count += 1 }
 }
-priv fn AllUses.sees(mut u: AllUses, r: u32) { if r.to_u64() < u.of.len() && !u.of[r].writes { u.of[r].reads = true } }
-priv fn AllUses.gets(mut u: AllUses, r: u32, is_number: bool) {
+priv fn AllUses.sees(mut u: AllUses, r: u32) {
+    if r.to_u64() >= u.of.len() { return }
+    u.of[r].seen = true
+    if !u.of[r].writes { u.of[r].reads = true }
+}
+priv fn AllUses.points(mut u: AllUses, r: u32) { if r.to_u64() < u.of.len() { u.of[r].points = true } }
+priv fn AllUses.gets(mut u: AllUses, r: u32, is_number: bool, stays_whole: bool = false) {
     if r.to_u64() >= u.of.len() { return }
     u.of[r].writes = true
+    u.found[r] = js.Value { bits: 0 }
+    if !stays_whole { u.of[r].bends = true }
     if !is_number { u.of[r].no_number = true }
 }
 
@@ -154,7 +234,7 @@ fn Maker.room_f(mut m: Maker, r: u32) -> u32 {
 }
 
 /// The home of `r` gets another number, so whoever had the last one from there has it on the stack only.
-fn Maker.claim(mut m: Maker, h: u32, r: u32) { for k in mut m.look.now.rows { if k.r != r && k.f.to_u32() == h { k.f = NO } } }
+fn Maker.claim(mut m: Maker, h: u32, r: u32) { for i in 0..m.look.now.used { if m.look.now.rows[i].r != r && m.look.now.rows[i].f.to_u32() == h { m.look.now.rows[i].f = NO } } }
 
 /// Has a loop ready for another round. Leaves if something is no number.
 fn Maker.settle(mut m: Maker, round: u32) {
@@ -174,6 +254,108 @@ fn Maker.settle(mut m: Maker, round: u32) {
             m.look.now.rows[i].sort = .Number
         }
     }
+    for r in m.look.rounds[round].wholes.clone() { let _ = m.only_whole(r) }
+    for h in m.look.rounds[round].holds.clone() { m.hold(h) }
+    if m.look.rounds[round].epoch is .Some(n) { m.only_epoch(n) }
+    if m.look.rounds[round].realm is .Some(n) { m.only_realm(n) }
+}
+
+/// Leaves unless a register of the script is that.
+priv fn Maker.hold(mut m: Maker, h: Known) {
+    // One after the other: nobody needs them later.
+    let pins = (m.look.pins, m.look.pins_f)
+    if h.sort == .Number {
+        let _ = if h.whole { m.only_whole(h.r) } else { m.sure_number(h.r) }
+    } else {
+        let k = if m.look.now.find(h.r) is .Some(i) { m.look.now.rows[i] } else { Known {} }
+        let (lists, views, shapes) = (h.listed && !k.listed, h.view != 0 && h.view != k.view, h.shape != js.NO_SHAPE && h.shape != k.shape)
+        if lists || views || shapes || k.sort != .Object {
+            let (out, x) = (m.out(), m.value(h.r))
+            if k.sort != .Object {
+                m.a.cmp(x, TAG)
+                m.a.b_if(.Lower, out)
+                m.sort_is(h.r, .Object)
+            }
+            if lists || views || shapes { m.a.cell(11, x) }
+            if lists { m.only_list(h.r) }
+            if views { m.only_view(h.r, h.view) }
+            if shapes {
+                m.a.load32(12, 11, m.lay.shape)
+                m.must_be(12, h.shape)
+                let i = m.look.now.row(h.r)
+                m.look.now.rows[i].shape = h.shape
+            }
+        }
+    }
+    let i = m.look.now.row(h.r)
+    m.look.now.rows[i].held = true
+    m.look.pins = pins.0
+    m.look.pins_f = pins.1
+}
+
+/// Each round begins with that and no more, whoever comes.
+fn Maker.begin_round(mut m: Maker, round: u32) {
+    m.know_nothing()
+    for r in m.look.rounds[round].keeps.clone() {
+        let (h, i) = (m.home(r) ?? continue, m.look.now.row(r))
+        m.look.now.rows[i] = Known { r, f: h.to_u8(), sort: .Number, whole: m.look.rounds[round].wholes.contains(r) }
+    }
+    for h in m.look.rounds[round].holds.clone() {
+        let i = m.look.now.row(h.r)
+        let f = m.look.now.rows[i].f
+        m.look.now.rows[i] = Known { f, held: true, ..h }
+    }
+    m.look.now.epoch = m.look.rounds[round].epoch.is_some()
+    m.look.now.realm = m.look.rounds[round].realm.is_some()
+}
+
+/// Decides what a loop that is about to begin keeps in mind: what is known already, and what its instructions are going to ask, of what none of them changes.
+fn Maker.plan(mut m: Maker, vm: js.Vm, round: u32, strikes: Map<u32, u8>) {
+    if std.mem.replace(mut m.look.rounds[round].planned, true) { return }
+    let (pc, end, uses) = (m.look.rounds[round].head, m.look.rounds[round].end, m.look.rounds[round].uses.clone())
+    let wanted: Vec<Known> = []
+    for i in 0..m.look.now.used {
+        let k = m.look.now.rows[i]
+        if k.r >= OUTER || !stays(uses, k.r) || k.sort is .Any | .Truth | .Scope { continue }
+        wanted.push(Known { r: k.r, sort: k.sort, listed: k.listed, shape: if k.sort == .Object { k.shape } else { js.NO_SHAPE }, whole: k.whole, view: k.view })
+    }
+    while pc < end {
+        let w = vm.exec.code[pc]
+        let more = if w.has_second() && pc + 1 < end { vm.exec.code[pc + 1] } else { js.Word.of(0) }
+        let (a, b, c) = (w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
+        match w.kind() {
+            .GetItem | .GetItemCall | .GetIndex | .GetLength | .GetLengthLess | .SetItem | .SetItemStrict => {
+                let puts = w.kind() is .SetItem | .SetItemStrict
+                let (x, i, guess) = (if puts { a } else { b }, if puts { b } else { c }, m.guess(if puts { a } else { b }))
+                if stays(uses, x) && is_list(vm, guess) { want(mut wanted, Known { r: x, sort: .Object, listed: true }) }
+                if stays(uses, x) && view_guess(vm, guess) is .Some(kind) { want(mut wanted, Known { r: x, sort: .Object, view: view_number(kind) }) }
+                if !(w.kind() is .GetIndex | .GetLength | .GetLengthLess) && stays(uses, i) && (is_list(vm, guess) || view_guess(vm, guess).is_some()) { want(mut wanted, Known { r: i, sort: .Number, whole: true }) }
+            }
+            .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropCall | .GetMethod | .GetMethodCall | .SetProp => {
+                let (s, x) = (seen_by(vm.exec, w, more), if w.kind() == .SetProp { a } else { b })
+                // A getter, or something that is somewhere else by now, goes its own way.
+                let is_one = !s.many && s.second.shape == js.NO_SHAPE && s.first.shape < js.PRIMITIVE_SHAPES && holds(vm, s.first) && (strikes.get_cloned(pc) ?? 0) == 0
+                let now = m.guess(x)
+                if is_one && stays(uses, x) && now.is_obj() && now.index() < vm.objs.len() && vm.objs[now.index()].shape == s.first.shape { want(mut wanted, Known { r: x, sort: .Object, shape: s.first.shape }) }
+                if is_one && s.first.holder.is_some() && w.kind() != .SetProp { m.look.rounds[round].epoch = .Some(vm.epoch) }
+            }
+            .Call => { m.look.rounds[round].realm = .Some(vm.realm) }
+            _ => {}
+        }
+        pc += if w.has_second() { 2 } else { 1 }
+    }
+    wanted.truncate(MOST_HELD)
+    m.look.rounds[round].holds = move wanted
+}
+
+/// Adds that to what is wanted of a register already, as long as one doesn't keep the other from being so.
+priv fn want(mut holds: Vec<Known>, x: Known) {
+    let i = holds.find_index({ h => h.r == x.r }) ?? return holds.push(x)
+    if holds[i].sort != x.sort { return }
+    holds[i].whole = holds[i].whole || x.whole
+    if x.listed && holds[i].view == 0 { holds[i].listed = true }
+    if x.view != 0 && holds[i].view == 0 && !holds[i].listed { holds[i].view = x.view }
+    if x.shape != js.NO_SHAPE && holds[i].shape == js.NO_SHAPE { holds[i].shape = x.shape }
 }
 
 /// The loop right behind the instruction at hand, if that leads into the middle of it.

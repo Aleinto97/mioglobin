@@ -247,6 +247,22 @@ test "elements with a class are found in order, also hundreds of them that came 
         wrong.join()"##) == ""
 }
 
+test "what a changing name asks of nodes, events and lists is the same as one by one, again and again" {
+    let d = Desk.new()
+    assert d.run(r##"
+        document.body.innerHTML = '<div id=q class="a b" title=t data-x=1><p>1<p>2</div><input id=i type=checkbox checked value=v><form id=f><input name=n><input name=id></form><svg id=s></svg>text'
+        const box = q, wrong = [], show = v => v === null || typeof v != 'object' && typeof v != 'function' ? typeof v + String(v) : Object.prototype.toString.call(v), read = (o, k) => o[k], ask = f => { try { return show(f()) } catch (e) { return 'threw ' + e.name } }
+        const event = new MouseEvent('click', { bubbles: true, clientX: 7 }), custom = new CustomEvent('x', { detail: 5 })
+        const things = { box, i, f, s, body: document.body, text: document.body.lastChild, document, event, custom, list: box.childNodes, tags: document.getElementsByTagName('p'), classes: box.classList, attributes: box.attributes, data: box.dataset, sheet: box.style, plain: { type: 1, id: 2 }, proto: Node.prototype, under: Object.create(box) }
+        const names = ['type', 'id', 'tagName', 'nodeType', 'className', 'title', 'target', 'bubbles', 'clientX', 'detail', 'parentNode', 'firstChild', 'length', 'checked', 'value', 'n', 'x', 'color', 'nothing', 'constructor', 'ownerDocument', 'onclick', 'defaultPrevented', 'innerHTML', 'hidden', 'style']
+        const check = when => { for (const t in things) for (const k of names) { const a = ask(() => read(things[t], k)), b = ask(() => Reflect.get(things[t], k)); if (a !== b) wrong.push([when, t, k, a, b].join(':')) } }
+        for (let n = 0; n < 4; n++) check('first'); box.id = 'other'; i.checked = false; event.nothing = 1; box.className = ''; box.own = 1; check('changed')
+        Object.defineProperty(Element.prototype, 'id', { get() { return 'mine' + this.nodeType }, configurable: true }); names.push('own'); for (let n = 0; n < 3; n++) check('another getter')
+        for (let n = 0; n < 4; n++) { const l = document.getElementsByTagName('p'), c = box.childNodes, out = []; for (let k = 0; k < 5; k++) out.push(l[k] === document.querySelectorAll('p')[k], c[k] === [...c][k]); if (out.includes(false)) wrong.push('list' + n); box.append(document.createElement('p')) }
+        NodeList.prototype[9] = 'nine'; Object.prototype[8] = 'eight'; const far = [0, 1, 2].map(() => [box.childNodes[9], box.childNodes[8], box.childNodes[7]].join()).join(' '); delete NodeList.prototype[9]; delete Object.prototype[8]; if (far !== 'nine,eight, nine,eight, nine,eight,' || box.childNodes[9] !== undefined) wrong.push('far ' + far)
+        wrong.slice(0, 6).join(' ')"##) == ""
+}
+
 test "class lists" {
     let d = Desk.new()
     let div = d.add(d.body, "div")?
@@ -634,6 +650,12 @@ test "XML in and out" {
     let made = d.p.dom.new_document("text/xml")
     d.p.dom.parse_xml(made, "\u{FEFF}<?xml version='1.1' encoding = \"latin1\" standalone='yes' ?><é-1 b='1\r\n2\t3&#10;&gt;]]>' xmlns='' xmlns:xml='${dom.XML_SPACE}'>4\r\n5&#13;]]&gt;</é-1>")?
     assert d.p.dom.to_xml(made) == "<?xml version=\"1.1\" encoding=\"latin1\" standalone=\"yes\"?><é-1 b=\"1 2 3&#10;&gt;]]&gt;\">4\n5\r]]&gt;</é-1>"
+    // Inkscape writes both, and its drawing has no prefix afterwards either.
+    for both in ["<svg xmlns=\"u\" xmlns:svg=\"u\" a=\"1\"><g/></svg>", "<a xmlns:p=\"u\"><b xmlns=\"u\"><c/></b><p:d/></a>"] {
+        let doc = d.p.dom.new_document("text/xml")
+        d.p.dom.parse_xml(doc, both)?
+        assert d.p.dom.to_xml(doc) == both
+    }
     let svg = d.p.dom.new_element_of(dom.SVG_SPACE, "svg")
     let link = d.p.dom.new_element_of(dom.SVG_SPACE, "use")
     d.p.dom.set_attr_in(link, d.p.dom.words.word(dom.XLINK_SPACE), "xlink:href", "#a")

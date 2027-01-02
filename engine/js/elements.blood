@@ -344,6 +344,10 @@ fn Vm.take_room(mut vm: Vm, n: u64) -> Vec<Value> {
     vm.spare[size].try_pop() ?? Vec.with_capacity(4 << size)
 }
 
+/// Has some of them ready: machine code takes them from there, too.
+@inline(never)
+fn Vm.stock_rooms(mut vm: Vm, size: u64) { for _ in 0..16 { vm.spare[size].push(Vec.with_capacity(4 << size)) } }
+
 /// Keeps the list of an array that is gone for `take_room`, if it has one of those sizes.
 fn Vm.give_room(mut vm: Vm, move items: Vec<Value>) {
     let cap = items.cap()

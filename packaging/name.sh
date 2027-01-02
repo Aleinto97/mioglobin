@@ -9,9 +9,9 @@ xargs sed -i -E \
     -e 's|https://hemoglobin\.io/|https://github.com/Aleinto97/mioglobin|g' \
     -e 's|https://github\.com/G-man3207/Hemoglobin|https://github.com/Aleinto97/mioglobin|g' \
     -e 's/Hemoglobin/Mioglobin/g' -e 's/hemoglobin/mioglobin/g' < /tmp/mio-files
-# The program: in what it says, in the names of its files and folders, and in the first of its arguments. Not in comments, nor where it is the name of the package.
+# The program: in what it says, in the names of its files and folders, and in the first of its arguments. Not in comments, nor where it is the name of the package. Addresses like `hemo:plugin` stay, and so does what the script behind that object is called.
 grep -v -e '^package.blood$' -e '^engine/web/script/hemo.blood$' -e '^engine/web/parts.blood$' -e '^engine/web/script_tests.blood$' /tmp/mio-files | xargs sed -i -E \
-    -e '/^ *\/\//b' -e '/^namespace /b' -e '/typeof hemo/b' \
+    -e '/^ *\/\//b' -e '/^namespace /b' -e '/typeof hemo/b' -e '/starts_with."hemo:"/b' -e '/part_value.mut p, "hemo"/b' -e '/[.]Told => "hemo"/b' \
     -e 's/(^|[^A-Za-z0-9_.$@-])hemo($|[^A-Za-z0-9_.:]|:[^a-z])/\1mio\2/g'
 rm /tmp/mio-files
 # One letter less in a text of which a test looks at the beginning.

@@ -119,10 +119,14 @@ pub fn runs_back(text: str) -> bool {
     // Nearly all is, and this looks at many at a time.
     if text.is_ascii() { return false }
     let bytes: [u8] = text
-    for i in 0..bytes.len {
+    let i = 0u64
+    while i < bytes.len {
         // Hebrew, Arabic and their neighbours begin here. Of what comes after, most is Chinese.
-        if bytes[i] < 0xD6 || bytes[i] >= 0xE3 && bytes[i] < 0xEF { continue }
-        let c: u32 = std.text.decode_char_bounded(text, i, bytes.len).c
+        while i + 16 <= bytes.len && std.simd.boolx16.all(std.simd.u8x16.load_slice(bytes, i) < std.simd.u8x16.splat(0xD6)) { i += 16 }
+        if i == bytes.len { break }
+        i += 1
+        if bytes[i - 1] < 0xD6 || bytes[i - 1] >= 0xE3 && bytes[i - 1] < 0xEF { continue }
+        let c: u32 = std.text.decode_char_bounded(text, i - 1, bytes.len).c
         if way_of(c) is .R | .Al | .An | .Rle | .Rlo | .Rli | .Fsi { return true }
     }
     false

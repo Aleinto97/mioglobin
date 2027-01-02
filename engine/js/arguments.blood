@@ -23,16 +23,53 @@ fn Vm.collect_arguments(mut vm: Vm, object: u32, rest: u32, from: u32) {
     let first = (base + FIRST_PARAMETER).to_u64()
     let all: Vec<Value> = if object != 0 { vm.take_from_stack(first, n.to_u64()) } else { [] }
     let more: Vec<Value> = if rest != 0 && from < n { vm.take_from_stack(first + from.to_u64(), (n - from).to_u64()) } else { [] }
-    if object != 0 {
-        let strict = vm.exec.codes[vm.exec.called().code].flags & (CODE_STRICT | CODE_PATTERNS) != 0
-        vm.debt += all.len() * 8
-        let callee = if strict { NO_OBJECT } else { vm.exec.called().f }
-        let o = vm.add_obj(vm.proto(.Object), .Arguments { id: 0, callee }, EXTENSIBLE | EXOTIC | LAZY)
-        vm.objs[o.id].items = move all
-        vm.exec.stack[base + object] = o.value()
-    }
+    if object != 0 { vm.exec.stack[base + object] = vm.new_arguments(vm.exec.called().code, vm.exec.called().f, move all) }
     if rest != 0 { vm.exec.stack[base + rest] = vm.new_array(move more).value() }
 }
+
+priv fn Vm.new_arguments(mut vm: Vm, code: u32, f: Object, move all: Vec<Value>) -> Value {
+    let strict = vm.exec.codes[code].flags & (CODE_STRICT | CODE_PATTERNS) != 0
+    vm.debt += all.len() * 8
+    let o = vm.add_obj(vm.proto(.Object), .Arguments { id: 0, callee: if strict { NO_OBJECT } else { f } }, EXTENSIBLE | EXOTIC | LAZY)
+    vm.objs[o.id].items = move all
+    o.value()
+}
+
+/// Makes those now that could wait, `.CollectLate`, if nobody did before. `n`: which of the calls under way, counted from the first one, and `list` is the register for them.
+fn Vm.collect_now(mut vm: Vm, n: u64, list: u32) -> Value {
+    let (f, base) = (vm.exec.frames[n], if n + 1 < vm.exec.depth { vm.exec.frames[n + 1].base } else { vm.exec.base })
+    if vm.exec.stack[base + list] == EMPTY {
+        let all = vm.take_from_stack((base + FIRST_PARAMETER).to_u64(), f.count.to_u64())
+        vm.exec.stack[base + list] = vm.new_arguments(f.code, f.f, move all)
+    }
+    vm.exec.stack[base + list]
+}
+
+/// The same for the function at work.
+fn Vm.collect_here(mut vm: Vm, list: u32) -> Value { vm.collect_now(vm.exec.depth - 1, list) }
+
+/// What reads element `k` of `arguments` that may still be empty, if that is easy to say. Otherwise `EMPTY`.
+@inline(always)
+fn easy_argument(objs: [ObjCell], list: Value, k: Value, given: [Value]) -> Value {
+    let i = near_whole(k.as_num()).to_u32()
+    if i.to_f64() != k.as_num() { return EMPTY }
+    if list == EMPTY { return if i < given.len { given[i] } else { EMPTY } }
+    if objs[list.index()].kind is .Arguments { id: 0, .. } && i < objs[list.index()].items.len() { objs[list.index()].items[i] } else { EMPTY }
+}
+
+/// The same where that takes more: none is there, or the object has another say.
+fn read_argument(mut p: page.Page, list: u32, k: Value, to: u32) fails { Throw } {
+    let base = p.vm.exec.base
+    if p.vm.exec.stack[base + list] == EMPTY && index_of(k) is .Some(i) && i >= p.vm.exec.called().count && p.vm.lacks(p.vm.proto(.Object), Key.from_index(i)) {
+        p.vm.exec.stack[base + to] = UNDEFINED
+        return
+    }
+    read_item(mut p, p.vm.collect_here(list), k, to)?
+}
+
+/// Whether a function is `apply`, which `begin_other` has take its arguments from the registers.
+@inline(always)
+fn is_apply(objs: [ObjCell], f: Value) -> bool { f.is_obj() && objs[f.index()].quick == .Apply }
 
 /// Whether `o` is `arguments` that nobody has touched: `items` has all of them, and none is a parameter.
 @inline(always)

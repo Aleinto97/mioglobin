@@ -100,7 +100,7 @@ priv fn begin_other(mut p: page.Page, first: u32, n: u32, to: u32, kind: FrameKi
             }
             .Native(g) => {
                 let quick = p.vm.objs[f.index()].quick
-                let special = quick == .Special || quick == .Call
+                let special = quick.is_led()
                 // `f.call(..)` led to one of these.
                 if at != first && quick != .None && !special {
                     let v = quick_call(mut p.vm, quick, at.to_u64(), count.to_u64())
@@ -120,6 +120,15 @@ priv fn begin_other(mut p: page.Page, first: u32, n: u32, to: u32, kind: FrameKi
                     let realm = p.vm.objs[f.index()].realm
                     if !p.vm.is_callable(this) { fail type_error_in(mut p, realm, "Function.prototype.apply was called on ${value_text(mut p, this)}, which is ${describe_type(p, this)} and not a function") }
                     let list = if count > 1 { p.vm.exec.stack[at + 3] } else { UNDEFINED }
+                    if list == EMPTY {
+                        // `.HandOn`: those of the caller, in its registers.
+                        at += 1
+                        count = p.vm.exec.called().count
+                        if p.vm.exec.is_full((at + FIRST_PARAMETER + count).to_u64()) { fail overflow_error(mut p) }
+                        let from = p.vm.exec.base + FIRST_PARAMETER
+                        for i in 0..count { p.vm.exec.stack[at + FIRST_PARAMETER + i] = p.vm.exec.stack[from + i] }
+                        continue
+                    }
                     if !list.is_obj() && !list.is_nullish() { fail type_error_in(mut p, realm, "CreateListFromArrayLike called on non-object") }
                     if count == 0 { p.vm.exec.stack[at + 2] = UNDEFINED }
                     at += 1

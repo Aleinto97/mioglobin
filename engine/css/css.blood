@@ -657,62 +657,108 @@ pub fn Css.source_size(mut c: Css, sizes: str, view: Viewport, auto: Option<f32>
     out
 }
 
+/// So many nodes are few: `Css.select`.
+priv const FEW_INSIDE: u64 = 48
+
 /// The elements under `root` that match a selector, in document order. `first` stops at one.
 pub fn Css.select(mut c: Css, mut d: dom.Dom, root: dom.NodeId, selector: str, first: bool) -> Vec<dom.NodeId>
     fails { BadSelector } {
     let list = c.query(mut d, selector)?
+    let l = c.queries.lists[list]
+    let parts = if l.to == l.from + 1 { c.queries.chains[l.from].parts } else { span(0, 0) }
+    let (top, known): (dom.NodeId, Option<Vec<dom.NodeId>>) = (root, .None)
+    // Those with an id are known.
+    if c.queries.fold.is_empty() && c.queries.id_in(parts) is .Some((id, is_own)) && d.with_id(id, if is_own { root } else { d.root(root) }) is .Some(few) {
+        if is_own {
+            known = .Some(move few)
+        } else if few.is_empty() {
+            return []
+        } else if few.len() == 1 && !d.is_inside(root, few[0]) {
+            top = few[0]
+            if !d.is_inside(top, root) { return [] }
+        }
+    }
+    let is_simple = c.glance(list).is_some()
+    // Most elements lack the name or the attribute that a selector asks for first, which is seen at a glance.
+    let (names, own) = c.queries.wants(parts)
+    let (out, at): (Vec<dom.NodeId>, dom.NodeId) = ([], d.following(top, top))
+    // Inside an element there is often so little that a look at all of it takes less than to ask who else has that class or that attribute.
+    if is_simple && known.is_none() && d.is_element(top) {
+        for _ in 0..FEW_INSIDE {
+            if at.is_none() { return out }
+            if d.is_element(at) && c.queries.has_wanted(d, at, names, own) && c.queries.could_fit(d, parts, at) {
+                out.push(at)
+                if first { return out }
+            }
+            at = d.following(at, top)
+        }
+        if at.is_none() { return out }
+    }
+    if known.is_none() { known = c.known_for(mut d, parts, top, first) }
+    if !is_simple { return c.select_slowly(d, list, parts, root, top, known, first) }
+    if known is .Some(few) {
+        out.clear()
+        // A class alone is all that was asked of these.
+        let is_sure = parts.to == parts.from + 1 && c.queries.parts[parts.from] is .Class(_)
+        for n in few {
+            if n == top || !is_sure && !c.queries.could_fit(d, parts, n) { continue }
+            out.push(n)
+            if first { break }
+        }
+        return out
+    }
+    // It goes on where it was.
+    while at.is_some() {
+        if d.is_element(at) && c.queries.has_wanted(d, at, names, own) && c.queries.could_fit(d, parts, at) {
+            out.push(at)
+            if first { break }
+        }
+        at = d.following(at, top)
+    }
+    out
+}
+
+/// Those under `top` that have the first class of a selector, or the first attribute with its value, if they are few: nobody else has to be asked.
+priv fn Css.known_for(c: Css, mut d: dom.Dom, parts: Span, top: dom.NodeId, first: bool) -> Option<Vec<dom.NodeId>> {
+    if !c.queries.fold.is_empty() { return .None }
+    for i in parts.from..parts.to {
+        match c.queries.parts[i] {
+            .Join(_) => { return .None }
+            .Class(w) => if d.with_class(w, top, if first { 256 } else { dom.MOST_OF_CLASS }) is .Some(few) { return .Some(move few) }
+            .Attr(a) => {
+                let t: view AttrTest = c.queries.attrs[a]
+                if t.space != .Own || t.name != t.lower { continue }
+                let few = if t.op == .Exists { d.with_attr(t.name, top) } else if t.op == .Equals && t.case == .Matters { d.with_value(t.name, t.value, top) } else { continue }
+                if few.is_some() { return few }
+            }
+            _ => {}
+        }
+    }
+    .None
+}
+
+/// `select` for what takes more than a look at an element. By itself, because a `Matcher` is large.
+@inline(never)
+priv fn Css.select_slowly(c: Css, d: dom.Dom, list: u32, parts: Span, root: dom.NodeId, top: dom.NodeId, known: Option<Vec<dom.NodeId>>, first: bool) -> Vec<dom.NodeId> {
     let m = Matcher.new()
     m.host = d.nodes[d.root(root).i].host
     if d.is_element(root) { m.scope = root }
     let out: Vec<dom.NodeId> = []
-    // Most elements lack the name or the attribute that a selector asks for first, which is seen at a glance.
+    if known is .Some(few) {
+        for n in few {
+            if n == top || !c.queries.any(d, mut m, list, n) { continue }
+            out.push(n)
+            if first { break }
+        }
+        return out
+    }
     let l = c.queries.lists[list]
-    let parts = if l.to == l.from + 1 { c.queries.chains[l.from].parts } else { span(0, 0) }
-    let (names, own) = c.queries.wants(parts)
     let simple: Option<u32> = if l.to == l.from + 1 && c.queries.chains[l.from].pseudo == .None { c.queries.simple_to(parts) } else { .None }
-    let top = root
-    // Those with an id are known.
-    if c.queries.fold.is_empty() && c.queries.id_in(parts) is .Some((id, is_own)) && d.with_id(id, if is_own { root } else { d.root(root) }) is .Some(known) {
-        if is_own {
-            for n in known {
-                if n == root || !c.queries.any(d, mut m, list, n) { continue }
-                out.push(n)
-                if first { break }
-            }
-            return out
-        }
-        if known.is_empty() { return out }
-        if known.len() == 1 && !d.is_inside(root, known[0]) {
-            top = known[0]
-            if !d.is_inside(top, root) { return out }
-        }
-    }
-    // Nor is anybody else asked if few have the class, or the attribute with that value.
-    if c.queries.fold.is_empty() {
-        for i in parts.from..parts.to {
-            let known = match c.queries.parts[i] {
-                .Join(_) => break
-                .Class(w) => d.with_class(w, top, if first { 256 } else { dom.MOST_OF_CLASS }) ?? continue
-                .Attr(a) => {
-                    let t: view AttrTest = c.queries.attrs[a]
-                    let asks = t.space == .Own && t.name == t.lower && (t.op == .Exists || t.op == .Equals && t.case == .Matters)
-                    if !asks { continue }
-                    d.with_attr(t.name, if t.op == .Exists { .None } else { .Some(t.value.clone()) }, top) ?? continue
-                }
-                _ => continue
-            }
-            for n in known {
-                if n == top || !c.queries.any(d, mut m, list, n) { continue }
-                out.push(n)
-                if first { break }
-            }
-            return out
-        }
-    }
+    let (names, own) = c.queries.wants(parts)
     let at = d.following(top, top)
     while at.is_some() {
         if d.is_element(at) && c.queries.has_wanted(d, at, names, own) && c.queries.could_fit(d, parts, at) {
-            let fits = if simple is .Some(i) { i == parts.to || c.queries.matches(d, mut m, Span { from: i, to: parts.to }, at) } else { c.queries.any(d, mut m, list, at) }
+            let fits = if simple is .Some(i) { c.queries.matches(d, mut m, Span { from: i, to: parts.to }, at) } else { c.queries.any(d, mut m, list, at) }
             if fits {
                 out.push(at)
                 if first { break }

@@ -157,6 +157,16 @@ test "a pattern for the start of a text isn't tried further on" {
     assert regexp_shown("^a|b", "", "xb")? == "b"
 }
 
+test "a long run that leads nowhere is gone through once, and nothing is missed for that" {
+    let long = " ".repeat(1_000_000)
+    for pattern in [r"\s+$$", r"^\s+|\s+$$", r"^[\s\uFEFF]+|[\s\uFEFF]+$$", r"(\s*)\n", r"\s+?$$"] { assert regexp_shown(pattern, "", "x${long}x")? == "null" }
+    for (pattern, flags, text, want) in [
+        ("a+b", "", "aaacaab", "aab"), ("a*b", "", "aaacb", "b"), ("a{3,}b", "", "aabaaab", "aaab"), ("a{1,2}b", "", "aaab", "aab"), ("a+?c|^b", "", "baac", "b"),
+        ("^a|a+c", "", "baaac", "aaac"), ("(a+)b|a+c", "", "aaac", "aaac"), (r"(a+)b\1$$", "", "aaaba", "aba"), ("a+(?<=^a+)b", "", "caab", "null"), ("(?:a+b)+c", "", "aabac aabc", "aabc"),
+        ("\u{1F600}+x", "u", "\u{1F600}\u{1F600}y\u{1F600}x", "\u{1F600}x"), ("^a+|a+$$", "m", "baa\naac", "aa"),
+    ] { assert regexp_shown(pattern, flags, text)?.split("|")[0] == want }
+}
+
 /// Calls `/pattern/flags[name](text, more)` and shows arrays as their parts with `|` between them.
 priv fn regexp_do(mut p: page.Page, pattern: str, flags: str, name: str, text: str, more: [Value]) -> str fails { Throw } {
     let (source, letters) = (p.vm.new_str(pattern.clone()), p.vm.new_str(flags.clone()))
@@ -280,6 +290,30 @@ test "a match that begins with one of a few letters is found wherever that is" {
     ] {
         let vm = page.Page.new()
         assert "$script ${eval_text(mut vm, script)}" == "$script $want"
+    }
+}
+
+test "a look at many places at once finds what a look at each finds" (seed: u64) {
+    let r = std.rand.seeded(seed)
+    let small = ["a", "b", "<", "1", " ", ".", "[ab]", "[^a]", r"\d", r"\s", r"\b", "^", "$", "ab", "<b", "1a<", "é", "[é-ü]", "(?!b)", "(?=a)", "(?<=a)", "(?<!b)", "[]", r"(a)\1", "(?:)"]
+    let parts: Vec<str> = [part.clone() for part in small]
+    // Larger ones are made of smaller ones, the last is the largest.
+    for _ in 0..r.below(12) {
+        let (x, y, z) = (parts[r.below(parts.len())].clone(), parts[r.below(parts.len())].clone(), small[r.below(small.len())].clone())
+        let end = ["*", "+", "?", "{2}", "{1,3}", "{0,2}?", "+?", "*?"][r.below(8)]
+        parts.push(match r.below(5) { 0 => "(?:$x|$y)", 1 => "($x)$y", 2 => "(?:$z)$end$y", 3 => "(?:$x|$y|<1|b ${small[r.below(small.len())]})", _ => "$x$y" })
+    }
+    let pattern = parts[parts.len() - 1]
+    // Loops behind loops take too long.
+    if pattern.len() > 300 || [i for i in 0..pattern.len() if pattern.byte(i) == 42 || pattern.byte(i) == 43].len() > 2 { return }
+    for _ in 0..8 {
+        let text = ""
+        let plain = r.below(3) == 0
+        for _ in 0..r.below(90) { text.push(if plain && r.below(8) != 0 { "x" } else { ["a", "b", "<", "1", " ", "A", "B", "x", "-"][r.below(9)] }) }
+        for flags in ["", "i", "m", "u"] {
+            // This compares the two itself.
+            let _ = regexp_shown(pattern, flags, text) catch { _ => { break } }
+        }
     }
 }
 

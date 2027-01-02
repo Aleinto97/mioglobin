@@ -25,6 +25,8 @@ pub struct Font {
     priv variants: u64
     /// `cmap` belongs to a symbol font, which has its characters at U+F000.
     priv symbols: bool
+    /// The glyphs of the first 128 characters, which nearly all text asks for.
+    priv plain: Vec<u16> = []
     priv colors: Colors = .None
     /// It has small capitals.
     /// What `Query.caps` can say that it has letters for.
@@ -219,8 +221,9 @@ fn Font.read_with(move data: Vec<u8>, index: u32, has_chars: bool, move letters:
     let colors = colors_of(data, tables)
     if table.is_empty() && span(data, tables, GLYF).is_empty() && span(data, tables, HVGL).is_empty() && colors == .None && letters.short.is_empty() { fail BadFont { message: "no outlines that we can read" } }
     let cff: Option<Cff> = if table.is_empty() { .None } else { .Some(read_cff(table, letters.start_of(CFF).is_some())?) }
+    let plain: Vec<u16> = if chars == 0 { [] } else { [std.num.min(find_char(span(data, tables, CMAP), chars, symbols, c), 0xFFFF).to_u16() for c in 0..128u32] }
     Font {
-        index, weight, italic, tables, colors, letters: move letters, units: units.to_f32(), glyphs: glyphs.to_u32(),
+        index, weight, italic, tables, colors, letters: move letters, plain: move plain, units: units.to_f32(), glyphs: glyphs.to_u32(),
         advances: std.num.min(u16_at(span(data, tables, HHEA), 34), glyphs), chars, symbols, caps: caps_in(span(data, tables, GSUB)),
         variants: variant_chars(span(data, tables, CMAP)), long_loca: u16_at(head, 50) != 0, cff: move cff, classes: [], plans: [], strokes: [],
         custom: custom_of(family_name(span(data, tables, NAME)), has_table(data, starts[index], "STAT")), data: move data,
@@ -608,10 +611,13 @@ pub fn full_names(data: [u8], index: u32) -> Vec<str> {
 }
 
 /// Whether the font at `index` in a file has a glyph for `c`.
-pub fn covers(data: [u8], index: u32, c: u32) -> bool {
+fn covers(data: [u8], index: u32, c: u32) -> bool { chars_around(data, index, c).contains(c) }
+
+/// The characters that it has a glyph for, of the 128 that `c` is one of.
+pub fn chars_around(data: [u8], index: u32, c: u32) -> Vec<u32> {
     let starts = font_starts(data) catch { BadFont { .. } => [] }
-    if index >= starts.len() { return false }
+    if index >= starts.len() { return [] }
     let cmap = span(data, find_tables(data, starts[index]), CMAP)
-    let (chars, symbols) = best_chars(cmap)
-    find_char(cmap, chars, symbols, c) != 0
+    let ((chars, symbols), first) = (best_chars(cmap), c - c % 128)
+    [first | k for k in 0..128u32 if find_char(cmap, chars, symbols, first | k) != 0]
 }
