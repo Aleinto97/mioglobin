@@ -1141,12 +1141,12 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
 
         // --- Iteration
         .Step => {
-            // The next element of an array: those who go through one have nothing in the register behind it.
-            let (out, end) = (m.out(), m.a.label())
+            // The next element of an array: those who go through one have nothing in the register behind it. Blood knows the others.
+            let (out, end, other) = (m.out(), m.a.label(), m.a.label())
             m.a.load(9, REGS, w.b.to_u32() * 8 + 8)
             m.a.add_n(8, YES, 1)
             m.a.cmp(9, 8)
-            m.a.b_if(.NotEqual, out)
+            m.a.b_if(.NotEqual, other)
             m.get(9, w.b)
             m.object()
             m.elements(out)
@@ -1167,6 +1167,8 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.put(9, w.a)
             m.put(9, w.b)
             m.go_to(more.high())
+            m.a.place(other)
+            m.help(OFTEN)
         }
 
         .Names => {

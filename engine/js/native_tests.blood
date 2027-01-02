@@ -755,6 +755,39 @@ test "what is assigned to an empty object comes to the same the first time and a
     assert eval_all(mut p, script) == "0 0"
 }
 
+test "whoever goes through Maps, Sets and lists sees the same in machine code, whatever changes on the way" {
+    let script = """
+        (() => {
+            const out = [], all = x => { const l = []; for (const v of x) l.push(typeof v === 'object' && v ? '[' + v.join(':') + ']' : String(v)); return l.join() }
+            const some = (x, n) => { const l = []; for (const v of x) { l.push(String(v)); if (l.length === n) break } return l.join() }
+            const pair = x => { const [a, b] = x; return a + '/' + b }, sums = x => { let s = 0; for (const [k, v] of x) s += k.length + v; return s }, grows = (x, f) => { let n = 0; for (const v of x) { n++; f(x, v, n); if (n > 20) break } return n }
+            const make = i => [new Set([1, 2, i]), new Map([['a', 1], ['b', i]]), [1, , i], [1, i].entries(), [3, i].keys(), ['x', i].values(), new Map([['q', i]]).keys(), new Map([['q', i]]).values(), new Set(), new Map(), 'a\\ud83d\\ude00b', new Uint8Array([7, i]), (function* () { yield 1; yield i })(), { *[Symbol.iterator]() { yield i } }, new Set([i, {}, i]).entries()]
+            for (let i = 0; i < 50; i++) for (const x of make(i)) { try { out.push(all(x)) } catch (e) { out.push(e.name) } }
+            for (let i = 0; i < 40; i++) { for (const x of make(i)) out.push(some(x, 1 + i % 3), all(x)); for (const x of make(i)) out.push(pair(x)) }
+            for (let i = 0; i < 40; i++) { const m = new Map([['one', i], ['two', 2]]); out.push(sums(m), sums(Object.entries({ three: i })), sums([['four', i]])) }
+            for (let i = 0; i < 40; i++) {
+                out.push(grows(new Set([1, 2, 3]), (s, v, n) => { if (n < 8) s.add(v + 10) }), grows(new Set([1, 2, 3, 4]), (s, v) => { s.delete(v); s.delete(v + 1) }), grows(new Map([[1, 1], [2, 2]]), (m, [k]) => { m.delete(k); if (k < 9) m.set(k + 2, k) }),
+                    grows([1, 2, 3].values(), () => 0), grows([1, 2, 3], (l, v, n) => { if (n < 5) l.push(n) }), grows([1, 2, 3, 4], l => { l.length = 2 }), grows(new Set([1, 2, 3]), s => s.clear()))
+                const l = [1, 2, 3], it = l.entries(); out.push(grows(it, (x, v, n) => { if (n === 1) l.push(4); if (n === 3) l.length = 0 }), all(it), JSON.stringify(it.next()))
+            }
+            // Somebody puts another `next` in the way, and takes it away again.
+            const proto = Object.getPrototypeOf(new Set().values()), next = proto.next
+            for (let i = 0; i < 30; i++) { if (i === 10) proto.next = function () { const r = next.call(this); return r.done ? r : { value: -r.value, done: false } }; if (i === 20) proto.next = next; out.push(all(new Set([1, i]))) }
+            const own = Object.assign(new Set([5]).values(), { next: () => ({ done: true }) }); for (let i = 0; i < 20; i++) out.push(all(own) + all({ [Symbol.iterator]: () => own }))
+            return out.join('|')
+        })()
+        """
+    for warm in [0u16, 5, 40] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split("|"), eval_all(mut quick, script).split("|"))
+        assert want.len() == got.len() && want.len() > 2000
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "numbers do the same in machine code with whatever takes the place of one, before and after it came" {
     let script = """
         (() => {
