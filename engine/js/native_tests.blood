@@ -212,6 +212,34 @@ test "builtins do the same in the middle of machine code that got to know them, 
     }
 }
 
+test "arrays are made in machine code as everywhere else, however many there are" {
+    let script = """
+        (() => {
+            const out = [], show = l => l.length + Object.keys(l).join('') + l.map(String).join(';') + Array.isArray(l) + (Object.getPrototypeOf(l) === Array.prototype) + Object.isExtensible(l)
+            const pair = (a, b) => [a, b], none = () => [], one = a => [a], holes = a => [a, , a], nine = a => [a, a + 1, a, a, a, a, a, a, [a]], sixteen = a => [a, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 'end'], more = a => [a, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+            const inside = a => { const [x, y] = [a, a * 2], l = [[x], [y, [x]]]; l.push(x); l[0].push(y); l[1][2] = l.length; return l }, grows = a => { const l = [a]; for (let i = 0; i < 20; i++) l.push(i); l[21] = a; return l }, state = a => { const s = pair(a, v => v + a); return [s[1](s[0]), s.length] }
+            const fs = [pair, none, one, holes, nine, sixteen, more, inside, grows, state], kept = []
+            for (let round = 0; round < 90; round++) for (const f of fs) { const l = f(round % 7 ? round : 't' + round, round / 2); if (round % 10 === 0) kept.push(l); if (round % 30 === 5) out.push(show(l)) }
+            // So many that the collector gives back what they had, and others get it.
+            let sum = 0; for (let i = 0; i < 30000; i++) { const l = [i, i + 1, i % 3 ? i : 'x'], k = [l, l.length, 3, 4, 5]; sum += k[0][1] + k[1]; if (i % 5000 === 0) kept.push(k, l) }
+            for (const l of kept) out.push(show(l))
+            const frozen = Object.freeze([1, 2]), other = (() => { const l = [1, 2]; l.x = 3; l.length = 1; return l.x + show(l) })()
+            Object.defineProperty(Array.prototype, 2, { configurable: true, set() { out.push('setter') }, get() { return 'up' } }); for (let i = 0; i < 40; i++) { const l = [i, 1]; if (i > 37) out.push(l[2], show(l)); const m = [i, 1, 2]; if (i > 37) out.push(show(m)) } delete Array.prototype[2]
+            out.push(sum, other, show(frozen), (() => { try { 'use strict'; frozen.push(1) } catch (e) { return e.name } })())
+            return out.join()
+        })()
+        """
+    for warm in [0u16, 5, 40] {
+        let (quick, slow) = (page.Page.new(), page.Page.new())
+        jit.open_mimic(mut quick)
+        quick.vm.exec.machine.hot = 2
+        quick.vm.exec.machine.warm = warm
+        let (want, got) = (eval_all(mut slow, script).split(","), eval_all(mut quick, script).split(","))
+        assert want.len() == got.len() && want.len() > 100 && (warm == 0 || quick.vm.exec.machine.keen_made > 5)
+        for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
+    }
+}
+
 test "what functions have and lack is the same in machine code, before and after somebody asked for their own properties" {
     let script = """
         (() => {

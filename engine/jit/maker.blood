@@ -41,7 +41,7 @@ priv struct Exit { at: Label, pc: u32, size: u32, who: u32, first: bool, inner: 
 /// Asks one of the shared pieces from `at` on, and goes on at `back`, or at `out` if that doesn't know. `with` and `also`: in which register it gets which one of the script, if any, and `number` in which
 /// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another.
 @derive(Copy)
-priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, fraction: u32 = 0, back: Label, out: Label }
+priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, what: Option<(u32, u32)> = .None, fraction: u32 = 0, back: Label, out: Label }
 
 fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.a.clear()
@@ -96,6 +96,7 @@ fn Maker.finish_pieces(mut m: Maker, of: Machine) {
         m.a.place(s.at)
         for w in [s.with, s.also] { if w is .Some((to, r)) { m.a.load(to, REGS, r.to_u32() * 8) } }
         if s.number is .Some((to, n)) { m.a.set(to, n.to_bits()) }
+        if s.what is .Some((to, n)) { m.a.set(to, n.to_u64()) }
         m.a.ask(s.asks)
         m.a.b_if(.NotEqual, s.out)
         if s.fraction != 0 { m.a.mov_f(s.fraction, 0) }

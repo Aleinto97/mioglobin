@@ -43,7 +43,9 @@ const UNIT: u32 = 32
 const PUSH: u32 = 33
 /// `a + b` for two texts.
 const JOIN: u32 = 34
-const STUBS: u64 = 35
+/// There are lists with room for new arrays again, of the size in 16.
+const ROOMS: u32 = 35
+const STUBS: u64 = 36
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -158,7 +160,7 @@ priv const ROOM: u32 = 448
 
 pub fn door_code() -> DoorCode {
     let a = Asm {}
-    let (room, address, starts) = (a.label(), a.label(), [0u32; 18])
+    let (room, address, starts) = (a.label(), a.label(), [0u32; 19])
     a.place(room)
     // `enter`: a list comes with its length behind it, and then the place where that begins.
     a.address(8, room)
@@ -361,6 +363,9 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     append(mut a, lay)
     a.place(labels[MAKE])
     make(mut a, lay)
+    a.place(labels[ROOMS])
+    a.with_all_kept(x, STOCKS, { mut a => a.add32_n(2, 16, ROOMS_FROM.to_u32()) })
+    a.ret()
     a.place(labels[GROW])
     a.with_all_kept(x, GROWS, { mut a => { a.mov32(2, 9); a.or(2, 2, 10, 32) } })
     a.ret()

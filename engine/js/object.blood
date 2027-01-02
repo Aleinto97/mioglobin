@@ -213,6 +213,8 @@ fn Vm.stock_cells(mut vm: Vm) {
 pub fn Vm.stock_for_machine(mut vm: Vm) {
     if vm.free_objs.is_empty() { vm.stock_cells() }
     for class in 1..5u8 { if vm.free_slots.len() <= class || vm.free_slots[class].is_empty() { vm.stock_slots(class) } }
+    // `jit` looks at two of them.
+    for size in 0..vm.spare.len { if vm.spare[size].len() < 2 { vm.stock_rooms(size) } }
 }
 
 /// `{}`

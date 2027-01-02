@@ -34,6 +34,9 @@ priv const IN_ADDED: u64 = 28
 priv const IN_FREE_STRS: u64 = 29
 priv const IN_USED_STRS: u64 = 30
 priv const IN_MADE_STRS: u64 = 31
+/// The lists in `Vm.spare`, and the elements of the one that was taken from there last.
+priv const IN_SPARE: u64 = 32
+priv const IN_TAKEN: u64 = 33
 /// Where a call comes back to that began it all.
 priv const AT_END: u64 = 18
 
@@ -44,7 +47,7 @@ priv const MIMICKED: Layout = Layout {
     text: 48, text_len: 32, text_key: 36, letters: 8, ascii: 1, wide: 2, rope: 3, part: 4, text_hash: 40, form: 56, proto: 24, names: 28, near: 1, each: 2, construct: 3, heat: 58, room: 56, converts: true,
     of_vm: InVm {
         objs: 0, slots: 8, strs: 16, shapes: 24, lookups: 32, kept: 40, stack: 48, frames: 56, words: 64, codes: 72, sites: 80, pc: 96, base: 100, top: 104, epoch: 108, depth: 112, fuel: 120,
-        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 352, free_strs: 336, used_strs: 360, code_len: 312, itself: 0x5008,
+        debt: 128, limit: 136, globals: 144, realm: 152, places: 160, buffers: 176, bare_proto: 184, bare_epoch: 188, silent_proto: 192, silent_epoch: 196, new_target: 200, left: 208, leaving: 216, free_objs: 224, free_slots: 240, used_objs: 256, waits: 264, ahead: 272, made: 280, added: 352, free_strs: 336, used_strs: 360, spare: 368, code_len: 312, itself: 0x5008,
     },
 }
 
@@ -80,6 +83,9 @@ priv struct Chip {
     /// Whose elements or bytes the last addresses of some are.
     items: [u32; 64] = [0; 64]
     lent: u64 = 0
+    /// What `IN_TAKEN` is about: the list, and then the cell that got it.
+    taken: Option<Vec<js.Value>> = .None
+    taker: u32 = 0
 }
 
 /// Something is wrong with the machine code.
@@ -553,6 +559,13 @@ priv fn Chip.load(mut c: Chip, p: page.Page, at: u64, size: u64) -> u64 {
             let all: view Vec<u32> = p.vm.free_slots[at >> 40 & 0xFF]
             all[only(place_in(at & 0xFF_FFFF_FFFF, size, all.len() * 4), size, 4, at)].to_u64()
         }
+        IN_SPARE => {
+            let all: view Vec<Vec<js.Value>> = p.vm.spare[at >> 40 & 0xFF]
+            let i = only(place_in(at & 0xFF_FFFF_FFFF, size, all.len() * 24), size, 8, at)
+            // Only the last one goes.
+            if i / 3 + 1 != all.len() || !all[i / 3].is_empty() { return nothing_there(at) }
+            match i % 3 { 0 => IN_TAKEN << 48, 2 => all[i / 3].cap(), _ => nothing_there(at) }
+        }
         IN_USED => p.vm.used_objs.words[only(place_in(at, size, p.vm.used_objs.words.len() * 8), size, 8, at)]
         IN_ROOM => x.machine.room[only(place_in(at, size, x.machine.room.len() * 4), size, 4, at)].to_u64()
         IN_LEFT => x.machine.is_left(only(place_in(at, size, x.machine.left.len() * 8), size, 1, at).to_u32()).to_u64()
@@ -605,6 +618,8 @@ priv fn load_vm(vm: js.Vm, at: u64, size: u64) -> u64 {
         (336, 8) => IN_FREE_STRS << 48
         (344, 8) => vm.free_strs.len()
         (360, 8) => IN_USED_STRS << 48
+        (368, 8) | (392, 8) | (416, 8) => IN_SPARE << 48 | (i - 368) / 24 << 40
+        (376, 8) | (400, 8) | (424, 8) => vm.spare[(i - 376) / 24].len()
         (288, 8) => vm.fresh.made[0].len()
         (296, 8) => vm.fresh.made[0].cap()
         (88, 8) => vm.exec.sites.len()
@@ -635,6 +650,12 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
             (216, 4) => { p.vm.exec.machine.leaving = v.to_u32() }
             (232, 8) if v + 1 == p.vm.free_objs.len() => p.vm.free_objs.truncate(v)
             (344, 8) if v + 1 == p.vm.free_strs.len() => p.vm.free_strs.truncate(v)
+            (376, 8) | (400, 8) | (424, 8) => {
+                let k = ((at & 0xFFFF_FFFF_FFFF) - MIMICKED.of_vm.itself.to_u64() - 376) / 24
+                if v + 1 != p.vm.spare[k].len() { wrong("it changes how many lists there are:", v) }
+                c.taken = p.vm.spare[k].try_pop()
+                c.taker = 0
+            }
             (312, 8) => { if v != p.vm.fresh.made[1].len() { wrong("it changes how many new texts there are:", v) } }
             // The number of the cell is there already.
             (288, 8) => { if v != p.vm.fresh.made[0].len() { wrong("it changes how many new cells there are:", v) } }
@@ -654,7 +675,7 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
                 // Of a new one. What else its kind has comes behind this.
                 (24, 1) => {
                     if !(p.vm.objs[i / 64].kind is .Free) { wrong("it changes the kind of", at) }
-                    p.vm.objs[i / 64].kind = match v & 0xFF { 40 => .Plain, 5 => .Function(js.Func { code: 0, scope: js.NO_OBJECT, home: js.NO_OBJECT }), 24 => .Scope { parent: js.NO_OBJECT, names: 0 }, _ => .Free }
+                    p.vm.objs[i / 64].kind = match v & 0xFF { 40 => .Plain, 2 => .Array, 5 => .Function(js.Func { code: 0, scope: js.NO_OBJECT, home: js.NO_OBJECT }), 24 => .Scope { parent: js.NO_OBJECT, names: 0 }, _ => .Free }
                 }
                 (28, 4) | (32, 4) | (36, 4) => {
                     let n = v.to_u32()
@@ -667,6 +688,15 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
                         _ => .Free
                     }
                 }
+                // An array that is new gets its list.
+                (0, 8) => match move std.mem.replace(mut c.taken, .None) {
+                    .Some(list) if v == IN_TAKEN << 48 && p.vm.objs[i / 64].items.cap() == 0 => {
+                        p.vm.objs[i / 64].items = move list
+                        c.taker = (i / 64).to_u32()
+                    }
+                    _ => wrong("it writes to", at)
+                }
+                (16, 8) => { if v != p.vm.objs[i / 64].items.cap() { wrong("it changes how much room there is:", v) } }
                 // A new element is there already: see below.
                 (8, 8) => { if v != p.vm.objs[i / 64].items.len() { wrong("it changes how many elements there are:", v) } }
                 _ => wrong("it writes to", at)
@@ -677,6 +707,11 @@ priv fn Chip.store(mut c: Chip, mut p: page.Page, at: u64, size: u64, v: u64) {
             let k = only(i, size, 8, at)
             // The first place that is free takes another one, if there is room.
             if k == p.vm.objs[o].items.len() && k < p.vm.objs[o].items.cap() { p.vm.objs[o].items.push(js.Value { bits: v }) } else { p.vm.objs[o].items[k] = js.Value { bits: v } }
+        }
+        IN_TAKEN => {
+            let k = only(place_in(at, size, std.u64.MAX), size, 8, at)
+            if c.taker == 0 || k != p.vm.objs[c.taker].items.len() || k >= p.vm.objs[c.taker].items.cap() { wrong("it writes to", at) }
+            p.vm.objs[c.taker].items.push(js.Value { bits: v })
         }
         // A new text, which says of which two it is. What it is at all comes first.
         IN_STRS => {
