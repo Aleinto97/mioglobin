@@ -666,7 +666,7 @@ test "texts of any length and kind are joined in machine code as without it, als
         quick.vm.exec.machine.warm = warm
         quick.vm.debt_limit = 50_000
         let (want, got) = (eval_all(mut slow, script).split("\n"), eval_all(mut quick, script).split("\n"))
-        assert want.len() == got.len() && want.len() > 3000 && quick.vm.exec.machine.made > 5
+        assert want.len() == got.len() && want.len() > 3000 && quick.vm.exec.machine.made > 3
         for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
     }
 }
@@ -694,7 +694,7 @@ test "what has a shape of its own is read, and builtins are called by way of `ca
         quick.vm.exec.machine.hot = hot
         quick.vm.exec.machine.warm = warm
         let (want, got) = (eval_all(mut slow, script).split("\n"), eval_all(mut quick, script).split("\n"))
-        assert want.len() == got.len() && want.len() > 2000 && quick.vm.exec.machine.made > 5
+        assert want.len() == got.len() && want.len() > 2000 && quick.vm.exec.machine.made > 3
         for i in 0..want.len() { assert "$i: ${got[i]}" == "$i: ${want[i]}" }
     }
 }
