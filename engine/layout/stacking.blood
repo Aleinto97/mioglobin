@@ -1097,6 +1097,15 @@ pub fn Stack.new(t: Tree, d: dom.Dom, c: css.Css, move stage: Stage, seen: Area,
     s
 }
 
+/// The same with steps that somebody made before, for this part of the view or a larger one. Nothing has changed since.
+fn Stack.again(t: Tree, d: dom.Dom, c: css.Css, move stage: Stage, seen: Area, move steps: Vec<Step>) -> Stack {
+    let s = Stack.on(t, d, c, move stage)
+    s.panes[0].seen = seen
+    s.look(c, 1)
+    s.steps = move steps
+    s
+}
+
 /// Works out what is seen through the panes from `first` on, once that is known for those before.
 fn Stack.look(mut s: Stack, c: css.Css, first: u32) {
     let seen = s.panes[first - 1].seen
@@ -1980,8 +1989,8 @@ pub struct Blurred { pub area: Area, pub under: Vec<dom.NodeId> }
 
 /// All of those in view, and the parts for all boxes with a filter that makes a pixel of more than one, out of what they show or of what is
 /// below them. Only what shows of them: many pages have something over all of the view in which there is nothing to see. The last are parts, too, but as
-/// long as nothing in them changes, each piece of them can be painted by itself.
-pub fn Tree.loose_parts(mut t: Tree, d: dom.Dom, c: css.Css) -> (Vec<Loose>, Vec<Blurred>, Vec<Area>) {
+/// long as nothing in them changes, each piece of them can be painted by itself. `keeps`: `showing` is next, and may look at the same steps.
+pub fn Tree.loose_parts(mut t: Tree, d: dom.Dom, c: css.Css, keeps: bool = false) -> (Vec<Loose>, Vec<Blurred>, Vec<Area>) {
     let g = t.take_stage(d, c)
     if g.loose.is_empty() && c.filters.len() <= 1 {
         t.stage = .Some(move g)
@@ -1998,7 +2007,9 @@ pub fn Tree.loose_parts(mut t: Tree, d: dom.Dom, c: css.Css) -> (Vec<Loose>, Vec
         // A `<filter>` may leave out what is far from the piece.
         if x.does == .Open && !c.filters[own.filter].any({ f => f is .Url(_) }) && !loose.any({ o => t.is_within(o.b, x.b) }) { soft.push(x.b) } else { blurred.push((x.b, s.films_after(i))) }
     }
+    let steps = std.mem.take(mut s.steps)
     let after = s.leave_stage(scroll)
+    if keeps { t.told = .Some(move steps) }
     let out = (loose, [Blurred { area: after.source(t, c, b), under: under.clone() } for (b, under) in blurred], [after.source(t, c, b) for b in soft])
     t.stage = .Some(move after)
     out

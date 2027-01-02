@@ -1229,3 +1229,22 @@ test "on sharp screens the arrow of a menu is as thin as on others, and the line
     assert dark_rows(out, 16, 16, 16, 9) == "##............## ###..........### .###........###. ..###......###.. ...###....###... ....###..###.... .....######..... ......####...... .......##......."
     assert dark_rows(out, 82, 21, 15, 15) == ".............#. ............### ...........##.. ..........##... .........##.... ........##..... .......##...... ......##....... .....##......#. ....##......### ...##......##.. ..##......##... .##......##.... ##......##..... ##......##....."
 }
+
+test "what shows is the same by the steps that somebody made before, for all that stays in the view, is transparent, lies in layers or is turned" {
+    for (sheet, body) in [
+        ("p { margin: 0 } .a { position: fixed; top: 20px }", "<p class=a>fixed</p><p>text</p><p style='opacity: 0'>nobody <b>sees</b> this</p><p style='opacity: .5; filter: blur(2px)'>pale</p>"),
+        (".a { position: sticky; top: 0; z-index: 2; opacity: 0 }", "<div class=a>gone <i style='position: fixed'>too</i></div><div style='transform: rotate(10deg)'>turned</div><div style='overflow: hidden; height: 9px; filter: contrast(2)'>cut off<br>out of it</div>"),
+        ("span { transform: translate(3px); filter: blur(1px) } div { columns: 2; width: 100px }", "<div>some words in two columns <span>and more of them</span> with others</div><p style='visibility: hidden; position: fixed'>hidden<b style='visibility: visible'>but this</b></p>"),
+    ] {
+        let (d, c, t) = sheet_page(sheet, body, css.Viewport { width: 200.0, height: 100.0, ..PAGE_VIEW })
+        let (fonts, images) = (even_fonts(), Images.new())
+        let _ = t.loose_parts(d, c)
+        assert t.told.is_none()
+        let plain = t.showing(d, c, fonts, images)
+        let _ = t.loose_parts(d, c, true)
+        assert t.told.is_some()
+        let again = t.showing(d, c, fonts, images)
+        assert t.told.is_none() && !plain.parts.is_empty() && (plain.some, plain.content, plain.parts.len()) == (again.some, again.content, again.parts.len())
+        for x in plain.parts { assert again.parts.any({ y => y == x }) }
+    }
+}

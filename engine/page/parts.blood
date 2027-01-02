@@ -262,11 +262,12 @@ fn Page.note_pictures(mut p: Page) {
 /// The parts of the picture that stay as they are when it moves to the `right` and `down` for a page that scrolled, and those that have to be
 /// painted then: `None` for all of it. If a frame scrolled, and not the page, the first is how far it moves for that.
 fn Page.parts_to_paint(mut p: Page, right: i32, down: i32) -> (Option<(i32, i32)>, Vec<paint.Area>, Option<Vec<paint.Area>>) {
+    p.tree.told = .None
     // As long as things only look different, all others that stay with the view are where they were.
     let stays = !p.screen.fresh && !p.screen.changed && (right, down) == (0, 0) && p.screen.parts.nodes.is_empty() && !p.screen.parts.boxes.any({ b => p.tree.is_apart(p.css, b) })
     let (left, top) = p.corner()
     let (loose, tints, blurred, soft) = if stays { (p.screen.parts.loose.clone(), p.screen.parts.tints.clone(), p.screen.parts.blurred.clone(), p.screen.parts.soft.clone()) } else {
-        let (all, blurs, softs) = p.tree.loose_parts(p.dom, p.css)
+        let (all, blurs, softs) = p.tree.loose_parts(p.dom, p.css, true)
         // At night a colour goes by what it is over.
         let tints = [o.tint for o in all if o.tint != 0 && !p.view.night]
         // Then each counts only with what is its own: around a cover there may be one that has nothing else.

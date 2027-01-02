@@ -16,7 +16,8 @@ pub fn Tree.showing(mut t: Tree, d: dom.Dom, c: css.Css, fonts: font.Fonts, imag
     let (width, height) = (t.boxes[PAGE.i].width, t.boxes[PAGE.i].height)
     let stage = t.take_stage(d, c)
     let scroll = stage.scroll
-    let s = Stack.new(t, d, c, move stage, Area { left: 0.0, top: 0.0, right: width, bottom: height })
+    let (view, told) = (Area { left: 0.0, top: 0.0, right: width, bottom: height }, std.mem.replace(mut t.told, .None))
+    let s = if move told is .Some(steps) { Stack.again(t, d, c, move stage, view, move steps) } else { Stack.new(t, d, c, move stage, view) }
     s.look_over(fonts, images, mut out)
     let after = s.leave_stage(scroll)
     t.stage = .Some(move after)

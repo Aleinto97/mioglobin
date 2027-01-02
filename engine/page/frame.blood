@@ -614,6 +614,7 @@ priv fn Page.tell_lines(mut p: Page) {
 
 /// Paints, and tells the browser and the loader what they should know about the new look.
 priv fn Page.finish_frame(mut p: Page) {
+    p.tree.told = .None
     p.rest_bars()
     p.order_canvases()
     for (n, parts) in web.show_canvases(mut p, p.screen.picture != .None) { p.note_pieces(n, parts) }
@@ -689,6 +690,7 @@ priv fn Page.finish_frame(mut p: Page) {
     }
     // Only after the bands are painted do we know which pictures missed this frame.
     if p.screen.showing.is_none() { p.note_showing() }
+    p.tree.told = .None
 }
 
 /// Somebody looks at the page from now on, or nobody does any more. It goes on as it is.

@@ -92,6 +92,7 @@ pub fn Tree.update(
 ) -> Option<Changes> {
     // Even a mend or a splice can give runs and boxes other numbers.
     t.flicker = Flicker {}
+    t.told = .None
     let (touched, renamed) = (std.mem.take(mut d.touched), std.mem.take(mut d.renamed))
     let is_much_longer = is_much(d.nodes.len().saturating_sub(t.of_node.len()), t.of_node.len())
     t.still = view.still || view.touch
