@@ -46,7 +46,7 @@ priv fn Vm.find_lists(mut vm: Vm, proto: Object) -> bool {
 
 /// How going through `x` goes on, when that calls only builtins which nobody could see at work: a string, a Map, a Set, or what one of
 /// their methods gave. It is `iterate_value` without calling anything, and which cell of `iters` then has the place.
-priv fn Vm.own_iteration(mut vm: Vm, x: Value) -> Option<(Iteration, u32)> {
+fn Vm.own_iteration(mut vm: Vm, x: Value) -> Option<(Iteration, u32)> {
     let from = if x.is_str() { vm.proto(.String) } else { x.obj_or_none() }
     let .Native(f) = vm.objs[vm.peek(from, WellKnown.Iterator.key()).obj_or_none().id].kind else { return .None }
     let iterator = match f.call {

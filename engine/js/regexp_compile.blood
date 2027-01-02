@@ -27,8 +27,13 @@ pub struct Program {
     pub prefix: Vec<u8>
     /// Or up to three letters of ASCII, if every match that starts with ASCII does so with one of these.
     pub firsts: Vec<u8>
+    /// What the first letters of a match can be, one table of `letter_table` for each, for a look at many places at
+    /// once. Only there when that passes over more than the two above. For texts that are ASCII throughout.
+    pub heads: Vec<[u8; 16]>
     /// A match can only start at the start of the text.
     pub anchored: bool
+    /// Every match starts with as many characters of this op as it likes, or 0: where that failed it also fails further on among the same characters.
+    pub runs: u32
 }
 
 @derive(Copy)
@@ -139,12 +144,13 @@ priv struct ProgramBuilder {
 pub fn compile_pattern(move pattern: Pattern) -> Program fails { PatternError } {
     let out = Program {
         code: [.Fail], sets: [], text: [], loops: [], hints: [], ways: [], groups: pattern.groups, registers: pattern.groups * 2,
-        names: pattern.names.clone(), unicode: pattern.unicode, begins: NO_HINT, prefix: [], firsts: [], anchored: false,
+        names: pattern.names.clone(), unicode: pattern.unicode, begins: NO_HINT, prefix: [], firsts: [], heads: [], anchored: false, runs: 0,
     }
     let root = pattern.root
     let b = ProgramBuilder { pattern: move pattern, out: move out, back: false, marks: 0, choices: [] }
     b.node(root)?
     b.push(.Done)
+    b.find_run()
     b.add_hints()
     b.out
 }
@@ -159,6 +165,26 @@ priv fn ProgramBuilder.push(mut b: ProgramBuilder, op: RegexpOp) -> u32 {
 priv fn ProgramBuilder.register(mut b: ProgramBuilder) -> u32 {
     b.out.registers += 1
     b.out.registers - 1
+}
+
+/// `Program.runs`. Of several alternatives one may begin so, when the others are for the start of the text: that is how scripts trim.
+priv fn ProgramBuilder.find_run(mut b: ProgramBuilder) {
+    // What it refers back to would be shorter further on.
+    if b.out.code.any({ x => x is .Same { .. } }) { return }
+    let (found, work): (u32, Vec<u32>) = (0, [1])
+    while work.try_pop() is .Some(i) {
+        match b.out.code[i] {
+            .Save(register) if register < b.out.groups * 2 => work.push(i + 1)
+            .Split { first, second, .. } if first > i && second > i => {
+                work.push(first)
+                work.push(second)
+            }
+            .At(.Start) => {}
+            .Many { max, .. } | .Few { max, .. } if max == NO_LIMIT && found == 0 => found = i + 1
+            _ => { return }
+        }
+    }
+    b.out.runs = found
 }
 
 /// The op for a node that matches one character, or `None` for other nodes.
@@ -389,6 +415,7 @@ priv fn ProgramBuilder.add_hints(mut b: ProgramBuilder) {
             _ => {}
         }
     }
+    b.add_heads()
     for i in 0..b.choices.len() { b.add_switch(next, i) }
     b.out.anchored = next[1].at_start
     b.out.begins = b.hint(next[1], next[1])
@@ -403,6 +430,113 @@ priv fn ProgramBuilder.add_hints(mut b: ProgramBuilder) {
     if units.all({ u => u < 128 }) { b.out.prefix = [u.to_u8() for u in units] }
     let x = next[1]
     if !x.end && x.ascii[0].popcount() + x.ascii[1].popcount() <= 3 { b.out.firsts = [c.to_u8() for c in 0..128u32 if x.ascii[c >> 6] >> (c & 63).to_u64() & 1 != 0] }
+    if b.out.prefix.len() > 1 || b.out.heads.len() == 1 && !(b.out.prefix.is_empty() && b.out.firsts.is_empty()) { b.out.heads = [] }
+}
+
+/// More letters than this aren't looked at together.
+const MOST_HEADS: u64 = 4
+/// Nor are patterns that can go on in more ways than this.
+const MOST_WAYS: u64 = 64
+
+/// Goes all ways of the program at once, a letter at a time, and writes down what each letter can be. Like `NextUnit`
+/// it may allow too much, never too little.
+priv fn ProgramBuilder.add_heads(mut b: ProgramBuilder) {
+    let heads: Vec<[u64; 2]> = []
+    // An op, and how many units it has taken already.
+    let ways: Vec<(u32, u32)> = [(1, 0)]
+    while heads.len() < MOST_HEADS && b.next_head(mut ways) is .Some(head) { heads.push(head) }
+    // What nearly every letter of a text passes only costs time.
+    while heads.len() > 0 && letter_share(heads[heads.len() - 1]) > WIDE_SHARE { heads.truncate(heads.len() - 1) }
+    let share = 1.0
+    for head in heads {
+        let own = letter_share(head)
+        if own <= WIDE_SHARE { share *= own }
+    }
+    if share < 0.125 { b.out.heads = [letter_table(head) for head in heads] }
+}
+
+/// The ASCII letters that any of `ways` takes next, and in `ways` where they lead. `None` if one of them may be done,
+/// or can't be followed.
+priv fn ProgramBuilder.next_head(b: ProgramBuilder, mut ways: Vec<(u32, u32)>) -> Option<[u64; 2]> {
+    let head: [u64; 2] = [0, 0]
+    let later: Vec<(u32, u32)> = []
+    let i: u64 = 0
+    while i < ways.len() {
+        if ways.len() > MOST_WAYS { return .None }
+        let (at, taken) = ways[i]
+        i += 1
+        let to: [(u32, u32); 2] = [(at + 1, 0), (at + 1, 0)]
+        match b.out.code[at] {
+            .Fail => { continue }
+            .Done | .Back | .Same { .. } | .Switch(_) | .LookDone(_) | .LookFound(_) => { return .None }
+            .Jump(there) => { to = [(there, 0), (there, 0)] }
+            .Split { first, second, .. } => { to = [(first, 0), (second, 0)] }
+            .Save(_) | .Clear { .. } | .Moved(_) | .At(_) => {}
+            .Zero(_) => if b.out.code[at + 1] is .Loop(id) && b.out.loops[id].min > 0 { to = [(at + 2, 0), (at + 2, 0)] }
+            .Loop(id) => { to[1] = (b.out.loops[id].exit, 0) }
+            .Again(id) => { to = [(b.out.loops[id].head, 0), (b.out.loops[id].head, 0)] }
+            // What may not follow is left out of account.
+            .Look { other, .. } => {
+                if other == 0 { return .None }
+                to = [(other, 0), (other, 0)]
+            }
+            .Many { min, max, .. } | .Few { min, max, .. } => {
+                if taken < max {
+                    let own = b.letters(at + 1, 0)
+                    head = [head[0] | own[0], head[1] | own[1]]
+                    if own != [0, 0] { later.push((at, taken + 1)) }
+                }
+                if taken < min { continue }
+                to = [(at + 2, 0), (at + 2, 0)]
+            }
+            .Text { len, .. } => {
+                let own = b.letters(at, taken)
+                head = [head[0] | own[0], head[1] | own[1]]
+                if own != [0, 0] { later.push(if taken + 1 < len { (at, taken + 1) } else { (at + 1, 0) }) }
+                continue
+            }
+            .Unit(_) | .Either(_, _) | .Set(_) | .Dot | .Any => {
+                let own = b.letters(at, 0)
+                head = [head[0] | own[0], head[1] | own[1]]
+                if own != [0, 0] { later.push((at + 1, 0)) }
+                continue
+            }
+        }
+        for way in to { if !ways.contains(way) { ways.push(way) } }
+    }
+    ways.clear()
+    for way in later { if !ways.contains(way) { ways.push(way) } }
+    .Some(head)
+}
+
+/// The ASCII letters that the op at `at` takes when it has taken `taken`.
+priv fn ProgramBuilder.letters(b: ProgramBuilder, at: u32, taken: u32) -> [u64; 2] {
+    match b.out.code[at] {
+        .Unit(c) => NextUnit.of(c).ascii
+        .Either(x, y) => NextUnit.of(x).or(NextUnit.of(y)).ascii
+        .Set(i) => b.out.sets[i].ascii
+        .Dot => [0xFFFF_FFFF_FFFF_DBFF, 0xFFFF_FFFF_FFFF_FFFF]
+        .Text { from, .. } => NextUnit.of(b.out.text[from + taken].to_u32()).ascii
+        _ => ALL_ASCII
+    }
+}
+
+/// Above this, a letter says nothing.
+const WIDE_SHARE: f64 = 0.3
+
+/// About which share of a text these letters are: small letters and spaces are four times as frequent as others.
+priv fn letter_share(head: [u64; 2]) -> f64 {
+    let frequent = (head[0] & 1 << 32).popcount() + (head[1] & 0x07FF_FFFE_0000_0000).popcount()
+    (head[0].popcount() + head[1].popcount() + 3 * frequent).to_f64() / 209.0
+}
+
+/// For the lower half of a letter, which upper halves are in the set: a bit for each.
+priv fn letter_table(head: [u64; 2]) -> [u8; 16] {
+    let table: [u8; 16] = [0; 16]
+    for c in 0..128u32 {
+        if head[c >> 6] >> (c & 63).to_u64() & 1 != 0 { table[c & 15] |= 1u8 << (c >> 4).to_u8() }
+    }
+    table
 }
 
 /// Lets the next unit pick from the alternatives of a choice, instead of trying them one by one.

@@ -406,7 +406,8 @@ pub fn Vm.look_at_all(mut vm: Vm) { if vm.live_limit != 0 { vm.live_limit = 1 } 
 
 priv fn collect_from(mut p: page.Page, whole: bool) {
     while p.vm.give_back_some() {}
-    let roams = stay(mut p)
+    // No page has to be at work for most of this: to change their places takes longer.
+    let roams = std.mem.replace(mut p.vm.exec.roams, false)
     let waits = p.vm.exec.nesting > 0
     // Nor does anybody need the texts in there any more, most likely.
     if whole { p.vm.exec.answers = Answers {} }
@@ -433,13 +434,12 @@ priv fn collect_from(mut p: page.Page, whole: bool) {
         for i in 0..n {
             let r = i.to_u8()
             if p.vm.realms[i].free || !waits && !m.reached[i] && !page.is_held(p, r) { continue }
-            if r != p.vm.realm { turn(mut p, r) }
             if !kept[i] {
-                mark_realm(p.vm, mut m)
-                web.trace(p, mut m)
+                mark_realm(p.vm, r, mut m)
+                web.trace(p.vm, p.of_realm(r), mut m)
                 kept[i] = true
                 more = true
-            } else if web.trace_detached(p, mut trees[i], mut m) { more = true }
+            } else if web.trace_detached(p.vm, p.of_realm(r), mut trees[i], mut m) { more = true }
         }
     }
     for s in m.parts {
@@ -467,12 +467,15 @@ priv fn collect_from(mut p: page.Page, whole: bool) {
             page.drop_realm(mut p, r)
             continue
         }
-        if r != p.vm.realm { turn(mut p, r) }
-        web.free_machines(mut p)
-        // Such a builtin may have nodes in its hands too.
+        if r == home || whole || !web.has_nothing_to_free(p.of_realm(r)) {
+            if r != p.vm.realm { turn(mut p, r) } else { settle(mut p) }
+            web.free_machines(mut p)
+            // Such a builtin may have nodes in its hands too.
+            if !waits { web.free_nodes(mut p) }
+        }
         if waits { continue }
-        web.free_nodes(mut p)
-        p.vm.node_bytes += (p.dom.nodes.len() - p.dom.free.len()) * dom.NODE_SIZE
+        let nodes = p.of_realm(r).dom.nodes.len() - p.of_realm(r).dom.free_count()
+        p.vm.node_bytes += nodes * dom.NODE_SIZE
     }
     web.free_modules(mut p)
     if p.vm.realm != home { turn(mut p, home) }
@@ -561,19 +564,14 @@ pub fn look_ahead(mut p: page.Page, is_time: bool) -> bool {
         return true
     }
     if !is_time { return false }
-    let roams = stay(mut p)
-    let home = p.vm.realm
     let m = Marker.new(p.vm, false)
     mark_roots(p.vm, mut m)
     for i in 0..p.vm.realms.len() {
         let r = i.to_u8()
         if p.vm.realms[i].free || !page.is_held(p, r) { continue }
-        if r != p.vm.realm { turn(mut p, r) }
-        mark_realm(p.vm, mut m)
-        web.trace(p, mut m)
+        mark_realm(p.vm, r, mut m)
+        web.trace(p.vm, p.of_realm(r), mut m)
     }
-    if p.vm.realm != home { turn(mut p, home) }
-    p.vm.exec.roams = roams
     p.vm.ahead.push(move m)
     true
 }
@@ -648,23 +646,33 @@ priv fn read_names(vm: Vm, mut m: Marker, with_names: bool) {
     }
 }
 
-priv fn mark_realm(vm: Vm, mut m: Marker) {
-    m.object(vm.global)
-    for o in vm.protos { m.object(o) }
-    for o in vm.ctors { m.object(o) }
-    for (o, _) in vm.rejections { m.object(o) }
-    vm.exec.lexical.for_each { _, found => m.object(found.0) }
-    m.values([vm.exec.from_sync, vm.exec.using, vm.exec.run_modules])
-    vm.exec.waiting.trace(mut m)
-    // Or a page could get the number of a function it replaced for one of its own.
-    for (_, f) in vm.regexp.methods { m.value(f) }
+priv fn mark_realm(vm: Vm, realm: u8, mut m: Marker) {
+    // What a realm at work has for itself isn't in its place: `Vm.exchange`.
+    if realm == vm.realm {
+        mark_own(vm.global, vm.protos, vm.ctors, vm.rejections, vm.exec.lexical, [vm.exec.from_sync, vm.exec.using, vm.exec.run_modules], vm.exec.waiting, vm.regexp.methods, mut m)
+    } else {
+        let x: view Realm = vm.realms[realm]
+        mark_own(x.global, x.protos, x.ctors, x.rejections, x.lexical, [x.from_sync, x.using, x.run_modules], x.waiting, x.regexp_methods, mut m)
+    }
     for i in 0..vm.modules.len() {
-        if vm.modules[i].realm != vm.realm { continue }
+        if vm.modules[i].realm != realm { continue }
         vm.modules[i].trace(mut m)
         let first = vm.modules[i].first_import.to_u64()
         for (cell, _) in vm.exec.imports[first..first + vm.modules[i].imports.len()] { m.object(cell) }
         m.uses(vm, vm.modules[i].code)
     }
+}
+
+priv fn mark_own(global: Object, protos: Vec<Object>, ctors: Vec<Object>, rejections: Vec<(Object, u32)>, lexical: Map<u32, (Object, ScopeName)>, values: [Value], waiting: Waiting, methods: Vec<(Key, Value)>, mut m: Marker) {
+    m.object(global)
+    for o in protos { m.object(o) }
+    for o in ctors { m.object(o) }
+    for (o, _) in rejections { m.object(o) }
+    lexical.for_each { _, found => m.object(found.0) }
+    m.values(values)
+    waiting.trace(mut m)
+    // Or a page could get the number of a function it replaced for one of its own.
+    for (_, f) in methods { m.value(f) }
 }
 
 /// What all realms share.
@@ -944,6 +952,7 @@ priv fn sweep_shapes(mut vm: Vm, seen: Bits) {
     for s in mut vm.recent_roots { s = 0 }
     for x in mut vm.recent_steps { x.0 = 0 }
     for x in mut vm.added { x.key = NO_KEY }
+    for x in mut vm.twins { x.next = 0 }
     let dead = vm.root_shapes.entries()
     for (proto, s) in dead { if !seen.has(s) { let _ = vm.root_shapes.remove(proto) } }
     for i in 1..vm.shapes.len() {

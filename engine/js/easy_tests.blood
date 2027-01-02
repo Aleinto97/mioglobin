@@ -1,0 +1,83 @@
+namespace js
+
+test "what counts as a number without a script gives what the standard says, and texts and objects aren't taken for it" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const all = [undefined, null, true, false, 0, -0, 1, 2.5, -3, NaN, Infinity, '', '2', 'x', {}, [], [7], new Date(5), { valueOf: () => 4 }, 9n]
+        const ops = [(a, b) => a - b, (a, b) => a * b, (a, b) => a / b, (a, b) => a < b, (a, b) => a <= b, (a, b) => a > b, (a, b) => a >= b, (a, b) => a < b ? 1 : 2, (a, b) => a <= b ? 1 : 2, (a, b) => a > b ? 1 : 2,
+            (a, b) => a >= b ? 1 : 2, a => +a, a => a - 1, a => a * 3, a => a > 0 ? 1 : 2, a => a < 1 ? 1 : 2, a => a >= 1 ? 1 : 2, a => a <= 0 ? 1 : 2, a => { a++; return a }]
+        // The same as the standard has it: ToPrimitive, and ToNumeric unless both are texts.
+        const prim = v => typeof v != 'object' || v === null ? v : typeof v.valueOf() != 'object' ? v.valueOf() : String(v)
+        const slow = ops.slice(0, 7).map((f, i) => (a, b) => { const x = prim(a), y = prim(b); return i > 2 && typeof x == 'string' && typeof y == 'string' ? f(x, y) : f(typeof x == 'bigint' ? x : Number(x), typeof y == 'bigint' ? y : Number(y)) })
+        const said = f => { try { const v = f(); return Object.is(v, -0) ? '-0' : typeof v + String(v) } catch (e) { return e.name } }
+        const wrong = []
+        for (let round = 0; round < 3; round++) for (const a of all) for (const b of all) for (let i = 0; i < 7; i++) {
+            if (said(() => ops[i](a, b)) != said(() => slow[i](a, b))) wrong.push([i, String(a), String(b)].join())
+            // A jump goes the same way as what it is about.
+            if (i > 2 && said(() => ops[i + 4](a, b)) != said(() => ops[i](a, b) ? 1 : 2)) wrong.push(['jump', i, String(a), String(b)].join())
+        }
+        for (let round = 0; round < 3; round++) for (const a of all) {
+            if (typeof a == 'bigint') continue
+            const n = Number(prim(a)), want = [n, n - 1, n * 3, n > 0 ? 1 : 2, n < 1 ? 1 : 2, n >= 1 ? 1 : 2, n <= 0 ? 1 : 2, n + 1]
+            for (let i = 0; i < 8; i++) if (!Object.is(ops[11 + i](a), want[i])) wrong.push(['one', i, String(a)].join())
+        }
+    "##)
+    assert eval_text(mut p, "wrong.join(';')") == ""
+}
+
+test "x[undefined] and its kin ask for names, and what toString says goes by the object" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const at = (x, k) => x[k], o = { undefined: 1, null: 2, true: 3, false: 4 }, keys = [undefined, null, true, false]
+        const all = (x, n = 5) => { let out; for (let i = 0; i < n; i++) out = keys.map(k => at(x, k)); return out.join() }
+        const first = [all(o), all([]), all(5), all('text'), all(Object.create(o)), all(new Proxy(o, {}))].join(' ')
+        Number.prototype.null = 'n'; Object.defineProperty(Object.prototype, 'true', { get() { return typeof this }, configurable: true })
+        const second = [all(5), all({}), all('text')].join(' ')
+        delete Number.prototype.null; delete Object.prototype.true
+        const sort = x => { let s; for (let i = 0; i < 5; i++) s = Object.prototype.toString.call(x); return s.slice(8, -1) }
+        class A { get [Symbol.toStringTag]() { return 'Mine' } }
+        const sorts = [[], {}, () => 1, null, undefined, 1, 'x', true, /x/, new Date, new Error, new Map, Symbol(), 1n, new A, new Proxy([], {}), new Proxy(() => 1, {}), (function () { return arguments })(), { [Symbol.toStringTag]: 3 }, { [Symbol.toStringTag]: 'T' }, Object.create(null), new Number(1), Math, JSON].map(sort).join()
+    "##)
+    assert eval_text(mut p, "first") == "1,2,3,4 ,,, ,,, ,,, 1,2,3,4 1,2,3,4"
+    assert eval_text(mut p, "second") == ",n,object, ,,object, ,,object,"
+    assert eval_text(mut p, "sorts == 'Array,Object,Function,Null,Undefined,Number,String,Boolean,RegExp,Date,Error,Map,Symbol,BigInt,Mine,Array,Function,Arguments,Object,T,Object,Number,Math,JSON'") == "true"
+}
+
+test "shift, delete, super and computed names do the same again and again" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const shifted = a => { const out = []; while (a.length) out.push(a.shift()); return out }
+        const same = [0, 1, 2, 5, 40, 3000].every(n => { const a = Array.from({ length: n }, (_, i) => i); return shifted(a.slice()).join() == a.join() && a.length == n })
+        const holes = [1, , 3], frozen = Object.freeze([1, 2]); Array.prototype[1] = 'up'
+        const shifts = [shifted(holes).join(), (() => { try { frozen.shift() } catch (e) { return e.name } })(), frozen.join()].join(' '); delete Array.prototype[1]
+        const m = new Map([[1, 2], ['a', 3], [NaN, 4]]), s = new Set([1, 'a']), gone = [], drop = (t, k) => t.delete(k)
+        for (const k of [1, 1, 'a', 'b', NaN, NaN, undefined]) gone.push(drop(m, k), drop(s, k)); gone.push(m.size, s.size)
+        class A { name() { return 'A' + this.x } get up() { return this.x * 2 } } class B extends A { constructor(x) { super(); this.x = x } name() { return super.name() + 'B' } get up() { return super.up + 1 } none() { return super.nothing } }
+        const supers = Array.from({ length: 9 }, (_, i) => { const b = new B(i); return b.name() + b.up + b.none() }).join()
+        A.prototype.name = () => 'changed'; const after = new B(1).name()
+        const make = (k, v) => ({ [k]: v, z: 1, [k + 1]: 2 }), made = ['a', 'a', 5, 'z', '__proto__', Symbol.iterator, null].map(k => { const o = typeof k == 'symbol' ? { [k]: 1 } : make(k, 7); return Reflect.ownKeys(o).map(k => String(k) + '=' + o[k]).join('&') }).join()
+        Object.defineProperty(Object.prototype, 'q', { set() { throw 1 }, configurable: true }); const own = Object.keys(make('q', 1)).join(); delete Object.prototype.q
+    "##)
+    assert eval_text(mut p, "same") == "true" && eval_text(mut p, "shifts") == "1,up,3 TypeError 1,2"
+    assert eval_text(mut p, "gone.join() == 'true,true,false,false,true,true,false,false,true,false,false,false,false,false,0,0'") == "true"
+    assert eval_text(mut p, "supers == 'A0B1undefined,A1B3undefined,A2B5undefined,A3B7undefined,A4B9undefined,A5B11undefined,A6B13undefined,A7B15undefined,A8B17undefined'") == "true" && eval_text(mut p, "after") == "changedB"
+    assert eval_text(mut p, "made == 'a=7&z=1&a1=2,a=7&z=1&a1=2,5=7&6=2&z=1,z=1&z1=2,__proto__=7&z=1&__proto__1=2,Symbol(Symbol.iterator)=1,1=2&null=7&z=1'") == "true" && eval_text(mut p, "own") == "q,z,q1"
+}
+
+test "texts with undefined and its kin, and push with many" {
+    let p = page.Page.new()
+    let _ = eval_text(mut p, r##"
+        const all = ['', 'a', 'é', undefined, null, true, false, 0, -0, 1.5, NaN, {}, [], [1, 2], () => 1, 10n], out = [], add = (a, b) => a + b, both = (a, b) => { a += b; return a }
+        for (let round = 0; round < 3; round++) for (const a of all) for (const b of all) {
+            const want = typeof a == 'string' || typeof b == 'string' || typeof a == 'object' && a !== null || typeof b == 'object' && b !== null || typeof a == 'function' || typeof b == 'function'
+            if (!want) continue
+            const text = (v => String(v))(a).concat(String(b)); if (add(a, b) !== text || both(a, b) !== text) out.push([String(a), String(b)].join())
+        }
+        const push = (a, ...v) => a.push(...v), direct = a => a.push(1, 'b', undefined, null, a), pushed = []
+        for (let i = 0; i < 5; i++) { const a = [0], n = direct(a); pushed.push(n + a.slice(0, 5).map(String).join('|') + (a[5] === a), push([], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)) }
+        const frozen = (() => { try { Object.freeze([1]).push(1, 2) } catch (e) { return e.name } })(), like = (() => { const o = { length: 2 }; [].push.call(o, 'x', 'y'); return o[2] + o[3] + o.length })()
+        let set = 0; Object.defineProperty(Array.prototype, 2, { set(v) { set += v }, configurable: true }); const a = [1, 2]; a.push(5, 6); const guarded = set + ':' + a.length + Object.keys(a); delete Array.prototype[2]
+    "##)
+    assert eval_text(mut p, "out.join(';')") == "" && eval_text(mut p, "new Set(pushed).size + ' ' + pushed[0] + pushed[1]") == "2 60|1|b|undefined|nulltrue10"
+    assert eval_text(mut p, "[frozen, like, guarded].join(' ')") == "TypeError xy4 5:40,1,3"
+}

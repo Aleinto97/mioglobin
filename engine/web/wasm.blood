@@ -149,7 +149,7 @@ priv fn Machines.keep(mut w: Machines, kind: u64, i: u32, o: js.Object) {
 }
 
 /// Marks what calls at work use, and what else is in use whatever scripts have.
-priv fn trace_wasm(p: page.Page, mut m: js.Marker) {
+priv fn trace_wasm(vm: js.Vm, p: page.Page, mut m: js.Marker) {
     let w: view Machines = p.web.api.wasm
     m.value(w.waiter)
     m.value(w.exceptions)
@@ -158,7 +158,7 @@ priv fn trace_wasm(p: page.Page, mut m: js.Marker) {
         w.mark_function(x.func, mut m)
         w.mark_function(x.asked, mut m)
         if x.calls is .Some(c) {
-            w.mark_places(p.vm, c.places(), mut m)
+            w.mark_places(vm, c.places(), mut m)
             for i in c.instances() { m.object(w.object(OF_INSTANCES, i)) }
         }
     }
@@ -166,7 +166,7 @@ priv fn trace_wasm(p: page.Page, mut m: js.Marker) {
         w.mark_function(x.func, mut m)
         if x.asks is .Some((f, _)) { w.mark_function(f, mut m) }
     }
-    w.mark_places(p.vm, w.store.places(), mut m)
+    w.mark_places(vm, w.store.places(), mut m)
     for i in w.store.at_work() { m.object(w.object(OF_INSTANCES, i)) }
     // shortcut: where objects can have functions in them, all instances stay, until programs with such objects make one after the other
     if w.store.hides_functions { for i in 0..w.store.instances.len() { m.object(w.object(OF_INSTANCES, i.to_u32())) } }
@@ -186,29 +186,29 @@ priv fn Machines.mark_places(w: Machines, vm: js.Vm, places: [u64], mut m: js.Ma
 priv fn Machines.mark_global(w: Machines, vm: js.Vm, i: u32, mut m: js.Marker) { if w.store.globals[i].type.kind.is_ref() { w.mark_places(vm, [w.store.globals[i].value], mut m) } }
 
 /// Marks what instances, tables and globals have that were found to be in use: after each round of marking, until there is nothing new.
-priv fn trace_machines(p: page.Page, mut m: js.Marker) {
+priv fn trace_machines(vm: js.Vm, p: page.Page, mut m: js.Marker) {
     let w: view Machines = p.web.api.wasm
     for f in w.store.funcs { if f.object != 0 && m.has(js.Value { bits: f.object }.as_obj()) { m.object(w.object(OF_INSTANCES, f.instance)) } }
     for at in 0..w.objects.len() {
         if w.objects[at].is_none() || !m.has(w.objects[at]) { continue }
         let i = at / KINDS
         match at % KINDS {
-            OF_TABLES => w.mark_places(p.vm, w.store.tables[i].items, mut m)
-            OF_GLOBALS => w.mark_global(p.vm, i.to_u32(), mut m)
+            OF_TABLES => w.mark_places(vm, w.store.tables[i].items, mut m)
+            OF_GLOBALS => w.mark_global(vm, i.to_u32(), mut m)
             _ => {}
         }
         if at % KINDS != OF_INSTANCES { continue }
         let x: view wasm.Instance = w.store.instances[i]
         for f in x.funcs {
-            m.maybe(p.vm, w.store.funcs[f].object)
+            m.maybe(vm, w.store.funcs[f].object)
             if w.store.funcs[f].kind is .Outside(c) { m.value(w.callables[c].f) }
             if w.store.funcs[f].instance != i.to_u32() { w.mark_function(f, mut m) }
         }
-        for t in x.tables { if w.object(OF_TABLES, t).is_some() { m.object(w.object(OF_TABLES, t)) } else { w.mark_places(p.vm, w.store.tables[t].items, mut m) } }
-        for g in x.globals { if w.object(OF_GLOBALS, g).is_some() { m.object(w.object(OF_GLOBALS, g)) } else { w.mark_global(p.vm, g, mut m) } }
+        for t in x.tables { if w.object(OF_TABLES, t).is_some() { m.object(w.object(OF_TABLES, t)) } else { w.mark_places(vm, w.store.tables[t].items, mut m) } }
+        for g in x.globals { if w.object(OF_GLOBALS, g).is_some() { m.object(w.object(OF_GLOBALS, g)) } else { w.mark_global(vm, g, mut m) } }
         for k in x.memories { m.object(w.object(OF_MEMORIES, k)) }
         for k in x.tags { m.object(w.object(OF_TAGS, k)) }
-        for k in 0..x.elements.len() { w.mark_places(p.vm, x.elements[k], mut m) }
+        for k in 0..x.elements.len() { w.mark_places(vm, x.elements[k], mut m) }
     }
     for x in w.shown { if m.has(w.object(OF_MEMORIES, x.memory)) { m.object(x.buffer) } }
 }

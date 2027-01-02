@@ -194,7 +194,7 @@ fn Canvas.note_layer(mut c: Canvas, opacity: f32, move effects: Vec<Effect>, pla
     let (area, k) = set_aside(clip, effects, m, std.num.max(MAX_LAYER, enough(clip)))
     if area.is_empty() || !(opacity > 0.0) { area = NO_AREA }
     let below = std.mem.replace(mut c.bitmap, Bitmap { width: size_at(area.width(), k).to_u32(), height: size_at(area.height(), k).to_u32(), pixels: [], opaque: false })
-    c.layers.push(Layer { below: move below, drawn: NO_AREA, opacity, effects: [], x: area.x0, y: area.y0, k, place, saved: c.saved.len(), group: false, picture: .None, ground, filled: false })
+    c.layers.push(Layer { below: move below, drawn: NO_AREA, opacity, effects: [], x: area.x0, y: area.y0, k, place, saved: c.saved.len(), group: false, picture: .None, ground, filled: false, stamps: [] })
     c.now = State { matrix: into_layer(area, k).after(m), clip: c.bitmap.area(), masked: false, masks: 0 }
     c.note_grid()
     // What ends a layer has to find it, also if there is nothing in it.

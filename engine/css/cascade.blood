@@ -770,31 +770,35 @@ fn Cascade.probe(mut k: Cascade, d: dom.Dom, n: dom.NodeId, names: Around, key: 
     for i in s.from..s.to {
         // Most of a long bucket fails here.
         if !names.has_all(k.names_around[i]) { continue }
-        let slot = k.slots[i]
-        if slot.pseudo == .Highlight && !is_lit_by(d, slot.name, k.lit) { continue }
-        if slot.rooted || slot.scope != 0 || slot.within != 0 { k.m.odd = true }
-        k.m.part = slot.pseudo.index().to_u32()
+        // One by one: a copy of all of it is written in pieces and read back as a whole, and the processor waits for that.
+        let (pseudo, scope, within, rooted, about) = (k.slots[i].pseudo, k.slots[i].scope, k.slots[i].within, k.slots[i].rooted, k.slots[i].about)
+        if pseudo == .Highlight && !is_lit_by(d, k.slots[i].name, k.lit) { continue }
+        if rooted || scope != 0 || within != 0 { k.m.odd = true }
+        k.m.part = pseudo.index().to_u32()
         let (hops, part) = (NOT_SCOPED, 0u64)
-        if slot.rooted {
+        if rooted {
+            let parts = k.slots[i].parts
             k.m.place = BY_ANY
-            if slot.about == .Rule { hops = k.hops_to_root(d, slot.scope, slot.parts, n) ?? continue } else {
-                part = k.fits_some_root(d, slot.parts, n)
+            if about == .Rule { hops = k.hops_to_root(d, scope, parts, n) ?? continue } else {
+                part = k.fits_some_root(d, parts, n)
                 if part == 0 { continue }
             }
-        } else if !slot.sure {
-            let fits = k.sel.matches(d, mut k.m, slot.parts, n)
+        } else if !k.slots[i].sure {
+            let parts = k.slots[i].parts
+            let fits = k.sel.matches(d, mut k.m, parts, n)
             // The blocks for one part come behind that for all.
-            if slot.visits && !k.as_new && is_in_followed(d, n) && k.fits_followed(d, n, slot.parts) != fits { part = if fits { 1 } else { 2 } }
+            if k.slots[i].visits && !k.as_new && is_in_followed(d, n) && k.fits_followed(d, n, parts) != fits { part = if fits { 1 } else { 2 } }
             if !fits && part == 0 { continue }
         }
-        if slot.scope != 0 && !slot.rooted { hops = k.hops_from(d, slot.scope, n) ?? continue }
-        match slot.about {
+        if scope != 0 && !rooted { hops = k.hops_from(d, scope, n) ?? continue }
+        let rank = k.slots[i].rank + part
+        match about {
             .Rule => {
-                let rank = slot.rank + part | tree << TREE
-                if slot.within == 0 && slot.scope == 0 { k.found[slot.pseudo.index()].push(rank) } else { k.wait(slot.within, slot.pseudo, rank, hops) }
+                let rank = rank | tree << TREE
+                if within == 0 && scope == 0 { k.found[pseudo.index()].push(rank) } else { k.wait(within, pseudo, rank, hops) }
             }
-            .Inside => k.mark_inside(slot.rank + part)
-            .Beside => { k.marks.beside += slot.rank + part }
+            .Inside => k.mark_inside(rank)
+            .Beside => { k.marks.beside += rank }
         }
     }
 }

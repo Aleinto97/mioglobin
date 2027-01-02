@@ -78,7 +78,7 @@ priv fn Op.is_never_quick(op: Op) -> bool { op is .New | .CallBuiltin | .Each | 
 priv fn help_quickly(mut p: page.Page, commons: Option<view Commons>, what: u64) -> u64 {
     let at = what & 0xFFFF_FFFF
     let f = p.vm.objs[p.vm.exec.stack[at].obj_or_none().id].quick
-    if f is .None | .Script | .Call | .Special { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
+    if f is .None | .Script || f.is_led() { EMPTY.bits } else { quick_call(mut p.vm, f, at, what >> 32).bits }
 }
 
 /// Some that are frequent, without a look at all the others.
@@ -94,6 +94,20 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
             p.vm.collect_arguments(w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
             return at + 1
         }
+        .CollectLate if p.vm.exec.called().count > w.b.to_u32() => {
+            p.vm.collect_arguments(w.a.to_u32(), 0, 0)
+            return at + 1
+        }
+        .Collected => {
+            let _ = p.vm.collect_here(w.a.to_u32())
+            return at + 1
+        }
+        .HandOn => {
+            let list = p.vm.exec.stack[base + w.b.to_u64()]
+            if list == EMPTY && !is_apply(p.vm.objs, p.vm.exec.stack[base + w.c.to_u64()]) { list = p.vm.collect_here(w.b.to_u32()) }
+            p.vm.exec.stack[to] = list
+            return at + 1
+        }
         .Concat => { if p.vm.join_short(base + w.b.to_u64(), w.c.to_u64(), to) { return at + 1 } }
         .Iterate => {
             let x = p.vm.exec.stack[base + w.b.to_u64()]
@@ -103,6 +117,22 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
                 p.vm.exec.stack[to + 2] = ZERO
                 return at + 1
             }
+            if w.c.to_u32() & (ITERATE_ASYNC | ITERATE_ALL) == 0 && p.vm.own_iteration(x) is .Some((it, _)) {
+                p.vm.exec.stack[to] = it.iterator
+                p.vm.exec.stack[to + 1] = it.next
+                p.vm.exec.stack[to + 2] = ZERO
+                return at + 1
+            }
+        }
+        // The next one of a Map, a Set or an array with an iterator of its own, which runs no script.
+        .Step => {
+            let from = base + w.b.to_u64()
+            let id = p.vm.steps_itself(Iteration { iterator: p.vm.exec.stack[from], next: p.vm.exec.stack[from + 1] }) ?? return help(mut p, commons, at)
+            let found = p.vm.peek_step(id) ?? return help(mut p, commons, at)
+            p.vm.exec.stack[to] = found ?? UNDEFINED
+            if found.is_some() { return at + 2 }
+            p.vm.exec.stack[from] = UNDEFINED
+            return p.vm.exec.code[at + 1].high().to_u64()
         }
         _ => {}
     }
@@ -114,6 +144,10 @@ priv fn help_often(mut p: page.Page, commons: Option<view Commons>, at: u64) -> 
 /// There is a free cell again, slots of this class, and room on the list for what is new. These two change nothing that machine code knows.
 @inline(never)
 priv fn help_stock(mut p: page.Page, _: Option<view Commons>, class: u64) -> u64 {
+    if class >= jit.ROOMS_FROM {
+        p.vm.stock_rooms(class - jit.ROOMS_FROM)
+        return 0
+    }
     if p.vm.fresh.on && p.vm.fresh.made[0].len() == p.vm.fresh.made[0].cap() { p.vm.fresh.made[0].reserve(256) }
     if p.vm.free_objs.is_empty() { p.vm.stock_cells() }
     if class != 0 && p.vm.free_slots[class].is_empty() { p.vm.stock_slots(class.to_u8()) }
@@ -150,8 +184,8 @@ priv fn help_call(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
     let f = p.vm.exec.stack[first]
     if f.is_obj() {
         let (quick, next) = (p.vm.objs[f.index()].quick, at + if w.op & WITH != 0 { 2 } else { 1 })
-        if !(quick is .None | .Script | .Special) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
-        if !(quick is .Special | .Call) && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
+        if !(quick is .None | .Script) && p.vm.call_quick(quick, first, w.c.to_u64(), base + w.a.to_u64()) { return next }
+        if !quick.is_led() && p.vm.objs[f.index()].kind is .Native(g) && !is_late(p.vm) {
             p.vm.exec.pc = next.to_u32()
             p.vm.exec.fuel -= 1
             let r: Result<bool, Throw> = try {
@@ -211,27 +245,41 @@ priv fn help_prop(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
         // Lists of nodes have things beside their shapes, and so nobody remembers what is above them.
         if w.kind() is .GetLength | .GetLengthLess && web.peek_list(p, x, .None) != EMPTY { get = p.vm.seen_above(x, Name.Length.key(), true) }
         // One that saw many kinds of objects, as the `nodeType` that jQuery asks each element for.
-        if get == EMPTY && p.vm.exec.site_here() is .Some(i) && p.vm.exec.sites[i].misses >= MANY { get = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, p.vm.exec.sites[i].key, true) }
-        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
-            if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
-                let v = web.peek_node(p, f, g.data, x)
-                if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
+        if get == EMPTY && p.vm.exec.site_here() is .Some(i) && p.vm.exec.sites[i].misses >= MANY {
+            let key = p.vm.exec.sites[i].key
+            get = seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, key, true)
+            // Or each of them looks as none did before, as where somebody asks all that it goes through for its `hasOwnProperty`.
+            if get == EMPTY && w.kind() == .GetProp {
+                let v = p.vm.look(x.as_obj(), key, false)
                 if v != EMPTY {
                     p.vm.exec.stack[p.vm.exec.base.to_u64() + w.a.to_u64()] = v
                     return at + 2
                 }
             }
-            let top = p.vm.exec.top
-            p.vm.exec.stack[top] = get
-            p.vm.exec.stack[top + 1] = x
-            let r: Result<bool, Throw> = try {
-                call_builtin(mut p, get, g.call, g.data, top, 0, w.a.to_u32())?
-                false
-            }
-            return went(mut p, r)
         }
+        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) { return take_getter(mut p, x, get, g, w.a.to_u32()) }
     }
     help(mut p, commons, at)
+}
+
+/// Puts what a getter of the browser says of `x` into the register `to`. The next instruction is at `pc`.
+priv fn take_getter(mut p: page.Page, x: Value, get: Value, g: NativeFunc, to: u32) -> u64 {
+    if g.call is .Web(f) && p.vm.objs[get.index()].realm == p.vm.realm {
+        let v = web.peek_node(p, f, g.data, x)
+        if v == EMPTY { v = web.take_node(mut p, f, g.data, x) }
+        if v != EMPTY {
+            p.vm.exec.stack[p.vm.exec.base + to] = v
+            return p.vm.exec.pc.to_u64()
+        }
+    }
+    let top = p.vm.exec.top
+    p.vm.exec.stack[top] = get
+    p.vm.exec.stack[top + 1] = x
+    let r: Result<bool, Throw> = try {
+        call_builtin(mut p, get, g.call, g.data, top, 0, to)?
+        false
+    }
+    went(mut p, r)
 }
 
 @inline(never)
@@ -239,6 +287,10 @@ priv fn help_getter(mut p: page.Page, commons: Option<view Commons>, at: u64) ->
     let to = p.vm.call_getter(at, p.vm.exec.base.to_u64())
     if to == NOWHERE { help(mut p, commons, at) } else { to.to_u64() }
 }
+
+/// The name that `x[undefined]` and its kin ask for. Nobody means to, and some do it all the time.
+@inline(always)
+priv fn easy_name(k: Value) -> Option<Name> { if k.is_undefined() { .Some(.Undefined) } else if k == NULL { .Some(.Null) } else if k == TRUE { .Some(.True) } else if k == FALSE { .Some(.False) } else { .None } }
 
 /// `x[k]` and `x[5]`: not an element that is there of a real array, and nothing that `Vm.lookups` knows by its name.
 @inline(never)
@@ -267,15 +319,25 @@ priv fn help_item(mut p: page.Page, commons: Option<view Commons>, at: u64) -> u
                 .Arguments { id, .. } => { if id == 0 && i < cell.items.len() { v = cell.items[i] } }
                 .Host { .. } if i < 0x8000_0000 => {
                     v = web.peek_list(p, x, .Some(i))
+                    if v == EMPTY && !is_late(p.vm) { v = web.take_from_list(mut p, x, i) }
                     // Behind the end of a list of nodes somebody may have put something all the same, there or above it.
-                    if v.is_undefined() { v = p.vm.seen_above(x, Key.from_index(i), false) }
+                    if v.is_undefined() && !p.vm.lacks(x.as_obj(), Key.from_index(i)) { v = EMPTY }
                 }
                 _ => {}
             }
-        } else if k.is_str() && p.vm.strs[k.as_str().id].key == NO_KEY { v = p.vm.look_text(x.as_obj(), k.as_str()) }
-    } else {
+        } else if k.is_str() && p.vm.strs[k.as_str().id].key == NO_KEY { v = p.vm.look_text(x.as_obj(), k.as_str()) } else if easy_name(k) is .Some(name) { v = p.vm.look(x.as_obj(), name.key(), false) }
+    } else if x.is_num() && easy_name(k) is .Some(name) { v = p.vm.look(p.vm.proto(.Number), name.key(), false) } else {
         let u = unit_at(p.vm.strs, x, k)
         if u < 128 { v = p.vm.ascii_strs[u].value() }
+    }
+    // `event[name]` and `node[name]`, as React goes through all that an event has.
+    if v == EMPTY && x.is_obj() && k.is_str() && !is_late(p.vm) {
+        let key = p.vm.strs[k.as_str().id].key
+        let get = if key == NO_KEY { EMPTY } else { seen_prop(p.vm.objs, p.vm.slots, p.vm.shapes, p.vm.lookups, x, key, true) }
+        if get.is_obj() && p.vm.objs[get.index()].quick == .None && p.vm.objs[get.index()].kind is .Native(g) {
+            p.vm.exec.pc = at.to_u32() + 1
+            return take_getter(mut p, x, get, g, w.a.to_u32())
+        }
     }
     if v == EMPTY { return help(mut p, commons, at) }
     p.vm.exec.stack[base + w.a.to_u64()] = v

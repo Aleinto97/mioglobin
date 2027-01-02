@@ -154,6 +154,8 @@ priv fn read_all(mut d: dom.Dom, text: str, from: u64, root: dom.NodeId, doc: do
     let at = from
     if std.bytes.find_byte2(b, 0, b.len(), '\r', 0) < b.len() { return .None }
     let (open, inside): (Vec<(dom.NodeId, dom.Tag)>, dom.NodeId) = ([(root, .Other)], root)
+    // Those of one element after the other.
+    let attrs: Vec<dom.Attr> = []
     while at < b.len() {
         if b[at] != '<' {
             let end = std.bytes.find_byte(b, at, b.len(), '<')
@@ -189,11 +191,13 @@ priv fn read_all(mut d: dom.Dom, text: str, from: u64, root: dom.NodeId, doc: do
         let tag = d.tag(text[start..at])
         let role = role_of(tag)
         if role == .Strange || open.len() > DEEPEST || !fits(d, role, open) { return .None }
-        let (is_void, attrs): (bool, Vec<dom.Attr>) = (role is .Void | .Rule, [])
+        let is_void = role is .Void | .Rule
+        attrs.clear()
         at = read_attrs(text, at, is_void, mut attrs)?
         let n = d.add(.Element)
         d.nodes[n.i].tag = tag
-        for a in move attrs { d.give_attr(n, move a) }
+        d.expect_attrs(n, attrs.len())
+        for a in mut attrs { d.give_attr(n, std.mem.replace(mut a, dom.Attr { name: "", value: "" })) }
         d.append_new(inside, n)
         if doc == dom.DOCUMENT && tag is .Img | .Input && d.loads_apart(n) { loads.push(n) }
         if role == .Raw {

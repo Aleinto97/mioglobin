@@ -406,13 +406,13 @@ test "a page that shows new lists all day doesn't pile up nodes, and loses none 
         for (let i = 0; i < 5; i++) { room.append(held); held.remove() }
         let mine = [held, host, attr, other]"##)
     js.collect(mut d.p)
-    let before = d.p.dom.nodes.len() - d.p.dom.free.len()
+    let before = d.p.dom.nodes.len() - d.p.dom.free_count()
     let _ = d.run("for (let i = 0; i < 300; i++) room.innerHTML = '<p>x</p>'.repeat(500)")
     // Of 300,000.
     assert d.p.dom.nodes.len() < 100_000
     let _ = d.run("room.textContent = ''")
     for _ in 0..2u32 { js.collect(mut d.p) }
-    assert d.p.dom.nodes.len() - d.p.dom.free.len() == before
+    assert d.p.dom.nodes.len() - d.p.dom.free_count() == before
     assert d.run("[mine[0].firstChild.textContent, item.parentNode === mine[0], document.getElementById('t').content.firstChild.textContent, mine[1].shadowRoot.firstChild.textContent, mine[2].value, mine[3].title].join()") == "held,true,in a template,shadow,an attribute,other"
 }
 
@@ -544,6 +544,8 @@ test "rules are lists of what is in them, and gone with the rule around them" {
     assert d.run("both('background-size', 'calc(1px + 1%)50%')") == "calc(1% + 1px) 50% = calc(1% + 1px) 50%"
     assert d.run(r#"both('grid-template', '"a"max-content"b"1fr/auto').split(' = ')[0]"#) == r#""a" max-content "b" 1fr / auto"#
     assert d.run("both('--own', 'a(1)b')") == "a(1)b = a(1)b"
+    // What a script leaves open doesn't take the next ones with it.
+    assert d.run(r#"['url("a.png"', "'a)", '{a: [b', 'url(//x/*.png) (b', "c /* don't */ ("].map(v => (style.cssText = '', style.setProperty('--own', v), style.setProperty('--next', '2'), getComputedStyle(document.body).getPropertyValue('--next') + document.body.getAttribute('style').slice(7, -12))).join('|')"#) == r#"2url("a.png")|2'a)'|2{a: [b]}|2url(//x/*.png) (b)|2c /* don't */ ()"#
     assert d.run("both('-webkit-perspective', 1000)") == "1000px = 1000px"
     assert d.run("both('-webkit-max-logical-width', '5px')") == "5px = 5px"
     assert d.run("both('image-rendering', '-webkit-optimize-contrast').endsWith('auto')") == "true"

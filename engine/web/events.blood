@@ -1120,7 +1120,8 @@ priv fn is_target(p: page.Page, v: js.Value) -> bool {
     if p.vm.objs[v.index()].kind is .Host { class, .. } { class == NODE || class == WINDOW || class == TARGET } else { false }
 }
 
-priv fn listener_bits(p: page.Page, l: js.Object) -> u32 { p.vm.objs[l.id].items[LISTENER_BITS].as_num().to_u32() }
+priv fn listener_bits(p: page.Page, l: js.Object) -> u32 { bits_of_listener(p.vm, l) }
+priv fn bits_of_listener(vm: js.Vm, l: js.Object) -> u32 { vm.objs[l.id].items[LISTENER_BITS].as_num().to_u32() }
 
 /// The cell that holds the listeners of `o` in the order they came, or `NO_OBJECT`.
 priv fn listeners_of(mut p: page.Page, o: js.Object) -> js.Object {
@@ -1137,44 +1138,45 @@ pub fn hears(mut p: page.Page, type: str) -> bool {
 }
 
 /// As `listeners_of`, for readers which can't fill the lookup cache.
-priv fn listener_list(p: page.Page, o: js.Object) -> js.Object {
-    let i = p.vm.props_of(p.vm.objs[o.id].shape).find_index({ x => x.key == p.web.events.listeners }) ?? return js.NO_OBJECT
-    p.vm.slots[p.vm.objs[o.id].base.to_u64() + i].obj_or_none()
+priv fn listener_list(p: page.Page, o: js.Object) -> js.Object { listed_at(p.vm, p.web.events.listeners, o) }
+priv fn listed_at(vm: js.Vm, key: js.Key, o: js.Object) -> js.Object {
+    let i = vm.props_of(vm.objs[o.id].shape).find_index({ x => x.key == key }) ?? return js.NO_OBJECT
+    vm.slots[vm.objs[o.id].base.to_u64() + i].obj_or_none()
 }
 
-priv fn still_heard(p: page.Page, o: js.Object, type: str, m: js.Marker) -> bool {
-    for l in p.vm.objs[listener_list(p, o).id].items {
+priv fn still_heard(vm: js.Vm, p: page.Page, o: js.Object, type: str, m: js.Marker) -> bool {
+    for l in vm.objs[listed_at(vm, p.web.events.listeners, o).id].items {
         let id = l.as_obj().id
-        let call = p.vm.objs[id].items[LISTENER_CALL]
+        let call = vm.objs[id].items[LISTENER_CALL]
         if call == js.NULL { continue }
-        let .Ascii(name) = p.vm.strs[p.vm.objs[id].items[LISTENER_TYPE].as_str().id].chars else { continue }
+        let .Ascii(name) = vm.strs[vm.objs[id].items[LISTENER_TYPE].as_str().id].chars else { continue }
         if name != type && !(type == "message" && name == "messageerror") { continue }
-        if listener_bits(p, l.as_obj()) & CUT == 0 { return true }
-        let map = p.vm.table_of(call.as_obj(), .WeakMap)
-        for e in p.vm.tables.cells[map].entries { if e.key != js.EMPTY && m.has(e.key.as_obj()) { return true } }
+        if bits_of_listener(vm, l.as_obj()) & CUT == 0 { return true }
+        let map = vm.table_of(call.as_obj(), .WeakMap)
+        for e in vm.tables.cells[map].entries { if e.key != js.EMPTY && m.has(e.key.as_obj()) { return true } }
     }
     false
 }
 
-priv fn trace_heard(p: page.Page, mut m: js.Marker) {
-    if p.vm.objs[p.web.events.channels.id].kind is .WeakMap(id) {
-        for e in p.vm.tables.cells[id].entries {
-            if e.key != js.EMPTY && !m.has(e.key.as_obj()) && still_heard(p, e.key.as_obj(), "message", m) { m.object(e.key.as_obj()) }
+priv fn trace_heard(vm: js.Vm, p: page.Page, mut m: js.Marker) {
+    if vm.objs[p.web.events.channels.id].kind is .WeakMap(id) {
+        for e in vm.tables.cells[id].entries {
+            if e.key != js.EMPTY && !m.has(e.key.as_obj()) && still_heard(vm, p, e.key.as_obj(), "message", m) { m.object(e.key.as_obj()) }
         }
     }
-    trace_followers(p, p.web.events.followers, "abort", mut m)
-    trace_followers(p, p.web.events.priorities, "prioritychange", mut m)
+    trace_followers(vm, p, p.web.events.followers, "abort", mut m)
+    trace_followers(vm, p, p.web.events.priorities, "prioritychange", mut m)
 }
 
-priv fn trace_followers(p: page.Page, sources: js.Object, type: str, mut m: js.Marker) {
-    let .WeakMap(id) = p.vm.objs[sources.id].kind else { return }
-    for e in p.vm.tables.cells[id].entries {
+priv fn trace_followers(vm: js.Vm, p: page.Page, sources: js.Object, type: str, mut m: js.Marker) {
+    let .WeakMap(id) = vm.objs[sources.id].kind else { return }
+    for e in vm.tables.cells[id].entries {
         if e.key == js.EMPTY || !m.has(e.key.as_obj()) { continue }
-        let map = p.vm.table_of(e.value.as_obj(), .WeakMap)
-        for f in p.vm.tables.cells[map].entries {
+        let map = vm.table_of(e.value.as_obj(), .WeakMap)
+        for f in vm.tables.cells[map].entries {
             if f.key == js.EMPTY || m.has(f.key.as_obj()) { continue }
-            let runs = p.vm.objs[f.value.obj_or_none().id].kind is .Set(steps) && p.vm.tables.cells[steps].live > 0
-            if runs || still_heard(p, f.key.as_obj(), type, m) { m.object(f.key.as_obj()) }
+            let runs = vm.objs[f.value.obj_or_none().id].kind is .Set(steps) && vm.tables.cells[steps].live > 0
+            if runs || still_heard(vm, p, f.key.as_obj(), type, m) { m.object(f.key.as_obj()) }
         }
     }
 }

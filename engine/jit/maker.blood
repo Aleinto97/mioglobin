@@ -39,9 +39,9 @@ pub struct Maker {
 priv struct Exit { at: Label, pc: u32, size: u32, who: u32, first: bool, inner: Option<Inner>, counts: bool = true }
 
 /// Asks one of the shared pieces from `at` on, and goes on at `back`, or at `out` if that doesn't know. `with` and `also`: in which register it gets which one of the script, if any, and `number` in which
-/// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another.
+/// one a number for the script. `fraction`: where the one goes that it gives in 0, if that is another, and `gives` where what it gives in 9 does.
 @derive(Copy)
-priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, fraction: u32 = 0, back: Label, out: Label }
+priv struct Aside { at: Label, asks: u32, with: Option<(u32, u16)> = .None, also: Option<(u32, u16)> = .None, number: Option<(u32, f64)> = .None, what: Option<(u32, u32)> = .None, fraction: u32 = 0, gives: Option<u32> = .None, back: Label, out: Label }
 
 fn Maker.begin(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
     m.a.clear()
@@ -69,6 +69,8 @@ fn Maker.make(mut m: Maker, x: js.Exec, code: u32, from: u32, to: u32) {
         m.out = .None
         m.who = ANY
         m.starts.push((pc, m.a.len()))
+        // The first one begins with room for a jump as well: `Machine.gates`.
+        if pc == from && m.counts { m.a.nothing() }
         if pc == from { m.count(pc) }
         let l = m.label_of(pc)
         m.a.place(l)
@@ -94,9 +96,11 @@ fn Maker.finish_pieces(mut m: Maker, of: Machine) {
         m.a.place(s.at)
         for w in [s.with, s.also] { if w is .Some((to, r)) { m.a.load(to, REGS, r.to_u32() * 8) } }
         if s.number is .Some((to, n)) { m.a.set(to, n.to_bits()) }
+        if s.what is .Some((to, n)) { m.a.set(to, n.to_u64()) }
         m.a.ask(s.asks)
         m.a.b_if(.NotEqual, s.out)
         if s.fraction != 0 { m.a.mov_f(s.fraction, 0) }
+        if s.gives is .Some(x) { m.a.mov(x, 9) }
         m.a.b(s.back)
     }
     for e in m.exits {
@@ -401,7 +405,8 @@ priv fn Maker.give_whole(mut m: Maker, x: u32, r: u16) {
     if m.keeps() {
         let f = m.room_f(m.reg(r))
         m.a.f_from_whole32(f, x)
-        return m.give_f(m.reg(r), f)
+        m.give_f(m.reg(r), f)
+        return m.whole_is(m.reg(r))
     }
     m.a.f_from_whole32(0, x)
     m.put_f(0, r)
@@ -563,7 +568,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         .GetSlot | .GetSlotProp | .GetSlotCall | .GetSlotPropCall => {
             let at = m.slot(w.b, w.c)
             m.a.load(9, 11, at)
-            m.not_empty()
+            if w.op & js.THERE == 0 { m.not_empty() }
             m.put(9, w.a)
         }
         .PeekSlot => {
@@ -573,7 +578,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
         }
         .SetSlot | .InitSlot => {
             let at = m.slot(w.b, w.c)
-            if w.kind() == .SetSlot {
+            if w.kind() == .SetSlot && w.op & js.THERE == 0 {
                 let out = m.out()
                 m.a.load(10, 11, at)
                 m.a.add_n(8, YES, 1)
@@ -598,7 +603,7 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.cell(11, 9)
             let at = m.slot_of(w.c)
             m.a.load(9, 11, at)
-            m.not_empty()
+            if w.op & js.THERE == 0 { m.not_empty() }
             m.put(9, w.a)
         }
         .SetOuter => {
@@ -614,10 +619,12 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             }
             m.a.cell(11, 9)
             let at = m.slot_of(w.c)
-            m.a.load(10, 11, at)
-            m.a.add_n(8, YES, 1)
-            m.a.cmp(10, 8)
-            m.a.b_if(.Equal, out)
+            if w.op & js.THERE == 0 {
+                m.a.load(10, 11, at)
+                m.a.add_n(8, YES, 1)
+                m.a.cmp(10, 8)
+                m.a.b_if(.Equal, out)
+            }
             m.get(10, w.a)
             m.a.store(10, 11, at)
             m.a.note(m.lay)
@@ -1084,16 +1091,63 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.a.set(14, m.pc.to_u64())
             m.a.go(GIVE)
         }
-        .In | .InstanceOf | .Collect | .Concat | .Iterate => m.help(OFTEN)
-
-        // --- Iteration
-        .Step => {
-            // The next element of an array: those who go through one have nothing in the register behind it.
-            let (out, end) = (m.out(), m.a.label())
-            m.a.load(9, REGS, w.b.to_u32() * 8 + 8)
+        .HandOn => {
+            m.who = OFTEN
+            let out = m.out()
+            m.get(9, w.b)
             m.a.add_n(8, YES, 1)
             m.a.cmp(9, 8)
             m.a.b_if(.NotEqual, out)
+            m.get(9, w.c)
+            m.a.cmp(9, TAG)
+            m.a.b_if(.Lower, out)
+            m.a.cell(11, 9)
+            m.a.load8(10, 11, m.lay.quick)
+            m.a.cmp32_n(10, APPLY)
+            m.a.b_if(.NotEqual, out)
+            m.put(8, w.a)
+        }
+        .In | .InstanceOf | .Collect | .Concat | .Iterate => m.help(OFTEN)
+        .CollectLate | .Collected | .CountArguments | .GetArgument => {
+            m.who = OFTEN
+            let out = m.out()
+            // The frame of this call says how many there are.
+            m.a.sub_n(10, FRAME, 32)
+            m.a.load32(14, 10, 24)
+            m.a.add_n(8, YES, 1)
+            if w.kind() == .CollectLate {
+                m.a.cmp32_n(14, w.b.to_u32())
+                m.a.b_if(.Higher, out)
+                return m.put(8, w.a)
+            }
+            m.get(9, if w.kind() == .Collected { w.a } else { w.b })
+            m.a.cmp(9, 8)
+            if w.kind() == .Collected { return m.a.b_if(.Equal, out) }
+            m.a.b_if(.NotEqual, out)
+            if w.kind() == .CountArguments {
+                m.a.f_from_whole32_unsigned(0, 14)
+                return m.put_f(0, w.a)
+            }
+            m.get_f(0, w.c)
+            m.a.whole32_unsigned(10, 0)
+            m.a.f_from_whole32_unsigned(1, 10)
+            m.a.cmp_f(0, 1)
+            m.a.b_if(.NotEqual, out)
+            m.a.cmp32(10, 14)
+            m.a.b_if(.NotLower, out)
+            m.a.add_n(11, REGS, js.FIRST_PARAMETER * 8)
+            m.a.load_at(9, 11, 10)
+            m.put(9, w.a)
+        }
+
+        // --- Iteration
+        .Step => {
+            // The next element of an array: those who go through one have nothing in the register behind it. Blood knows the others.
+            let (out, end, other) = (m.out(), m.a.label(), m.a.label())
+            m.a.load(9, REGS, w.b.to_u32() * 8 + 8)
+            m.a.add_n(8, YES, 1)
+            m.a.cmp(9, 8)
+            m.a.b_if(.NotEqual, other)
             m.get(9, w.b)
             m.object()
             m.elements(out)
@@ -1114,6 +1168,8 @@ fn Maker.one(mut m: Maker, x: js.Exec, w: js.Word, more: js.Word) {
             m.put(9, w.a)
             m.put(9, w.b)
             m.go_to(more.high())
+            m.a.place(other)
+            m.help(OFTEN)
         }
 
         .Names => {

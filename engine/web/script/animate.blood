@@ -425,7 +425,9 @@ const makeWay = () => {
 const crowd = target => {
   if (crowded.includes(target)) return
   crowded.push(target)
-  if (!ticks && crowded.length === 1) requestAnimationFrame(makeWay)
+  if (ticks || crowded.length > 1) return
+  // Without a window each ends by itself, and who asks for the next frame after the first has to find it gone.
+  $.isStill() ? $.soon(makeWay) : requestAnimationFrame(makeWay)
 }
 
 // While `tick` looks what is over, time stands still. Otherwise one could end here a moment after the engine has looked, and it would have its promise now and its event with the next frame, or never, if a
