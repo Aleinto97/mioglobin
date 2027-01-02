@@ -218,6 +218,7 @@ priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.phone, mut q.phone)
     std.mem.swap(mut p.paper, mut q.paper)
     std.mem.swap(mut p.opening, mut q.opening)
+    std.mem.swap(mut p.panel_had_content, mut q.panel_had_content)
     std.mem.swap(mut p.belt, mut q.belt)
     std.mem.swap(mut p.policies, mut q.policies)
     std.mem.swap(mut p.reported, mut q.reported)
@@ -243,6 +244,7 @@ priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.out, mut q.out)
     std.mem.swap(mut p.timers, mut q.timers)
     std.mem.swap(mut p.tasks, mut q.tasks)
+    std.mem.swap(mut p.answers, mut q.answers)
     std.mem.swap(mut p.thrown, mut q.thrown)
     std.mem.swap(mut p.first, mut q.first)
     std.mem.swap(mut p.requests, mut q.requests)
@@ -257,6 +259,7 @@ priv fn trade(mut p: Page, mut q: Page) {
     std.mem.swap(mut p.trail, mut q.trail)
     std.mem.swap(mut p.trailed, mut q.trailed)
     std.mem.swap(mut p.turns, mut q.turns)
+    std.mem.swap(mut p.ran, mut q.ran)
     std.mem.swap(mut p.before_timer, mut q.before_timer)
     std.mem.swap(mut p.sounded, mut q.sounded)
     std.mem.swap(mut p.sound_rests, mut q.sound_rests)
@@ -284,10 +287,10 @@ priv fn trade(mut p: Page, mut q: Page) {
 /// Only a test calls it: with this nobody can add something to a page that `trade` doesn't know.
 priv fn all_of(move p: Page) {
     let Page {
-        vm: _, near: _, dom: _, css: _, fonts: _, tree: _, memory: _, behind: _, images: _, web: _, view: _, phone: _, paper: _, opening: _, belt: _, policies: _, reported: _, ready: _,
+        vm: _, near: _, dom: _, css: _, fonts: _, tree: _, memory: _, behind: _, images: _, web: _, view: _, phone: _, paper: _, opening: _, panel_had_content: _, belt: _, policies: _, reported: _, ready: _,
         script: _, hidden: _, hidden_at: _, out_of_view: _, seen: _, minds_cover: _, focused: _, design_mode: _, scrolled: _, adrift: _, rolled: _, anchors: _, styled: _, laid_out: _,
-        fonts_for: _, effect: _, now: _, started: _, out: _, timers: _, tasks: _, thrown: _, first: _, requests: _, timings: _, next_id: _, held: _, then: _, paused: _, since: _,
-        script_over: _, inbox: _, trail: _, trailed: _, turns: _, before_timer: _, sounded: _, sound_rests: _, loader: _, children: _, films: _, sheets: _, locked: _, loader_parses: _,
+        fonts_for: _, effect: _, now: _, started: _, out: _, timers: _, tasks: _, answers: _, thrown: _, first: _, requests: _, timings: _, next_id: _, held: _, then: _, paused: _, since: _,
+        script_over: _, inbox: _, trail: _, trailed: _, turns: _, ran: _, before_timer: _, sounded: _, sound_rests: _, loader: _, children: _, films: _, sheets: _, locked: _, loader_parses: _,
         screen: _, agent: _, access: _, tools: _, profile: _, finder: _, spelling: _, realm: _, around: _, opener: _, veil: _, consent: _,
     } = move p
 }
