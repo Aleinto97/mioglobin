@@ -79,7 +79,7 @@ priv fn Maker.note_uses(m: Maker, vm: js.Vm, from: u32, to: u32, strikes: Map<u3
     while pc < to {
         let w = x.code[pc]
         // Of several shapes, as long as that is all.
-        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp) { return false }
+        if strikes.get_cloned(pc) is .Some(n) && !(n < 2 && w.kind() is .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .SetProp | .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict) { return false }
         let (a, b, c) = (w.a.to_u32(), w.b.to_u32(), w.c.to_u32())
         let found = m.function_found(vm, w, if w.has_second() && pc + 1 < to { x.code[pc + 1] } else { js.Word.of(0) })
         match w.kind() {

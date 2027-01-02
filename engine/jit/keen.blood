@@ -1372,7 +1372,7 @@ priv const MOST_OF_THEM: u32 = 500
 /// So many strikes an instruction may have and still be made in the second way: `keen_one`.
 priv fn forgiven(k: js.Op) -> u8 {
     match k {
-        .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropReturn | .GetMethod | .SetProp | .Sub | .Mul | .Div | .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt => 1
+        .GetProp | .GetTwo | .GetPropTest | .GetPropSet | .GetPropReturn | .GetMethod | .SetProp | .GetItem | .GetIndex | .SetItem | .SetItemStrict | .Sub | .Mul | .Div | .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpEqInt => 1
         _ => 0
     }
 }
@@ -1832,16 +1832,19 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         .TypeOf | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
         .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
         .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
-        .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
+        .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes < 2 || strikes == 2 && w.kind() is .SetItem | .SetItemStrict => {
             let puts = w.kind() is .SetItem | .SetItemStrict
+            // An array with gaps has a strike of its own.
+            let gaps = strikes != 0 && is_list(vm, m.guess(if puts { ra } else { rb }))
+            if gaps { strikes -= 1 } else if strikes > (if puts { 1 } else { 0 }) { return if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } }
             if strikes == 0 && view_guess(vm, m.guess(if puts { ra } else { rb })) is .Some(kind) && !(puts && kind == .U8Clamped) {
                 if puts { m.keen_view_put(ra, rb, rc, kind) } else if w.kind() == .GetIndex { m.keen_view(ra, rb, .None, nc, kind) } else { m.keen_view(ra, rb, .Some(rc), 0, kind) }
                 return
             }
             let next = if puts { 0 } else { element_guess(vm, m.guess(rb)) }
             if strikes == 0 && is_list(vm, m.guess(if puts { ra } else { rb })) {
-                if puts { return m.keen_put_element(ra, rb, rc) }
-                m.keen_get_element(ra, rb, if w.kind() == .GetIndex { .None } else { .Some(rc) }, nc)
+                if puts { return m.keen_put_element(ra, rb, rc, gaps) }
+                m.keen_get_element(ra, rb, if w.kind() == .GetIndex { .None } else { .Some(rc) }, nc, gaps)
                 if next != 0 { m.guess_is(ra, next) }
                 return
             }

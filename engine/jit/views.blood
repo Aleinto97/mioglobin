@@ -89,23 +89,25 @@ priv fn Maker.elements_of(mut m: Maker, r: u32, o: u32) {
     m.a.load_two(12, 13, 11, m.lay.items)
 }
 
-/// to = x[i], or x[n] without `i`, for an array that has such an element.
-fn Maker.keen_get_element(mut m: Maker, to: u32, x: u32, i: Option<u32>, n: u32) {
+/// to = x[i], or x[n] without `i`, for an array that has such an element, and with `gaps` for one that may have none there.
+fn Maker.keen_get_element(mut m: Maker, to: u32, x: u32, i: Option<u32>, n: u32, gaps: bool) {
     let (out, o, k) = (m.out(), m.value(x), if i is .Some(r) { m.whole_of(r) } else { 10 })
-    if i.is_none() { m.a.set(10, n.to_u64()) }
+    if i.is_none() { m.a.set(10, n.to_u64()) } else if gaps { m.a.mov(10, k) }
     m.elements_of(x, o)
+    let (v, gap, back) = (m.take(), if gaps { m.a.label() } else { out }, m.a.label())
     m.a.cmp(k, 13)
-    m.a.b_if(.NotLower, out)
-    let v = m.take()
+    m.a.b_if(.NotLower, gap)
     m.a.load_at(v, 12, k)
     m.a.add_n(8, YES, 1)
     m.a.cmp(v, 8)
-    m.a.b_if(.Equal, out)
+    m.a.b_if(.Equal, gap)
+    m.a.place(back)
+    if gaps { m.asides.push(Aside { at: gap, asks: GAP, gives: .Some(v), back, out }) }
     m.give(to, v)
 }
 
-/// x[i] = v, for an array that has such an element, or has room for it right behind its last one.
-fn Maker.keen_put_element(mut m: Maker, x: u32, i: u32, v: u32) {
+/// x[i] = v, for an array that has such an element, or has room for it right behind its last one, and with `gaps` for one that may have none there.
+fn Maker.keen_put_element(mut m: Maker, x: u32, i: u32, v: u32, gaps: bool) {
     let (out, o, y, k) = (m.out(), m.value(x), m.value(v), m.whole_of(i))
     let (behind, done, at) = (m.a.label(), m.a.label(), m.look.now.row(x))
     m.elements_of(x, o)
@@ -121,10 +123,12 @@ fn Maker.keen_put_element(mut m: Maker, x: u32, i: u32, v: u32) {
     m.a.load_at(14, 12, k)
     m.a.add_n(8, YES, 1)
     m.a.cmp(14, 8)
-    m.a.b_if(.Equal, out)
+    let gap = if gaps { m.a.label() } else { out }
+    m.a.b_if(.Equal, gap)
     m.a.store_at(y, 12, k)
     m.keen_note(x, o)
     m.a.place(done)
+    if gaps { m.asides.push(Aside { at: gap, asks: FILL, with: .Some((15, v.to_u16())), also: .Some((9, x.to_u16())), back: done, out }) }
     m.asides.push(Aside { at: behind, asks: APPEND, with: .Some((15, v.to_u16())), also: .Some((9, x.to_u16())), back: done, out })
     // Both ways have seen to that, and told the collector.
     m.look.now.rows[at].open = true
