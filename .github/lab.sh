@@ -1,0 +1,1 @@
+mkdir -p lab-out; export BLOOD_TEST_TIMEOUT_MS=120000; for d in engine/page 'engine/dom engine/html engine/css engine/font engine/paint' 'engine/layout engine/gl engine/media' 'vulkan processes'; do echo "== $d"; blood test $d 2>&1 | grep -v '^skipped\|pass cases\|(depth' | tee -a lab-out/test.txt | tail -60; done
