@@ -1210,7 +1210,7 @@ fn Work.fill_line(
                 // Whether what comes behind a word without room makes some for it. That is the same for each word of an item, so only the first asks.
                 let pulled: Option<bool> = .None
                 // What most words are: they have room, a line may end before them, and there are more behind them.
-                let plain = text && goal == .Room && tight == 0 && p.rubies.is_empty()
+                let plain = text && (goal == .Room || goal == .Most && space != .PreWrap) && tight == 0 && p.rubies.is_empty()
                 let next = first
                 while next < count {
                     let k = next
@@ -1221,7 +1221,7 @@ fn Work.fill_line(
                         let (was_x, was_free, was_hang, was_trim, last_x, last_begin) = (0.0f32, 0.0f32, 0.0f32, 0u32, 0.0f32, 0u32)
                         while k + n + 1 < count {
                             let word = p.words[item.words.from + k + n]
-                            if !word.before || word.tied || !(word.width > 0.0) || word.space <= begin || !(x + word.width <= room + slack) || !(solid + mark_free <= room + slack) { break }
+                            if !word.before || word.tied || !(word.width > 0.0) || word.space <= begin || goal == .Most && word.trim == HANGING || !(x + word.width <= room + slack) || !(solid + mark_free <= room + slack) { break }
                             was_x = mark_x
                             was_free = mark_free
                             was_hang = hang
@@ -1233,7 +1233,7 @@ fn Work.fill_line(
                             x += word.width + word.gap
                             solid = x - hang
                             mark_x = x.max(piece_solid + hang)
-                            mark_free = word.free
+                            mark_free = if goal == .Room { word.free } else { 0.0 }
                             begin = word.end
                             n += 1
                         }
@@ -1657,7 +1657,23 @@ pub fn Work.passage_widths(mut w: Work, b: BoxId, n: u32) -> Widths {
         let indent = if goal == .Least && p.leads_with_float() { indents.wrapped } else { indents.first }
         let at = START
         let open: Vec<BoxId> = []
+        let quick = goal == .Least && p.rubies.is_empty() && lead.is_none()
         while at.item < p.solid {
+            // Most words have a line for themselves there: none of these goes on, and each has another one behind it.
+            if quick && open.is_empty() && at.glyph == 0 && p.items[at.item].kind == .Text && at.word + 1 < p.items[at.item].words.len {
+                let item = p.items[at.item]
+                let space = w.white_space(p, item.style)
+                if space != .PreWrap && !w.breaks_anywhere(item.style, space, .Least) && !(wraps_lines(space) && w.divides(item.style)) {
+                    while at.word + 1 < item.words.len {
+                        let (word, next) = (p.words[item.words.from + at.word], p.words[item.words.from + at.word + 1])
+                        let wide = word.width + word.lead
+                        if indent < 0.0 || !(wide > 2.0 * w.slack()) || word.trim is HANGING | LOOSE || word.space <= p.glyph_at(at) || !next.before || next.joined || next.tied || !(next.width > 0.0) { break }
+                        out.min = out.min.max(w.without(wide + word.gap, word.gap) + indent)
+                        indent = indents.wrapped
+                        at.word += 1
+                    }
+                }
+            }
             let (most, begins) = (if goal == .Least { out.min } else { FAR_AWAY }, lead.is_some() && at.item == 0 && at.word == 0 && at.glyph == 0)
             // Words that `text-indent` moves off to the left, as logos do that show a picture instead, leave each other room. Two calls, since a passage that an `if`
             // answers with is a copy of it.
