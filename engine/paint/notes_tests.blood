@@ -21,7 +21,7 @@ priv fn Scribbler.brush(mut s: Scribbler) -> Brush {
     match s.r.below(7) {
         0 => .Linear { x0: s.size(0.0, 100.0), y0: s.size(0.0, 80.0), x1: s.size(0.0, 100.0), y1: s.size(0.0, 80.0), ramp: move ramp }
         1 => .Radial { x0: 50.0, y0: 40.0, r0: 0.0, x1: 50.0, y1: 40.0, r1: s.size(1.0, 60.0), squash: 0.7, ramp: move ramp }
-        2 => .Conic { x: 30.0, y: 40.0, angle: 1.0, ramp: move ramp }
+        2 => .Conic { x: 30.0, y: 40.0, angle: 1.0, from: 0.0, to: 1.0, ramp: move ramp }
         3 => .Nothing
         _ => .Color(s.color())
     }

@@ -65,6 +65,28 @@ priv fn cut(v: Value) -> Option<i32> {
 @inline(always)
 priv fn no_order(x: f64, y: f64) -> bool { !(x < y) && !(x >= y) }
 
+/// A number, and what `undefined`, `null`, `true` and `false` count as one. Texts and objects take more.
+@inline(always)
+priv fn easy_number(v: Value) -> Option<f64> {
+    if v.is_num() { return .Some(v.as_num()) }
+    if v.is_undefined() { return .Some(std.f64.NAN) }
+    if v == NULL || v == FALSE { .Some(0.0) } else if v == TRUE { .Some(1.0) } else { .None }
+}
+
+/// What `x - y` and its kin give for those, and `EMPTY` for others. `.Plus`: of `x` alone. Programs for charts do that with what isn't there, and go by the NaN.
+@inline(never)
+priv fn easy_math(op: Op, x: Value, y: Value) -> Value {
+    let (.Some(m), .Some(n)) = (easy_number(x), easy_number(y)) else { return EMPTY }
+    Value.num(match op { .Sub => m - n, .Mul => m * n, .Div => m / n, _ => m })
+}
+
+/// The same for `x < y` and its kin.
+@inline(never)
+priv fn easy_order(op: Op, x: Value, y: Value) -> Value {
+    let (.Some(m), .Some(n)) = (easy_number(x), easy_number(y)) else { return EMPTY }
+    Value.bool(match op { .Less => m < n, .LessEq => m <= n, .Greater => m > n, _ => m >= n })
+}
+
 /// Whether two texts of one length say the same, if both lie there in one piece.
 @inline(never)
 priv fn same_text(strs: [StrCell], x: u32, y: u32) -> Option<bool> {
@@ -73,7 +95,7 @@ priv fn same_text(strs: [StrCell], x: u32, y: u32) -> Option<bool> {
         let a: [u8] = s
         let b: [u8] = t
         .Some(a.is_empty() || a[0] == b[0] && s == t)
-    } else { .None }
+    } else if strs[x].chars is .Wide(s) && strs[y].chars is .Wide(t) { .Some(s == t) } else { .None }
 }
 
 /// Whether `x === y`, if that is easy to say.
@@ -476,18 +498,21 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
             }
             .Sub => {
                 let r = registers[w.b].as_num() - registers[w.c].as_num()
-                if r != r { return false }
-                registers[w.a] = Value { bits: r.to_bits() }
+                let v = if r == r { Value { bits: r.to_bits() } } else { easy_math(.Sub, registers[w.b], registers[w.c]) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .Mul => {
                 let r = registers[w.b].as_num() * registers[w.c].as_num()
-                if r != r { return false }
-                registers[w.a] = Value { bits: r.to_bits() }
+                let v = if r == r { Value { bits: r.to_bits() } } else { easy_math(.Mul, registers[w.b], registers[w.c]) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .Div => {
                 let r = registers[w.b].as_num() / registers[w.c].as_num()
-                if r != r { return false }
-                registers[w.a] = Value { bits: r.to_bits() }
+                let v = if r == r { Value { bits: r.to_bits() } } else { easy_math(.Div, registers[w.b], registers[w.c]) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .Mod => {
                 let .Some(r) = whole_mod(registers[w.b].as_num(), registers[w.c].as_num()) else { return false }
@@ -533,13 +558,15 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
             }
             .SubInt => {
                 let r = registers[w.b].as_num() - signed(w.c)
-                if r != r { return false }
-                registers[w.a] = Value { bits: r.to_bits() }
+                let v = if r == r { Value { bits: r.to_bits() } } else { easy_math(.Sub, registers[w.b], Value.num(signed(w.c))) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .MulInt => {
                 let r = registers[w.b].as_num() * signed(w.c)
-                if r != r { return false }
-                registers[w.a] = Value { bits: r.to_bits() }
+                let v = if r == r { Value { bits: r.to_bits() } } else { easy_math(.Mul, registers[w.b], Value.num(signed(w.c))) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .BitAndInt => {
                 let .Some(m) = cut(registers[w.b]) else { return false }
@@ -573,10 +600,18 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
             }
             .Numeric | .Plus => {
                 let x = registers[w.b]
-                if !x.is_num() { return false }
+                if !x.is_num() {
+                    x = easy_math(.Plus, x, ZERO)
+                    if x == EMPTY { return false }
+                }
                 registers[w.a] = x
             }
             .Not => { registers[w.a] = Value.bool(!truth(vm.objs, vm.strs, vm.bigints, registers[w.b])) }
+            .ToKey if w.c == 0 => {
+                let x = registers[w.b]
+                if !x.is_str() && !x.is_symbol() && index_of(x).is_none() { return false }
+                registers[w.a] = x
+            }
             .TypeOf => { registers[w.a] = vm.atoms[type_of(vm.objs, registers[w.b]).word().key().bits].text.value() }
             .IsType => { registers[w.a] = Value.bool(goes(w, type_of(vm.objs, registers[w.b]) == TypeName.at(w.c.to_u64()))) }
             .Same | .NotSame => {
@@ -589,23 +624,27 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
             }
             .Less => {
                 let (x, y) = (registers[w.b].as_num(), registers[w.c].as_num())
-                if no_order(x, y) { return false }
-                registers[w.a] = Value.bool(x < y)
+                let v = if no_order(x, y) { easy_order(.Less, registers[w.b], registers[w.c]) } else { Value.bool(x < y) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .LessEq => {
                 let (x, y) = (registers[w.b].as_num(), registers[w.c].as_num())
-                if no_order(x, y) { return false }
-                registers[w.a] = Value.bool(x <= y)
+                let v = if no_order(x, y) { easy_order(.LessEq, registers[w.b], registers[w.c]) } else { Value.bool(x <= y) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .Greater => {
                 let (x, y) = (registers[w.b].as_num(), registers[w.c].as_num())
-                if no_order(x, y) { return false }
-                registers[w.a] = Value.bool(x > y)
+                let v = if no_order(x, y) { easy_order(.Greater, registers[w.b], registers[w.c]) } else { Value.bool(x > y) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
             .GreaterEq => {
                 let (x, y) = (registers[w.b].as_num(), registers[w.c].as_num())
-                if no_order(x, y) { return false }
-                registers[w.a] = Value.bool(x >= y)
+                let v = if no_order(x, y) { easy_order(.GreaterEq, registers[w.b], registers[w.c]) } else { Value.bool(x >= y) }
+                if v == EMPTY { return false }
+                registers[w.a] = v
             }
 
             .In => {
@@ -655,64 +694,104 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
             }
             .JumpLess => {
                 let (x, y) = (registers[w.a].as_num(), registers[w.b].as_num())
-                if no_order(x, y) { return false }
-                if goes(w, x < y) {
+                let yes = x < y
+                if no_order(x, y) {
+                    let v = easy_order(.Less, registers[w.a], registers[w.b])
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpLessEq => {
                 let (x, y) = (registers[w.a].as_num(), registers[w.b].as_num())
-                if no_order(x, y) { return false }
-                if goes(w, x <= y) {
+                let yes = x <= y
+                if no_order(x, y) {
+                    let v = easy_order(.LessEq, registers[w.a], registers[w.b])
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpGreater => {
                 let (x, y) = (registers[w.a].as_num(), registers[w.b].as_num())
-                if no_order(x, y) { return false }
-                if goes(w, x > y) {
+                let yes = x > y
+                if no_order(x, y) {
+                    let v = easy_order(.Greater, registers[w.a], registers[w.b])
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpGreaterEq => {
                 let (x, y) = (registers[w.a].as_num(), registers[w.b].as_num())
-                if no_order(x, y) { return false }
-                if goes(w, x >= y) {
+                let yes = x >= y
+                if no_order(x, y) {
+                    let v = easy_order(.GreaterEq, registers[w.a], registers[w.b])
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpLessInt => {
                 let (x, y) = (registers[w.a].as_num(), signed(w.b))
-                if no_order(x, y) { return false }
-                if goes(w, x < y) {
+                let yes = x < y
+                if no_order(x, y) {
+                    let v = easy_order(.Less, registers[w.a], Value.num(y))
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpLessEqInt => {
                 let (x, y) = (registers[w.a].as_num(), signed(w.b))
-                if no_order(x, y) { return false }
-                if goes(w, x <= y) {
+                let yes = x <= y
+                if no_order(x, y) {
+                    let v = easy_order(.LessEq, registers[w.a], Value.num(y))
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpGreaterInt => {
                 let (x, y) = (registers[w.a].as_num(), signed(w.b))
-                if no_order(x, y) { return false }
-                if goes(w, x > y) {
+                let yes = x > y
+                if no_order(x, y) {
+                    let v = easy_order(.Greater, registers[w.a], Value.num(y))
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
             }
             .JumpGreaterEqInt => {
                 let (x, y) = (registers[w.a].as_num(), signed(w.b))
-                if no_order(x, y) { return false }
-                if goes(w, x >= y) {
+                let yes = x >= y
+                if no_order(x, y) {
+                    let v = easy_order(.GreaterEq, registers[w.a], Value.num(y))
+                    if v == EMPTY { return false }
+                    yes = v == TRUE
+                }
+                if goes(w, yes) {
                     if !hop(mut pc, w, mut vm.exec.fuel) { return false }
                     continue
                 }
@@ -1245,6 +1324,42 @@ priv fn run_quick(mut vm: Vm, commons: Option<view Commons>, mut pc: u64, mut ba
                 pc += 1
                 return true
             }
+            .CollectLate => {
+                if calls[vm.exec.depth - 1 & (CALLS - 1)].count <= w.b.to_u32() { registers[w.a] = EMPTY } else {
+                    vm.collect_arguments(w.a.to_u32(), 0, 0)
+                    pc += 1
+                    return true
+                }
+            }
+            .Collected => if registers[w.a] == EMPTY {
+                let _ = vm.collect_here(w.a.to_u32())
+                pc += 1
+                return true
+            }
+            .CountArguments => {
+                let x = registers[w.b]
+                if x == EMPTY { registers[w.a] = Value.int(calls[vm.exec.depth - 1 & (CALLS - 1)].count.to_u64()) } else {
+                    if vm.objs[x.index()].flags & LAZY == 0 { return false }
+                    registers[w.a] = Value.int(vm.objs[x.index()].items.len())
+                }
+            }
+            .GetArgument => {
+                let first = FIRST_PARAMETER.to_u64()
+                let count = if registers[w.b] == EMPTY { calls[vm.exec.depth - 1 & (CALLS - 1)].count.to_u64() } else { 0 }
+                let v = easy_argument(vm.objs, registers[w.b], registers[w.c], registers[first..first + count])
+                if v == EMPTY { return false }
+                registers[w.a] = v
+            }
+            .HandOn => {
+                if registers[w.b] == EMPTY && !is_apply(vm.objs, registers[w.c]) {
+                    let to = base + w.a.to_u64()
+                    let v = vm.collect_here(w.b.to_u32())
+                    vm.exec.stack[to] = v
+                    pc += 1
+                    return true
+                }
+                registers[w.a] = registers[w.b]
+            }
             .Concat => {
                 let (to, from, count) = (base + w.a.to_u64(), base + w.b.to_u64(), w.c.to_u64())
                 if !vm.join_short(from, count, to) { return false }
@@ -1331,7 +1446,7 @@ priv fn start_call(mut p: page.Page, w: Word) fails { Throw } {
     }
     let f = p.vm.exec.stack[at]
     let quick = if f.is_obj() { p.vm.objs[f.index()].quick } else { Quick.None }
-    if f.is_obj() && quick != .Special && quick != .Call && p.vm.objs[f.index()].kind is .Native(g) { call_builtin(mut p, f, g.call, g.data, at, count, to)? } else { begin_call(mut p, at, count, to, .Plain)? }
+    if f.is_obj() && !quick.is_led() && p.vm.objs[f.index()].kind is .Native(g) { call_builtin(mut p, f, g.call, g.data, at, count, to)? } else { begin_call(mut p, at, count, to, .Plain)? }
 }
 
 /// The unit at `i` of a string that isn't joined, or `NOWHERE`: that is for others to find out.
@@ -1422,7 +1537,11 @@ priv fn interpret_more(mut p: page.Page, w: Word) -> bool fails { Throw } {
             if rb == 0 { write_global(mut p, p.vm.exec.stack[a], w.op & STRICT != 0)? } else { write_held(mut p, p.vm.exec.stack[b], p.vm.exec.stack[a])? }
         }
         .DeleteGlobal => { p.vm.exec.stack[a] = Value.bool(delete_global(mut p, next_word(mut p))?) }
-        .Declare => declare_shared(mut p, next_word(mut p))?
+        .Declare => {
+            let which = next_word(mut p)
+            ask_for_shared(mut p, which)?
+            declare_shared(mut p, which)?
+        }
         .DeclareIn => { p.vm.exec.stack[a] = declare_in(mut p, next_word(mut p), p.vm.exec.stack[a]) }
         .WithGet | .WithFind | .WithDelete => with_name(mut p, op, a, p.vm.exec.stack[b], rc, next_word(mut p))?
         .Add => { p.vm.exec.stack[a] = add_values(mut p, p.vm.exec.stack[b], p.vm.exec.stack[c])? }
@@ -1681,6 +1800,11 @@ priv fn interpret_rest(mut p: page.Page, w: Word) -> bool fails { Throw } {
             if ra != 0 { p.vm.exec.pc += 1 }
         }
         .Follow => p.vm.follow(p.vm.exec.stack[a].as_obj(), p.vm.exec.stack[b].as_obj(), rc.to_u64(), next_word(mut p).to_u32())
+        .CountArguments => {
+            let list = p.vm.collect_here(rb)
+            p.vm.exec.stack[a] = get_name(mut p, list.as_obj(), .Length)?
+        }
+        .GetArgument => read_argument(mut p, rb, p.vm.exec.stack[c], ra)?
         .Callee => { p.vm.exec.stack[a] = p.vm.exec.called().f.value() }
         .NewTarget => { p.vm.exec.stack[a] = if p.vm.exec.called().kind == .Construct { p.vm.exec.new_target } else { UNDEFINED } }
         .Home => {

@@ -62,6 +62,8 @@ pub struct Compiler {
     pub handlers: Vec<Handler>
     /// The number of the first `Code` of this script.
     pub first_code: u32
+    /// The `arguments` of the function at hand, if they are made late, or 0: `collects_late`.
+    pub late: u32 = 0
 
     // --- The function at hand
     pub start: u64
@@ -472,6 +474,7 @@ pub fn Compiler.read(mut c: Compiler, v: u32, to: u32, at: u32) {
         return
     }
     if x.checked { c.emit(.Check, x.place, 0, 0) }
+    if c.late != 0 && v == c.late { c.emit(.Collected, x.place, 0, 0) }
     c.move_to(to, x.place)
 }
 
@@ -493,6 +496,7 @@ pub fn compile_tasks(mut vm: Vm, mut c: Compiler, a: Ast, source: u32) {
 priv fn compile_task(mut vm: Vm, mut c: Compiler, a: Ast, t: u32, source: u32) -> Code {
     let task = c.tasks[t]
     c.task = t
+    c.late = 0
     c.strict = task.strict
     // The first one is what an `eval` runs, in the place it was called from.
     if t > 0 {
@@ -599,8 +603,10 @@ priv fn gen_function(mut vm: Vm, mut c: Compiler, a: Ast, task: Task, mut code: 
         n -= 1
         rest = n
     }
-    let first = c.temps(n)
-    code.params = n
+    c.late = if rest == NOWHERE && !a.funcs[f].is_async && !a.funcs[f].is_generator && c.collects_late(a, task, params) { task.arguments } else { 0 }
+    // Those that have no name have to stay somewhere, too.
+    code.params = if c.late != 0 { std.num.max(n, LATE_ARGUMENTS) } else { n }
+    let first = c.temps(code.params)
     code.filled = c.next
     if kind == .Script {
         gen_top(mut vm, mut c, a, task)
@@ -612,6 +618,17 @@ priv fn gen_function(mut vm: Vm, mut c: Compiler, a: Ast, task: Task, mut code: 
     if a.funcs[f].is_generator { c.emit(.Generator, 0, 0, 0) }
     gen_list(mut vm, mut c, a, body)
     if kind == .Derived { c.mark(code.to - 1) }
+}
+
+/// So many registers at least take arguments where these may be handed on.
+priv const LATE_ARGUMENTS: u32 = 4
+
+/// Whether `arguments` can wait until somebody needs the object, and the registers with what the caller gave stay as they are until then.
+priv fn Compiler.collects_late(c: Compiler, a: Ast, task: Task, params: List) -> bool {
+    if task.arguments == 0 || task.follows || !task.simple || params.len > 200 { return false }
+    let x = c.variables[task.arguments]
+    if !x.used || x.captured || x.checked || x.loose || x.written || c.may_hide(task.arguments) { return false }
+    a.items(params).all({ id => a.node(id) is .Ident(_) && !c.variables[c.refs[id.i]].written && !c.variables[c.refs[id.i]].declared })
 }
 
 /// Everything before the body: `arguments`, the scope, parameters.
@@ -646,8 +663,10 @@ priv fn gen_start(mut vm: Vm, mut c: Compiler, a: Ast, task: Task, mut code: Cod
     if is_async || a.funcs[f].is_generator { c.hidden = c.temp() }
     let list = c.temps(2)
     if arguments || rest != NOWHERE {
-        c.emit(.Collect, if arguments { list } else { 0 }, if rest != NOWHERE { list + 1 } else { 0 }, if rest != NOWHERE { rest } else { 0 })
-        if vars > first + n { c.emit(.Clear, first + n, vars - first - n, 0) }
+        if c.late != 0 { c.emit(.CollectLate, list, code.params, 0) }
+        else { c.emit(.Collect, if arguments { list } else { 0 }, if rest != NOWHERE { list + 1 } else { 0 }, if rest != NOWHERE { rest } else { 0 }) }
+        let end = first + code.params
+        if vars > end { c.emit(.Clear, end, vars - end, 0) }
     } else {
         code.filled = vars
     }

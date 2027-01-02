@@ -245,6 +245,10 @@ pub struct Dom {
     /// template.
     pub inert: NodeId
     priv free: Vec<u32>
+    /// Those that still have room for the attributes and classes of the next element, `MOST_EMPTY` at the most.
+    priv roomy: Vec<u32> = []
+    /// A bit for each node, for a moment: `tidy_few`.
+    priv sieve: Vec<u64> = []
     pub words: Words
     pub controls: Vec<Control>
     priv free_controls: Vec<u32>
@@ -535,7 +539,8 @@ pub const NODE_SIZE: u64 = 256
 /// A node without a parent.
 pub fn Dom.add(mut d: Dom, kind: NodeKind) -> NodeId {
     d.debt += NODE_SIZE
-    let n = NodeId { i: d.free.try_pop() ?? d.nodes.len().to_u32() }
+    let end = d.nodes.len().to_u32()
+    let n = NodeId { i: if kind == .Element { d.roomy.try_pop() ?? d.free.try_pop() ?? end } else { d.free.try_pop() ?? d.roomy.try_pop() ?? end } }
     if n.i < d.nodes.len() {
         // As `free_tree` left it.
         d.nodes[n.i].kind = kind
@@ -624,46 +629,77 @@ pub fn Dom.new_doctype(mut d: Dom, name: str, public: str, system: str) -> NodeI
     n
 }
 
+/// So many nodes that are free keep the room for their attributes, half a megabyte at the most.
+priv const MOST_EMPTY: u64 = 2000
+
 /// Frees `n` and everything inside. It must have no parent, and no script may know its nodes.
 pub fn Dom.free_tree(mut d: Dom, n: NodeId) {
+    // Nothing of this comes up in here, and most documents have none of it.
+    let noted = !(d.kept_sizes.is_empty() && d.near.is_empty() && d.owners.is_empty() && d.past_names.is_empty() && d.by_hand.is_empty() && d.nonces.is_empty() && d.vouched.is_empty() && d.is_names.is_empty()
+        && d.registries.is_empty() && d.defined_in.is_empty() && d.sized_by.is_empty() && d.turned_out.is_empty() && d.states.is_empty() && d.columns.is_empty())
     let work: Vec<NodeId> = [n]
     while work.try_pop() is .Some(x) {
         if x.is_none() || d.nodes[x.i].kind == .Free { continue }
-        let c = d.nodes[x.i].first
-        while c.is_some() {
-            work.push(c)
-            c = d.nodes[c.i].next
-        }
-        if d.nodes[x.i].kind == .Element {
-            if d.nodes[x.i].content.is_some() { work.push(d.nodes[x.i].content) }
-            if d.nodes[x.i].shadow.is_some() { work.push(d.nodes[x.i].shadow) }
-            for i in 0..d.nodes[x.i].attrs.len() { if d.nodes[x.i].attrs[i].node.is_some() { work.push(d.nodes[x.i].attrs[i].node) } }
-        }
-        let control = d.nodes[x.i].control
+        if noted { work.push(d.forget_notes(x)) }
+        // Whoever shows a list anew has as many nodes again right away, and they have as many attributes.
+        let control = d.nodes[x.i].empty(d.roomy.len() < MOST_EMPTY, mut work)
         if control != 0 {
             d.controls[control] = Control.new()
             d.free_controls.push(control)
         }
-        if !d.kept_sizes.is_empty() { let _ = d.kept_sizes.remove(x.i) }
-        if !d.near.is_empty() { let _ = d.near.remove(x.i) }
-        if !d.owners.is_empty() {
-            let _ = d.owners.remove(x.i)
-            if d.is_tag(x, .Form) { d.owners.retain { _, form => form != x } }
-        }
-        if !d.past_names.is_empty() && d.is_tag(x, .Form) { d.past_names.retain { at, _ => at.0 != x } }
-        if !d.by_hand.is_empty() { d.by_hand.retain { pair => pair.0 != x && pair.1 != x } }
-        if !d.nonces.is_empty() { let _ = d.nonces.remove(x.i) }
-        if !d.vouched.is_empty() { let _ = d.vouched.remove(x.i) }
-        if !d.is_names.is_empty() { let _ = d.is_names.remove(x.i) }
-        if !d.registries.is_empty() { let _ = d.registries.remove(x.i) }
-        if !d.defined_in.is_empty() { let _ = d.defined_in.remove(x.i) }
-        if !d.sized_by.is_empty() { let _ = d.sized_by.remove(x.i) }
-        if !d.turned_out.is_empty() { let _ = d.turned_out.remove(x.i) }
-        if !d.states.is_empty() { let _ = d.states.remove(x.i) }
-        if !d.columns.is_empty() { work.push(d.columns.remove(x.i) ?? NONE) }
-        d.nodes[x.i] = Node { turn: d.nodes[x.i].turn.wrapping_add(1), ..blank(.Free) }
-        d.free.push(x.i)
+        if d.nodes[x.i].attrs.cap() != 0 { d.roomy.push(x.i) } else { d.free.push(x.i) }
     }
+}
+
+/// How many nodes are free.
+pub fn Dom.free_count(d: Dom) -> u64 { d.free.len() + d.roomy.len() }
+
+/// The node is a free one from now on, and what hangs on it goes onto `work`: the one behind it, the first one in it, and what else there is. `keeps`: it still has the room for a few attributes.
+/// Answers its `control`.
+priv fn Node.empty(mut x: Node, keeps: bool, mut work: Vec<NodeId>) -> u32 {
+    // The top of a tree has nobody behind it that goes with it.
+    if x.parent.is_some() && x.next.is_some() { work.push(x.next) }
+    if x.first.is_some() { work.push(x.first) }
+    if x.kind == .Element {
+        if x.content.is_some() { work.push(x.content) }
+        if x.shadow.is_some() { work.push(x.shadow) }
+        for i in 0..x.attrs.len() { if x.attrs[i].node.is_some() { work.push(x.attrs[i].node) } }
+    }
+    let control = x.control
+    let (attrs, classes): (Vec<Attr>, Vec<Word>) = ([], [])
+    if keeps && x.attrs.cap() != 0 && x.attrs.cap() <= 8 {
+        attrs = std.mem.take(mut x.attrs)
+        attrs.clear()
+    }
+    if keeps && x.classes.cap() != 0 && x.classes.cap() <= 8 {
+        classes = std.mem.take(mut x.classes)
+        classes.clear()
+    }
+    // All at once: the compiler gives up on `js.nested` when scripts can reach too many things that change one by one.
+    x = Node { turn: x.turn.wrapping_add(1), attrs: move attrs, classes: move classes, ..blank(.Free) }
+    control
+}
+
+/// Forgets what only some nodes have. Answers the one that goes with it, if there is one.
+@cold
+priv fn Dom.forget_notes(mut d: Dom, x: NodeId) -> NodeId {
+    if !d.kept_sizes.is_empty() { let _ = d.kept_sizes.remove(x.i) }
+    if !d.near.is_empty() { let _ = d.near.remove(x.i) }
+    if !d.owners.is_empty() {
+        let _ = d.owners.remove(x.i)
+        if d.is_tag(x, .Form) { d.owners.retain { _, form => form != x } }
+    }
+    if !d.past_names.is_empty() && d.is_tag(x, .Form) { d.past_names.retain { at, _ => at.0 != x } }
+    if !d.by_hand.is_empty() { d.by_hand.retain { pair => pair.0 != x && pair.1 != x } }
+    if !d.nonces.is_empty() { let _ = d.nonces.remove(x.i) }
+    if !d.vouched.is_empty() { let _ = d.vouched.remove(x.i) }
+    if !d.is_names.is_empty() { let _ = d.is_names.remove(x.i) }
+    if !d.registries.is_empty() { let _ = d.registries.remove(x.i) }
+    if !d.defined_in.is_empty() { let _ = d.defined_in.remove(x.i) }
+    if !d.sized_by.is_empty() { let _ = d.sized_by.remove(x.i) }
+    if !d.turned_out.is_empty() { let _ = d.turned_out.remove(x.i) }
+    if !d.states.is_empty() { let _ = d.states.remove(x.i) }
+    if d.columns.is_empty() { NONE } else { d.columns.remove(x.i) ?? NONE }
 }
 
 // --- Reading ------------------------------------------------------------------------------------
@@ -1093,13 +1129,17 @@ priv fn Dom.has_name(d: Dom, n: NodeId, word: Word) -> bool { d.nodes[n.i].space
 
 /// The same for a class. Nothing if more than `most` have it, or had it lately.
 pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLASS) -> Option<Vec<NodeId>> {
-    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
-    let .Some(few) = d.few_of.get_view(class.id) else { return .Some(out) }
+    let .Some(few) = d.few_of.get_view(class.id) else { return .Some([]) }
     if few.most == 0 || few.nodes.len() > most { return .None }
+    d.arrange([n for n in few.nodes if d.has_class(n, class)], root)
+}
+
+/// Those of `found` that are inside `root`, each once and in document order. Nothing if that takes longer than to go through all of the tree.
+priv fn Dom.arrange(d: Dom, found: [NodeId], root: NodeId) -> Option<Vec<NodeId>> {
+    let (out, last, way): (Vec<NodeId>, Vec<NodeId>, Vec<NodeId>) = ([], [], [])
     // Most came one after the other, and it only takes a look at the ways up from both to see that.
     let (in_order, steps) = (true, 0u64)
-    for n in few.nodes {
-        if !d.has_class(n, class) { continue }
+    for n in found {
         way.clear()
         let at = n
         while at.is_some() && at != root {
@@ -1115,7 +1155,6 @@ pub fn Dom.with_class(d: Dom, class: Word, root: NodeId, most: u64 = MOST_OF_CLA
         // Some are there more than once.
         out.sort_by { a, b => a.i.cmp(b.i) }
         out.dedup()
-        // Whoever goes through all of the tree has them as soon.
         if out.len() > MOST_SORTED { return .None }
         out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } }
     }
@@ -1145,54 +1184,80 @@ priv struct Few { nodes: Vec<NodeId> = [], most: u64 = 128 }
 /// For `Dom.having`: the elements with an attribute.
 priv struct Having {
     name: str
-    /// Each with `mark_of` the value that it had then. If it got another one, it is here once more.
-    nodes: Vec<(NodeId, u64)>
+    /// Each with the hash of the value that it had then. If it got another one, it is here once more.
+    nodes: Vec<(NodeId, u64)> = []
     /// Once there are so many it is time to look which of them are gone, or there more than once.
     most: u64
+    /// For the last bits of a hash the last of `nodes` that has these, and for each of `nodes` the one before it with the same. They are counted from 1, and 0 is none.
+    last: Vec<u32>
+    before: Vec<u32> = []
 }
 
-/// So many attributes are kept, the last ones that somebody looked for, and so many elements are few.
-const ATTRS_KEPT: u64 = 4
-const MOST_HAVING: u64 = 64
+priv fn Having.new(move name: str, nodes: [(NodeId, u64)]) -> Having {
+    let most = nodes.len * 2 + 64
+    let h = Having { name: move name, most, last: Vec.filled(1u64 << (64 - most.leading_zeros()), 0) }
+    for x in nodes { h.add(x) }
+    h
+}
 
-/// The elements inside `root` with this attribute, and with this value if there is one, in document order. Only the first time all elements have to be looked at. Nothing if they
-/// are many: whoever goes through all of the tree has them as soon, and in order.
-pub fn Dom.with_attr(mut d: Dom, name: str, value: Option<str>, root: NodeId) -> Option<Vec<NodeId>> {
-    let i = d.having.find_index({ h => h.name == name }) ?? {
-        if d.having.len() == ATTRS_KEPT { let _ = d.having.try_remove(0) }
-        let bit = attr_bit(name)
-        let nodes: Vec<(NodeId, u64)> = []
-        for k in 0..d.nodes.len() {
-            let n = NodeId { i: k.to_u32() }
-            if d.nodes[k].named & bit != 0 && d.attr(n, name) is .Some(v) { nodes.push((n, v.hash())) }
-        }
-        d.having.push(Having { name: name.clone(), most: nodes.len() * 2 + 64, nodes })
-        d.having.len() - 1
+priv fn Having.add(mut h: Having, x: (NodeId, u64)) {
+    let at = x.1 & (h.last.len() - 1)
+    h.nodes.push(x)
+    h.before.push(h.last[at])
+    h.last[at] = h.nodes.len().to_u32()
+}
+
+/// So many attributes are kept, the last ones that somebody looked for.
+const ATTRS_KEPT: u64 = 4
+
+/// The place of an attribute in `having`. Only the first time all elements have to be looked at.
+priv fn Dom.look_for(mut d: Dom, name: str) -> u64 {
+    if d.having.find_index({ h => h.name == name }) is .Some(i) { return i }
+    if d.having.len() == ATTRS_KEPT { let _ = d.having.try_remove(0) }
+    let bit = attr_bit(name)
+    let nodes: Vec<(NodeId, u64)> = []
+    for k in 0..d.nodes.len() {
+        let n = NodeId { i: k.to_u32() }
+        if d.nodes[k].named & bit != 0 && d.attr(n, name) is .Some(v) { nodes.push((n, v.hash())) }
     }
-    let (out, wanted): (Vec<NodeId>, u64) = ([], if value is .Some(want) { want.hash() } else { 0 })
-    for k in 0..d.having[i].nodes.len() {
-        let (n, mark) = d.having[i].nodes[k]
-        if value.is_some() && mark != wanted { continue }
-        let .Some(v) = d.attr(n, name) else { continue }
-        if value is .Some(want) && v != want || !d.is_inside(n, root) || out.contains(n) { continue }
-        if out.len() == MOST_HAVING { return .None }
-        out.push(n)
+    d.having.push(Having.new(name.clone(), nodes))
+    d.having.len() - 1
+}
+
+/// The elements inside `root` with this attribute, in document order. Nothing if they are many, and came in another one: whoever goes through all of the tree has them as soon.
+pub fn Dom.with_attr(mut d: Dom, name: str, root: NodeId) -> Option<Vec<NodeId>> {
+    let i = d.look_for(name)
+    if d.having[i].nodes.len() > 2 * MOST_OF_CLASS { return .None }
+    d.arrange([x.0 for x in d.having[i].nodes if d.attr(x.0, name).is_some()], root)
+}
+
+/// The same for those with this value.
+pub fn Dom.with_value(mut d: Dom, name: str, value: str, root: NodeId) -> Option<Vec<NodeId>> {
+    let i = d.look_for(name)
+    let h: view Having = d.having[i]
+    let (found, hash): (Vec<NodeId>, u64) = ([], value.hash())
+    let k = h.last[hash & (h.last.len() - 1)]
+    while k != 0 {
+        let (n, own) = h.nodes[k - 1]
+        k = h.before[k - 1]
+        if own != hash || !(d.attr(n, name) is .Some(v) && v == value) { continue }
+        if found.len() == MOST_OF_CLASS { return .None }
+        found.push(n)
     }
-    if out.len() > 1 { out.sort_by { a, b => if d.is_before(a, b) { .Less } else { .Greater } } }
-    .Some(out)
+    found.reverse()
+    d.arrange(found, root)
 }
 
 /// Makes `with_attr` find `n` by an attribute that it has now.
 priv fn Dom.note_having(mut d: Dom, n: NodeId, name: str) {
     let i = d.having.find_index({ h => h.name == name }) ?? return
-    let mark = if d.attr(n, name) is .Some(v) { v.hash() } else { return }
-    d.having[i].nodes.push((n, mark))
+    let hash = if d.attr(n, name) is .Some(v) { v.hash() } else { return }
+    d.having[i].add((n, hash))
     if d.having[i].nodes.len() < d.having[i].most { return }
     let kept = [x for x in d.having[i].nodes if d.attr(x.0, name) is .Some(v) && v.hash() == x.1]
     kept.sort_by { a, b => a.0.i.cmp(b.0.i) }
     kept.dedup()
-    d.having[i].most = kept.len() * 2 + 64
-    d.having[i].nodes = move kept
+    d.having[i] = Having.new(name.clone(), kept)
 }
 
 /// The same for a copy, with all that it has.
@@ -1592,6 +1657,14 @@ fn Tag.is_quiet(t: Tag) -> bool {
     !(t is .Input | .Script | .Style | .Link | .Img | .Iframe | .Frame | .Video | .Audio | .Source | .Track | .Object | .Embed | .Base | .Meta | .Marquee | .Progress | .Details | .Selectedcontent | .Option | .Other)
 }
 
+/// The same for `mark_connected`, if the node is one that nothing there is about. Answers its shadow root, its first child, and the one behind it.
+@inline(always)
+priv fn Node.joins_quickly(mut x: Node, on: bool, autofocus: u64) -> Option<(NodeId, NodeId, NodeId)> {
+    if x.control != 0 || !(x.kind is .Text | .Comment || x.kind == .Element && x.space == .Html && x.tag.is_quiet() && x.named & autofocus == 0) { return .None }
+    if on { x.flags |= CONNECTED } else { x.flags &= ~CONNECTED }
+    .Some((x.shadow, x.first, x.next))
+}
+
 /// Notes that `n` and everything inside came into a document or left it.
 pub fn Dom.mark_connected(mut d: Dom, n: NodeId, on: bool) {
     let inputs: Vec<NodeId> = []
@@ -1600,10 +1673,8 @@ pub fn Dom.mark_connected(mut d: Dom, n: NodeId, on: bool) {
     let quick = !d.moving && d.animators.is_empty() && d.registries.is_empty() && !d.hides_nonces && !d.guards_styles && d.is_names.is_empty()
     let autofocus = attr_bit("autofocus")
     while at.is_some() {
-        let x: view Node = d.nodes[at.i]
-        if quick && x.control == 0 && (x.kind is .Text | .Comment || x.kind == .Element && x.space == .Html && x.tag.is_quiet() && x.named & autofocus == 0) {
-            if on { d.nodes[at.i].flags |= CONNECTED } else { d.nodes[at.i].flags &= ~CONNECTED }
-            at = d.following_deep(at, n)
+        if quick && d.nodes[at.i].joins_quickly(on, autofocus) is .Some((shadow, first, next)) {
+            at = if shadow.is_some() { shadow } else if first.is_some() { first } else if next.is_some() && at != n { next } else { d.following_deep(at, n) }
             continue
         }
         if d.nodes[at.i].tag == .Input {
@@ -1736,20 +1807,31 @@ pub fn Dom.set_attr_in(mut d: Dom, n: NodeId, space: Word, name: str, move value
 /// Gives a node one more attribute, when nobody has to know of it.
 pub fn Dom.add_attr(mut d: Dom, n: NodeId, move a: Attr) {
     d.nodes[n.i].named |= attr_bit(a.name)
-    let name = if d.having.is_empty() { "" } else { a.name.clone() }
+    let name = if d.having.any({ h => h.name == a.name }) { a.name.clone() } else { "" }
     // By itself a list begins with room for four, 256 bytes, and most elements have one.
     d.nodes[n.i].attrs.reserve(1)
     d.nodes[n.i].attrs.push(move a)
     if name != "" { d.note_having(n, name) }
 }
 
+/// Room for so many attributes, which come one after the other.
+pub fn Dom.expect_attrs(mut d: Dom, n: NodeId, count: u64) { d.nodes[n.i].attrs.reserve(count) }
+
 /// Gives an element that is new, and that nobody knows yet, one of its attributes. What it means for others is up to where the element goes.
 pub fn Dom.give_attr(mut d: Dom, n: NodeId, move a: Attr) {
     let is_html = d.nodes[n.i].space == .Html
     if is_html && a.name == "class" {
-        for part in a.value.split_whitespace() {
-            let word = d.words.loose_word(part)
+        // Most have one.
+        let bytes: [u8] = a.value
+        if a.value != "" && !bytes.any({ b => b <= 32 || b >= 128 }) {
+            let word = d.words.loose_word(a.value)
+            d.nodes[n.i].classes.reserve(1)
             d.nodes[n.i].classes.push(word)
+        } else {
+            for part in a.value.split_whitespace() {
+                let word = d.words.loose_word(part)
+                d.nodes[n.i].classes.push(word)
+            }
         }
         d.add_attr(n, move a)
         d.index_classes(n)
@@ -2019,21 +2101,34 @@ pub fn Dom.forget_words(mut d: Dom) {
 /// Makes `with_class` find `n`.
 pub fn Dom.index_classes(mut d: Dom, n: NodeId) {
     for k in 0..d.nodes[n.i].classes.len() {
-        let word = d.nodes[n.i].classes[k]
-        let (enough, is_out) = (false, false)
-        let _ = d.few_of.ensure(word.id, Few {})
-        let _ = d.few_of.modify(word.id, { mut f =>
-            is_out = f.most == 0
-            if !is_out { f.nodes.push(n) }
-            enough = !is_out && f.nodes.len() >= f.most
+        let (word, enough) = (d.nodes[n.i].classes[k], false)
+        let is_known = d.few_of.modify(word.id, { mut f =>
+            if f.most != 0 {
+                f.nodes.push(n)
+                enough = f.nodes.len() >= f.most
+            }
         })
-        if !enough { continue }
-        // Elements that are gone, or have other classes by now, are still in the list, and some more than once.
-        let (kept, seen): (Vec<NodeId>, Set<u32>) = ([], Set.new())
-        if d.few_of.get_view(word.id) is .Some(f) { for x in f.nodes { if d.has_class(x, word) && seen.insert(x.i) { kept.push(x) } } }
-        let most = 2 * kept.len()
-        d.few_of.insert(word.id, if most > 2 * MOST_OF_CLASS { Few { nodes: [], most: 0 } } else { Few { nodes: move kept, most: std.num.max(most, 128) } })
+        if !is_known { d.few_of.insert(word.id, Few { nodes: [n] }) }
+        if enough { d.tidy_few(word) }
     }
+}
+
+/// Elements that are gone, or have other classes by now, are still in the list of a class, and some more than once. Takes them out.
+priv fn Dom.tidy_few(mut d: Dom, word: Word) {
+    let (kept, seen): (Vec<NodeId>, Vec<u64>) = ([], std.mem.take(mut d.sieve))
+    while seen.len() * 64 < d.nodes.len() { seen.push(0) }
+    if d.few_of.get_view(word.id) is .Some(f) {
+        for x in f.nodes {
+            let bit = 1u64 << (x.i & 63).to_u64()
+            if seen[x.i >> 6] & bit != 0 || !d.has_class(x, word) { continue }
+            seen[x.i >> 6] |= bit
+            kept.push(x)
+        }
+    }
+    for x in kept { seen[x.i >> 6] = 0 }
+    d.sieve = move seen
+    let most = 2 * kept.len()
+    d.few_of.insert(word.id, if most > 2 * MOST_OF_CLASS { Few { nodes: [], most: 0 } } else { Few { nodes: move kept, most: std.num.max(most, 128) } })
 }
 
 priv fn Dom.index_word(mut d: Dom, n: NodeId, word: Word) {

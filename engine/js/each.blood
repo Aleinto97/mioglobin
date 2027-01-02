@@ -287,7 +287,7 @@ priv fn call_each(mut p: page.Page, at: u32, given: u32) -> Option<Value> fails 
                 p.vm.exec.stack[at] = target.value()
                 p.vm.exec.stack[at + 1] = this
             }
-            .Native(g) if p.vm.objs[f.index()].quick != .Special && p.vm.objs[f.index()].quick != .Call => {
+            .Native(g) if !p.vm.objs[f.index()].quick.is_led() => {
                 p.vm.exec.top = at + FIRST_PARAMETER + count
                 let r = try call_there(mut p, f, g.call, p.vm.exec.stack[at + 1], Args { base: at + FIRST_PARAMETER, len: count, new_target: UNDEFINED, data: g.data })
                 p.vm.exec.top = at

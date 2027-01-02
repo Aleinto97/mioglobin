@@ -213,6 +213,8 @@ fn Vm.stock_cells(mut vm: Vm) {
 pub fn Vm.stock_for_machine(mut vm: Vm) {
     if vm.free_objs.is_empty() { vm.stock_cells() }
     for class in 1..5u8 { if vm.free_slots.len() <= class || vm.free_slots[class].is_empty() { vm.stock_slots(class) } }
+    // `jit` looks at two of them.
+    for size in 0..vm.spare.len { if vm.spare[size].len() < 2 { vm.stock_rooms(size) } }
 }
 
 /// `{}`
@@ -394,6 +396,19 @@ fn Vm.look(mut vm: Vm, o: Object, k: Key, has: bool) -> Value {
         if at.is_none() { return if has { FALSE } else { UNDEFINED } }
     }
     EMPTY
+}
+
+/// Whether neither `o`, which may be a list of the page, nor anything above it has such a property beside its shape or in it.
+fn Vm.lacks(mut vm: Vm, o: Object, k: Key) -> bool {
+    let at = o
+    for _ in 0..8u32 {
+        let shape = vm.objs[at.id].shape
+        if vm.find_slot(shape, k) != NO_SLOT { return false }
+        at = vm.shapes[shape].proto
+        if at.is_none() { return true }
+        if vm.is_exotic(at) { return false }
+    }
+    false
 }
 
 /// `o[s]` like `look`, for a text that was never the name of anything until now. If no other text like it was either, no object has it, and the engine needn't take it for a name.

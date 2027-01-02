@@ -271,6 +271,17 @@ pub enum Op {
     OwnThis
     /// a = `arguments`; b = an array of the arguments from c on. 0 for neither
     Collect
+    /// a = `arguments` if there are more than b. Otherwise they are all in registers that nobody writes to, and a stays empty until somebody needs the object: most functions only ask how many there are,
+    /// read one or two, or hand all of them on
+    CollectLate
+    /// a has that object from now on
+    Collected
+    /// a = how many arguments there are; b = `arguments`, which may be empty
+    CountArguments
+    /// a = element c of the `arguments` in b, which may be empty
+    GetArgument
+    /// a = the `arguments` in b for the function in c: still empty if that is `apply`, which takes them from the registers
+    HandOn
     /// Element c of the `arguments` in a is from now on what the cell in b has. Second word: the slot
     Follow
     /// a = the function that was called

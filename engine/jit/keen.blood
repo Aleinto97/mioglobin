@@ -937,6 +937,44 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
             for i in 0..n.to_u32() { m.store_value(from + i, 13, i * 8) }
             m.give_made(to, .Object, shape, n > 0)
         }
+        .MakeArray => {
+            let (n, shape, x) = (w.c.to_u32(), root_of(vm, vm.proto(.Array)), m.lay.of_vm)
+            if shape == 0 || n > MOST_LISTED { return false }
+            let size: u32 = if n <= 4 { 0 } else if n <= 8 { 1 } else { 2 }
+            let (flags, out) = ((js.EXTENSIBLE | js.EXOTIC).to_u32(), m.out())
+            if n != 0 {
+                // A list with room, as `js.Vm.take_room` finds it. By the time that one is taken there can only be more.
+                let (again, empty) = (m.a.label(), m.a.label())
+                m.a.place(again)
+                m.a.load(8, VM, x.spare + 24 * size + 8)
+                m.a.cbz(8, empty)
+                m.asides.push(Aside { at: empty, asks: ROOMS, what: .Some((16, size)), back: again, out })
+            }
+            m.keen_make(vm, shape, 0, flags)
+            m.a.set(8, m.lay.array.to_u64())
+            m.a.store8(8, 11, m.lay.kind)
+            if n != 0 {
+                m.a.load(8, VM, x.spare + 24 * size + 8)
+                m.a.load(17, VM, x.spare + 24 * size)
+                m.a.sub_n(8, 8, 1)
+                m.a.add(17, 17, 8, 3)
+                m.a.add(17, 17, 8, 4)
+                m.a.load(13, 17)
+                m.a.load(14, 17, 16)
+                m.a.store(8, VM, x.spare + 24 * size + 8)
+                m.a.store(13, 11, m.lay.items)
+                for i in 0..n { m.store_value(from + i, 13, i * 8) }
+                m.a.set(8, n.to_u64())
+                m.a.store_two(8, 14, 11, m.lay.items + 8)
+                m.a.load(8, VM, x.debt)
+                m.a.add_n(8, 8, 8 * n)
+                m.a.store(8, VM, x.debt)
+            }
+            m.give_made(to, .Object, shape, false)
+            let i = m.look.now.row(to)
+            m.look.now.rows[i].listed = true
+            m.look.now.rows[i].open = true
+        }
         .NewObject => {
             // Most get some properties soon.
             let shape = root_of(vm, vm.proto(.Object))
@@ -985,6 +1023,8 @@ priv fn Maker.keen_new(mut m: Maker, vm: js.Vm, w: js.Word, more: js.Word) -> bo
     true
 }
 
+/// Longer lists get room of their own.
+priv const MOST_LISTED: u32 = 16
 /// `js.Quick.Script`, as `QUICKS` has it.
 priv const AS_SCRIPT: u32 = 1
 
@@ -1239,8 +1279,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
     m.a.sub(12, REGS, 8)
     m.a.right(12, 12, 3)
     m.a.add_far(13, 12, first + c.registers)
-    m.a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
-    m.a.cmp32(13, 8)
+    m.a.cmp32_to(13, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
     m.a.b_if(.Higher, out)
     // From here on it is under way.
     if kind == m.lay.construct { m.a.store(f, VM, x.new_target) }
@@ -1273,6 +1312,7 @@ priv fn Maker.enter_known(mut m: Maker, vm: js.Vm, w: js.Word, code: u32, f: u32
             }
         }
     }
+    if vm.exec.machine.gates.get_cloned(c.start) is .Some(gate) { return m.a.ask_at(gate) }
     m.a.set(13, c.start.to_u64())
     m.a.ask(ENTERED)
 }
@@ -1306,7 +1346,7 @@ priv fn can_be_inner(vm: js.Vm, code: u32, strikes: Map<u32, u8>) -> bool {
                 | .GreaterEq | .Jump | .JumpIf | .JumpUnless | .JumpNullish | .JumpNotNullish | .JumpEqNull | .JumpNotEqNull | .JumpDefined | .JumpLess | .JumpLessEq | .JumpGreater | .JumpGreaterEq | .JumpEq | .JumpSame
                 | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpSameInt | .JumpEqInt | .JumpBits | .JumpSameText | .JumpSpecial | .JumpTypeOf | .GetProp | .GetMethod | .GetTwo | .GetPropTest
                 | .GetPropSet | .GetPropReturn | .GetLength | .GetLengthLess | .SetProp | .GetItem | .GetIndex | .SetItem | .SetItemStrict | .CoerceThis | .Return | .TypeOf | .SetOuter | .GetPrivate | .SetPrivate
-                | .MakeObject | .NewObject | .NewScope | .Closure => true
+                | .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray => true
             _ => false
         }
         let way = goes_to(vm.exec, pc, w, if size == 2 && pc + 1 < to { vm.exec.code[pc + 1] } else { js.Word.of(0) })
@@ -1715,7 +1755,8 @@ priv fn Maker.keen_one(mut m: Maker, vm: js.Vm, move w: js.Word, more: js.Word, 
         .GetByGetter if strikes == 0 && m.look.inner.is_none() => { if !m.keen_getter(vm, w, more, all_strikes) { m.plainly(vm, w, more) } }
         .SetProp | .PutProp if strikes < 2 => m.keen_set_prop(vm, w, more, strikes)
         .TypeOf | .SetOuter | .GetPrivate | .SetPrivate | .Callee | .Home | .NewTarget if strikes == 0 => m.one(vm.exec, w, more)
-        .MakeObject | .NewObject | .NewScope | .Closure if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
+        .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn if strikes == 0 && m.look.inner.is_none() => m.one(vm.exec, w, more)
+        .MakeObject | .NewObject | .NewScope | .Closure | .MakeArray if strikes == 0 => { if !m.keen_new(vm, w, more) { if m.look.inner.is_some() { m.leave_here() } else { m.plainly(vm, w, more) } } }
         .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict if strikes == 0 || strikes == 1 && w.kind() is .SetItem | .SetItemStrict => {
             let puts = w.kind() is .SetItem | .SetItemStrict
             if strikes == 0 && view_guess(vm, m.guess(if puts { ra } else { rb })) is .Some(kind) && !(puts && kind == .U8Clamped) {
@@ -1885,8 +1926,7 @@ pub fn look_again(mut vm: js.Vm, pc: u32) {
     vm.exec.counts[1536 + (vm.exec.code[pc].op & 0xFF).to_u64()] += 1
     if !c.is_native || to <= c.start || to - c.start > MOST_KEEN || c.flags & (js.CODE_ASYNC | js.CODE_GENERATOR) != 0 { return }
     if i is .Some(i) {
-        for (pc, first) in vm.exec.machine.keens[i].places { vm.exec.machine.places[pc].store(first, .Relaxed) }
-        let _ = try vm.exec.machine.keens.swap_remove(i)
+        if (try vm.exec.machine.keens.swap_remove(i)) is .Ok(k) { vm.exec.machine.close(k) }
     }
     let maker = std.mem.replace(mut vm.exec.machine.maker, Maker {})
     // The scope around the function, as the call has it that is under way, and its arguments. In the middle of it all that it has by now.
@@ -1926,6 +1966,10 @@ priv fn Machine.install(mut m: Machine, mut maker: Maker, code: u32, to: u32, ti
             let door: [u32; 1] = [0x1400_0000 | (at + place - d) & 0x03FF_FFFF]
             m.put_words(d, door)
         }
+        if m.gates.get_cloned(pc) is .Some(g) {
+            let gate: [u32; 1] = [0x1400_0000 | (at + place - g) & 0x03FF_FFFF]
+            m.put_words(g, gate)
+        }
     }
     m.keens.push(move k)
     true
@@ -1948,8 +1992,16 @@ pub fn Machine.forget_keen(mut m: Machine, mut codes: Vec<js.Code>) {
 
 priv fn Machine.drop_keen(mut m: Machine, mut codes: Vec<js.Code>, k: Keen) {
     codes[k.code].heat = std.num.max(m.warm, 1)
-    for (pc, first) in k.places { m.places[pc].store(first, .Relaxed) }
+    m.close(k)
+}
+
+/// Nobody gets to this code any more.
+priv fn Machine.close(mut m: Machine, k: Keen) {
     let closed: [u32; 1] = [NOTHING]
+    for (pc, first) in k.places {
+        m.places[pc].store(first, .Relaxed)
+        if m.gates.get_cloned(pc) is .Some(g) { m.put_words(g, closed) }
+    }
     for pc in k.heads { if m.doors.get_cloned(pc) is .Some(d) { m.put_words(d, closed) } }
 }
 

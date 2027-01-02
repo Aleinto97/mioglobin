@@ -1,5 +1,5 @@
 Workspace {
     toolchain: "0.0.30"
-    members: [".", "engine", "cocoa", "desk", "user32", "blocker"]
+    members: [".", "engine", "cocoa", "desk", "user32", "blocker", "vulkan"]
     grants: [Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }]
 }

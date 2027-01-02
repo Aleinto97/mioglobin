@@ -43,7 +43,9 @@ const UNIT: u32 = 32
 const PUSH: u32 = 33
 /// `a + b` for two texts.
 const JOIN: u32 = 34
-const STUBS: u64 = 35
+/// There are lists with room for new arrays again, of the size in 16.
+const ROOMS: u32 = 35
+const STUBS: u64 = 36
 
 /// The stack, where an instruction reads that.
 const SP: u32 = 31
@@ -158,7 +160,7 @@ priv const ROOM: u32 = 448
 
 pub fn door_code() -> DoorCode {
     let a = Asm {}
-    let (room, address, starts) = (a.label(), a.label(), [0u32; 18])
+    let (room, address, starts) = (a.label(), a.label(), [0u32; 19])
     a.place(room)
     // `enter`: a list comes with its length behind it, and then the place where that begins.
     a.address(8, room)
@@ -368,6 +370,9 @@ fn shared_code(lay: Layout, at: u32) -> (Vec<u32>, Vec<u32>) {
     append(mut a, lay)
     a.place(labels[MAKE])
     make(mut a, lay)
+    a.place(labels[ROOMS])
+    a.with_all_kept(x, STOCKS, { mut a => a.add32_n(2, 16, ROOMS_FROM.to_u32()) })
+    a.ret()
     a.place(labels[GROW])
     a.with_all_kept(x, GROWS, { mut a => { a.mov32(2, 9); a.or(2, 2, 10, 32) } })
     a.ret()
@@ -1372,7 +1377,7 @@ priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, la
     a.cmp(9, TAG)
     a.b_if(.Lower, no)
     call_script(mut a, lay, room, leave, no, other)
-    let itself = a.label()
+    let (itself, applied) = (a.label(), a.label())
     a.place(other)
     a.cmp32_n(8, lay.bound)
     a.b_if(.Equal, bound)
@@ -1381,6 +1386,8 @@ priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, la
     a.load8(16, t, lay.quick)
     a.cmp32_n(16, CALL_ITSELF)
     a.b_if(.Equal, itself)
+    a.cmp32_n(16, APPLY)
+    a.b_if(.Equal, applied)
     builtin(mut a, lay, no, late)
     // `f.call(this, x)`: everything is in place already, one further.
     a.place(itself)
@@ -1402,10 +1409,70 @@ priv fn call(mut a: Asm, lay: Layout, room: Label, leave: Label, help: Label, la
     a.place(undo)
     a.load(9, SP, WAS_BOUND)
     a.store(9, 10)
+    a.place(applied)
+    apply(mut a, lay, room, leave, no)
     a.place(no)
     a.mov32(9, 14)
     a.right(10, 14, 32)
     a.b(help)
+}
+
+/// `f.apply(x, list)` for a function of a script, and for an array without holes or the `arguments` of the function at work that still are in its registers: `js.Op.HandOn`. In: what `call` gets. Goes to `no` if it is
+/// anything else, and then nothing has happened.
+priv fn apply(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Label) {
+    let (listed, counted, none, copy, hole, copied, undo, t, into) = (a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), a.label(), 17u32, 7u32)
+    a.cbz32(11, no)
+    // They go where the list is now, so that has to come back if this can't be done.
+    a.load(15, 10, 24)
+    a.store(15, SP, WAS_BOUND)
+    a.cmp32_n(11, 1)
+    a.add_n(11, YES, 1)
+    a.b_if(.Equal, none)
+    a.cmp(15, 11)
+    a.b_if(.NotEqual, listed)
+    a.sub_n(16, FRAME, 32)
+    a.load32(16, 16, 24)
+    a.add_n(t, REGS, js.FIRST_PARAMETER * 8)
+    a.b(counted)
+    a.place(listed)
+    a.cmp(15, TAG)
+    a.b_if(.Lower, no)
+    a.cell(t, 15)
+    a.load8(8, t, lay.kind)
+    a.cmp32_n(8, lay.array)
+    a.b_if(.NotEqual, no)
+    a.load_two(t, 16, t, lay.items)
+    a.place(counted)
+    a.cmp_n(16, MOST_APPLIED)
+    a.b_if(.Higher, no)
+    a.set(8, 0)
+    a.add_n(into, 10, 24)
+    a.place(copy)
+    a.cmp(8, 16)
+    a.b_if(.NotLower, copied)
+    a.load_at(15, t, 8)
+    a.cmp(15, 11)
+    a.b_if(.Equal, hole)
+    a.store_at(15, into, 8)
+    a.add32_n(8, 8, 1)
+    a.b(copy)
+    a.place(hole)
+    a.load(15, SP, WAS_BOUND)
+    a.store(15, 10, 24)
+    a.b(no)
+    a.place(none)
+    a.set(16, 0)
+    a.place(copied)
+    a.load(9, 10, 8)
+    a.add_n(10, 10, 8)
+    a.mov32(11, 16)
+    a.cmp(9, TAG)
+    a.b_if(.Lower, undo)
+    call_script(mut a, lay, room, leave, undo, undo)
+    a.place(undo)
+    a.load(9, SP, WAS_BOUND)
+    a.store(9, 10, 16)
+    a.b(no)
 }
 
 /// The same for what is an object. Goes to `other`, with its cell in 17 and its kind in 8, if that is no function of a script, and to `no` if it can't be called here. Nothing has happened then.
@@ -1447,8 +1514,7 @@ priv fn call_script(mut a: Asm, lay: Layout, room: Label, leave: Label, no: Labe
     a.sub(8, 10, stack)
     a.right(8, 8, 3)
     a.add32(15, 8, 15)
-    a.set(8, js.STACK_SIZE - js.STACK_RESERVE.to_u64())
-    a.cmp32(15, 8)
+    a.cmp32_to(15, js.STACK_SIZE.to_u32() - js.STACK_RESERVE, 8)
     a.b_if(.Higher, no)
     a.load32(8, 12, 16)
     for flag in [js.CODE_CLASS, js.CODE_UNUSED, js.CODE_READER, js.CODE_TABLE] { a.tbnz(8, flag.trailing_zeros(), no) }
@@ -1551,7 +1617,11 @@ priv fn getter(mut a: Asm, lay: Layout, call: Label, help: Label) {
 priv const CALL_ITSELF: u32 = 2
 priv const CHAR_AT: u32 = 4
 priv const HAS_OWN: u32 = 26
-priv const LAST_QUICK: u32 = 58
+priv const LAST_QUICK: u32 = 62
+/// `f.apply`, behind all that `js.quick_call` does.
+const APPLY: u32 = 63
+/// So many arguments machine code puts in their place for it.
+priv const MOST_APPLIED: u32 = 16
 
 /// Which one of the rows of `builtin` that is.
 priv fn nth(q: js.Quick) -> u64 { (QUICKS[..].find_index({ k => k == q }) ?? 0) - CHAR_AT.to_u64() }

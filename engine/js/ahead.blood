@@ -160,7 +160,7 @@ fn Word.second(w: Word) -> Second {
         | .JumpLessInt | .JumpLessEqInt | .JumpGreaterInt | .JumpGreaterEqInt | .JumpSameInt | .JumpEqInt | .JumpBits | .JumpSpecial | .JumpTypeOf
         | .GetSlotProp | .GetSlotCall | .GetSlotPropCall | .GetItem | .GetItemCall | .GetIndex | .SetItem | .SetItemStrict | .PutItem | .Delete | .DeleteStrict | .SetName
         | .SetProto | .HasPrivate | .NewObject | .MakeArray | .Append | .SetFields | .CallList | .New | .NewList | .SuperCall | .SuperList | .InitFields | .Each
-        | .Return | .ReturnThis | .Finish | .Throw | .Complain | .CoerceThis | .OwnThis | .Collect | .Callee | .NewTarget | .Home | .ForwardSuper
+        | .Return | .ReturnThis | .Finish | .Throw | .Complain | .CoerceThis | .OwnThis | .Collect | .CollectLate | .Collected | .CountArguments | .GetArgument | .HandOn | .Callee | .NewTarget | .Home | .ForwardSuper
         | .StartFields | .Iterate | .Close | .StepAsync | .NeedObject | .CloseAsync | .Names | .Generator | .Async | .Await | .YieldResult | .Using | .Import
         | .ImportMeta => .None
     }

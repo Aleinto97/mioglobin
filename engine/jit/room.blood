@@ -28,13 +28,14 @@ pub struct Door {
     pub buffers: fn([js.Buffer]) -> u64
     pub ids: fn([u32]) -> u64
     pub lists: fn([Vec<u32>]) -> u64
+    pub rooms: fn([Vec<js.Value>]) -> u64
     pub vm: fn(js.Vm) -> u64
     pub page: fn(page.Page) -> u64
 }
 
 /// The code behind the door: where each of the functions of a `Door` begins, in their order, and what `enter` and `put` lead to, and where the address of the room goes at which it can be
 /// written, all counted in words.
-pub struct DoorCode { pub words: Vec<u32>, pub starts: [u32; 18], pub enter: u32, pub put: u32, pub address: u32 }
+pub struct DoorCode { pub words: Vec<u32>, pub starts: [u32; 19], pub enter: u32, pub put: u32, pub address: u32 }
 
 // --- The way in ---------------------------------------------------------------------------------
 
@@ -118,6 +119,8 @@ const OFTEN: u32 = 19
 /// Like `QUICKLY` these two get something else than an instruction, and what they do changes nothing that machine code knows: there are free cells and slots of this class again, and the object whose
 /// number is in the lower half has room for so many properties.
 const STOCKS: u32 = 20
+/// From here on that is about a list of `Vm.spare`.
+pub const ROOMS_FROM: u64 = 64
 const GROWS: u32 = 21
 const LOOKS: u32 = 23
 /// A property that no slot has: what the document says of itself comes from getters of the browser.
@@ -260,7 +263,12 @@ struct InVm {
     made: u32 = 0
     /// `Vm.added`
     added: u32 = 0
+<<<<<<< HEAD
     counts: u32 = 0
+=======
+    /// `Vm.spare`: three lists of empty lists with room, one behind the other.
+    spare: u32 = 0
+>>>>>>> try/next
     /// `Machine.globals`
     globals: u32 = 0
     realm: u32 = 0
@@ -304,6 +312,8 @@ pub struct Machine {
     marks: Vec<(u32, u32)> = []
     /// For each instruction where a loop begins, a word at the beginning of its first machine code that is there for a jump to other code.
     doors: Map<u32, u32> = Map.new()
+    /// The same at the beginning of each function, by its first instruction. Second code that knows whom it calls comes in here: nobody has to look for the place.
+    gates: Map<u32, u32> = Map.new()
     /// How often such code was wrong about what comes to an instruction.
     strikes: Map<u32, u8> = Map.new()
     pub keen_made: u64 = 0
@@ -369,6 +379,7 @@ pub fn Machine.forget(mut m: Machine, mut codes: Vec<js.Code>) {
     m.keens.clear()
     m.held.words.clear()
     m.doors = Map.new()
+    m.gates = Map.new()
     for (from, to) in m.ranges { for i in from..to { m.places[i].store(0, .Relaxed) } }
     m.ranges.clear()
     m.used = m.first
@@ -406,6 +417,7 @@ pub fn Machine.forget_from(mut m: Machine, mut codes: Vec<js.Code>, pc: u64) {
     for (from, to) in m.ranges { if to.to_u64() > pc { for i in from..to { m.places[i].store(0, .Relaxed) } } }
     m.ranges.retain({ r => r.1.to_u64() <= pc })
     m.doors.retain { at, _ => at.to_u64() < pc }
+    m.gates.retain { at, _ => at.to_u64() < pc }
 }
 
 priv fn lies_in(at: u64, from: u64, to: u64) -> bool { at >= from && at < to }
@@ -421,10 +433,14 @@ pub fn Machine.forget_between(mut m: Machine, mut codes: Vec<js.Code>, from: u64
     for (a, b) in m.ranges { if lies_in(a.to_u64(), from, to) { for i in a..b { m.places[i].store(0, .Relaxed) } } }
     m.ranges.retain({ r => !lies_in(r.0.to_u64(), from, to) })
     m.doors.retain { at, _ => !lies_in(at.to_u64(), from, to) }
+    m.gates.retain { at, _ => !lies_in(at.to_u64(), from, to) }
 }
 
 /// Where the first machine code of an instruction begins, behind a door.
-fn Machine.first_place(m: Machine, pc: u32) -> u32 { if m.doors.get_cloned(pc) is .Some(d) { d + 1 } else { m.place(pc.to_u64()) } }
+fn Machine.first_place(m: Machine, pc: u32) -> u32 {
+    for all in [m.doors.get_cloned(pc), m.gates.get_cloned(pc)] { if all is .Some(d) { return d + 1 } }
+    m.place(pc.to_u64())
+}
 
 /// Makes room in `places` for that many instructions.
 priv fn Machine.reach(mut m: Machine, to: u64) {
@@ -530,6 +546,7 @@ pub fn compile(mut x: js.Exec, code: u32) {
         for (place, op) in maker.marks { x.machine.marks.push((x.machine.used + place, op)) }
         for (pc, place) in maker.starts { x.machine.places[pc].store(x.machine.used + place, .Relaxed) }
         for (pc, place) in maker.doors { x.machine.doors.insert(pc, x.machine.used + place) }
+        if maker.counts { x.machine.gates.insert(from, x.machine.used + maker.starts[0].1) }
         x.machine.ranges.push((from, to))
         x.machine.used += n
         x.machine.made += 1
@@ -660,6 +677,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     p.vm.fresh.made[0].push(0)
     let more = p.vm.fresh.made[1].len()
     p.vm.fresh.made[1].push(0)
+    for k in 0..3u64 { p.vm.spare[k][0].push(js.TRUE) }
     let bytes = bytes_of_vm(d, p.vm)
     p.vm.realm = 0x5B
     let again = bytes_of_vm(d, p.vm)
@@ -684,6 +702,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
     p.vm.silent_epoch = silent.1
     p.vm.exec.new_target = target
     let (of_values, of_words, of_lookups, of_numbers, of_places, of_vm, of_page) = (d.values, d.words, d.lookups, d.numbers, d.places, d.vm, d.page)
+    let of_rooms = d.rooms
     let (of_cells, of_texts, of_shapes, of_frames, of_codes, of_sites, of_buffers, of_ids, of_lists, of_added) = (d.cells, d.texts, d.shapes, d.frames, d.codes, d.sites, d.buffers, d.ids, d.lists, d.added)
     let found: [Option<u32>; 37] = [
         find64(bytes, of_cells(p.vm.objs)), find64(bytes, of_values(p.vm.slots)), find64(bytes, of_texts(p.vm.strs)), find64(bytes, of_shapes(p.vm.shapes)), find64(bytes, of_lookups(p.vm.lookups)),
@@ -692,8 +711,21 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
         find32(bytes, 0x1617_1801), find32(bytes, 0x1617_1802), find32(bytes, 0x1617_1803), find32(bytes, 0x1617_1804), find64(bytes, 0x1617_1805_1617_1806), find64(bytes, 0x1617_1807_1617_1808),
         find64(bytes, 0x1617_1809_1617_180A), find64(bytes, 0x1617_180B_1617_180C), find64(bytes, 0x1617_180D_1617_180E), find64(bytes, of_buffers(p.vm.buffers.cells)),
         find32(bytes, 0x1617_180F), find32(bytes, 0x1617_1810), find32(bytes, 0x1617_1811), find32(bytes, 0x1617_1812), find64(bytes, 0x1617_1813_1617_1814), find64(bytes, of_numbers(p.vm.exec.machine.left)), find32(bytes, 0x1617_1815),
+<<<<<<< HEAD
         find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_numbers(p.vm.exec.counts)),
+=======
+        find64(bytes, of_ids(p.vm.free_objs)), find64(bytes, of_lists(p.vm.free_slots)), find64(bytes, of_numbers(p.vm.used_objs.words)), find64(bytes, of_ids(p.vm.fresh.made[0])), find64(bytes, of_added(p.vm.added)), find64(bytes, of_ids(p.vm.free_strs)), find64(bytes, of_numbers(p.vm.used_strs.words)), find64(bytes, of_rooms(p.vm.spare[0])),
+>>>>>>> try/next
     ]
+    // Three lists, and of the lists in there how long each is, and how long it can be, stands behind its address.
+    let (rooms, look, are_there) = (found[36] ?? 0, d.peek, found[36].is_some())
+    for k in 0..3u64 {
+        let first = of_rooms(p.vm.spare[k])
+        are_there = are_there && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k) == first && std.bytes.load_u64_le(bytes, rooms.to_u64() + 24 * k + 8) == p.vm.spare[k].len()
+            && look(look(first)) == js.TRUE.bits && look(first + 8) == 1 && look(first + 16) == p.vm.spare[k][0].cap() && look(first + 24 + 8) == 0 && look(first + 24 + 16) == p.vm.spare[k][1].cap()
+        p.vm.spare[k][0].clear()
+    }
+    if !are_there { return false }
     let (made_room, more_room, more_at) = (p.vm.fresh.made[0].cap(), p.vm.fresh.made[1].cap(), of_ids(p.vm.fresh.made[1]))
     p.vm.fresh.made[0].truncate(made)
     p.vm.fresh.made[1].truncate(more)
@@ -707,7 +739,7 @@ priv fn look_vm(d: Door, mut p: page.Page, mut x: InVm) -> bool {
         objs: at[0], slots: at[1], strs: at[2], shapes: at[3], lookups: at[4], kept: at[5], stack: at[6], frames: at[7], words: at[8], codes: at[9], sites: at[10], places: at[11],
         pc: at[12], base: at[13], top: at[14], epoch: at[15], depth: at[16], fuel: at[17], debt: at[18], limit: at[19], globals: at[20], buffers: at[21], bare_proto: at[22], bare_epoch: at[23],
         silent_proto: at[24], silent_epoch: at[25], new_target: at[26], left: at[27], leaving: at[28],
-        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35],
+        free_objs: at[29], free_slots: at[30], used_objs: at[31], made: at[32], added: at[33], free_strs: at[34], used_strs: at[35], spare: at[36],
         code_len: at[8] + 8,
         counts: at[36],
         itself: (of_vm(p.vm) - of_page(p)).to_u32(),
@@ -773,6 +805,7 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
     lay.parent = find32(all[6], 0x7474_7474) ?? return false
     lay.scope_names = find32(all[6], 0x7575_7575) ?? return false
     lay.items = find_items(d, cells, all) ?? return false
+    if std.bytes.load_u64_le(all[1], lay.items.to_u64() + 16) != cells[1].items.cap() { return false }
     let again = cells_as_bytes(d, samples()) ?? return false
     lay.kind = find_kind(lay, all, again) ?? return false
     lay.array = all[1][lay.kind].to_u32()
@@ -794,10 +827,10 @@ priv fn look_cells(d: Door, mut lay: Layout) -> bool {
 }
 
 /// All that `js.Quick` names, in the same order, or there is no machine code: `look_cells`.
-const QUICKS: [js.Quick; 59] = [
+const QUICKS: [js.Quick; 64] = [
     .None, .Script, .Call, .Special, .CharAt, .CharCodeAt, .FromCharCode, .Abs, .Ceil, .Floor, .Imul, .Max, .Min, .Round, .Sqrt, .Trunc, .Is, .IsNaN, .IsFinite, .IsArray, .ToNumber, .ToText, .ToObject, .Random, .Pop, .Push, .HasOwn,
     .ReflectGet, .ReflectHas, .MapGet, .MapHas, .MapSet, .SetHas, .SetAdd, .WeakMapGet, .WeakMapHas, .WeakMapSet, .TextIndexOf, .TextIncludes, .StartsWith, .EndsWith, .TextSlice, .Substring, .TextReplace, .IndexOf, .Includes, .Slice,
-    .TextItself, .NumberText, .Lower, .Upper, .Trim, .Keys, .Math, .Test, .Exec, .DatePart, .Concat, .Create,
+    .TextItself, .NumberText, .Lower, .Upper, .Trim, .Keys, .Math, .Test, .Exec, .DatePart, .Concat, .Create, .Shift, .MapDelete, .SetDelete, .ObjectText, .Apply,
 ]
 
 /// The elements: their number is behind their address, and only the second of these cells has any, 77 times `true`.
