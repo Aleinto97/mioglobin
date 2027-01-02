@@ -268,7 +268,7 @@ test "the cache" {
 }
 
 test "a page knows whether its server still knows the user by the same" {
-    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, std.tasks.PoolTasks } {
+    provide { std.sys.Host, std.os.Libc, hemo.Win32, Names, tls.Unaudited, std.tasks.PoolTasks } {
         assert online { net, mut l, site, _ =>
             let _ = open(net, mut l, 1, "$site${say([("set-cookie", "login=1; HttpOnly"), ("set-cookie", "lang=sv"), ("set-cookie", "here=1; Path=/say")])}")
             net.set_page_cookie(1, "seen=1")
